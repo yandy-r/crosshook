@@ -114,7 +114,7 @@ pub(super) fn cards(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyElement 
     .into_any_element()
 }
 
-pub(super) fn status_pills(theme: &Theme, view: &HealthScreen) -> AnyElement {
+pub(super) fn status_pills(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyElement {
     let vm = &view.vm;
     let mut pills: Vec<String> = Vec::new();
     if vm.loading() {
@@ -140,9 +140,14 @@ pub(super) fn status_pills(theme: &Theme, view: &HealthScreen) -> AnyElement {
         }
         None => {}
     }
-    div()
-        .id("health.pills")
+    if pills.is_empty() {
+        return div().into_any_element();
+    }
+    const ID: &str = "health.pills";
+    let row = div()
+        .id(ID)
         .role(gpui::Role::Status)
+        .aria_label(pills.join(". "))
         .flex()
         .flex_wrap()
         .gap(theme.spacing(6.0))
@@ -152,6 +157,10 @@ pub(super) fn status_pills(theme: &Theme, view: &HealthScreen) -> AnyElement {
                 .px(theme.spacing(8.0))
                 .rounded_full()
                 .child(text)
-        }))
-        .into_any_element()
+        }));
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(ID.to_owned(), None, &row, false, cx);
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = cx;
+    row.into_any_element()
 }

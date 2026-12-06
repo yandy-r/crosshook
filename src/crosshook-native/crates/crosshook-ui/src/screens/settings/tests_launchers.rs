@@ -216,11 +216,58 @@ fn every_launcher_control_has_an_accessible_name(cx: &mut TestAppContext) {
     let _ = drawn(&view, cx, REFRESH_ID);
     let names = names(cx);
     assert_eq!(name_of(&names, REFRESH_ID), "Refresh");
+    assert_eq!(
+        name_of(&names, "settings.launchers.count"),
+        "2 launchers on disk"
+    );
+    assert_eq!(
+        name_of(&names, "settings.launchers.row.elden-ring"),
+        "Elden Ring - Trainer"
+    );
+    assert_eq!(
+        name_of(&names, "settings.launchers.row.orphan"),
+        "Orphan - Trainer"
+    );
+    assert_eq!(
+        name_of(&names, "settings.launchers.stale.elden-ring"),
+        "Stale"
+    );
     assert_eq!(name_of(&names, REEXPORT_STALE_ID), "Re-export stale (1)");
     assert_eq!(name_of(&names, DELETE_ALL_ID), "Delete all");
     assert_eq!(
         name_of(&names, &reexport_focus_id("elden-ring")),
         "Re-export"
     );
-    assert_eq!(name_of(&names, &delete_focus_id("orphan")), "Delete");
+    assert_eq!(
+        name_of(&names, &delete_focus_id("elden-ring")),
+        "Delete Elden Ring - Trainer"
+    );
+    assert_eq!(
+        name_of(&names, &delete_focus_id("orphan")),
+        "Delete Orphan - Trainer"
+    );
+
+    let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
+    for (slug, description) in [
+        (
+            "elden-ring",
+            "Slug: elden-ring. $HOME/.local/share/crosshook/launchers/elden-ring-trainer.sh | $HOME/.local/share/applications/crosshook-elden-ring-trainer.desktop",
+        ),
+        (
+            "orphan",
+            "Slug: orphan. $HOME/.local/share/crosshook/launchers/orphan-trainer.sh | $HOME/.local/share/applications/crosshook-orphan-trainer.desktop",
+        ),
+    ] {
+        let key = format!("settings.launchers.row.{slug}");
+        let id = keys
+            .iter()
+            .find_map(|(recorded, id)| (recorded == &key).then_some(*id))
+            .unwrap_or_else(|| panic!("{key} was not recorded"));
+        let node = update
+            .nodes
+            .iter()
+            .find_map(|(node_id, node)| (*node_id == id).then_some(node))
+            .expect("recorded launcher row");
+        assert_eq!(node.description(), Some(description), "{key}");
+    }
 }

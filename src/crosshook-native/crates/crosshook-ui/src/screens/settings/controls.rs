@@ -269,6 +269,33 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.screen_button_named(
+            id,
+            label.clone(),
+            label,
+            variant,
+            enabled,
+            on,
+            focus,
+            window,
+            cx,
+        )
+    }
+
+    /// Keeps a short visible label while giving a repeated action an accessible name in context.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn screen_button_named(
+        &mut self,
+        id: String,
+        label: String,
+        accessible_name: String,
+        variant: ButtonVariant,
+        enabled: bool,
+        on: impl Fn(&mut SettingsScreen, &mut Context<SettingsScreen>) + 'static,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = Theme::global(cx).clone();
         let face = styles::button(&theme, variant, ButtonSize::Compact)
             .apply(div().id("button-face"), enabled)
@@ -276,12 +303,12 @@ impl SettingsScreen {
             .items_center()
             .justify_center()
             .when(!enabled, |face| face.opacity(0.5))
-            .child(SharedString::from(label.clone()));
+            .child(SharedString::from(label));
         let view = cx.weak_entity();
         Focusable::new(
             FocusId::from(id),
             Zone::Content,
-            A11y::new(Role::Button, label),
+            A11y::new(Role::Button, accessible_name),
             face,
         )
         .disabled(!enabled)

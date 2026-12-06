@@ -199,3 +199,51 @@ fn the_startup_version_scan_line_is_a_named_status(cx: &mut TestAppContext) {
         )
     );
 }
+
+/// Orca on a real display (YAN-3257): gpui exposes no plain text, so the summary pills need one
+/// authored name containing every visible fact.
+#[gpui::test]
+fn the_summary_pills_are_a_named_status(cx: &mut TestAppContext) {
+    cx.update(record);
+    let mut latest = summary(vec![report("a", Status::Healthy, 0)]);
+    latest.validated_at = chrono::Utc::now().to_rfc3339();
+    let o = open(
+        cx,
+        Backend {
+            startup: Some(StartupHealth::Complete(latest)),
+            ..Backend::default()
+        },
+    );
+    let mut vcx = visual(&o, cx);
+    let nodes = recorded(&mut vcx);
+    assert_eq!(
+        named(&nodes, "health.pills"),
+        (
+            Role::Status,
+            "Last checked today. All profiles are currently healthy".to_owned()
+        )
+    );
+}
+
+/// Orca on a real display (YAN-3257): the validation announcement is visible text inside a
+/// Status node, so it also needs the visible sentence as its authored name.
+#[gpui::test]
+fn the_validation_announcement_is_a_named_status(cx: &mut TestAppContext) {
+    cx.update(record);
+    let o = open(cx, startup(vec![report("a", Status::Broken, 1)]));
+    o.sim.click(cx, RECHECK_ALL_ID);
+    // The startup paint queues a quiet refresh; the explicit recheck is the newest batch.
+    let tx = o.backend.borrow_mut().batches.pop_back().expect("batch");
+    tx.send(Ok(summary(vec![report("a", Status::Healthy, 0)])))
+        .unwrap();
+    cx.run_until_parked();
+    let mut vcx = visual(&o, cx);
+    let nodes = recorded(&mut vcx);
+    assert_eq!(
+        named(&nodes, "health.announcement"),
+        (
+            Role::Status,
+            "Validation complete. 0 broken, 0 stale, 1 healthy.".to_owned()
+        )
+    );
+}

@@ -143,7 +143,11 @@ fn items(
                 return div().into_any_element();
             };
             let rendered_name = tile.card.name.clone();
-            let item_label = card::display_name(&tile.card).to_owned();
+            let name = card::display_name(&tile.card);
+            let item_label = match tile.card.version {
+                Some(status) => format!("{name}, {}", status.label()),
+                None => name.to_owned(),
+            };
             let item_key = card::item_key(ctx.index);
             let item_selected = tile.selected;
             let item_count = screen.read(cx).vm.visible_len();
