@@ -27,7 +27,8 @@ const HEADERS: [&str; 7] = [
     "t.sort.0", "t.sort.1", "t.sort.2", "t.sort.3", "t.sort.4", "t.sort.5", "t.sort.6",
 ];
 
-/// A vertical page (as the shell's) with a Before button and the table in a 400 px box. The
+/// A vertical page (as the shell's) with a Before button and the table in a box (400 px wide
+/// unless a test resizes it). The
 /// page counts the wheel events that reach it.
 struct View {
     focus: FocusLayer,
@@ -35,6 +36,7 @@ struct View {
     page: ScrollHandle,
     page_wheels: Rc<Cell<usize>>,
     min_width: f32,
+    box_width: f32,
 }
 
 impl Render for View {
@@ -63,7 +65,7 @@ impl Render for View {
             .child(
                 div()
                     .flex_none()
-                    .w(px(BOX_WIDTH))
+                    .w(px(self.box_width))
                     .h(px(BOX_HEIGHT))
                     .child(table),
             )
@@ -99,6 +101,7 @@ fn open_table_at(
 ) -> (Entity<View>, &mut VisualTestContext) {
     open(cx, move |_, cx| View {
         min_width,
+        box_width: BOX_WIDTH,
         focus: FocusLayer::new("t", cx),
         table: VirtualTableState::new(columns(), (0..ROWS).collect(), px(20.)),
         page: ScrollHandle::new(),
@@ -268,5 +271,29 @@ fn the_last_header_is_revealed_when_the_fixed_columns_exceed_the_min_width(
         focused(&view, cx, |v| &v.focus).as_deref(),
         Some("t.sort.6")
     );
+    assert_header_visible(cx, 6);
+}
+
+#[gpui::test]
+fn shrinking_the_box_keeps_the_focused_header_in_view(cx: &mut TestAppContext) {
+    let (view, cx) = open_table(cx);
+    view.update(cx, |view, cx| {
+        view.box_width = 600.0;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    keys(cx, "tab tab tab tab tab tab tab tab");
+    assert_eq!(
+        focused(&view, cx, |v| &v.focus).as_deref(),
+        Some("t.sort.6")
+    );
+    assert_header_visible(cx, 6);
+    // One render with the narrower box (as a window resize): the reveal must not use the
+    // box's old width.
+    view.update(cx, |view, cx| {
+        view.box_width = BOX_WIDTH;
+        cx.notify();
+    });
+    cx.run_until_parked();
     assert_header_visible(cx, 6);
 }

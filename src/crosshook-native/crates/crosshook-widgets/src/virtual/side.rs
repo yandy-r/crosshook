@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{point, px, Pixels, ScrollHandle};
+use gpui::{canvas, point, px, App, IntoElement, Pixels, ScrollHandle, Styled as _, Window};
 
 use super::table::ColumnWidth;
 use crate::side_scroll::SideScroll;
@@ -29,6 +29,26 @@ pub(super) struct TableSide {
 impl TableSide {
     pub(super) fn handle(&self) -> &ScrollHandle {
         self.scroll.handle()
+    }
+
+    /// An invisible element for the box that, once the box is laid out, asks for one more frame
+    /// when its width differs from what [`TableSide::follow`] revealed for (a window resize),
+    /// so the reveal runs again with the new width.
+    pub(super) fn probe(&self) -> impl IntoElement {
+        let side = self.clone();
+        canvas(
+            move |_, window: &mut Window, cx: &mut App| {
+                let width = side.handle().bounds().size.width;
+                let revealed = side.revealed.get().map(|key| key.viewport);
+                if width > Pixels::ZERO && revealed.is_some_and(|seen| seen != width) {
+                    // `refresh` is a no-op during prepaint; ask for the next frame.
+                    window.defer(cx, |window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
     }
 
     /// Scrolls the focused `header` column into view when it, the box's width or the table's

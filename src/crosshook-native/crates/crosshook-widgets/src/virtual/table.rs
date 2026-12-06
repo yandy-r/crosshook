@@ -443,6 +443,7 @@ impl<T: 'static> VirtualTable<T> {
             .debug_selector(|| id)
             .size_full()
             .child(div().w_full().min_w(min_width).h_full().child(table))
+            .child(side.probe())
             .into_any_element()
     }
 }
