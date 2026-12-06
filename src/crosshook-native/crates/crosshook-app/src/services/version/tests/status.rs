@@ -135,7 +135,8 @@ fn status_from_str_unknown_maps_to_unknown() {
 }
 
 #[tokio::test]
-async fn set_trainer_version_preserves_app_id_and_upserts_untracked() {
+async fn set_trainer_version_keeps_the_recorded_build_hash_and_status() {
+    // YAN-3259: a manual Set must not reset version tracking to Untracked.
     let harness = Harness::new();
     let profile_id = harness.registered_profile("game");
     harness
@@ -143,11 +144,11 @@ async fn set_trainer_version_preserves_app_id_and_upserts_untracked() {
         .upsert_version_snapshot(
             &profile_id,
             "12345",
-            Some("100"),
-            None,
-            None,
-            None,
-            "matched",
+            Some("24176213"),
+            Some("1.0"),
+            Some("abc123"),
+            Some("1.0.0.5"),
+            "game_updated",
         )
         .unwrap();
 
@@ -157,7 +158,6 @@ async fn set_trainer_version_preserves_app_id_and_upserts_untracked() {
         .await
         .unwrap();
 
-    // The upserted row carries the new trainer version.
     let row = harness
         .metadata
         .lookup_latest_version_snapshot(&profile_id)
@@ -165,8 +165,43 @@ async fn set_trainer_version_preserves_app_id_and_upserts_untracked() {
         .expect("row");
     assert_eq!(row.trainer_version.as_deref(), Some("2.0"));
     assert_eq!(row.steam_app_id, "12345");
+    assert_eq!(row.steam_build_id.as_deref(), Some("24176213"));
+    assert_eq!(row.trainer_file_hash.as_deref(), Some("abc123"));
+    assert_eq!(row.human_game_ver.as_deref(), Some("1.0.0.5"));
+    assert_eq!(row.status, "game_updated", "a pending change stays pending");
+
+    // The startup scan still sees the recorded build after the manual Set.
+    let statuses = harness
+        .service
+        .stored_statuses(vec!["game".into()])
+        .await
+        .unwrap();
+    assert_eq!(statuses["game"].as_str(), "game_updated");
+}
+
+#[tokio::test]
+async fn set_trainer_version_without_a_snapshot_records_untracked() {
+    let harness = Harness::new();
+    let profile_id = harness.registered_profile("game");
+
+    harness
+        .service
+        .set_trainer_version("game".into(), "2.0".into())
+        .await
+        .unwrap();
+
+    let row = harness
+        .metadata
+        .lookup_latest_version_snapshot(&profile_id)
+        .unwrap()
+        .expect("row");
+    assert_eq!(row.trainer_version.as_deref(), Some("2.0"));
+    assert_eq!(row.steam_app_id, "");
+    assert_eq!(row.steam_build_id, None);
+    assert_eq!(row.trainer_file_hash, None);
     assert_eq!(row.status, "untracked");
 }
+
 #[tokio::test]
 async fn set_trainer_version_unregistered_is_not_found() {
     let harness = Harness::new();
