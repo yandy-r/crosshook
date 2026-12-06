@@ -253,6 +253,7 @@ fn export_writes_the_previewed_files_and_delete_needs_the_confirm(cx: &mut TestA
     h.send(cx, I::Copy(PreviewFile::Script));
     cx.run_until_parked();
     let copied = cx.update(|cx| h.clipboard.read_text(cx));
+    assert!(preview.script.starts_with("# Save this file to: "));
     assert_eq!(copied.as_deref(), Some(preview.script.as_str()));
 
     let saved = h.out.path().join("bench-trainer.sh");
@@ -265,7 +266,8 @@ fn export_writes_the_previewed_files_and_delete_needs_the_confirm(cx: &mut TestA
         view.launcher_model()
             .is_some_and(|m| m.busy() != Some(Busy::Saving(PreviewFile::Script)))
     });
-    assert_eq!(fs::read_to_string(&saved).unwrap(), preview.script);
+    let saved_script = fs::read_to_string(&saved).unwrap();
+    assert!(saved_script.starts_with("#!/usr/bin/env bash\n"));
     assert_eq!(
         h.dialogs.requests.borrow()[0].kind,
         DialogKind::SaveFile {
@@ -282,6 +284,10 @@ fn export_writes_the_previewed_files_and_delete_needs_the_confirm(cx: &mut TestA
         .launchers_dir()
         .join(format!("{}-trainer.sh", preview.slug));
     let written = fs::read_to_string(&script).unwrap();
+    assert_eq!(
+        saved_script, written,
+        "save and export write the same script"
+    );
     assert!(
         preview.script.ends_with(&written),
         "same script as previewed"

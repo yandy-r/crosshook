@@ -4,8 +4,8 @@ use std::fs;
 use std::io;
 
 use crate::export::launcher::{
-    build_trainer_script_content, combine_host_unix_path, resolve_target_home_path,
-    SteamExternalLauncherExportRequest,
+    build_trainer_script_content, combine_host_unix_path, derive_launcher_name,
+    resolve_target_home_path, SteamExternalLauncherExportRequest,
 };
 use crate::profile::{resolve_launch_method, GameProfile};
 use crate::settings::UmuPreference;
@@ -109,11 +109,12 @@ pub fn check_launcher_for_profile(
         return Ok(LauncherInfo::default());
     }
 
+    let launcher_name = derive_launcher_name(profile);
     check_launcher_exists_for_request(
-        &profile.steam.launcher.display_name,
+        &launcher_name,
         &SteamExternalLauncherExportRequest {
             method: resolved_method.to_string(),
-            launcher_name: profile.steam.launcher.display_name.clone(),
+            launcher_name: launcher_name.clone(),
             trainer_path: profile.trainer.path.clone(),
             trainer_loading_mode: profile.trainer.loading_mode,
             launcher_icon_path: profile.steam.launcher.icon_path.clone(),

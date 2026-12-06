@@ -102,7 +102,7 @@ pub struct Deleted {
     pub kept: usize,
 }
 
-/// The two generated files, as the preview shows them.
+/// The two generated files shown in the preview and the executable script body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
     /// Dialog title: the launcher name with the automatic suffix.
@@ -111,6 +111,8 @@ pub struct Preview {
     pub slug: String,
     /// The launcher script (with placement header).
     pub script: String,
+    /// The launcher script to write to disk, starting with the shebang.
+    pub script_body: String,
     /// The desktop entry (with placement header).
     pub desktop_entry: String,
 }

@@ -12,7 +12,7 @@ use crosshook_core::settings::{SettingsStore, UmuPreference};
 
 use super::export::{export_error, validation_error};
 use super::settings::{umu_preference_for_write, umu_preference_or_auto};
-use super::LauncherExportService;
+use super::{derive_launcher_name, LauncherExportService};
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
@@ -135,7 +135,7 @@ fn build_export_request_for_profile(
 
     Ok(SteamExternalLauncherExportRequest {
         method,
-        launcher_name: profile.steam.launcher.display_name.clone(),
+        launcher_name: derive_launcher_name(profile),
         trainer_path: profile.trainer.path.clone(),
         trainer_loading_mode: profile.trainer.loading_mode,
         launcher_icon_path: profile.steam.launcher.icon_path.clone(),

@@ -517,10 +517,13 @@ impl ViewModel for LauncherExportModel {
                 let Some(Busy::Saving(file)) = self.busy else {
                     return Vec::new();
                 };
-                let (Some((path, replace)), Some(contents)) = (choice, self.preview_text(file))
-                else {
+                let (Some((path, replace)), Some(preview)) = (choice, &self.preview) else {
                     self.busy = None;
                     return Vec::new();
+                };
+                let contents = match file {
+                    PreviewFile::Script => preview.script_body.clone(),
+                    PreviewFile::DesktopEntry => preview.desktop_entry.clone(),
                 };
                 vec![E::WriteFile {
                     file,
