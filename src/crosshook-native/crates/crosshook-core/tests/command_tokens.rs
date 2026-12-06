@@ -308,7 +308,13 @@ fn preview_highlighter_does_not_promote_bare_double_dash_or_non_flag_hyphen_toke
         .iter()
         .any(|s| s.role == CommandHighlightRole::Flag && s.text == "--flag"));
     assert!(!spans.iter().any(|s| s.text == "--"));
-    assert!(!spans.iter().any(|s| s.text == "-=bad"));
+    // A game argument that is not a flag shows as a value, never as a flag.
+    assert!(!spans
+        .iter()
+        .any(|s| s.role == CommandHighlightRole::Flag && s.text == "-=bad"));
+    assert!(spans
+        .iter()
+        .any(|s| s.role == CommandHighlightRole::Value && s.text == "-=bad"));
 }
 
 #[test]
@@ -316,7 +322,10 @@ fn preview_highlighter_shows_ellipsis_when_flags_exceed_cap() {
     let mut preview = make_preview();
     preview.wrappers = Some(Vec::new());
     let many_flags: Vec<String> = (0..10).map(|i| format!("--opt{i}")).collect();
-    preview.effective_command = Some(format!("/games/game.exe {}", many_flags.join(" ")));
+    preview.effective_command = Some(format!(
+        "/usr/bin/proton run /games/synthetic quest/game.exe {}",
+        many_flags.join(" ")
+    ));
 
     let spans = highlight_launch_preview(&preview);
     assert!(spans
@@ -346,6 +355,52 @@ fn preview_highlighter_keeps_wrapper_binaries_separate_from_effective_command() 
     assert_eq!(gamescope_count, 1);
     assert_eq!(mangohud_count, 1);
     assert!(!spans.iter().any(|s| s.text == "--"));
+}
+
+/// The command line the highlighted spans spell, without the comment line.
+fn command_line(preview: &LaunchPreview) -> String {
+    let text: String = highlight_launch_preview(preview)
+        .into_iter()
+        .map(|span| span.text)
+        .collect();
+    text.split_once('\n')
+        .map(|(_, line)| line.trim_end().to_owned())
+        .unwrap_or(text)
+}
+
+/// YAN-3232: an active gamescope shows its own flags, values included, in
+/// front of the wrappers; only the game's arguments follow the game.
+#[test]
+fn preview_highlighter_puts_the_gamescope_invocation_before_the_game() {
+    let mut preview = make_preview();
+    preview.environment = Some(Vec::new());
+    preview.wrappers = Some(vec!["mangohud".to_string(), "gamemoderun".to_string()]);
+    preview.gamescope_active = true;
+    preview.gamescope_decision.mangohud_folded_into_gamescope = true;
+    preview.effective_command = Some(
+        "gamescope -w 1920 -h 1080 -W 2560 -H 1440 -f --mangoapp -- gamemoderun /usr/bin/proton waitforexitandrun /games/synthetic quest/game.exe -dx11 -screen-width 1920"
+            .to_string(),
+    );
+    assert_eq!(
+        command_line(&preview),
+        "gamescope -w 1920 -h 1080 -W 2560 -H 1440 -f --mangoapp -- gamemoderun /usr/bin/proton run /games/synthetic quest/game.exe -dx11 -screen-width 1920"
+    );
+}
+
+#[test]
+fn preview_highlighter_takes_steam_arguments_after_the_command_placeholder() {
+    let mut preview = make_preview();
+    preview.resolved_method = ResolvedLaunchMethod::SteamApplaunch;
+    preview.environment = Some(Vec::new());
+    preview.wrappers = Some(Vec::new());
+    preview.proton_setup = None;
+    preview.gamescope_active = true;
+    preview.effective_command =
+        Some("DXVK_HUD=fps gamescope -w 1280 -f -- mangohud %command% -novid".to_string());
+    assert_eq!(
+        command_line(&preview),
+        "gamescope -w 1280 -f -- /games/synthetic quest/game.exe -novid"
+    );
 }
 
 #[test]

@@ -58,6 +58,48 @@ function pushWordTokens(push: PushToken, words: string[], tone: TokenTone) {
   }
 }
 
+function pushArgumentTokens(push: PushToken, args: string[]) {
+  for (const arg of args) {
+    push(sanitizeDisplayField(arg), isFlagToken(arg) ? 'flag' : 'value');
+    push(' ', 'comment');
+  }
+}
+
+/** The active gamescope invocation's arguments: the words between `gamescope` and its `--`. */
+function gamescopeArguments(preview: LaunchPreview, effectiveCommand: string): string[] | null {
+  if (!preview.gamescope_active) {
+    return null;
+  }
+  const words = effectiveCommand.split(/\s+/).filter(Boolean);
+  const start = words.indexOf('gamescope');
+  if (start < 0) {
+    return null;
+  }
+  const end = words.indexOf('--', start + 1);
+  return end < 0 ? null : words.slice(start + 1, end);
+}
+
+/**
+ * What follows the executable in the effective command: the game's own arguments. A Steam
+ * launch's executable is its `%command%`. Core's port also matches the executable after its
+ * Flatpak host-path normalization; here a leading `/run/host` is stripped.
+ */
+function gameArguments(preview: LaunchPreview, effectiveCommand: string): string[] {
+  const game = preview.game_executable.trim();
+  const anchors =
+    preview.resolved_method === 'steam_applaunch' ? ['%command%'] : [game, game.replace(/^\/run\/host(?=\/)/, '')];
+  for (const anchor of anchors) {
+    const at = anchor ? effectiveCommand.indexOf(anchor) : -1;
+    if (at >= 0) {
+      return effectiveCommand
+        .slice(at + anchor.length)
+        .split(/\s+/)
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
 function commandTokens(preview: LaunchPreview): CommandToken[] {
   const tokens: CommandToken[] = [];
   let cursor = 0;
@@ -74,7 +116,22 @@ function commandTokens(preview: LaunchPreview): CommandToken[] {
   push('\n', 'comment');
 
   pushEnvTokens(push, preview.environment);
-  pushWordTokens(push, preview.wrappers ?? [], 'binary');
+  const effectiveCommand = preview.effective_command ?? '';
+  const gamescope = effectiveCommand ? gamescopeArguments(preview, effectiveCommand) : null;
+  if (gamescope) {
+    push('gamescope', 'binary');
+    push(' ', 'comment');
+    pushArgumentTokens(push, gamescope);
+    push('--', 'comment');
+    push(' ', 'comment');
+  }
+  // MangoHud folded into gamescope runs as its `--mangoapp`.
+  const folded = gamescope !== null && preview.gamescope_decision?.mangohud_folded_into_gamescope === true;
+  pushWordTokens(
+    push,
+    (preview.wrappers ?? []).filter((wrapper) => !(folded && wrapper.trim() === 'mangohud')),
+    'binary'
+  );
 
   if (preview.proton_setup?.proton_executable) {
     push(preview.proton_setup.proton_executable, 'binary');
@@ -83,13 +140,13 @@ function commandTokens(preview: LaunchPreview): CommandToken[] {
 
   push(preview.game_executable, 'binary');
 
-  if (preview.effective_command) {
-    const allFlags = preview.effective_command.split(/\s+/).filter(isFlagToken);
-    const truncated = allFlags.length > MAX_FLAG_TOKENS;
-    const flags = truncated ? allFlags.slice(0, MAX_FLAG_TOKENS) : allFlags;
-    if (flags.length > 0) {
+  if (effectiveCommand) {
+    const args = gameArguments(preview, effectiveCommand);
+    const truncated = args.length > MAX_FLAG_TOKENS;
+    const shown = truncated ? args.slice(0, MAX_FLAG_TOKENS) : args;
+    if (shown.length > 0) {
       push(' ', 'comment');
-      pushWordTokens(push, flags, 'flag');
+      pushArgumentTokens(push, shown);
       if (truncated) {
         push('…', 'comment');
       }
