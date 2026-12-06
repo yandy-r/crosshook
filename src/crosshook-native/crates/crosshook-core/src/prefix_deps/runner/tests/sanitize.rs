@@ -46,7 +46,6 @@ fn wine_failure_hint_names_common_causes_without_paths() {
         "/home/u/Proton/files/bin/wine: error while loading shared libraries: libc.so.6",
         "sh: 1: /home/u/GE-Proton11-16/files/bin/wine: cannot execute: required file not found",
         "it looks like wine32 is missing, you should install it.",
-        "/lib/ld-linux.so.2: No such file or directory",
     ] {
         assert_eq!(
             wine_failure_hint(raw),
@@ -63,6 +62,23 @@ fn wine_failure_hint_names_common_causes_without_paths() {
         Some(MSG_HINT_PREFIX_NOT_OWNED)
     );
     assert_eq!(wine_failure_hint("winetricks: unknown verb"), None);
+    // A verb's own installer failing is not blamed on Proton's Wine.
+    assert_eq!(
+        wine_failure_hint("setup.exe: error while loading shared libraries: foo.dll"),
+        None
+    );
+    assert_eq!(
+        wine_failure_hint("0009:err:module:import_dll status c0000135"),
+        None
+    );
+    // The last Wine failure wins.
+    assert_eq!(
+        wine_failure_hint(
+            "wine: could not load kernel32.dll, status c0000135\n\
+             /x/files/bin/wine: cannot execute: required file not found"
+        ),
+        Some(MSG_HINT_WINE_CANNOT_START)
+    );
     for hint in [
         MSG_HINT_WINE_CANNOT_START,
         MSG_HINT_WINE_SYSTEM_DLLS,

@@ -3,7 +3,7 @@
 //! the journal resolution, all under the prefix key (I6).
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::prefix_deps::runner::{
@@ -195,7 +195,7 @@ async fn run_install(
         Err(error) => return Outcome::Failed(error),
     };
 
-    let hint = Arc::new(OnceLock::new());
+    let hint = Arc::new(Mutex::new(None));
     let result = run_install_child(&ctx, command, log, started, Arc::clone(&hint)).await;
     if child_was_stopped(&result) || (result.is_ok() && ctx.is_cancelled()) {
         sweep_after_cancel(&ctx, PathBuf::from(&canonical)).await;
@@ -220,7 +220,8 @@ async fn run_install(
     // outlive the process (`App::shutdown` is bounded), so the `pending` row
     // stays for startup recovery instead.
     let cancelled = ctx.is_cancelled();
-    let mut outcome = install_outcome(exit, hint.get().copied());
+    let hint = *hint.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut outcome = install_outcome(exit, hint);
     let restored = match restore {
         Some(restore) if ran && !cancelled => finish_restore(&service, restore).await,
         Some((_, ticket)) => {
@@ -258,7 +259,7 @@ async fn run_install(
 }
 
 /// Runs the install child; output lines are sanitized before they reach the
-/// job's subscribers, and the first known failure cause in them is kept in
+/// job's subscribers, and the last known failure cause in them is kept in
 /// `hint`. `started` is sent once the child spawned. The command has no
 /// stop: only the job token (TERM, grace, KILL) ends it early.
 async fn run_install_child(
@@ -266,7 +267,7 @@ async fn run_install_child(
     command: Command,
     log: LogFile,
     started: oneshot::Sender<()>,
-    hint: Arc<OnceLock<&'static str>>,
+    hint: Arc<Mutex<Option<&'static str>>>,
 ) -> Result<ChildExit, ChildError> {
     let sink_ctx = ctx.clone();
     run_child(
@@ -277,10 +278,8 @@ async fn run_install_child(
         &CancellationToken::new(),
         started,
         move |batch| {
-            if hint.get().is_none() {
-                if let Some(found) = batch_failure_hint(&batch) {
-                    let _ = hint.set(found);
-                }
+            if let Some(found) = batch_failure_hint(&batch) {
+                *hint.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
             }
             sink_ctx.log_batch(sanitize_batch(batch));
         },
@@ -301,10 +300,10 @@ pub(super) fn sanitize_batch(batch: LogBatch) -> LogBatch {
     }
 }
 
-/// The first known Wine failure cause in `batch`'s raw lines.
+/// The last known Wine failure cause in `batch`'s raw lines.
 fn batch_failure_hint(batch: &LogBatch) -> Option<&'static str> {
     match batch {
-        LogBatch::Lines(lines) => lines.iter().find_map(|line| wine_failure_hint(line)),
+        LogBatch::Lines(lines) => lines.iter().rev().find_map(|line| wine_failure_hint(line)),
         _ => None,
     }
 }

@@ -87,35 +87,46 @@ pub const MSG_HINT_WINE_SYSTEM_DLLS: &str = "Proton's Wine could not load its sy
 /// Hint when Wine refused a prefix owned by another user.
 pub const MSG_HINT_PREFIX_NOT_OWNED: &str = "Wine refused the prefix because another user owns it";
 
-/// Markers (matched case-insensitively) of each fixed hint, first match wins.
-const FAILURE_HINTS: &[(&[&str], &str)] = &[
-    (
-        &[
-            "wine32 is missing",
-            "could not exec the wine loader",
-            "error while loading shared libraries",
-            "ld-linux.so.2",
-            "cannot execute: required file not found",
-            "cannot execute binary file",
-            "exec format error",
-            "bad elf interpreter",
-        ],
-        MSG_HINT_WINE_CANNOT_START,
-    ),
-    (
-        &["could not load kernel32.dll", "c0000135"],
-        MSG_HINT_WINE_SYSTEM_DLLS,
-    ),
-    (&["is not owned by you"], MSG_HINT_PREFIX_NOT_OWNED),
+/// Markers of a Wine binary that could not start, matched only on a line
+/// that names Wine (its binary path or a `wine:` message), so a verb's own
+/// installer failing the same way is not blamed on Proton's Wine.
+const CANNOT_START_MARKERS: &[&str] = &[
+    "wine32 is missing",
+    "could not exec the wine loader",
+    "error while loading shared libraries",
+    "cannot execute: required file not found",
+    "cannot execute binary file",
+    "exec format error",
+    "bad elf interpreter",
 ];
 
 /// A fixed, path-free hint for a common reason a Wine tool run failed, read
-/// from its raw output; `None` when the output matches no known cause. The
-/// output itself is never part of the hint.
+/// from its raw output; `None` when the output matches no known cause. Only
+/// Wine's own lines count: a cannot-start marker on a line naming Wine, a
+/// missing-DLL status or ownership refusal on a `wine:` line. The last
+/// matching line wins (the failure is usually near the end). The output
+/// itself is never part of the hint.
 pub fn wine_failure_hint(output: &str) -> Option<&'static str> {
-    let output = output.to_ascii_lowercase();
-    FAILURE_HINTS
-        .iter()
-        .find(|(markers, _)| markers.iter().any(|marker| output.contains(marker)))
-        .map(|(_, hint)| *hint)
+    output.lines().rev().find_map(|line| {
+        let line = line.trim().to_ascii_lowercase();
+        if !line.contains("wine") {
+            return None;
+        }
+        if CANNOT_START_MARKERS
+            .iter()
+            .any(|marker| line.contains(marker))
+        {
+            return Some(MSG_HINT_WINE_CANNOT_START);
+        }
+        if !line.starts_with("wine:") {
+            return None;
+        }
+        if line.contains("could not load kernel32.dll") || line.contains("c0000135") {
+            Some(MSG_HINT_WINE_SYSTEM_DLLS)
+        } else if line.contains("is not owned by you") {
+            Some(MSG_HINT_PREFIX_NOT_OWNED)
+        } else {
+            None
+        }
+    })
 }

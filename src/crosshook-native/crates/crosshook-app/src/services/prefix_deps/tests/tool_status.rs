@@ -192,3 +192,18 @@ async fn the_status_without_a_requesting_profile_names_no_tool() {
 
     assert_eq!(status.dependency_tool, None);
 }
+
+// An unusable Settings path with no tool on PATH reports only the no-tool
+// text, not "uses the tool it found on PATH".
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unusable_settings_path_without_any_tool_reports_no_tool() {
+    let h = Harness::new();
+    set_settings_tool(&h, "/missing/winetricks");
+    let service = service(&h, FakeProbe::none());
+
+    let status = tool_status(&service, &h.prefix).await.expect("tool status");
+
+    assert_eq!(status.tool, None);
+    assert_eq!(status.fallback, None);
+    assert_eq!(status.message.as_deref(), Some(MSG_NO_TOOL_CHECK));
+}

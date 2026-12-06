@@ -184,12 +184,14 @@ pub(super) struct ToolSelection {
 
 impl ToolSelection {
     /// Why the tool that runs is not the one Settings or detection named:
-    /// an unusable Settings path first, as it explains the rest.
+    /// an unusable Settings path first, as it explains the rest. `None`
+    /// when no tool runs.
     pub(super) fn fallback(&self) -> Option<ToolFallback> {
+        let resolved = self.result.as_ref().ok()?;
         if self.settings_path_unusable {
             return Some(ToolFallback::SettingsPathUnusable);
         }
-        self.result.as_ref().ok().and_then(|tool| tool.fallback)
+        resolved.fallback
     }
 }
 

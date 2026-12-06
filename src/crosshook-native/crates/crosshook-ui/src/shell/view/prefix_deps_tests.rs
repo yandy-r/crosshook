@@ -375,6 +375,13 @@ fn the_panel_names_the_tool_that_runs(cx: &mut TestAppContext) {
         opened.sim.find(opened.cx, "prefix-deps.tool").label(),
         Some("Dependency tool · Winetricks")
     );
+    assert!(
+        opened
+            .sim
+            .try_find(opened.cx, "prefix-deps.tool-unavailable")
+            .is_none(),
+        "a known tool is not reported as unavailable"
+    );
 }
 
 // YAN-2844: the panel says why the Settings choice does not run.

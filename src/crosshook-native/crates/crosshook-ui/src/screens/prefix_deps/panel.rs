@@ -160,8 +160,11 @@ impl Panel<'_> {
                 .child(self.button("copy", "Copy Protontricks install command", true, move |_, cx| {
                     clipboard.write_text(TOOL_INSTALL_COMMAND, cx);
                 }));
-        } else if loaded {
-            result = result.child(self.caption("Host dependency tool detection is unavailable."));
+        } else if loaded && !tool_known {
+            result = result.child(self.note(
+                "prefix-deps.tool-unavailable",
+                "Host dependency tool detection is unavailable.".to_owned(),
+            ));
         }
         if offline {
             result =

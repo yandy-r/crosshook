@@ -31,7 +31,8 @@ impl DependencyToolStatus {
     /// no tool can run.
     pub(super) fn from_selection(selection: &ToolSelection) -> Self {
         let mut notices = Vec::new();
-        if selection.settings_path_unusable {
+        // Without any tool, "uses the tool it found on PATH" would be false.
+        if selection.settings_path_unusable && selection.result.is_ok() {
             notices.push(fallback_message(ToolFallback::SettingsPathUnusable, false).to_string());
         }
         let tool = match &selection.result {
