@@ -444,3 +444,46 @@ fn validate_all_collects_command_argument_issues() {
         "expected control character issue in: {issues:?}"
     );
 }
+
+/// YAN-3233: the flag-neutral request (Dry-run's) of a profile without a trainer
+/// is a game launch; it never asks for a trainer path.
+#[test]
+fn a_flag_neutral_request_without_a_trainer_needs_no_trainer_path() {
+    for (_temp_dir, mut request) in [proton_request(), steam_request()] {
+        request.trainer_path.clear();
+        request.trainer_host_path.clear();
+        request.network_isolation = true;
+        assert_eq!(validate(&request), Ok(()), "{}", request.method);
+        let issues = validate_all(&request);
+        assert!(
+            issues.iter().all(|issue| {
+                let code = issue.code.as_deref().unwrap_or_default();
+                !code.starts_with("trainer_") && code != "unshare_net_unavailable"
+            }),
+            "no trainer issue for {}: {issues:?}",
+            request.method
+        );
+    }
+}
+
+#[test]
+fn a_trainer_only_request_without_a_trainer_still_needs_a_trainer_path() {
+    let (_temp_dir, mut request) = proton_request();
+    request.launch_trainer_only = true;
+    request.trainer_path.clear();
+    request.trainer_host_path.clear();
+    assert_eq!(
+        validate(&request),
+        Err(ValidationError::TrainerPathRequired)
+    );
+}
+
+#[test]
+fn a_flag_neutral_request_with_a_trainer_still_checks_its_paths() {
+    let (_temp_dir, mut request) = proton_request();
+    request.trainer_host_path = "/nonexistent/crosshook/trainer.exe".to_owned();
+    assert_eq!(
+        validate(&request),
+        Err(ValidationError::TrainerHostPathMissing)
+    );
+}
