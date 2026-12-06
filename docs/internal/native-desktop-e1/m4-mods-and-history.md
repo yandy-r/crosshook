@@ -61,7 +61,7 @@ Row actions (Disable, Edit, Remove) are drawn above each mod's name line, so the
 
 ## Fix: focus after a restore
 
-[YAN-3248](https://linear.app/itcn/issue/YAN-3248) (GitHub [#1259](https://github.com/yandy-r/crosshook/issues/1259)). Restore… and Mark known-good were disabled while a history write ran, so the focus layer moved focus off the control the user had just confirmed from: to a timeline row in the dialog, to Go back in Hero History. Both now stay enabled during a write; their handlers already ignore presses until it ends. The regression test `focus_stays_on_restore_while_and_after_the_restore_writes` holds the restore open, checks focus while it runs and after it ends, and failed before the change (focus was on `config-history.timeline`).
+[YAN-3248](https://linear.app/itcn/issue/YAN-3248) (GitHub [#1259](https://github.com/yandy-r/crosshook/issues/1259)), fixed in [#1266](https://github.com/yandy-r/crosshook/pull/1266). Restore… and Mark known-good were disabled while a history write ran, so the focus layer moved focus off the control the user had just confirmed from: to a timeline row in the dialog, to Go back in Hero History. Both now stay enabled during a write; their handlers already ignore presses until it ends. The regression test `focus_stays_on_restore_while_and_after_the_restore_writes` holds the restore open, checks focus while it runs and after it ends, and failed before the change (focus was on `config-history.timeline`).
 
 Re-check with the release build: in the dialog and in Hero History, focus read over AT-SPI 0.1, 0.3, 0.6 and 1.5 s after Restore snapshot was Restore… each time.
 
