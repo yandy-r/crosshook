@@ -30,7 +30,7 @@ use gpui::{AppContext as _, Context, Entity, Task, Window};
 use super::launcher_dialog;
 use super::{ProfileWorkspaceView, UNSAVED};
 use crate::bridge::{call, EffectRunner};
-use crate::platform::clipboard::Clipboard;
+use crate::platform::clipboard::{Clipboard, CopyOutcome};
 use crate::platform::dialogs::{self, FileDialogRequest, FileDialogs, FileFilter};
 
 /// Focus suffix of the actions bar button.
@@ -40,6 +40,7 @@ pub const LAUNCHER_ACTION: &str = "launcher";
 pub(super) struct LauncherState {
     pub(super) model: LauncherExportModel,
     pub(super) input: Entity<TextInputState>,
+    pub(super) copy_unconfirmed: bool,
     modal: Option<ModalId>,
     preview: Option<ModalId>,
     confirm_shown: u64,
@@ -75,6 +76,7 @@ impl ProfileWorkspaceView {
             state: Rc::new(RefCell::new(LauncherState {
                 model: LauncherExportModel::new(),
                 input,
+                copy_unconfirmed: false,
                 modal: None,
                 preview: None,
                 confirm_shown: 0,
@@ -152,7 +154,9 @@ impl ProfileWorkspaceView {
     /// The preview dialog closed.
     pub(super) fn launcher_preview_closed(&mut self, cx: &mut Context<Self>) {
         if let Some(host) = &self.launcher {
-            host.state.borrow_mut().preview = None;
+            let mut state = host.state.borrow_mut();
+            state.preview = None;
+            state.copy_unconfirmed = false;
         }
         self.launcher_send(LauncherExportIntent::ClosePreview, cx);
     }
@@ -177,9 +181,12 @@ impl ProfileWorkspaceView {
         };
         match effect {
             LauncherExportEffect::Copy { file, text } => {
-                host.clipboard.write_text(&text, cx);
-                self.overlays
-                    .toast(ToastSpec::success(format!("{} copied", file.noun())), cx);
+                let confirmed = host.clipboard.copy_text(&text, cx) == CopyOutcome::Confirmed;
+                host.state.borrow_mut().copy_unconfirmed = !confirmed;
+                if confirmed {
+                    self.overlays
+                        .toast(ToastSpec::success(format!("{} copied", file.noun())), cx);
+                }
             }
             LauncherExportEffect::ChooseSave {
                 file,
