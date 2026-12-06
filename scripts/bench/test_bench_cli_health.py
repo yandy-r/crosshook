@@ -34,7 +34,7 @@ def parse(argv):
 class SelectionTests(unittest.TestCase):
     def test_the_supplementals_are_declared_per_metric(self):
         self.assertEqual(bench_cli.SUPPLEMENTAL_SCENARIOS,
-                         {"G4": ("health", "library_grid", "library_list", "console_fast"),
+                         {"G4": ("health", "library_grid", "library_list", "console_fast", "health_fast"),
                           "G5": ("health_table", "library_search", "library_gamepad"),
                           "G6": ("library_list", "library_gamepad", "console_fast")})
 

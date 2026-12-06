@@ -98,6 +98,16 @@ class RunnerAllowlistTests(unittest.TestCase):
         self.assertEqual(set(bench_cli.SCENARIOS["G4"] + bench_cli.SUPPLEMENTAL_SCENARIOS["G4"]),
                          set(bench_drivers.SCENARIOS))
 
+    def test_only_native_only_scenarios_scroll_at_the_fast_cadence(self):
+        # Baseline integrity: every scenario Classic or Flatpak can run keeps the 33 ms plan, so its
+        # results stay comparable with earlier captures.
+        for name in bench_drivers.SCENARIOS:
+            with self.subTest(scenario=name):
+                fast = bench_drivers.scroll_plan(name) is bench_drivers.FAST_PLAN
+                self.assertEqual(fast, name in bench_cli.NATIVE_ONLY_SCENARIOS)
+        self.assertEqual(set(bench_drivers.FAST_SCENARIOS),
+                         bench_cli.NATIVE_ONLY_SCENARIOS & set(bench_drivers.SCENARIOS))
+
     def test_the_app_scenario_of_each_opt_in_scenario_is_known_to_the_reader(self):
         self.assertIn(bench_drivers.HEALTH_SCENARIO, bench_events.SCENARIOS)
         for name in bench_cli.SUPPLEMENTAL_SCENARIOS["G5"]:

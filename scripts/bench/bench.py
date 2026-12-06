@@ -163,7 +163,7 @@ def _require_gates(args, driven: list[str]) -> None:
         raise CaptureError("FIXTURES_REQUIRED: G8 needs the 50k-line replay fixture")
     if "G4" in driven and {"console", "console_fast"} & set(args.scenarios["G4"]) and not args.fixtures:
         raise CaptureError("FIXTURES_REQUIRED: the G4 console scenario needs the 50k-line replay fixture")
-    if not args.fixtures and (("G4" in driven and "health" in args.scenarios["G4"])
+    if not args.fixtures and (("G4" in driven and {"health", "health_fast"} & set(args.scenarios["G4"]))
                               or ("G5" in driven and "health_table" in args.scenarios["G5"])):
         raise CaptureError("FIXTURES_REQUIRED: the health scenarios need the 500-profile fixtures "
                            "(≥ 300 health rows)")
@@ -182,9 +182,11 @@ def _require_gates(args, driven: list[str]) -> None:
                            "crosshook-ui --binary (not --flatpak)")
     library = [name for metric in ("G4", "G5", "G6") if metric in driven
                for name in args.scenarios[metric] if name in NATIVE_ONLY_SCENARIOS]
-    if library and args.variant != "C-gpui":
+    if library and (args.variant != "C-gpui" or args.flatpak):
+        # The Flatpak ships Classic, so a native-only row from it would carry Classic numbers.
+        given = "--flatpak" if args.flatpak else f"--variant {args.variant}"
         raise CaptureError(f"NATIVE_ONLY: {','.join(library)} run the native UI's production shell; "
-                           f"use --variant C-gpui with a crosshook-ui --binary, not --variant {args.variant}")
+                           f"use --variant C-gpui with a crosshook-ui --binary, not {given}")
     if library and not args.fixtures:
         raise CaptureError(f"FIXTURES_REQUIRED: {','.join(library)} need the 500-profile fixtures")
 

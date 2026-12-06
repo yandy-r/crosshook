@@ -35,13 +35,20 @@ from bench_lockgate import BackgroundLockGate
 from bench_session import locked_error, session_locked
 
 NOTICE = "BENCH_NOTICE: injecting input into the bench window; do not touch the keyboard or mouse"
-SCENARIOS = ("library", "console", "settings", "health", "library_grid", "library_list", "console_fast")
+SCENARIOS = ("library", "console", "settings", "health", "library_grid", "library_list", "console_fast",
+             "health_fast")
 # Native only: the production Library (bench_cli.NATIVE_SCENARIOS); the app reports readiness with
 # BENCH_BEGIN, see bench_drivers_library.
 LIBRARY_SCENARIOS = ("library_grid", "library_list")
 # The console scenario at the native Library's wheel cadence (FAST_PLAN), native only: the gpui console
 # also moves by a whole notch per event, so only a faster-than-refresh cadence times its renderer.
 CONSOLE_SCENARIOS = ("console", "console_fast")
+# The health scenario at the same cadence, native only: gpui's health table also moves a whole notch per
+# event. Both ask the app for `health_scroll`; only the wheel cadence differs.
+HEALTH_SCENARIOS = ("health", "health_fast")
+# The scenarios that scroll at FAST_PLAN; every other one (all the Classic and Flatpak baselines) keeps
+# DEFAULT_PLAN, so their results stay comparable with earlier captures.
+FAST_SCENARIOS = (*LIBRARY_SCENARIOS, "console_fast", "health_fast")
 WINDOW_W, WINDOW_H = 1280, 900
 # The console log renders only in the wide layout (>= 1440 px wide); at 1280 px the shell shows a
 # status bar instead, so console scenarios (G4 console, G8) use a wider window.
@@ -49,10 +56,11 @@ CONSOLE_WINDOW_W, CONSOLE_WINDOW_H = 1600, 1000
 CONSOLE_CURSOR = (800, 860)       # over Classic's console drawer of the wide layout; see aim_console
 CONSOLE_BOUNDS_TIMEOUT_S = 5.0    # an app that reports its console re-reports it after the resize
 CURSOR_OFFSET = {"library": (640, 450), "settings": (640, 450), "health": (640, 450),
-                 "console": CONSOLE_CURSOR, "console_fast": CONSOLE_CURSOR, "library_grid": (640, 450),
-                 "library_list": (640, 450)}
+                 "health_fast": (640, 450), "console": CONSOLE_CURSOR, "console_fast": CONSOLE_CURSOR,
+                 "library_grid": (640, 450), "library_list": (640, 450)}
 WINDOW_SIZE = {"library": (WINDOW_W, WINDOW_H), "settings": (WINDOW_W, WINDOW_H),
-               "health": (WINDOW_W, WINDOW_H), "console": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
+               "health": (WINDOW_W, WINDOW_H), "health_fast": (WINDOW_W, WINDOW_H),
+               "console": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
                "console_fast": (CONSOLE_WINDOW_W, CONSOLE_WINDOW_H),
                "library_grid": (WINDOW_W, WINDOW_H), "library_list": (WINDOW_W, WINDOW_H)}
 SCROLL_NOTCHES = 90          # per direction; 90 notches at 33 ms is about 3 s
@@ -168,15 +176,15 @@ def prepare_scenario(scenario: str, env: dict[str, str], flatpak: bool) -> dict[
     """Return `env` adjusted for `scenario`.
 
     Every scenario shares one isolated root, so each starts from no `settings.toml`; `console`
-    then writes the one setting it needs, `health` asks the app to open the health page
-    (`health_scroll`) instead, and the native `library_grid`/`library_list` pass their own name.
+    then writes the one setting it needs, `health` and `health_fast` ask the app to open the health
+    page (`health_scroll`) instead, and the native `library_grid`/`library_list` pass their own name.
     """
     if scenario not in SCENARIOS:
         raise CaptureError(f"UNKNOWN_SCENARIO: {scenario[:40]!r}")
     updated = {key: value for key, value in env.items() if key not in LOG_ENV}
     path = _contained_settings_path(env, flatpak)
     _remove_settings(path)  # a console iteration's file must not leak into the next scenario
-    if scenario == "health":
+    if scenario in HEALTH_SCENARIOS:
         updated[bench_guard.ENV_SCENARIO] = HEALTH_SCENARIO
         return updated
     if scenario in LIBRARY_SCENARIOS:
@@ -403,9 +411,9 @@ FAST_PLAN = ScrollPlan(FAST_NOTCH_S, FAST_SCROLL_LEG, FAST_SCROLL_NOTCHES)
 
 
 def scroll_plan(scenario: str) -> ScrollPlan:
-    """The wheel cadence of a G4 scenario: the faster-than-refresh one for the native Library and
-    `console_fast`."""
-    return FAST_PLAN if scenario in (*LIBRARY_SCENARIOS, "console_fast") else DEFAULT_PLAN
+    """The wheel cadence of a G4 scenario: the faster-than-refresh one for the native-only
+    FAST_SCENARIOS (the native Library, `console_fast` and `health_fast`)."""
+    return FAST_PLAN if scenario in FAST_SCENARIOS else DEFAULT_PLAN
 
 
 def _scroll_pattern(plan: ScrollPlan = DEFAULT_PLAN) -> list[int]:
