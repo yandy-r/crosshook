@@ -4,10 +4,10 @@ use super::*;
 use crate::{ServiceError, ServiceErrorKind};
 
 fn start(
-    vm: &mut ProfileExchange,
+    vm: &mut ProfileExchange<PathBuf>,
     action: ExchangeAction,
     profile: Option<&str>,
-) -> Vec<ExchangeEffect> {
+) -> Vec<ExchangeEffect<PathBuf>> {
     vm.reduce(ExchangeIntent::Start {
         action,
         profile: profile.map(str::to_owned),
@@ -30,7 +30,7 @@ fn io(message: &str) -> ServiceError {
 
 #[test]
 fn toml_export_picks_a_save_path_then_exports_and_offers_the_folder() {
-    let mut vm = ProfileExchange::new(true);
+    let mut vm = ProfileExchange::<PathBuf>::new(true);
     let effects = start(&mut vm, ExchangeAction::ExportToml, Some("Elden Ring"));
     assert_eq!(
         effects,
@@ -46,7 +46,7 @@ fn toml_export_picks_a_save_path_then_exports_and_offers_the_folder() {
     assert_eq!(vm.busy(), Some(ExchangeAction::ExportToml));
     assert_eq!(vm.label(ExchangeAction::ExportToml), "Exporting…");
 
-    let path = PathBuf::from("/home/deck/elden-ring.toml");
+    let path = PathBuf::from("/var/tmp/elden-ring.toml");
     assert_eq!(
         vm.reduce(ExchangeIntent::Picked(path.clone(), SaveMode::CreateNew)),
         [ExchangeEffect::ExportToml {
@@ -60,9 +60,7 @@ fn toml_export_picks_a_save_path_then_exports_and_offers_the_folder() {
             .is_empty(),
         "one pick per flow"
     );
-    let done = vm.reduce(ExchangeIntent::Finished(Ok(Some(
-        path.display().to_string(),
-    ))));
+    let done = vm.reduce(ExchangeIntent::Finished(Ok(None)));
     assert_eq!(
         done,
         [ExchangeEffect::Notify(ExchangeNotice::Exported {
@@ -75,7 +73,7 @@ fn toml_export_picks_a_save_path_then_exports_and_offers_the_folder() {
 
 #[test]
 fn community_export_suggests_classics_json_name() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     let effects = start(&mut vm, ExchangeAction::ExportCommunity, Some("  ***  "));
     let ExchangeEffect::PickFile(spec) = &effects[0] else {
         panic!("{effects:?}");
@@ -87,7 +85,7 @@ fn community_export_suggests_classics_json_name() {
         }
     );
     vm.reduce(ExchangeIntent::Picked(
-        "/tmp/x.json".into(),
+        PathBuf::from("/tmp/x.json"),
         SaveMode::CreateNew,
     ));
     assert_eq!(
@@ -114,7 +112,7 @@ fn suggested_names_match_classic() {
 
 #[test]
 fn a_cancelled_pick_ends_the_flow_quietly() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     start(&mut vm, ExchangeAction::ImportLegacy, None);
     assert!(vm.reduce(ExchangeIntent::PickCancelled).is_empty());
     assert_eq!(vm.busy(), None);
@@ -123,7 +121,7 @@ fn a_cancelled_pick_ends_the_flow_quietly() {
 
 #[test]
 fn only_one_action_runs_at_a_time() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     start(&mut vm, ExchangeAction::ExportToml, Some("a"));
     assert!(start(&mut vm, ExchangeAction::MarkKnownGood, Some("a")).is_empty());
     assert!(start(&mut vm, ExchangeAction::ExportToml, Some("a")).is_empty());
@@ -132,7 +130,7 @@ fn only_one_action_runs_at_a_time() {
 
 #[test]
 fn legacy_import_previews_reviews_then_imports() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     let effects = start(&mut vm, ExchangeAction::ImportLegacy, None);
     assert!(matches!(
         &effects[..],
@@ -168,7 +166,7 @@ fn legacy_import_previews_reviews_then_imports() {
 
 #[test]
 fn legacy_import_stops_on_a_taken_name_a_declined_review_or_a_bad_file() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     start(&mut vm, ExchangeAction::ImportLegacy, None);
     vm.reduce(ExchangeIntent::Picked(
         review(true).path,
@@ -210,7 +208,7 @@ fn legacy_import_stops_on_a_taken_name_a_declined_review_or_a_bad_file() {
 
 #[test]
 fn known_good_runs_at_once_and_is_disabled_without_metadata_with_classic_text() {
-    let mut vm = ProfileExchange::new(true);
+    let mut vm = ProfileExchange::<PathBuf>::new(true);
     assert_eq!(
         start(&mut vm, ExchangeAction::MarkKnownGood, Some("game")),
         [ExchangeEffect::MarkKnownGood {
@@ -223,7 +221,7 @@ fn known_good_runs_at_once_and_is_disabled_without_metadata_with_classic_text() 
     };
     assert_eq!(notice.title(), "‘game’ marked known-good");
 
-    let mut vm = ProfileExchange::new(false);
+    let mut vm = ProfileExchange::<PathBuf>::new(false);
     assert_eq!(
         vm.disabled_reason(ExchangeAction::MarkKnownGood, true),
         Some(KNOWN_GOOD_UNAVAILABLE)
@@ -239,7 +237,7 @@ fn known_good_runs_at_once_and_is_disabled_without_metadata_with_classic_text() 
 
 #[test]
 fn profile_actions_need_a_saved_profile() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     for action in [
         ExchangeAction::ExportToml,
         ExchangeAction::ExportCommunity,
@@ -252,21 +250,24 @@ fn profile_actions_need_a_saved_profile() {
 
 #[test]
 fn stray_results_are_ignored_when_idle() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     assert!(vm
-        .reduce(ExchangeIntent::Picked("/x".into(), SaveMode::CreateNew))
+        .reduce(ExchangeIntent::Picked(
+            PathBuf::from("/x"),
+            SaveMode::CreateNew
+        ))
         .is_empty());
     assert!(vm.reduce(ExchangeIntent::Finished(Ok(None))).is_empty());
     assert!(vm.reduce(ExchangeIntent::LegacyReviewed(true)).is_empty());
     assert!(vm
         .reduce(ExchangeIntent::LegacyPreviewed(Ok(review(false))))
         .is_empty());
-    assert_eq!(vm, ProfileExchange::default());
+    assert_eq!(vm, ProfileExchange::<PathBuf>::default());
 }
 
 #[test]
 fn a_stray_pick_cancel_never_ends_a_known_good_flow() {
-    let mut vm = ProfileExchange::default();
+    let mut vm = ProfileExchange::<PathBuf>::default();
     start(&mut vm, ExchangeAction::MarkKnownGood, Some("game"));
     assert!(vm.reduce(ExchangeIntent::PickCancelled).is_empty());
     assert_eq!(vm.busy(), Some(ExchangeAction::MarkKnownGood));

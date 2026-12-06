@@ -106,13 +106,13 @@ pub struct LegacyReview {
 
 /// What finished, for the toast.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExchangeNotice {
+pub enum ExchangeNotice<P = PathBuf> {
     /// A file was written; offer "Open folder".
     Exported {
         /// Which export.
         action: ExchangeAction,
         /// The file written.
-        path: PathBuf,
+        path: P,
     },
     /// A legacy profile was imported and should open in the editor.
     Imported {
@@ -138,7 +138,7 @@ pub enum ExchangeNotice {
     },
 }
 
-impl ExchangeNotice {
+impl<P> ExchangeNotice<P> {
     /// Toast title.
     pub fn title(&self) -> String {
         match self {
@@ -168,7 +168,7 @@ impl ExchangeNotice {
 
 /// User actions and service results.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ExchangeIntent {
+pub enum ExchangeIntent<P = PathBuf> {
     /// Start `action` on the open saved profile (`None`: no saved profile).
     Start {
         /// The action.
@@ -176,32 +176,31 @@ pub enum ExchangeIntent {
         /// The open saved profile.
         profile: Option<String>,
     },
-    /// The dialog returned a host path and its replacement permission.
-    Picked(PathBuf, SaveMode),
+    /// The dialog returned a file selection and its replacement permission.
+    Picked(P, SaveMode),
     /// The dialog was closed (or could not resolve a path).
     PickCancelled,
     /// Result of [`ExchangeEffect::PreviewLegacy`].
     LegacyPreviewed(Result<LegacyReview, ServiceError>),
     /// The review dialog was answered.
     LegacyReviewed(bool),
-    /// Result of the service call; `Ok` carries the written path (exports)
-    /// or the new profile name (import), unused for known-good.
+    /// Result of the service call. Import returns the new profile name.
     Finished(Result<Option<String>, ServiceError>),
 }
 
 /// Work the host runs, as data.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExchangeEffect {
+pub enum ExchangeEffect<P = PathBuf> {
     /// Show a file dialog; answer with `Picked` or `PickCancelled`.
     PickFile(PickSpec),
     /// Read and convert the legacy file without writing.
-    PreviewLegacy(PathBuf),
+    PreviewLegacy(P),
     /// Show the review; answer with `LegacyReviewed`.
     ReviewLegacy(LegacyReview),
     /// Import the legacy file through `ProfileWriter`, as reviewed.
     ImportLegacy {
         /// The file picked.
-        path: PathBuf,
+        path: P,
         /// From the review; a changed file is refused.
         fingerprint: u64,
     },
@@ -209,8 +208,8 @@ pub enum ExchangeEffect {
     ExportToml {
         /// Saved profile name.
         profile: String,
-        /// Host path picked.
-        path: PathBuf,
+        /// File selection.
+        path: P,
         /// Whether an existing file can be replaced.
         mode: SaveMode,
     },
@@ -218,8 +217,8 @@ pub enum ExchangeEffect {
     ExportCommunity {
         /// Saved profile name.
         profile: String,
-        /// Host path picked.
-        path: PathBuf,
+        /// File selection.
+        path: P,
         /// Whether an existing file can be replaced.
         mode: SaveMode,
     },
@@ -229,34 +228,35 @@ pub enum ExchangeEffect {
         profile: String,
     },
     /// Show `notice` (toast; `Imported` also opens the profile).
-    Notify(ExchangeNotice),
+    Notify(ExchangeNotice<P>),
 }
 
 /// The flow in progress.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Flow {
+struct Flow<P> {
     action: ExchangeAction,
     profile: Option<String>,
     /// Set once the file is chosen.
-    path: Option<PathBuf>,
+    path: Option<P>,
     /// The reviewed legacy file's fingerprint.
     fingerprint: Option<u64>,
 }
 
-/// The exchange actions' state. See the module docs.
+/// The exchange actions' state. The picker supplies a file selection of type
+/// `P`, which the model carries without interpreting its paths.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProfileExchange {
-    flow: Option<Flow>,
+pub struct ProfileExchange<P = PathBuf> {
+    flow: Option<Flow<P>>,
     metadata_available: bool,
 }
 
-impl Default for ProfileExchange {
+impl<P: Clone> Default for ProfileExchange<P> {
     fn default() -> Self {
         Self::new(true)
     }
 }
 
-impl ProfileExchange {
+impl<P: Clone> ProfileExchange<P> {
     /// Idle, with the metadata store `metadata_available`.
     pub fn new(metadata_available: bool) -> Self {
         Self {
@@ -295,7 +295,7 @@ impl ProfileExchange {
         }
     }
 
-    fn start(&mut self, action: ExchangeAction, profile: Option<String>) -> Vec<ExchangeEffect> {
+    fn start(&mut self, action: ExchangeAction, profile: Option<String>) -> Vec<ExchangeEffect<P>> {
         let profile = profile.filter(|name| !name.trim().is_empty());
         if self.flow.is_some() || self.disabled_reason(action, profile.is_some()).is_some() {
             return Vec::new();
@@ -337,7 +337,7 @@ impl ProfileExchange {
         vec![effect]
     }
 
-    fn picked(&mut self, path: PathBuf, mode: SaveMode) -> Vec<ExchangeEffect> {
+    fn picked(&mut self, path: P, mode: SaveMode) -> Vec<ExchangeEffect<P>> {
         let Some(flow) = self.flow.as_mut().filter(|flow| flow.path.is_none()) else {
             return Vec::new();
         };
@@ -362,12 +362,12 @@ impl ProfileExchange {
         vec![effect]
     }
 
-    fn finish(&mut self, notice: ExchangeNotice) -> Vec<ExchangeEffect> {
+    fn finish(&mut self, notice: ExchangeNotice<P>) -> Vec<ExchangeEffect<P>> {
         self.flow = None;
         vec![ExchangeEffect::Notify(notice)]
     }
 
-    fn failed(&mut self, error: ServiceError) -> Vec<ExchangeEffect> {
+    fn failed(&mut self, error: ServiceError) -> Vec<ExchangeEffect<P>> {
         let Some(action) = self.busy() else {
             return Vec::new();
         };
@@ -377,7 +377,7 @@ impl ProfileExchange {
         })
     }
 
-    fn previewed(&mut self, review: Result<LegacyReview, ServiceError>) -> Vec<ExchangeEffect> {
+    fn previewed(&mut self, review: Result<LegacyReview, ServiceError>) -> Vec<ExchangeEffect<P>> {
         if self.busy() != Some(ExchangeAction::ImportLegacy) {
             return Vec::new();
         }
@@ -395,7 +395,7 @@ impl ProfileExchange {
         }
     }
 
-    fn reviewed(&mut self, confirmed: bool) -> Vec<ExchangeEffect> {
+    fn reviewed(&mut self, confirmed: bool) -> Vec<ExchangeEffect<P>> {
         let (path, fingerprint) = match &self.flow {
             Some(Flow {
                 action: ExchangeAction::ImportLegacy,
@@ -413,7 +413,7 @@ impl ProfileExchange {
         }
     }
 
-    fn finished(&mut self, result: Result<Option<String>, ServiceError>) -> Vec<ExchangeEffect> {
+    fn finished(&mut self, result: Result<Option<String>, ServiceError>) -> Vec<ExchangeEffect<P>> {
         let Some(flow) = self.flow.clone() else {
             return Vec::new();
         };
@@ -428,20 +428,22 @@ impl ProfileExchange {
             ExchangeAction::ImportLegacy => ExchangeNotice::Imported {
                 name: output.unwrap_or_default(),
             },
-            action => ExchangeNotice::Exported {
-                action,
-                path: output.map(PathBuf::from).or(flow.path).unwrap_or_default(),
-            },
+            action => {
+                let Some(path) = flow.path else {
+                    return Vec::new();
+                };
+                ExchangeNotice::Exported { action, path }
+            }
         };
         self.finish(notice)
     }
 }
 
-impl ViewModel for ProfileExchange {
-    type Intent = ExchangeIntent;
-    type Effect = ExchangeEffect;
+impl<P: Clone> ViewModel for ProfileExchange<P> {
+    type Intent = ExchangeIntent<P>;
+    type Effect = ExchangeEffect<P>;
 
-    fn reduce(&mut self, intent: ExchangeIntent) -> Vec<ExchangeEffect> {
+    fn reduce(&mut self, intent: ExchangeIntent<P>) -> Vec<ExchangeEffect<P>> {
         match intent {
             ExchangeIntent::Start { action, profile } => self.start(action, profile),
             ExchangeIntent::Picked(path, mode) => self.picked(path, mode),

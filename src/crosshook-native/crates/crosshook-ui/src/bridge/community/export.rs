@@ -5,7 +5,7 @@ use crosshook_view_model::file_dialog::SaveMode;
 use crosshook_view_model::ServiceError;
 
 use super::{AppCommunity, LocalFuture};
-use crate::bridge::file_dialogs;
+use crate::bridge::{file_dialogs, PickedFile};
 use crate::platform::dialogs::FileDialogs;
 
 impl AppCommunity {
@@ -27,7 +27,7 @@ impl AppCommunity {
     pub fn export_community_profile(
         &self,
         profile: String,
-        path: PathBuf,
+        path: PickedFile,
         mode: SaveMode,
     ) -> LocalFuture<Result<PathBuf, ServiceError>> {
         let app = self.0.app().clone();

@@ -683,7 +683,10 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   crate and version gpui links; no gtk3/glib and no `rfd`, GitHub #26). Every picked path goes
   through core's `resolve_picked_host_path_default`, so a Flatpak document-portal or
   `/run/host` path reaches `on_done` as a host path; a pick that does not resolve shows an
-  error toast instead. Picks and typed paths are pushed to the request's recent-files list only once they are handed to `on_done`
+  error toast instead. Profile exchange uses `dialogs::choose_with_access`, which also
+  retains the document-portal grant for reading or writing the selected file. The
+  host path stays available for export checks and toast text.
+  Picks and typed paths are pushed to the request's recent-files list as host paths only once they are handed to `on_done`
   (`recent.toml`, format unchanged).
 - **Missing portal:** when the portal is missing or fails, an error toast and a typed-path
   dialog appear. The typed path must be absolute and canonical (no `.`, `..` or repeated slashes, which would dodge the document-portal rules), free of control characters, at most 4096

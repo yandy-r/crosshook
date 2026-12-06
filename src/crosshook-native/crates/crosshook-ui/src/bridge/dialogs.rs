@@ -26,6 +26,8 @@ use crosshook_core::platform::{
 };
 use crosshook_view_model::file_dialog::TypedPath;
 
+pub use crosshook_app::services::ExchangeFile as PickedFile;
+
 use super::portal_parent::{parent_for_active_window, ParentWindow};
 use super::portals::{AshpdPortals, FilePortal, PortalError, PortalPick, SendFuture, UriOpener};
 use super::{LocalFuture, Session};
@@ -148,7 +150,8 @@ pub(crate) async fn remember_with(recents: &dyn RecentSink, list: RecentList, pa
     }
 }
 
-/// Shows the portal dialog and resolves every pick to a host path. Any pick
+/// Shows the portal dialog and resolves every pick to a host path, retaining
+/// its document-portal path when the sandbox has a separate grant. Any pick
 /// that is not canonical or does not resolve fails the whole pick
 /// ([`PickOutcome::Unresolved`]). Nothing is remembered here: the caller
 /// does that once the paths are accepted ([`FileDialogs::remember`]).
@@ -180,8 +183,8 @@ pub(crate) async fn pick_with(
             tracing::warn!("picked path is not canonical");
             return PickOutcome::Unresolved;
         }
-        match resolve_picked_host_path_default(path).await {
-            Ok(host) => resolved.push(host),
+        match PickedFile::resolve_pick(path).await {
+            Ok(pick) => resolved.push(pick),
             Err(error) => {
                 tracing::warn!(%error, "picked path does not resolve to a host path");
                 return PickOutcome::Unresolved;

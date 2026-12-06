@@ -201,7 +201,7 @@ struct FakeDialogs(Shared);
 impl FileDialogs for FakeDialogs {
     fn pick(&self, _: FileDialogRequest, _: &mut App) -> LocalFuture<PickOutcome> {
         let outcome = match self.0.borrow().pick.clone() {
-            Some(path) => PickOutcome::Picked(vec![path]),
+            Some(path) => PickOutcome::Picked(vec![path.into()]),
             None => PickOutcome::Cancelled,
         };
         Box::pin(ready(outcome))

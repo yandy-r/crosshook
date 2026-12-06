@@ -43,12 +43,12 @@ impl HeroScreen {
     /// The header button's label and busy flag: the embedded workspace's
     /// while it handles Mark Known-Good, otherwise the hero's own.
     pub fn known_good_state(&self, cx: &App) -> (&'static str, bool) {
-        let state = |model: &ProfileExchange| {
+        fn state<P: Clone>(model: &ProfileExchange<P>) -> (&'static str, bool) {
             (
                 model.label(ExchangeAction::MarkKnownGood),
                 model.busy().is_some(),
             )
-        };
+        }
         self.delegated_exchange(cx)
             .and_then(|workspace| workspace.read(cx).exchange().map(state))
             .unwrap_or_else(|| state(&self.exchange))

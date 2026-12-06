@@ -10,7 +10,7 @@ use gpui::App;
 
 use crate::bridge::LocalFuture;
 use crate::platform::dialogs::{
-    FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
+    FileDialogRequest, FileDialogs, PickOutcome, PickedFile, RecentList, TypedPathError,
 };
 
 #[derive(Default)]
@@ -26,7 +26,7 @@ impl ScriptedChooser {
         chooser
             .outcomes
             .borrow_mut()
-            .push_back(PickOutcome::Picked(vec![path.into()]));
+            .push_back(PickOutcome::Picked(vec![PickedFile::from(path.into())]));
         chooser
     }
 

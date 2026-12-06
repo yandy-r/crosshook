@@ -8,9 +8,9 @@
 //! `crosshook-core`). Nothing here links gtk3/glib or `rfd`: the FileChooser
 //! portal is the only native dialog (GitHub #26).
 //!
-//! Every picked or typed path a view receives is a host path: it went through
-//! core's `resolve_picked_host_path_default`, so a Flatpak
-//! document-portal or `/run/host` path never reaches a profile.
+//! Picks resolve to host paths for display, host tools and persistence.
+//! In-process exchange I/O can also use the document path granted by the
+//! picker. Typed paths use the resolved host path.
 //!
 //! Requests and outcomes are runtime-only; only the recent-files lists
 //! (`recent.toml`, unchanged format) persist.
@@ -23,8 +23,9 @@ use crosshook_view_model::file_dialog::TypedPath;
 use gpui::App;
 
 use crate::bridge::LocalFuture;
+pub use crate::bridge::PickedFile;
 
-pub use fallback::choose;
+pub use fallback::{choose, choose_with_access};
 
 const IMAGE_MIME_TYPES: &[&str] = &["image/png", "image/jpeg", "image/webp"];
 
@@ -230,8 +231,8 @@ pub enum PortalProblem {
 /// The result of [`FileDialogs::pick`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PickOutcome {
-    /// Host paths of the picked files or directory, in dialog order.
-    Picked(Vec<PathBuf>),
+    /// Picked files or directory, in dialog order.
+    Picked(Vec<PickedFile>),
     /// The user closed the dialog.
     Cancelled,
     /// The portal could not show the dialog; offer the typed-path fallback.

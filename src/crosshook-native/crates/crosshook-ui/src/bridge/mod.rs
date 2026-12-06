@@ -93,7 +93,7 @@ pub use controller_session::ControllerSession;
 pub use cover_art::AppCoverArt;
 pub use crash::{acknowledge_crash, export_diagnostics, install_crash_reporting, ExportedBundle};
 pub(crate) use crosshook_core::settings::PALETTE_RECENT_MAX;
-pub use dialogs::{external_links, file_dialogs};
+pub use dialogs::{external_links, file_dialogs, PickedFile};
 pub use discovery::{
     discovery_host, AppDiscovery, DiscoveryEffects, DiscoveryPort, DiscoverySettings,
 };

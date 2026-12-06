@@ -178,7 +178,7 @@ impl ExportPicker {
         let weak = cx.weak_entity();
         let dispatched = Rc::new(Cell::new(false));
         let picked = dispatched.clone();
-        let flow = dialogs::choose(
+        let flow = dialogs::choose_with_access(
             self.dialogs.clone(),
             &self.overlays,
             request,

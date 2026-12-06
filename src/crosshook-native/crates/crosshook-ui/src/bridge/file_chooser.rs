@@ -65,7 +65,7 @@ impl FileChooser for PortalFileChooser {
                 PickOutcome::Picked(paths) => paths
                     .into_iter()
                     .next()
-                    .and_then(|path| path.into_os_string().into_string().ok())
+                    .and_then(|path| path.into_host_path().into_os_string().into_string().ok())
                     .map(Some)
                     .ok_or_else(unresolved),
                 PickOutcome::Unresolved => Err(unresolved()),

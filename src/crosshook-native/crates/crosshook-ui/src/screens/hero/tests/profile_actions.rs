@@ -9,7 +9,7 @@ use gpui::App;
 
 use super::profile_navigation::{edit, open_editor_with};
 use super::*;
-use crate::bridge::ProfileExchangePort;
+use crate::bridge::{PickedFile, ProfileExchangePort};
 use crate::platform::dialogs::{
     FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
 };
@@ -29,29 +29,29 @@ impl ProfileExchangePort for Exchange {
         true
     }
 
-    fn preview_legacy(&self, _: PathBuf) -> LocalFuture<Result<LegacyReview, ServiceError>> {
+    fn preview_legacy(&self, _: PickedFile) -> LocalFuture<Result<LegacyReview, ServiceError>> {
         unreachable!("no legacy import in these tests")
     }
 
-    fn import_legacy(&self, _: PathBuf, _: u64) -> LocalFuture<Result<String, ServiceError>> {
+    fn import_legacy(&self, _: PickedFile, _: u64) -> LocalFuture<Result<String, ServiceError>> {
         unreachable!("no legacy import in these tests")
     }
 
     fn export_toml(
         &self,
         _: String,
-        _: PathBuf,
+        _: PickedFile,
         _: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+    ) -> LocalFuture<Result<(), ServiceError>> {
         unreachable!("no export in these tests")
     }
 
     fn export_community(
         &self,
         _: String,
-        _: PathBuf,
+        _: PickedFile,
         _: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+    ) -> LocalFuture<Result<(), ServiceError>> {
         unreachable!("no export in these tests")
     }
 
