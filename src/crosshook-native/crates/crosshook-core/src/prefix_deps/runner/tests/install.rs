@@ -1,11 +1,13 @@
 use std::fs;
-use std::path::Path;
 use std::process::ExitStatus;
 use std::time::Duration;
 
 use tempfile::tempdir;
 
-use super::{fake_proton, make_fake_binary, make_install_restore_binary, write_registry_fixture};
+use super::{
+    becomes_dead, fake_proton, make_fake_binary, make_install_restore_binary, proc_stat_after_comm,
+    record_pid_sh, wait_for_pid, write_registry_fixture, RecordedSleepCleanup,
+};
 use crate::prefix_deps::runner::restore::{
     restore_prefix_windows_version_with_timeout, RESTORE_TIMEOUT_SECS,
 };
@@ -171,8 +173,8 @@ async fn dropping_install_child_kills_lifecycle_bound_process() {
         tmp.path(),
         "winetricks",
         &format!(
-            "#!/bin/sh\nprintf '%s' \"$$\" > '{}'\nexec sleep 60\n",
-            pid_file.display()
+            "#!/bin/sh\n{}\nexec /bin/sleep 60\n",
+            record_pid_sh("$$", &pid_file)
         ),
     );
     let pfx = tmp.path().join("pfx");
@@ -188,28 +190,14 @@ async fn dropping_install_child_kills_lifecycle_bound_process() {
     )
     .unwrap()
     .into_parts();
+    let _cleanup = RecordedSleepCleanup(pid_file.clone());
     let child = command.spawn().unwrap();
 
-    let pid = tokio::time::timeout(Duration::from_secs(1), async {
-        loop {
-            if let Ok(raw) = fs::read_to_string(&pid_file) {
-                break raw.parse::<u32>().unwrap();
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("fake dependency process did not write its pid");
+    let pid = wait_for_pid(&pid_file);
 
     drop(child);
 
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while Path::new(&format!("/proc/{pid}")).exists() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("dependency process survived child drop");
+    assert!(becomes_dead(pid), "dependency process survived child drop");
 }
 
 #[tokio::test]
@@ -269,11 +257,9 @@ fn prepare_install_rejects_uninitialized_prefix() {
 /// Process group id of `pid`, read from field 5 of `/proc/<pid>/stat`.
 #[cfg(target_os = "linux")]
 fn process_group_of(pid: u32) -> u32 {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-    // `comm` (field 2) may contain spaces; fields after the closing paren are
-    // `state ppid pgrp ...`.
-    let after_comm = &stat[stat.rfind(')').unwrap() + 1..];
-    after_comm
+    let pid = nix::unistd::Pid::from_raw(i32::try_from(pid).unwrap());
+    proc_stat_after_comm(pid)
+        .expect("process is running")
         .split_whitespace()
         .nth(2)
         .unwrap()

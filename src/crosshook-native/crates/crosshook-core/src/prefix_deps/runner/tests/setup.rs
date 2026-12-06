@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tempfile::{tempdir, TempDir};
 
-use super::make_fake_binary;
+use super::{make_fake_binary, pin_path_sh};
 use crate::prefix_deps::runner::bounded::{Limits, DRAIN_GRACE};
 use crate::prefix_deps::runner::setup::setup_prefix_with_limits;
 use crate::prefix_deps::runner::{repair_sets_up_prefix, ProtonBuild, ProtonBuildSource};
@@ -35,7 +35,8 @@ impl Fixture {
             &build,
             "proton",
             &format!(
-                "#!/bin/sh\nprintf '%s %s\\n' \"$*\" \"$STEAM_COMPAT_DATA_PATH\" >> \"$(dirname \"$0\")/calls\"\n{body}\n"
+                "#!/bin/sh\n{}\nprintf '%s %s\\n' \"$*\" \"$STEAM_COMPAT_DATA_PATH\" >> \"$(dirname \"$0\")/calls\"\n{body}\n",
+                pin_path_sh()
             ),
         );
         Self {
