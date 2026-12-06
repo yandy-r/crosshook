@@ -10,6 +10,7 @@ use crosshook_view_model::library::collection_view::{
     count_line, empty_text, filter_members, CollectionMember,
 };
 use crosshook_view_model::library::collections::CollectionRow;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, Role, Zone};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::overlay::{ConfirmSpec, DialogRole, DismissPolicy, ModalId, ModalSpec};
@@ -18,7 +19,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    Styled as _,
 };
 
 mod defaults;
@@ -269,17 +270,20 @@ impl Shell {
                     },
                     _ => body.push(dialogs::paragraph(&theme, "Loading members…")),
                 }
-                for error in [members_error, error].into_iter().flatten() {
+                for (index, error) in [members_error, error].into_iter().flatten().enumerate() {
+                    let error = one_line(&error, 200);
+                    let id = format!("collections.view.error.{index}");
+                    let selector = id.clone();
                     body.push(
-                        styles::text(&theme, TextRole::Body)
-                            .apply(
-                                div()
-                                    .id("collections.view.error")
-                                    .role(gpui::Role::Alert)
-                                    .debug_selector(|| "collections.view.error".into()),
+                        Region::Alert
+                            .named(
+                                styles::text(&theme, TextRole::Body)
+                                    .apply(div().id(id).debug_selector(move || selector.clone()))
+                                    .text_color(theme.color(ColorToken::Danger))
+                                    .child(error.clone()),
+                                error,
+                                cx,
                             )
-                            .text_color(theme.color(ColorToken::Danger))
-                            .child(one_line(&error, 200))
                             .into_any_element(),
                     );
                 }

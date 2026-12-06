@@ -75,15 +75,20 @@ impl HistoryPanel {
         let rows = match &self.revisions {
             None => return notice("Loading revision history…"),
             Some(Err(error)) if error.kind == ServiceErrorKind::Unavailable => {
-                return div().id("config-history.unavailable")
-                    .debug_selector(|| "config-history.unavailable".to_owned()).role(gpui::Role::Alert)
-                    .child("Configuration history is unavailable because the metadata store is inaccessible. Profile editing is still available.")
+                const MESSAGE: &str = "Configuration history is unavailable because the metadata store is inaccessible. Profile editing is still available.";
+                let line = div()
+                    .id("config-history.unavailable")
+                    .debug_selector(|| "config-history.unavailable".to_owned())
+                    .child(MESSAGE);
+                return crosshook_widgets::a11y::Region::Alert
+                    .named(line, MESSAGE, cx)
                     .into_any_element();
             }
             Some(Err(_)) => {
                 return alert(
                     "config-history.list-error",
                     "Could not load configuration history.",
+                    cx,
                 );
             }
             Some(Ok(rows)) if rows.is_empty() => {
@@ -264,19 +269,22 @@ impl HistoryPanel {
                 children.push(alert(
                     "config-history.diff-error",
                     "Could not compare this revision.",
+                    cx,
                 ));
                 return children;
             }
             Some(Ok(data)) => data.clone(),
         };
         if data.truncated {
+            const MESSAGE: &str = "Diff truncated. Some changes are omitted.";
+            let line = div()
+                .id("config-history.truncated")
+                .debug_selector(|| "config-history.truncated".to_owned())
+                .text_color(theme.color(ColorToken::Warning))
+                .child(MESSAGE);
             children.push(
-                div()
-                    .id("config-history.truncated")
-                    .debug_selector(|| "config-history.truncated".to_owned())
-                    .role(gpui::Role::Alert)
-                    .text_color(theme.color(ColorToken::Warning))
-                    .child("Diff truncated. Some changes are omitted.")
+                crosshook_widgets::a11y::Region::Alert
+                    .named(line, MESSAGE, cx)
                     .into_any_element(),
             );
         }
@@ -408,11 +416,10 @@ fn notice(text: impl Into<gpui::SharedString>) -> AnyElement {
     div().child(text.into()).into_any_element()
 }
 
-fn alert(id: &'static str, text: &'static str) -> AnyElement {
-    div()
-        .id(id)
-        .role(gpui::Role::Alert)
-        .child(text)
+fn alert(id: &'static str, text: &'static str, cx: &App) -> AnyElement {
+    let line = div().id(id).child(text);
+    crosshook_widgets::a11y::Region::Alert
+        .named(line, text, cx)
         .into_any_element()
 }
 

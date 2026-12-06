@@ -2,6 +2,7 @@
 
 use crosshook_view_model::launch::{DependencyState, RestoreState};
 use crosshook_view_model::prefix_deps::Action;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::parts::observed;
 use crosshook_widgets::r#virtual::LogView;
@@ -41,7 +42,7 @@ pub(super) struct Panel<'a> {
     pub(super) theme: &'a Theme,
     focus: &'a mut FocusLayer,
     window: &'a mut Window,
-    cx: &'a mut App,
+    pub(super) cx: &'a mut App,
 }
 
 impl Panel<'_> {
@@ -104,10 +105,14 @@ impl Panel<'_> {
         }
         let model = &self.panel.read(self.cx).model;
         if let Some(error) = model.error() {
+            let error = error.to_owned();
             root = root.child(
-                self.message(error.to_owned(), ColorToken::Danger)
-                    .id("prefix-deps.error")
-                    .role(gpui::Role::Alert),
+                Region::Alert.named(
+                    self.message(error.clone(), ColorToken::Danger)
+                        .id("prefix-deps.error"),
+                    error,
+                    self.cx,
+                ),
             );
         }
         if let Some(done) = model.completion() {

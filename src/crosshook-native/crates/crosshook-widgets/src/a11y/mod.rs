@@ -26,6 +26,7 @@ pub mod audit;
 pub mod expanded;
 pub mod live;
 mod log;
+mod region;
 pub(crate) mod state;
 
 #[cfg(any(test, feature = "gallery"))]
@@ -41,4 +42,5 @@ pub use live::{LiveConfig, LiveMessage, Outcome};
 #[cfg(any(test, feature = "gallery"))]
 pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
+pub use region::Region;
 pub use state::{with_disabled, A11yState, Range};

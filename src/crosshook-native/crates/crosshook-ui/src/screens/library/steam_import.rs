@@ -16,6 +16,7 @@ use crosshook_view_model::library::steam_import::{
     SteamImportEffect, SteamImportIntent, SteamImportModel, SteamImportStage, SCANNING_TEXT, TITLE,
 };
 use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::overlay::{
     Announcer, DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec, Politeness,
@@ -465,14 +466,6 @@ pub(super) fn status_node(
     cx: &App,
 ) -> Stateful<gpui::Div> {
     let text = text.into();
-    let element = div()
-        .id(id)
-        .role(gpui::Role::Status)
-        .aria_label(text.clone())
-        .child(text);
-    #[cfg(any(test, feature = "test-support"))]
-    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = cx;
-    element
+    let element = div().id(id).child(text.clone());
+    Region::Status.named(element, text, cx)
 }

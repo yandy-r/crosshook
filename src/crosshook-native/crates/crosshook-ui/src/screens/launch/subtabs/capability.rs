@@ -192,7 +192,7 @@ pub(super) fn banner(
             .debug_selector(move || selector.clone())
             .child(if gate.unavailable {
                 // Classic's `role="alert"` while unavailable, else `"note"`.
-                section::alert_banner(theme, ElementId::Name(id.into()), rationale, tone)
+                section::alert_banner(theme, ElementId::Name(id.into()), rationale, tone, cx)
             } else {
                 section::banner(theme, ElementId::Name(id.into()), rationale, tone)
             })

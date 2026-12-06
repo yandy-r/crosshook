@@ -1,6 +1,7 @@
 //! The install review modal's rendering (Classic `ProfileReviewModal`).
 
 use super::*;
+use crosshook_widgets::a11y::Region;
 
 /// The modal's content, rebuilt every frame from the session.
 pub(super) fn review_content(
@@ -335,14 +336,15 @@ fn build_body(
     body.extend(sections);
     if let Some(error) = &shown.save_error {
         body.push(
-            styles::text(theme, TextRole::Body)
-                .apply(
-                    div()
-                        .id("install.review.save-error")
-                        .role(gpui::Role::Alert),
+            Region::Alert
+                .named(
+                    styles::text(theme, TextRole::Body)
+                        .apply(div().id("install.review.save-error"))
+                        .text_color(theme.color(ColorToken::Danger))
+                        .child(error.clone()),
+                    error.clone(),
+                    cx,
                 )
-                .text_color(theme.color(ColorToken::Danger))
-                .child(error.clone())
                 .into_any_element(),
         );
     }

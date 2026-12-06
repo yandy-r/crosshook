@@ -116,12 +116,10 @@ fn section_build(
             let message = format!(
                 "Settings could not be loaded: {error}. Showing defaults; the file was not changed."
             );
-            col = col.child(observed(
-                banner(theme, Icon::TriangleAlert, message.clone())
-                    .id("settings.load-error")
-                    .role(gpui::Role::Alert)
-                    .aria_label(message),
-            ));
+            let alert =
+                banner(theme, Icon::TriangleAlert, message.clone()).id("settings.load-error");
+            let alert = crosshook_widgets::a11y::Region::Alert.named(alert, message, cx);
+            col = col.child(observed(alert));
         }
         if view.vm.restart_needed() {
             let restart = view.restart.clone();

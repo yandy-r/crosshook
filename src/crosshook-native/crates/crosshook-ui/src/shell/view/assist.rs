@@ -22,7 +22,7 @@ use crosshook_widgets::theme::styles::{self, SurfaceKind, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, px, AnyElement, App, Div, FontWeight, InteractiveElement as _, MouseButton,
-    ParentElement as _, Styled as _, Window,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::Shell;
@@ -69,22 +69,29 @@ pub(super) fn skip_link_anchor(link: AnyElement) -> Div {
 /// window's top-left corner, painted above the regions. Clicking it skips to content too.
 pub(super) fn skip_link_pill(shell: &Shell, theme: &Theme) -> Div {
     let me = shell.me.clone();
+    let skip = move |window: &mut Window, cx: &mut App| {
+        me.update(cx, |shell, cx| shell.skip_to_content(window, cx))
+            .ok();
+    };
+    let click = skip.clone();
     div()
         .absolute()
         .left(theme.scaled(12.0))
         .top(theme.scaled(12.0))
         .child(
             styles::surface(theme, SurfaceKind::Elevated)
-                .apply(div())
+                .apply(div().id("shell.skip-link-pill"))
+                .role(gpui::Role::Link)
+                .aria_label(SKIP_LINK_LABEL)
                 .px(theme.spacing(16.0))
                 .py(theme.spacing(8.0))
                 .rounded(theme.scaled(999.0))
                 .border_2()
                 .border_color(theme.color(ColorToken::AccentStrong))
                 .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    me.update(cx, |shell, cx| shell.skip_to_content(window, cx))
-                        .ok();
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| skip(window, cx))
+                .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+                    click(window, cx);
                 })
                 .child(
                     styles::text(theme, TextRole::Body)

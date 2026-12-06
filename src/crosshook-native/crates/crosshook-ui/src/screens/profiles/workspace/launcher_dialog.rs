@@ -171,10 +171,10 @@ fn main_content(
         }
     }
     if let Some(message) = model.message() {
-        body.push(line(&theme, Tone::Success, message, "launcher.message"));
+        body.push(line(&theme, Tone::Success, message, "launcher.message", cx));
     }
     if let Some(error) = model.error() {
-        body.push(line(&theme, Tone::Danger, error, "launcher.error"));
+        body.push(line(&theme, Tone::Danger, error, "launcher.error", cx));
     }
     if let Some(result) = model.result() {
         body.push(
@@ -198,7 +198,7 @@ fn main_content(
     }
     if let Some(context) = model.context() {
         let kind = context.status.kind();
-        body.push(status_row(&theme, kind));
+        body.push(status_row(&theme, kind, cx));
         if kind == StatusKind::Stale {
             body.push(dialogs::paragraph(
                 &theme,
@@ -338,24 +338,32 @@ fn name_field(
         .into_any_element()
 }
 
-fn line(theme: &Theme, tone: Tone, text: &str, id: &'static str) -> AnyElement {
-    styles::tone(theme, tone)
+fn line(theme: &Theme, tone: Tone, text: &str, id: &'static str, cx: &App) -> AnyElement {
+    let text = crosshook_widgets::text::sanitize(
+        text,
+        400,
+        if tone == Tone::Danger {
+            "Launcher export failed."
+        } else {
+            "Launcher export complete."
+        },
+    );
+    let line = styles::tone(theme, tone)
         .apply(styles::text(theme, TextRole::Body).apply(div()))
         .id(id)
-        .role(if tone == Tone::Danger {
-            gpui::Role::Alert
-        } else {
-            gpui::Role::Status
-        })
-        .aria_label(SharedString::from(text.to_owned()))
         .border(theme.scaled(1.0))
         .rounded(theme.length(LengthToken::RadiusMd))
         .p(theme.spacing(8.0))
-        .child(SharedString::from(one_line(text, 400)))
-        .into_any_element()
+        .child(SharedString::from(text.clone()));
+    let region = if tone == Tone::Danger {
+        crosshook_widgets::a11y::Region::Alert
+    } else {
+        crosshook_widgets::a11y::Region::Status
+    };
+    region.named(line, text, cx).into_any_element()
 }
 
-fn status_row(theme: &Theme, kind: StatusKind) -> AnyElement {
+fn status_row(theme: &Theme, kind: StatusKind, cx: &App) -> AnyElement {
     let tone = match kind {
         StatusKind::Exported => Tone::Success,
         StatusKind::NotExported => Tone::Neutral,
@@ -368,14 +376,9 @@ fn status_row(theme: &Theme, kind: StatusKind) -> AnyElement {
         .px(theme.spacing(8.0))
         .py(theme.spacing(2.0))
         .child(kind.label());
-    div()
+    let name = format!("{}: {}", kind.label(), kind.message());
+    let row = div()
         .id("launcher.status")
-        .role(gpui::Role::Status)
-        .aria_label(SharedString::from(format!(
-            "{}: {}",
-            kind.label(),
-            kind.message()
-        )))
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
@@ -384,7 +387,9 @@ fn status_row(theme: &Theme, kind: StatusKind) -> AnyElement {
             styles::text(theme, TextRole::Body)
                 .apply(div())
                 .child(kind.message()),
-        )
+        );
+    crosshook_widgets::a11y::Region::Status
+        .named(row, name, cx)
         .into_any_element()
 }
 

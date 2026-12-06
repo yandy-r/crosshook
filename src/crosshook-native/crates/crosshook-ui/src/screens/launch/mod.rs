@@ -350,15 +350,19 @@ impl Render for LaunchPanel {
             return body;
         }
         let toggle_entity = entity.clone();
+        let detail_open = self.detail_open;
         body = body.child(detail::toggle(
             &theme,
             self.detail.as_ref(),
-            self.detail_open,
+            detail_open,
             move |face, enabled| {
                 if !enabled {
                     return face.into_any_element();
                 }
-                face.on_click(move |_, _, cx| toggle_entity.update(cx, Self::toggle_detail))
+                face.role(gpui::Role::Button)
+                    .aria_label("Pipeline details")
+                    .aria_expanded(detail_open)
+                    .on_click(move |_, _, cx| toggle_entity.update(cx, Self::toggle_detail))
                     .into_any_element()
             },
         ));
@@ -369,10 +373,12 @@ impl Render for LaunchPanel {
                 self.copy_status.as_deref(),
                 |index, face| {
                     let entity = entity.clone();
-                    face.on_click(move |_, _, cx| {
-                        entity.update(cx, |panel, cx| panel.copy_group(index, cx));
-                    })
-                    .into_any_element()
+                    face.role(gpui::Role::Button)
+                        .aria_label(format!("Copy {} variables", model.groups[index].label))
+                        .on_click(move |_, _, cx| {
+                            entity.update(cx, |panel, cx| panel.copy_group(index, cx));
+                        })
+                        .into_any_element()
                 },
             ));
         }

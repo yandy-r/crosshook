@@ -28,8 +28,8 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, AppContext as _, Context, Entity,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString, Styled as _,
+    WeakEntity, Window,
 };
 
 use super::InstallScreen;

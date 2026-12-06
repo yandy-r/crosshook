@@ -5,6 +5,7 @@
 use crosshook_view_model::install::{
     LutrisImportIntent, LutrisImportModel, LutrisImportStage, LutrisProgressBar,
 };
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalCx, ModalSpec};
 use crosshook_widgets::text::one_line;
@@ -120,8 +121,8 @@ fn content(
         id.as_str().starts_with(&prefix)
     });
     let body = match model.stage() {
-        LutrisImportStage::Importing => importing(&theme, &model),
-        LutrisImportStage::Results => results(&theme, &model),
+        LutrisImportStage::Importing => importing(&theme, &model, cx),
+        LutrisImportStage::Results => results(&theme, &model, cx),
         _ => lutris_rows::selection(weak, &model, mcx, focus, window, cx),
     };
     let body = div()
@@ -221,7 +222,7 @@ fn content(
         .into_any_element()
 }
 
-fn importing(theme: &Theme, model: &LutrisImportModel) -> AnyElement {
+fn importing(theme: &Theme, model: &LutrisImportModel, cx: &App) -> AnyElement {
     let progress = model.progress();
     let message = progress
         .and_then(|progress| progress.message.as_deref())
@@ -236,16 +237,20 @@ fn importing(theme: &Theme, model: &LutrisImportModel) -> AnyElement {
         LutrisProgressBar::Indeterminate => 0.35,
         LutrisProgressBar::Determinate(percent) => f32::from(percent) / 100.0,
     };
+    let importing = model.importing_text();
     div()
         .flex()
         .flex_col()
         .gap(theme.spacing(12.0))
         .py(theme.spacing(8.0))
         .child(
-            div()
-                .id("install.lutris.importing")
-                .role(gpui::Role::Status)
-                .child(model.importing_text()),
+            Region::Status.named(
+                div()
+                    .id("install.lutris.importing")
+                    .child(importing.clone()),
+                importing,
+                cx,
+            ),
         )
         .child(
             styles::text(theme, TextRole::Muted)
@@ -279,49 +284,60 @@ fn failure_alert_id(index: usize) -> ElementId {
     ElementId::Name(format!("install.lutris.failure.{index}").into())
 }
 
-fn results(theme: &Theme, model: &LutrisImportModel) -> AnyElement {
+fn results(theme: &Theme, model: &LutrisImportModel, cx: &App) -> AnyElement {
     let Some(summary) = model.summary().cloned() else {
         return div().into_any_element();
     };
-    let mut out = div().flex().flex_col().gap(theme.spacing(10.0)).child(
-        div()
-            .id("install.lutris.results")
-            .role(gpui::Role::Status)
-            .flex()
-            .flex_wrap()
-            .gap(theme.spacing(8.0))
-            .child(
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .text_color(theme.color(ColorToken::Success))
-                    .child(format!("✓ {}", summary.headline)),
-            )
-            .children(summary.failed.map(|failed| {
-                styles::text(theme, TextRole::Body)
-                    .apply(div())
-                    .text_color(theme.color(ColorToken::Danger))
-                    .child(failed)
-            }))
-            .children(summary.skipped.map(|skipped| {
-                styles::text(theme, TextRole::Muted)
-                    .apply(div())
-                    .child(skipped)
-            })),
-    );
+    let headline = format!("✓ {}", summary.headline);
+    let result_label = [
+        Some(headline.as_str()),
+        summary.failed.as_deref(),
+        summary.skipped.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(". ");
+    let result = div()
+        .id("install.lutris.results")
+        .flex()
+        .flex_wrap()
+        .gap(theme.spacing(8.0))
+        .child(
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .text_color(theme.color(ColorToken::Success))
+                .child(headline),
+        )
+        .children(summary.failed.map(|failed| {
+            styles::text(theme, TextRole::Body)
+                .apply(div())
+                .text_color(theme.color(ColorToken::Danger))
+                .child(failed)
+        }))
+        .children(summary.skipped.map(|skipped| {
+            styles::text(theme, TextRole::Muted)
+                .apply(div())
+                .child(skipped)
+        }));
+    let mut out = div()
+        .flex()
+        .flex_col()
+        .gap(theme.spacing(10.0))
+        .child(Region::Status.named(result, result_label, cx));
     for (index, failure) in summary.failures.into_iter().enumerate() {
+        let failure_text = one_line(&format!("{}: {}", failure.game_name, failure.error), 240);
         out = out.child(
-            div()
-                .id(failure_alert_id(index))
-                .role(gpui::Role::Alert)
-                .child(
+            Region::Alert.named(
+                div().id(failure_alert_id(index)).child(
                     styles::text(theme, TextRole::Caption)
                         .apply(div())
                         .text_color(theme.color(ColorToken::Danger))
-                        .child(one_line(
-                            &format!("{}: {}", failure.game_name, failure.error),
-                            240,
-                        )),
+                        .child(failure_text.clone()),
                 ),
+                failure_text,
+                cx,
+            ),
         );
     }
     out.into_any_element()

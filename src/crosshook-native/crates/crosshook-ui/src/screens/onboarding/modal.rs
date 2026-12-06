@@ -230,7 +230,7 @@ fn content(
         .gap(theme.spacing(16.0))
         .p(theme.spacing(PADDING))
         .child(header)
-        .children(frame.banner.as_deref().map(|text| banner(&theme, text)))
+        .children(frame.banner.as_deref().map(|text| banner(&theme, text, cx)))
         .child(body)
         .children(hint)
         .child(footer)
@@ -255,15 +255,17 @@ fn land_on_first_field(
 }
 
 /// The error banner (Classic `role="alert"`).
-fn banner(theme: &Theme, text: &str) -> AnyElement {
-    styles::surface(theme, SurfaceKind::Inset)
+fn banner(theme: &Theme, text: &str, cx: &App) -> AnyElement {
+    let text = crosshook_widgets::text::sanitize(text, MAX_TEXT, "Setup could not continue.");
+    let banner = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
         .id("onboarding.banner")
-        .role(gpui::Role::Alert)
         .debug_selector(|| "onboarding.banner".into())
         .p(theme.spacing(12.0))
         .text_color(theme.color(ColorToken::Danger))
-        .child(crosshook_widgets::text::one_line(text, MAX_TEXT))
+        .child(text.clone());
+    crosshook_widgets::a11y::Region::Alert
+        .named(banner, text, cx)
         .into_any_element()
 }
 
@@ -353,12 +355,15 @@ fn load_failed(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let message = frame.load_failure.as_deref().unwrap_or_default();
+    let message = crosshook_widgets::text::sanitize(
+        frame.load_failure.as_deref().unwrap_or_default(),
+        MAX_LINE,
+        "Profile could not be loaded.",
+    );
     let retry = env.retry_load.clone();
-    styles::surface(theme, SurfaceKind::Inset)
+    let alert = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
         .id("onboarding.load-failed")
-        .role(gpui::Role::Alert)
         .debug_selector(|| "onboarding.load-failed".into())
         .p(theme.spacing(12.0))
         .flex()
@@ -367,7 +372,7 @@ fn load_failed(
         .child(
             div()
                 .text_color(theme.color(ColorToken::Danger))
-                .child(crosshook_widgets::text::one_line(message, MAX_LINE)),
+                .child(message.clone()),
         )
         .child(dialogs::button(
             mcx,
@@ -379,7 +384,9 @@ fn load_failed(
             move |window, cx| retry(window, cx),
             window,
             cx,
-        ))
+        ));
+    crosshook_widgets::a11y::Region::Alert
+        .named(alert, message, cx)
         .into_any_element()
 }
 

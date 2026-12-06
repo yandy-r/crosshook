@@ -8,6 +8,7 @@
 use std::rc::Rc;
 
 use crosshook_view_model::proton_manager::{CatalogVersion, ProtonManagerIntent};
+use crosshook_widgets::a11y::{with_disabled, Region};
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::r#virtual::{ItemContext, VirtualList};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
@@ -120,10 +121,12 @@ pub(super) fn build(
             .into_any_element()
     };
     let hint = (!can_install && !rows.is_empty()).then(|| {
-        muted(
-            theme,
-            "Install actions are disabled (see the notice above).",
-        )
+        let text = "Install actions are disabled (see the notice above).";
+        let message = Region::Status.named(div().id("proton-manager.install-disabled"), text, cx);
+        styles::text(theme, TextRole::Muted)
+            .apply(message)
+            .py(theme.spacing(8.0))
+            .child(text)
     });
     let body = div()
         .flex()
@@ -177,14 +180,14 @@ fn item(
     let enabled = row.installable && !row.installing;
     let target = screen.clone();
     let key = row.version.key.clone();
+    #[cfg(any(test, feature = "test-support"))]
+    let item_key = format!("{LIST_ID}.item.{}", ctx.index);
+    let install_id =
+        gpui::ElementId::NamedInteger("proton-manager.install".into(), ctx.index as u64);
     let install = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-        .apply(
-            div().id(gpui::ElementId::NamedInteger(
-                "proton-manager.install".into(),
-                ctx.index as u64,
-            )),
-            enabled,
-        )
+        .apply(div().id(install_id), enabled)
+        .role(gpui::Role::Button)
+        .aria_label(format!("{action_label} {tag}"))
         .flex_none()
         .flex()
         .items_center()
@@ -197,6 +200,16 @@ fn item(
             })
         })
         .child(action_label);
+    let install = with_disabled(install, !enabled);
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element_state(
+        format!("{item_key}.install"),
+        Some(item_key.clone()),
+        &install,
+        !enabled,
+        false,
+        cx,
+    );
     let info = div()
         .flex_1()
         .min_w_0()
@@ -263,7 +276,7 @@ fn item(
     let _ = cx;
     #[cfg(any(test, feature = "test-support"))]
     crosshook_widgets::a11y::snapshot::record_element(
-        format!("{LIST_ID}.item.{}", ctx.index),
+        item_key,
         Some(LIST_ID.to_owned()),
         &element,
         ctx.focused,

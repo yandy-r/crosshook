@@ -1,12 +1,13 @@
 //! Compact background protection status for Settings and launch surfaces.
 
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
-    div, AnyElement, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    div, AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _,
 };
 
 use BackgroundProtection::{Denied, Granted, NotApplicable, Pending, Unavailable};
@@ -26,6 +27,7 @@ pub(crate) fn indicator(
     id: impl Into<ElementId>,
     state: BackgroundProtection,
     theme: &Theme,
+    cx: &App,
 ) -> AnyElement {
     let (label, icon, color) = match state {
         Pending => ("Pending", Icon::Info, ColorToken::TextMuted),
@@ -34,10 +36,8 @@ pub(crate) fn indicator(
         Unavailable => ("Unavailable", Icon::TriangleAlert, ColorToken::Warning),
         NotApplicable => ("Not applicable", Icon::Info, ColorToken::TextMuted),
     };
-    let status = div()
-        .id(id)
-        .role(gpui::Role::Status)
-        .aria_label(format!("Background protection: {label}"))
+    let status = Region::Status
+        .named(div().id(id), format!("Background protection: {label}"), cx)
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))

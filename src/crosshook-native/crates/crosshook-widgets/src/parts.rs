@@ -14,6 +14,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use crate::a11y::Region;
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::text::one_line;
 use crate::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
@@ -41,22 +42,28 @@ pub fn text_line(theme: &Theme, role: TextRole, text: &str) -> gpui::Div {
 }
 
 /// A `Status` line (`role="status"` in Classic): announced politely, named by its text.
-pub fn status_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
-    let line = div()
-        .id(id)
-        .role(gpui::Role::Status)
-        .aria_label(text.to_owned())
+pub fn status_line(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    cx: &App,
+) -> AnyElement {
+    let line = Region::Status
+        .named(div().id(id), text.to_owned(), cx)
         .debug_selector(|| format!("status:{text}"))
         .child(text_line(theme, TextRole::Muted, text));
     observed(line)
 }
 
 /// A `role="alert"` message, drawn in the danger colour.
-pub fn alert_line(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str) -> AnyElement {
-    let line = div()
-        .id(id)
-        .role(gpui::Role::Alert)
-        .aria_label(text.to_owned())
+pub fn alert_line(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    text: &str,
+    cx: &App,
+) -> AnyElement {
+    let line = Region::Alert
+        .named(div().id(id), text.to_owned(), cx)
         .debug_selector(|| format!("alert:{text}"))
         .child(
             styles::text(theme, TextRole::Body)
@@ -157,7 +164,13 @@ pub fn button_face(
 
 /// A pill (Classic's status and option pills): `label` on `tone`, a `Status` node named by its
 /// text.
-pub fn pill(theme: &Theme, id: impl Into<gpui::ElementId>, label: &str, tone: Tone) -> AnyElement {
+pub fn pill(
+    theme: &Theme,
+    id: impl Into<gpui::ElementId>,
+    label: &str,
+    tone: Tone,
+    cx: &App,
+) -> AnyElement {
     let selector = format!("pill:{label}");
     let face = styles::tone(theme, tone)
         .apply(div())
@@ -174,17 +187,23 @@ pub fn pill(theme: &Theme, id: impl Into<gpui::ElementId>, label: &str, tone: To
                 .child(label.to_owned()),
         );
     observed(
-        div()
-            .id(id)
-            .role(gpui::Role::Status)
-            .aria_label(label.to_owned())
+        Region::Status
+            .named(div().id(id), label.to_owned(), cx)
             .child(face),
     )
 }
 
 /// A banner (Classic's warning and error banners, `role="note"`).
 pub fn banner(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str, tone: Tone) -> AnyElement {
-    role_banner(theme, id, text, tone, gpui::Role::Note)
+    role_banner(
+        theme,
+        div()
+            .id(id)
+            .role(gpui::Role::Note)
+            .aria_label(text.to_owned()),
+        text,
+        tone,
+    )
 }
 
 /// A banner Classic marks `role="alert"`.
@@ -193,24 +212,26 @@ pub fn alert_banner(
     id: impl Into<gpui::ElementId>,
     text: &str,
     tone: Tone,
+    cx: &App,
 ) -> AnyElement {
-    role_banner(theme, id, text, tone, gpui::Role::Alert)
+    role_banner(
+        theme,
+        Region::Alert.named(div().id(id), text.to_owned(), cx),
+        text,
+        tone,
+    )
 }
 
 fn role_banner(
     theme: &Theme,
-    id: impl Into<gpui::ElementId>,
+    banner: gpui::Stateful<gpui::Div>,
     text: &str,
     tone: Tone,
-    role: gpui::Role,
 ) -> AnyElement {
     let selector = format!("banner:{text}");
     observed(
         styles::tone(theme, tone)
-            .apply(div())
-            .id(id)
-            .role(role)
-            .aria_label(text.to_owned())
+            .apply(banner)
             .debug_selector(move || selector.clone())
             .rounded(theme.scaled(8.0))
             .px(theme.spacing(12.0))

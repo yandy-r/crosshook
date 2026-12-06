@@ -165,7 +165,7 @@ impl ProfileEditorView {
         self.game_metadata_bar(theme)
             .into_iter()
             .chain(self.runtime_suggestion_banner(theme, focus, window, cx))
-            .chain(self.banner(theme))
+            .chain(self.banner(theme, cx))
             .collect()
     }
 
@@ -248,7 +248,7 @@ impl ProfileEditorView {
     }
 
     /// Form-level errors and errors on fields the method hides.
-    fn banner(&self, theme: &Theme) -> Option<AnyElement> {
+    fn banner(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let mut lines: Vec<String> = self.editor.hidden_field_errors();
         if let Some(error) = self.editor.form_error() {
             lines.insert(0, error.message.clone());
@@ -256,18 +256,20 @@ impl ProfileEditorView {
         if lines.is_empty() {
             return None;
         }
+        let name = lines.join(". ");
+        let banner = styles::surface(theme, SurfaceKind::Inset)
+            .apply(div())
+            .id(format!("{ID_PREFIX}.banner"))
+            .debug_selector(|| format!("{ID_PREFIX}.banner"))
+            .p(theme.spacing(12.0))
+            .text_color(theme.color(ColorToken::Danger))
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(4.0))
+            .children(lines.into_iter().map(|line| div().child(line)));
         Some(
-            styles::surface(theme, SurfaceKind::Inset)
-                .apply(div())
-                .id(format!("{ID_PREFIX}.banner"))
-                .role(gpui::Role::Alert)
-                .debug_selector(|| format!("{ID_PREFIX}.banner"))
-                .p(theme.spacing(12.0))
-                .text_color(theme.color(ColorToken::Danger))
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(4.0))
-                .children(lines.into_iter().map(|line| div().child(line)))
+            crosshook_widgets::a11y::Region::Alert
+                .named(banner, name, cx)
                 .into_any_element(),
         )
     }

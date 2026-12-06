@@ -96,16 +96,15 @@ impl AutosaveChip {
             on_retry,
             on_resolve,
         } = self;
-        let mut chip = styles::tone(theme, tone(&status))
+        let chip = styles::tone(theme, tone(&status))
             .apply(styles::text(theme, TextRole::Caption).apply(div()))
             .id(format!("{prefix}.autosave"))
-            .role(gpui::Role::Status)
-            .aria_label(status.label)
             .debug_selector(|| format!("{prefix}.autosave"))
             .border(theme.scaled(1.0))
             .rounded(theme.length(LengthToken::RadiusMd))
             .px(theme.spacing(8.0))
             .py(theme.spacing(2.0));
+        let mut chip = crosshook_widgets::a11y::Region::Status.named(chip, status.label, cx);
         if let Some(detail) = &status.detail {
             chip = chip.aria_description(detail.clone());
         }

@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crosshook_view_model::library::collection_import::{name_taken, summary, Pick};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
 use crosshook_widgets::overlay::ModalCx;
@@ -14,7 +15,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
+    SharedString, Styled as _, WeakEntity, Window,
 };
 
 use super::super::Shell;
@@ -88,16 +89,21 @@ pub(super) fn draw(
         "Review matches before creating a new collection. Unmatched descriptors are skipped.",
     )];
     if let Some(error) = &error {
+        let error = one_line(error, LINE_CHARS);
         body.push(
-            styles::text(&theme, TextRole::Body)
-                .apply(
-                    div()
-                        .id("collections.import.error")
-                        .role(gpui::Role::Alert)
-                        .debug_selector(|| "collections.import.error".into()),
+            Region::Alert
+                .named(
+                    styles::text(&theme, TextRole::Body)
+                        .apply(
+                            div()
+                                .id("collections.import.error")
+                                .debug_selector(|| "collections.import.error".into()),
+                        )
+                        .text_color(theme.color(ColorToken::Danger))
+                        .child(error.clone()),
+                    error,
+                    cx,
                 )
-                .text_color(theme.color(ColorToken::Danger))
-                .child(one_line(error, LINE_CHARS))
                 .into_any_element(),
         );
     }

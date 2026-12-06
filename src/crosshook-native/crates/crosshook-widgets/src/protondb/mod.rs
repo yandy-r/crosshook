@@ -186,7 +186,7 @@ impl<'a> ProtonDbCard<'a> {
         }
         let theme = crate::form::theme(cx);
         let lookup = self.state.lookup();
-        let mut body: Vec<AnyElement> = vec![self.header(&theme)];
+        let mut body: Vec<AnyElement> = vec![self.header(&theme, cx)];
         if let Some(snapshot) = &lookup.snapshot {
             let items = meta_items(
                 snapshot,
@@ -226,6 +226,7 @@ impl<'a> ProtonDbCard<'a> {
                 &theme,
                 self.id("status"),
                 &one_line(status, LINE_MAX),
+                cx,
             ));
         }
         if lookup.snapshot.is_some() {
@@ -250,7 +251,7 @@ impl<'a> ProtonDbCard<'a> {
     }
 
     /// The title, the subtitle, and the tier badge (or the lookup state) with the stale badge.
-    fn header(&self, theme: &Theme) -> AnyElement {
+    fn header(&self, theme: &Theme, cx: &App) -> AnyElement {
         let lookup = self.state.lookup();
         let first = match &lookup.snapshot {
             Some(snapshot) => {
@@ -260,6 +261,7 @@ impl<'a> ProtonDbCard<'a> {
                     self.id("tier"),
                     &label,
                     tier_tone_of(tier_tone(&snapshot.tier)),
+                    cx,
                 )
             }
             None => pill(
@@ -267,6 +269,7 @@ impl<'a> ProtonDbCard<'a> {
                 self.id("state"),
                 state_label(lookup.state),
                 Tone::Neutral,
+                cx,
             ),
         };
         let mut badges = div()
@@ -277,7 +280,7 @@ impl<'a> ProtonDbCard<'a> {
             .gap(theme.spacing(8.0))
             .child(first);
         if let Some(stale) = stale_badge(lookup, self.now) {
-            badges = badges.child(pill(theme, self.id("stale"), &stale, Tone::Warning));
+            badges = badges.child(pill(theme, self.id("stale"), &stale, Tone::Warning, cx));
         }
         div()
             .flex()

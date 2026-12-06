@@ -189,7 +189,8 @@ fn row_view(
         .into_any_element()
 }
 
-pub(super) fn notice_banner(theme: &Theme, notice: &ReviewNotice) -> AnyElement {
+pub(super) fn notice_banner(theme: &Theme, notice: &ReviewNotice, cx: &App) -> AnyElement {
+    const ID: &str = "proton-manager.migration.notice";
     match notice {
         ReviewNotice::RowDone {
             profile_name,
@@ -197,21 +198,27 @@ pub(super) fn notice_banner(theme: &Theme, notice: &ReviewNotice) -> AnyElement 
         } => match outcome {
             RowOutcome::Applied => banner(
                 theme,
+                ID,
                 Tone::Success,
                 format!("{profile_name} updated."),
                 Vec::new(),
+                cx,
             ),
             RowOutcome::Skipped => banner(
                 theme,
+                ID,
                 Tone::Info,
                 format!("{profile_name} already had a valid path."),
                 Vec::new(),
+                cx,
             ),
             RowOutcome::Failed(reason) => banner(
                 theme,
+                ID,
                 Tone::Danger,
                 format!("{profile_name}: {reason}"),
                 Vec::new(),
+                cx,
             ),
         },
         ReviewNotice::Batch(summary) => {
@@ -234,9 +241,9 @@ pub(super) fn notice_banner(theme: &Theme, notice: &ReviewNotice) -> AnyElement 
             } else {
                 Tone::Warning
             };
-            banner(theme, tone, text, Vec::new())
+            banner(theme, ID, tone, text, Vec::new(), cx)
         }
-        ReviewNotice::Failed(text) => banner(theme, Tone::Danger, text.clone(), Vec::new()),
+        ReviewNotice::Failed(text) => banner(theme, ID, Tone::Danger, text.clone(), Vec::new(), cx),
     }
 }
 

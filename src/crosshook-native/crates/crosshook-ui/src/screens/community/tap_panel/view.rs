@@ -1,5 +1,6 @@
 use crosshook_view_model::community::taps::{Intent, Operation, SyncResult, Tap, TapModel};
 use crosshook_view_model::ServiceErrorKind;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, TextInput};
 use crosshook_widgets::text::sanitize;
@@ -7,8 +8,7 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole
 use crosshook_widgets::theme::{LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window,
+    IntoElement, ParentElement as _, SharedString, Styled as _, Window,
 };
 
 use super::TapPanel;
@@ -185,7 +185,7 @@ pub fn build_taps(
                 .child(add)
                 .child(action),
         )
-        .when_some(status, |view, status| view.child(sync_status(status)))
+        .when_some(status, |view, status| view.child(sync_status(status, cx)))
         .into_any_element()
 }
 
@@ -302,13 +302,10 @@ fn status(model: &TapModel) -> Option<String> {
     }
 }
 
-fn sync_status(status: String) -> AnyElement {
-    let element = div()
+fn sync_status(status: String, cx: &App) -> AnyElement {
+    let line = div()
         .id("community.tap.status")
-        .role(gpui::Role::Status)
-        .aria_label(status.clone())
-        .debug_selector(|| "community.tap.status".to_owned());
-    #[cfg(feature = "test-support")]
-    let element = gpui_base::TestSupportExt::test_support(element);
-    element.child(status).into_any_element()
+        .debug_selector(|| "community.tap.status".to_owned())
+        .child(status.clone());
+    crosshook_widgets::parts::observed(Region::Status.named(line, status, cx))
 }

@@ -1,6 +1,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crosshook_view_model::community::browse::{Facet, Filters, Intent, Row};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, Select, SelectOption, TextInput};
 use crosshook_widgets::r#virtual::{ItemContext, VirtualList};
@@ -86,6 +87,11 @@ pub fn build_community(
     } else {
         format!("{} of {total} profiles loaded", rows.len())
     };
+    let cached = if degraded {
+        "Cached profiles from local tap checkouts"
+    } else {
+        "Cached profiles · Results may be stale"
+    };
     let list = (!rows.is_empty()).then(|| {
         let render_rows = rows.clone();
         let render_theme = theme.clone();
@@ -145,22 +151,21 @@ pub fn build_community(
         )
         .when(stale, |view| {
             view.child(
-                styles::tone(&theme, Tone::Warning)
-                    .apply(div().id("community.cached").role(gpui::Role::Status))
-                    .px(theme.spacing(8.0))
-                    .child(if degraded {
-                        "Cached profiles from local tap checkouts"
-                    } else {
-                        "Cached profiles · Results may be stale"
-                    }),
+                Region::Status.named(
+                    styles::tone(&theme, Tone::Warning)
+                        .apply(div().id("community.cached"))
+                        .px(theme.spacing(8.0))
+                        .child(cached),
+                    cached,
+                    cx,
+                ),
             )
         })
-        .child(
-            div()
-                .id("community.status")
-                .role(gpui::Role::Status)
-                .child(status),
-        )
+        .child(Region::Status.named(
+            div().id("community.status").child(status.clone()),
+            status,
+            cx,
+        ))
         .children(list)
         .children(more)
         .into_any_element()

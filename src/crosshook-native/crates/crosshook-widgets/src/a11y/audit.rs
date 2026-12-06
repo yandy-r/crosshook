@@ -7,7 +7,7 @@
 //! - an interactive node (a control role, or one that takes `Click` or `Focus`) with no name,
 //!   or with a generic role (`Unknown`, `GenericContainer`) that says nothing about it;
 //! - a dialog without a name or without the modal flag;
-//! - a list box, tab list or grid without a name.
+//! - a list box, tab list, grid, alert or status without a name.
 //!
 //! A Kit text input records its real node as `<id>.kit` next to the focus layer's `<id>`
 //! wrapper; the pair counts as one control. Kit owns the real node, so when `<id>.kit` is
@@ -34,7 +34,7 @@ pub struct Violation {
 /// The kinds of problem [`audit`] reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Problem {
-    /// An interactive node with a blank name.
+    /// A node that requires a name has a blank name.
     Unnamed,
     /// An interactive node whose role tells a screen reader nothing.
     GenericRole,
@@ -93,7 +93,13 @@ const CONTROLS: &[Role] = &[
     Role::DisclosureTriangle,
 ];
 
-const NAMED_CONTAINERS: &[Role] = &[Role::ListBox, Role::TabList, Role::Grid];
+const NAMED_CONTAINERS: &[Role] = &[
+    Role::ListBox,
+    Role::TabList,
+    Role::Grid,
+    Role::Alert,
+    Role::Status,
+];
 
 const DIALOGS: &[Role] = &[Role::Dialog, Role::AlertDialog];
 
@@ -254,6 +260,20 @@ mod tests {
         let report = audit(&update, &keys, None);
         report.assert_clean();
         assert_eq!((report.interactive, report.dialogs), (1, 1));
+    }
+
+    #[test]
+    fn alert_and_status_regions_require_names() {
+        let (update, keys) = update(vec![
+            ("error", node(Role::Alert, None, &[])),
+            ("summary", node(Role::Status, Some(" "), &[])),
+            ("success", node(Role::Status, Some("Import complete"), &[])),
+            ("live.assertive", node(Role::Alert, None, &[])),
+        ]);
+        assert_eq!(
+            problems(&audit(&update, &keys, None)),
+            vec![("error", Problem::Unnamed), ("summary", Problem::Unnamed)],
+        );
     }
 
     #[test]

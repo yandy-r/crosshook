@@ -3,13 +3,14 @@
 
 use crosshook_view_model::install::{RunField, RunIntent};
 use crosshook_view_model::profile::editor::ProtonInstalls;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, Select, SelectOption, TextInput};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    IntoElement, ParentElement as _, Styled as _, Window,
 };
 
 use super::{InstallScreen, FOCUS_PREFIX};
@@ -181,10 +182,14 @@ pub(super) fn proton_field(
         .gap(theme.spacing(8.0))
         .child(row)
         .children(discovery_error.map(|message| {
-            styles::text(&theme, TextRole::Body)
-                .apply(div().id("install.proton-error").role(gpui::Role::Alert))
-                .text_color(theme.color(ColorToken::Danger))
-                .child(message)
+            Region::Alert.named(
+                styles::text(&theme, TextRole::Body)
+                    .apply(div().id("install.proton-error"))
+                    .text_color(theme.color(ColorToken::Danger))
+                    .child(message.clone()),
+                message,
+                cx,
+            )
         }))
         .into_any_element()
 }

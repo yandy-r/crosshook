@@ -3,6 +3,7 @@
 
 use crosshook_view_model::health::dashboard::{SCAN_FAILED, UNKNOWN_PROFILE_ALERT};
 use crosshook_view_model::health::{HealthIntent, StartupVersionScan, StatusFilter};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::r#virtual::VirtualTable;
@@ -147,11 +148,8 @@ pub fn build(
         let line = div()
             .id(ID)
             .debug_selector(|| ID.to_owned())
-            .role(gpui::Role::Status)
-            .aria_label(text.clone())
-            .child(text);
-        #[cfg(any(test, feature = "test-support"))]
-        crosshook_widgets::a11y::snapshot::record_element(ID.to_owned(), None, &line, false, cx);
+            .child(text.clone());
+        let line = Region::Status.named(line, text, cx);
         page = page.child(line);
     }
     page.into_any_element()
@@ -218,38 +216,25 @@ fn alert_text(
 ) -> gpui::Stateful<Div> {
     let text = text.into();
     let element = styles::tone(theme, Tone::Danger)
-        .apply(
-            div()
-                .id(id)
-                .role(gpui::Role::Alert)
-                .aria_label(text.clone()),
-        )
+        .apply(div().id(id))
         .debug_selector(move || id.to_owned())
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
-        .child(text);
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = cx;
-    #[cfg(any(test, feature = "test-support"))]
-    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
-    element
+        .child(text.clone());
+    Region::Alert.named(element, text, cx)
 }
 
 fn banner(theme: &Theme, id: &'static str, tone: Tone, text: &'static str, cx: &App) -> AnyElement {
     let element = styles::tone(theme, tone)
-        .apply(div().id(id).role(gpui::Role::Status).aria_label(text))
+        .apply(div().id(id))
         .debug_selector(move || id.to_owned())
         .px(theme.spacing(10.0))
         .py(theme.spacing(6.0))
         .child(text);
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = cx;
-    #[cfg(any(test, feature = "test-support"))]
-    crosshook_widgets::a11y::snapshot::record_element(id.to_owned(), None, &element, false, cx);
-    element.into_any_element()
+    Region::Status.named(element, text, cx).into_any_element()
 }
 
 pub(super) fn muted(theme: &Theme, text: impl Into<gpui::SharedString>) -> Div {
@@ -441,18 +426,8 @@ fn live_section(
                     // no plain text to a screen reader (YAN-3080).
                     let line = muted(theme, caption.clone())
                         .id(VERSION_SCAN_ID)
-                        .role(gpui::Role::Status)
-                        .aria_label(caption)
                         .debug_selector(|| VERSION_SCAN_ID.to_owned());
-                    #[cfg(any(test, feature = "test-support"))]
-                    crosshook_widgets::a11y::snapshot::record_element(
-                        VERSION_SCAN_ID.to_owned(),
-                        None,
-                        &line,
-                        false,
-                        cx,
-                    );
-                    line
+                    Region::Status.named(line, caption, cx)
                 }),
         )
         .child(

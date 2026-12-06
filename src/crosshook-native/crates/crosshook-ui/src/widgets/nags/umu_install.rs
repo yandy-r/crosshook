@@ -63,5 +63,6 @@ pub(super) fn banner(
             body: guidance(theme, install),
             actions,
         },
+        cx,
     )
 }

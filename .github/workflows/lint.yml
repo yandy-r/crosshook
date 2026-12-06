@@ -307,6 +307,11 @@ jobs:
       - name: crosshook-ui bridge layering guardrail self-test
         run: ./scripts/check-ui-layering.sh --selftest
 
+      - name: Native alert and status region guardrail
+        run: |
+          ./scripts/check-ui-regions.sh --self-test
+          ./scripts/check-ui-regions.sh
+
       - name: Agent rules drift check
         run: ./scripts/check-agent-rules-sync.sh
 

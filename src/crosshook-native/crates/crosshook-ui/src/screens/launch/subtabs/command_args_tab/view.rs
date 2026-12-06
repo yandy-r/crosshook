@@ -91,13 +91,13 @@ pub(crate) fn build(
     let Some(catalog) = frame.catalog.as_ref() else {
         let text = frame.catalog_error.as_deref().unwrap_or(args::LOADING);
         return section
-            .body(status_line(theme, "launch.options.args.loading", text))
+            .body(status_line(theme, "launch.options.args.loading", text, cx))
             .build(theme);
     };
     section = section
         .body(text_line(theme, TextRole::Heading, args::TITLE))
         .body(text_line(theme, TextRole::Muted, args::INTRO))
-        .body(summary(theme, catalog, &frame));
+        .body(summary(theme, catalog, &frame, cx));
     if !frame.method_supported {
         section = section.body(banner(
             theme,
@@ -127,6 +127,7 @@ pub(crate) fn build(
             theme,
             "launch.options.args.error",
             &crosshook_widgets::text::one_line(error, 240),
+            cx,
         ));
     }
     if let Some(switching) = &frame.switching {
@@ -137,6 +138,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.args.switching",
                 &crosshook_widgets::text::one_line(switching, 240),
+                cx,
             ))
             .build(theme);
     }
@@ -148,6 +150,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.args.profile_loading",
                 "Loading command arguments…",
+                cx,
             ));
         }
         return section.build(theme);
@@ -160,7 +163,7 @@ pub(crate) fn build(
 }
 
 /// "N enabled arguments" and "N custom tokens".
-fn summary(theme: &Theme, catalog: &CommandArgCatalog, frame: &Frame) -> AnyElement {
+fn summary(theme: &Theme, catalog: &CommandArgCatalog, frame: &Frame, cx: &App) -> AnyElement {
     let enabled = catalog.selected(&frame.enabled).len();
     div()
         .flex()
@@ -171,12 +174,14 @@ fn summary(theme: &Theme, catalog: &CommandArgCatalog, frame: &Frame) -> AnyElem
             format!("{PREFIX}.summary.enabled"),
             &count_label(enabled, "enabled argument", "enabled arguments"),
             Tone::Neutral,
+            cx,
         ))
         .child(pill(
             theme,
             format!("{PREFIX}.summary.custom"),
             &count_label(frame.filled, "custom token", "custom tokens"),
             Tone::Neutral,
+            cx,
         ))
         .into_any_element()
 }

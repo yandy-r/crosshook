@@ -283,6 +283,8 @@ fn item(
         )
         .flex()
         .items_center()
+        .role(gpui::Role::Button)
+        .aria_label(format!("Get Trainer for {game}"))
         .on_click(move |_, window, cx| {
             let (links, overlays) = target_screen.read(cx).links_and_overlays();
             open_link(links, &overlays, url.clone(), cx).detach();
@@ -308,6 +310,8 @@ fn item(
         )
         .flex()
         .items_center()
+        .role(gpui::Role::Button)
+        .aria_label(format!("Select {game}"))
         .on_click(move |_, _, cx| {
             let key = key.clone();
             target.update(cx, |s, cx| s.send(DiscoveryIntent::SelectEntry(key), cx));

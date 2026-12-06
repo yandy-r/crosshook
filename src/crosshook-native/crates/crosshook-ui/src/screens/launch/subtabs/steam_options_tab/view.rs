@@ -59,6 +59,7 @@ pub(crate) fn build(
             "launch.options.steam.error",
             error,
             Tone::Danger,
+            cx,
         ));
     }
     let line = {

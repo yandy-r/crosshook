@@ -30,6 +30,7 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::nags::{InstallGuidance, Nag, NagId, Surface};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::ToastSpec;
@@ -40,7 +41,7 @@ use crosshook_widgets::theme::styles::{
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use crate::platform::clipboard::{Clipboard, SystemClipboard};
@@ -123,7 +124,7 @@ fn control_id(id: &NagId, control: &str) -> String {
 /// One banner: a status region named after its heading, with the leading
 /// icon, the body lines and the action row. `actions` hold the controls the
 /// caller built first, in Tab order.
-fn frame(theme: &Theme, banner: Banner) -> AnyElement {
+fn frame(theme: &Theme, banner: Banner, cx: &App) -> AnyElement {
     let Banner {
         id,
         title,
@@ -153,14 +154,12 @@ fn frame(theme: &Theme, banner: Banner) -> AnyElement {
     let banner = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
         .id(format!("{NAG_PREFIX}{}", key_of(&id)))
-        .role(gpui::Role::Status)
-        .aria_label(title)
         .flex()
         .items_start()
         .gap(theme.spacing(12.0))
         .child(styles::icon(theme, icon.0, IconSize::Md, icon.1))
         .child(text);
-    observed(banner)
+    observed(Region::Status.named(banner, title, cx))
 }
 
 /// Makes a status region observable by headless tests, so its role and
