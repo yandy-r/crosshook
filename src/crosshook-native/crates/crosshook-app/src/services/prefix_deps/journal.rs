@@ -172,6 +172,7 @@ impl PrefixVersionJournal {
             in_progress: false,
             last_recovery: None,
             repair_proton,
+            dependency_tool: None,
         })
     }
 

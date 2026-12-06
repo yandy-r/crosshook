@@ -3,9 +3,12 @@
 //! the journal resolution, all under the prefix key (I6).
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crosshook_core::metadata::MetadataStore;
-use crosshook_core::prefix_deps::runner::{prepare_install_packages, sanitize_output_for_ui};
+use crosshook_core::prefix_deps::runner::{
+    prepare_install_packages, sanitize_output_for_ui, wine_failure_hint,
+};
 use crosshook_core::prefix_deps::validation::validate_protontricks_verbs;
 use crosshook_core::prefix_deps::{
     PrefixDependencyInstallOutcome, PrefixVersionRestoreOutcome, PrefixVersionRestorePlan,
@@ -192,7 +195,8 @@ async fn run_install(
         Err(error) => return Outcome::Failed(error),
     };
 
-    let result = run_install_child(&ctx, command, log, started).await;
+    let hint = Arc::new(Mutex::new(None));
+    let result = run_install_child(&ctx, command, log, started, Arc::clone(&hint)).await;
     if child_was_stopped(&result) || (result.is_ok() && ctx.is_cancelled()) {
         sweep_after_cancel(&ctx, PathBuf::from(&canonical)).await;
     }
@@ -216,7 +220,8 @@ async fn run_install(
     // outlive the process (`App::shutdown` is bounded), so the `pending` row
     // stays for startup recovery instead.
     let cancelled = ctx.is_cancelled();
-    let mut outcome = install_outcome(exit);
+    let hint = *hint.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut outcome = install_outcome(exit, hint);
     let restored = match restore {
         Some(restore) if ran && !cancelled => finish_restore(&service, restore).await,
         Some((_, ticket)) => {
@@ -254,13 +259,15 @@ async fn run_install(
 }
 
 /// Runs the install child; output lines are sanitized before they reach the
-/// job's subscribers. `started` is sent once the child spawned. The command
-/// has no stop: only the job token (TERM, grace, KILL) ends it early.
+/// job's subscribers, and the last known failure cause in them is kept in
+/// `hint`. `started` is sent once the child spawned. The command has no
+/// stop: only the job token (TERM, grace, KILL) ends it early.
 async fn run_install_child(
     ctx: &JobContext,
     command: Command,
     log: LogFile,
     started: oneshot::Sender<()>,
+    hint: Arc<Mutex<Option<&'static str>>>,
 ) -> Result<ChildExit, ChildError> {
     let sink_ctx = ctx.clone();
     run_child(
@@ -270,7 +277,12 @@ async fn run_install_child(
         ChildOutput::Piped,
         &CancellationToken::new(),
         started,
-        move |batch| sink_ctx.log_batch(sanitize_batch(batch)),
+        move |batch| {
+            if let Some(found) = batch_failure_hint(&batch) {
+                *hint.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+            }
+            sink_ctx.log_batch(sanitize_batch(batch));
+        },
     )
     .await
 }
@@ -288,15 +300,34 @@ pub(super) fn sanitize_batch(batch: LogBatch) -> LogBatch {
     }
 }
 
+/// The last known Wine failure cause in `batch`'s raw lines.
+fn batch_failure_hint(batch: &LogBatch) -> Option<&'static str> {
+    match batch {
+        LogBatch::Lines(lines) => lines.iter().rev().find_map(|line| wine_failure_hint(line)),
+        _ => None,
+    }
+}
+
 /// The install half of the outcome; the restore half starts `NotRequired`.
-fn install_outcome(exit: std::io::Result<ChildExit>) -> PrefixDependencyInstallOutcome {
+/// A failed install carries `hint` (a fixed, path-free cause seen in its
+/// output) as its error; the full output stays in the run log.
+pub(super) fn install_outcome(
+    exit: std::io::Result<ChildExit>,
+    hint: Option<&'static str>,
+) -> PrefixDependencyInstallOutcome {
     let (install_succeeded, install_exit_code, install_error) = match exit {
         Ok(exit) if exit.was_cancelled() => (
             false,
             exit.status().code(),
             Some("dependency install was cancelled".to_string()),
         ),
-        Ok(exit) => (exit.status().success(), exit.status().code(), None),
+        Ok(exit) => {
+            let succeeded = exit.status().success();
+            let error = (!succeeded)
+                .then(|| hint.map(|hint| format!("dependency install failed: {hint}")))
+                .flatten();
+            (succeeded, exit.status().code(), error)
+        }
         Err(error) => (
             false,
             None,

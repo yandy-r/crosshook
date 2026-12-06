@@ -257,4 +257,33 @@ describe('PrefixDepsPanel', () => {
     expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Check Now' })).toBeEnabled();
   });
+
+  // YAN-2844 / YAN-2845: the panel names the tool that runs and why the
+  // Settings choice is not used.
+  it('shows the tool that runs and the Settings fallback notice', async () => {
+    repairRequired = false;
+    const notice =
+      "protontricks is set in Settings, but it only works on the Steam app's own compatdata prefix, so winetricks runs for this prefix.";
+    mockRepairStatus({
+      dependency_tool: {
+        tool: 'winetricks',
+        from_settings: false,
+        fallback: 'protontricks_prefix_mismatch',
+        message: notice,
+      },
+    });
+    render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
+
+    expect(await screen.findByText('Dependency tool · Winetricks')).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(notice);
+    expect(callCommandMock).not.toHaveBeenCalledWith('detect_protontricks_binary', expect.anything());
+  });
+
+  it('names no tool when the backend does not report one', async () => {
+    repairRequired = false;
+    render(<PrefixDepsPanel profileName="Ghost" prefixPath="/prefix" requiredPackages={['dotnet48']} />);
+
+    await screen.findByRole('button', { name: 'Check Now' });
+    expect(screen.queryByTestId('prefix-deps-tool')).not.toBeInTheDocument();
+  });
 });

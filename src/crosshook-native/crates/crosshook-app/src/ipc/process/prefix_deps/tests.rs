@@ -1,7 +1,9 @@
 use super::*;
 use crate::services::prefix_deps::{
-    LastRecovery, PrefixVersionRepairStatus, RecoveryOutcome, RepairProton, RepairProtonSource,
+    DependencyToolStatus, LastRecovery, PrefixVersionRepairStatus, RecoveryOutcome, RepairProton,
+    RepairProtonSource, ToolFallback,
 };
+use crosshook_core::prefix_deps::PrefixDepsTool;
 use serde::Serialize;
 
 fn assert_matches_fixture<T: Serialize>(value: &T, fixture: &str) {
@@ -63,6 +65,12 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
             build_name: Some("GE-Proton11-16".to_string()),
             sets_up_prefix: true,
         }),
+        dependency_tool: Some(DependencyToolStatus {
+            tool: Some(PrefixDepsTool::Winetricks),
+            from_settings: false,
+            fallback: Some(ToolFallback::ProtontricksPrefixMismatch),
+            message: Some("notice".to_string()),
+        }),
     };
     let mut expected: serde_json::Value = serde_json::from_str(include_str!(
         "../../fixtures/process/prefix_version_repair_status.json"
@@ -85,6 +93,17 @@ fn fixture_prefix_version_repair_status_wire_shape_is_additive() {
             }),
         )
         .is_none());
+    assert!(fields
+        .insert(
+            "dependency_tool".to_string(),
+            serde_json::json!({
+                "tool": "winetricks",
+                "from_settings": false,
+                "fallback": "protontricks_prefix_mismatch",
+                "message": "notice",
+            }),
+        )
+        .is_none());
     assert_eq!(serde_json::to_value(&status).unwrap(), expected);
 }
 
@@ -96,6 +115,7 @@ fn repair_status_without_repair_proton_deserializes() {
     )
     .unwrap();
     assert_eq!(status.repair_proton, None);
+    assert_eq!(status.dependency_tool, None);
 }
 
 #[test]

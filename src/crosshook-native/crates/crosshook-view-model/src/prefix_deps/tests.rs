@@ -252,3 +252,29 @@ fn a_failed_check_keeps_its_error_through_the_refresh() {
             assert!(panel.allows(&Action::Check), "the check can be retried");
         });
 }
+
+// YAN-2845: the panel names the tool that runs, not raw detection.
+#[test]
+fn the_tool_caption_names_the_tool_that_runs() {
+    let mut snapshot = snapshot(None, false);
+    assert_eq!(
+        snapshot.tool_caption().as_deref(),
+        Some("Dependency tool · Winetricks")
+    );
+    snapshot.tool = None;
+    assert_eq!(snapshot.tool_caption(), None);
+}
+
+// YAN-2844: a loaded snapshot keeps the fallback notice for the panel.
+#[test]
+fn a_loaded_snapshot_carries_the_tool_notice() {
+    let notice = "protontricks is set in Settings, but winetricks runs.";
+    let mut with_notice = snapshot(None, false);
+    with_notice.tool_notice = Some(notice.into());
+    let _ = Script::new(PrefixDeps::default())
+        .step(Intent::Scope(scope()), [load(1)])
+        .step(loaded(1, with_notice), [])
+        .assert_state(|panel| {
+            assert_eq!(panel.snapshot().tool_notice.as_deref(), Some(notice));
+        });
+}

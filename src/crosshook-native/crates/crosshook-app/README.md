@@ -966,7 +966,19 @@ requires Windows version repair before installing dependencies.` while one
   (additive) tells Classic and native to say plainly that the repair upgrades
   the prefix. winetricks runs with `WINETRICKS_LATEST_VERSION_CHECK=disabled`
   (its online check printed HTTP headers that hid the real error), and a
-  failed restore or setup reports Wine's own `wine:` lines first. With
+  failed restore or setup reports Wine's own `wine:` lines first. A failed
+  `list-installed` check or install reports only its exit code and a fixed,
+  path-free hint for a known cause (core's `wine_failure_hint`: Proton's
+  Wine could not start, could not load its system DLLs, or another user owns
+  the prefix); the check's sanitized output goes to the app log and the
+  install's to its run log (YAN-2846). Check, install and both panels share
+  one tool selection (`select_profile_tool`): the repair status's additive
+  `dependency_tool` (filled when a profile asks) names the tool that runs
+  (`tool`, `from_settings`) and, as `fallback` with a fixed `message`, why it
+  is not the one Settings named: an unusable Settings path, or protontricks
+  without the App ID or off the app's own compatdata prefix, where winetricks
+  runs instead; when no tool can run, `message` is the check's refusal text
+  (YAN-2844, YAN-2845). With
   `offline_mode` on, `start_install` returns `Unavailable`
   (`offline mode is enabled`) before any job; install-game, update,
   run-executable, check and repair are ungated.

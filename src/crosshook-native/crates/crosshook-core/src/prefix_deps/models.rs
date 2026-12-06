@@ -89,9 +89,14 @@ pub enum PrefixDepsError {
         path: String,
     },
     ValidationError(String),
+    /// The tool ran and failed. `stderr` is sanitized output for the log
+    /// only; the user-facing text carries just the exit code and `hint`.
     ProcessFailed {
         exit_code: Option<i32>,
         stderr: String,
+        /// Fixed, path-free hint for a known cause
+        /// ([`wine_failure_hint`](super::runner::wine_failure_hint)).
+        hint: Option<&'static str>,
     },
     Timeout {
         seconds: u64,
@@ -115,11 +120,18 @@ impl std::fmt::Display for PrefixDepsError {
                 write!(f, "WINE prefix not initialized at {path}")
             }
             Self::ValidationError(msg) => write!(f, "validation error: {msg}"),
-            Self::ProcessFailed { exit_code, .. } => {
-                write!(
-                    f,
-                    "process failed (exit code: {exit_code:?}): <stderr omitted>"
-                )
+            Self::ProcessFailed {
+                exit_code, hint, ..
+            } => {
+                f.write_str("process failed (")?;
+                match exit_code {
+                    Some(code) => write!(f, "exit code {code}")?,
+                    None => f.write_str("no exit code")?,
+                }
+                match hint {
+                    Some(hint) => write!(f, "): {hint}"),
+                    None => f.write_str("); the tool's output is in the CrossHook log"),
+                }
             }
             Self::Timeout { seconds } => write!(f, "operation timed out after {seconds}s"),
             Self::ProtonRequired => f.write_str(MSG_PROTON_REQUIRED),

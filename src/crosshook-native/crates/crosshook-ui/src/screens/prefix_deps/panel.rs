@@ -135,8 +135,10 @@ impl Panel<'_> {
     fn packages(&mut self) -> Div {
         let model = &self.panel.read(self.cx).model;
         let status = model.snapshot();
-        let tool = status.tool.clone();
+        let tool = status.tool_caption();
+        let tool_notice = status.tool_notice.clone();
         let tool_known = status.tool_known;
+        let tool_missing = status.tool.is_none();
         let loaded = status.loaded;
         let offline = status.offline;
         let packages_known = status.packages_known;
@@ -147,16 +149,22 @@ impl Panel<'_> {
         let missing = model.missing();
         let mut result = div().flex().flex_col().gap(self.theme.spacing(8.0));
         if let Some(tool) = tool {
-            result = result.child(self.caption(format!("Detected host tool · {tool}")));
-        } else if tool_known {
+            result = result.child(self.note("prefix-deps.tool", tool));
+        }
+        if let Some(notice) = tool_notice {
+            result = result.child(self.note("prefix-deps.tool-notice", notice));
+        } else if tool_missing && tool_known {
             let clipboard = self.panel.read(self.cx).clipboard.clone();
             result = result
                 .child(self.caption("Install Winetricks or Protontricks on the host. On Steam, Protontricks can be installed with pipx if Wine and Winetricks are available."))
                 .child(self.button("copy", "Copy Protontricks install command", true, move |_, cx| {
                     clipboard.write_text(TOOL_INSTALL_COMMAND, cx);
                 }));
-        } else if loaded {
-            result = result.child(self.caption("Host dependency tool detection is unavailable."));
+        } else if loaded && !tool_known {
+            result = result.child(self.note(
+                "prefix-deps.tool-unavailable",
+                "Host dependency tool detection is unavailable.".to_owned(),
+            ));
         }
         if offline {
             result =
@@ -307,6 +315,16 @@ impl Panel<'_> {
         styles::text(self.theme, TextRole::Body)
             .apply(div())
             .child(text.into())
+    }
+
+    /// A caption screen readers reach as a note named by its text.
+    pub(super) fn note(&self, id: &'static str, text: String) -> AnyElement {
+        observed(
+            self.caption(text.clone())
+                .id(id)
+                .role(gpui::Role::Note)
+                .aria_label(text),
+        )
     }
 
     pub(super) fn message(&self, text: impl Into<gpui::SharedString>, color: ColorToken) -> Div {

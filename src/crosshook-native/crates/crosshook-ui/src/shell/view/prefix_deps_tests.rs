@@ -367,6 +367,39 @@ fn dependencies_without_a_prefix_draw_the_native_guidance_in_the_shell(cx: &mut 
     );
 }
 
+// YAN-2845: the panel names the tool the check and install run with.
+#[gpui::test]
+fn the_panel_names_the_tool_that_runs(cx: &mut TestAppContext) {
+    let opened = open(cx, Fake::new(PREFIX, vec![PACKAGE.into()]));
+    assert_eq!(
+        opened.sim.find(opened.cx, "prefix-deps.tool").label(),
+        Some("Dependency tool · Winetricks")
+    );
+    assert!(
+        opened
+            .sim
+            .try_find(opened.cx, "prefix-deps.tool-unavailable")
+            .is_none(),
+        "a known tool is not reported as unavailable"
+    );
+}
+
+// YAN-2844: the panel says why the Settings choice does not run.
+#[gpui::test]
+fn the_panel_explains_a_settings_tool_fallback(cx: &mut TestAppContext) {
+    const NOTICE: &str = "protontricks is set in Settings, but it only works on the Steam app's own compatdata prefix, so winetricks runs for this prefix.";
+    let mut fake = Fake::new(PREFIX, vec![PACKAGE.into()]);
+    fake.snapshot.tool_notice = Some(NOTICE.into());
+    let opened = open(cx, fake);
+    assert_eq!(
+        opened
+            .sim
+            .find(opened.cx, "prefix-deps.tool-notice")
+            .label(),
+        Some(NOTICE)
+    );
+}
+
 #[gpui::test]
 fn the_shell_install_log_toggles_between_the_tail_and_full_log(cx: &mut TestAppContext) {
     let opened = open(cx, Fake::new(PREFIX, vec![PACKAGE.into()]));

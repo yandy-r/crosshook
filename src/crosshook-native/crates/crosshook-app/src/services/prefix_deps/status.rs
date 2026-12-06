@@ -61,7 +61,8 @@ impl PrefixDepsService {
 
     /// [`Self::repair_status`] for profile `requesting_profile`:
     /// `repair_proton` names the build [`Self::repair_for`] from that profile
-    /// would run a winetricks row with.
+    /// would run a winetricks row with, and `dependency_tool` the tool a
+    /// check or install from it runs with.
     ///
     /// # Errors
     /// See [`Self::repair_status`].
@@ -83,6 +84,9 @@ impl PrefixDepsService {
                     .status_for(&canonical, requester.as_deref(), !in_progress)?;
             status.in_progress = in_progress;
             status.last_recovery = service.recoveries.get(&canonical);
+            status.dependency_tool = requester
+                .as_deref()
+                .and_then(|profile| service.dependency_tool_status(profile, &prefix_path));
             Ok(status)
         })
         .await

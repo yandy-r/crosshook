@@ -89,6 +89,14 @@ pub(super) async fn supervised_check(
     if left_processes_behind(result.as_ref()) {
         end_check_scope(prefix, scope, sweep).await;
     }
+    if let Some(Err(PrefixDepsError::ProcessFailed {
+        exit_code, stderr, ..
+    })) = &result
+    {
+        // The user sees only the exit code and a fixed hint; the sanitized
+        // output goes to the log.
+        tracing::warn!(?exit_code, output = %stderr, "prefix dependency check failed");
+    }
     match result {
         Some(result) => result.map_err(|error| deps_error("prefix_path", error)),
         None => Err(AppError::cancelled()),

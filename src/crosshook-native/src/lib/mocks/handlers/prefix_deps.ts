@@ -24,6 +24,7 @@ const MOCK_PREFIX_VERSION_REPAIR_STATUS: PrefixVersionRepairStatus = {
   last_error: null,
   in_progress: false,
   last_recovery: null,
+  dependency_tool: { tool: 'winetricks', from_settings: false, fallback: null, message: null },
 };
 
 const PREFIX_DEP_LINE_INTERVAL_MS = 300;

@@ -26,6 +26,9 @@ pub(crate) use install::PreparedPrefixDependencyInstall;
 pub use proton_select::{resolve_proton_build, ProtonBuild, ProtonBuildSource, ProtonCandidate};
 pub use proton_wine::{proton_build_is_usable, proton_build_name, proton_path_from_compat_data};
 pub use restore::restore_prefix_windows_version;
-pub use sanitize::sanitize_output_for_ui;
+pub use sanitize::{
+    sanitize_output_for_ui, wine_failure_hint, MSG_HINT_PREFIX_NOT_OWNED,
+    MSG_HINT_WINE_CANNOT_START, MSG_HINT_WINE_SYSTEM_DLLS,
+};
 pub use setup::{repair_sets_up_prefix, setup_prefix_with_proton};
 pub use snapshot::is_windows_version_verb;
