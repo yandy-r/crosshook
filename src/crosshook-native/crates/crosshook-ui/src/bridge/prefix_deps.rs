@@ -1,6 +1,8 @@
 //! Prefix dependency service calls and the keyed activity feed.
 
-use crosshook_app::services::prefix_deps::RecoveryOutcome;
+use crosshook_app::services::prefix_deps::{
+    DependencyToolStatus, RecoveryOutcome, MSG_NO_TOOL_CHECK,
+};
 use crosshook_core::prefix_deps::{PrefixDependencyStatus, PrefixDepsTool};
 use crosshook_view_model::launch::GateScope;
 use crosshook_view_model::prefix_deps::{ObservedDependency, Recovery, Snapshot};
@@ -33,7 +35,8 @@ impl EventSource for PrefixActivityFeed {
 
 /// Dependency operations shared with the launch gate, plus the management panel reads.
 pub trait PrefixDepsPort: DepGatePort {
-    /// Read the journal, cached dependency status, host tool and offline setting.
+    /// Read the journal (with the tool a check or install runs with), cached
+    /// dependency status and offline setting.
     fn snapshot(&self, scope: GateScope) -> LocalFuture<Snapshot>;
 
     /// Subscribe to changes of the backend's canonical prefix lock.
@@ -50,13 +53,12 @@ impl PrefixDepsPort for AppLaunch {
         let work = run_on(&self.app, async move {
             let services = app.services();
             let deps = &services.prefix_deps;
-            let (repair, packages, tool, settings) = futures_util::join!(
+            let (repair, packages, settings) = futures_util::join!(
                 deps.repair_status_for(
                     scope.prefix_path.clone(),
                     Some(scope.profile_name.clone()),
                 ),
                 deps.dependency_status(scope.profile_name, scope.prefix_path),
-                deps.detect_binary(),
                 services.settings.load(),
             );
             let repair = repair.ok();
@@ -67,21 +69,19 @@ impl PrefixDepsPort for AppLaunch {
                     RecoveryOutcome::Restored => Recovery::Restored,
                     RecoveryOutcome::Failed => Recovery::Failed(recovery.message.clone()),
                 });
+            let tool = repair
+                .as_ref()
+                .and_then(|status| status.dependency_tool.as_ref());
             Snapshot {
+                tool_known: tool.is_some(),
+                tool: tool.and_then(|tool| tool.tool).map(tool_label),
+                tool_notice: tool.and_then(tool_notice),
                 repair: repair.as_ref().map(Into::into),
                 recovery,
                 packages_known: packages.is_ok(),
                 packages: packages
                     .map(|packages| packages.iter().map(observed_dependency).collect())
                     .unwrap_or_default(),
-                tool_known: tool.is_ok(),
-                tool: tool
-                    .ok()
-                    .and_then(|tool| tool.tool_type)
-                    .map(|tool| match tool {
-                        PrefixDepsTool::Winetricks => "Winetricks".to_owned(),
-                        PrefixDepsTool::Protontricks => "Protontricks".to_owned(),
-                    }),
                 offline: settings.is_ok_and(|settings| settings.data.offline_mode),
                 loaded: true,
             }
@@ -128,6 +128,23 @@ impl PrefixDepsPort for AppLaunch {
         });
         Box::pin(async move { Ok(work.await??) })
     }
+}
+
+/// Display name of the tool that runs.
+fn tool_label(tool: PrefixDepsTool) -> String {
+    match tool {
+        PrefixDepsTool::Winetricks => "Winetricks".to_owned(),
+        PrefixDepsTool::Protontricks => "Protontricks".to_owned(),
+    }
+}
+
+/// The service's fixed notice for the panel; none when no tool was found at
+/// all, which the panel answers with its install help instead.
+fn tool_notice(status: &DependencyToolStatus) -> Option<String> {
+    status
+        .message
+        .clone()
+        .filter(|message| message.as_str() != MSG_NO_TOOL_CHECK)
 }
 
 fn observed_dependency(row: &PrefixDependencyStatus) -> ObservedDependency {
@@ -193,5 +210,39 @@ mod tests {
             snapshot.repair.is_some_and(|repair| !repair.required),
             "a prefix without a journal row is clean"
         );
+        assert!(
+            snapshot.tool_known,
+            "the tool comes from the service's own selection"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tool_tests {
+    use crosshook_app::services::prefix_deps::{
+        DependencyToolStatus, ToolFallback, MSG_NO_TOOL_CHECK,
+    };
+    use crosshook_core::prefix_deps::PrefixDepsTool;
+
+    use super::{tool_label, tool_notice};
+
+    fn status(message: Option<&str>) -> DependencyToolStatus {
+        DependencyToolStatus {
+            tool: Some(PrefixDepsTool::Winetricks),
+            from_settings: false,
+            fallback: Some(ToolFallback::ProtontricksPrefixMismatch),
+            message: message.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_fallback_notice_reaches_the_panel_but_not_the_no_tool_text() {
+        assert_eq!(
+            tool_notice(&status(Some("winetricks runs"))).as_deref(),
+            Some("winetricks runs")
+        );
+        assert_eq!(tool_notice(&status(Some(MSG_NO_TOOL_CHECK))), None);
+        assert_eq!(tool_notice(&status(None)), None);
+        assert_eq!(tool_label(PrefixDepsTool::Protontricks), "Protontricks");
     }
 }

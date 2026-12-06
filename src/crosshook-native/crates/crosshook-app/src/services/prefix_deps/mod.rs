@@ -12,6 +12,7 @@ mod recovery;
 mod repair;
 mod seams;
 mod status;
+mod tool_status;
 mod tools;
 mod types;
 
@@ -28,7 +29,7 @@ use crate::jobs::{JobRegistry, LogDir};
 
 pub use messages::{
     msg_already_installing, MSG_APP_ID_REQUIRED, MSG_NO_TOOL_CHECK, MSG_NO_TOOL_INSTALL,
-    MSG_OFFLINE, MSG_PROTONTRICKS_PREFIX_MISMATCH, MSG_REPAIR_REQUIRED,
+    MSG_OFFLINE, MSG_PROTONTRICKS_PREFIX_MISMATCH, MSG_REPAIR_REQUIRED, MSG_SETTINGS_PATH_UNUSABLE,
 };
 pub use status::PrefixActivity;
 pub use tools::{
@@ -37,8 +38,8 @@ pub use tools::{
 };
 pub(crate) use types::{completion_payload, DepLogPayload};
 pub use types::{
-    DepCompletePayload, DepInstallCompletion, LastRecovery, PrefixVersionRepairStatus,
-    RecoveryOutcome, RepairProton, RepairProtonSource,
+    DepCompletePayload, DepInstallCompletion, DependencyToolStatus, LastRecovery,
+    PrefixVersionRepairStatus, RecoveryOutcome, RepairProton, RepairProtonSource, ToolFallback,
 };
 
 use check_job::{default_scope_sweep, ScopeSweep};

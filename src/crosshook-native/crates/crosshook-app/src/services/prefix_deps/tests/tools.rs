@@ -51,6 +51,7 @@ fn winetricks_tool(binary: &str) -> ResolvedTool {
         tool: PrefixDepsTool::Winetricks,
         steam_app_id: None,
         proton_path: Some(PROTON.to_string()),
+        fallback: None,
     }
 }
 
@@ -104,6 +105,7 @@ fn s1_app_id_parse_rejects_invalid_and_canonicalizes_valid_ids() {
                 tool: PrefixDepsTool::Protontricks,
                 steam_app_id: Some(canonical.to_string()),
                 proton_path: None,
+                fallback: None,
             }
         );
     }
@@ -143,7 +145,13 @@ fn s3_protontricks_without_app_id_falls_back_to_winetricks_on_path() {
         no_lookup,
     )
     .unwrap();
-    assert_eq!(resolved, winetricks_tool(WINETRICKS_ON_PATH));
+    assert_eq!(
+        resolved,
+        ResolvedTool {
+            fallback: Some(super::super::ToolFallback::ProtontricksNeedsAppId),
+            ..winetricks_tool(WINETRICKS_ON_PATH)
+        }
+    );
 }
 
 #[test]
@@ -190,6 +198,7 @@ fn s6_steam_prefix_prefers_protontricks_over_detected_winetricks() {
                 tool: PrefixDepsTool::Protontricks,
                 steam_app_id: Some("570".to_string()),
                 proton_path: None,
+                fallback: None,
             }
         );
     }
@@ -284,7 +293,13 @@ fn s9_protontricks_never_targets_a_foreign_prefix() {
         no_lookup,
     )
     .unwrap();
-    assert_eq!(resolved, winetricks_tool(WINETRICKS_ON_PATH));
+    assert_eq!(
+        resolved,
+        ResolvedTool {
+            fallback: Some(super::super::ToolFallback::ProtontricksPrefixMismatch),
+            ..winetricks_tool(WINETRICKS_ON_PATH)
+        }
+    );
     let other_app = steam(Some("570"), "/games/steamapps/compatdata/440");
     assert_eq!(
         resolve_tool(&protontricks(), &other_app, || None, no_lookup),

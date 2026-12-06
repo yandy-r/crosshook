@@ -1,6 +1,7 @@
 mod cancel;
 mod check_scope;
 mod exclusivity;
+mod failure_hints;
 mod fakes;
 mod helpers;
 mod in_use;
@@ -13,4 +14,5 @@ mod proton_errors;
 mod recovery;
 mod repair_proton;
 mod repair_setup;
+mod tool_status;
 mod tools;

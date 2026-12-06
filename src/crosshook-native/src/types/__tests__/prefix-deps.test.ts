@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type PrefixVersionRepairStatus, type RepairProton, repairProtonNotice } from '../prefix-deps';
+import {
+  dependencyToolCaption,
+  type PrefixVersionRepairStatus,
+  type RepairProton,
+  repairProtonNotice,
+} from '../prefix-deps';
 
 function status(repair_proton?: RepairProton | null): PrefixVersionRepairStatus {
   return { required: true, state: 'failed', last_error: null, in_progress: false, last_recovery: null, repair_proton };
@@ -48,5 +53,25 @@ describe('repairProtonNotice', () => {
     );
     expect(repairProtonNotice(status(null))).toBeNull();
     expect(repairProtonNotice(status())).toBeNull();
+  });
+});
+
+// YAN-2845: the caption names the tool the backend selected.
+describe('dependencyToolCaption', () => {
+  it('names the tool that runs, or nothing', () => {
+    const base = status(null);
+    expect(
+      dependencyToolCaption({
+        ...base,
+        dependency_tool: { tool: 'protontricks', from_settings: false, fallback: null, message: null },
+      })
+    ).toBe('Dependency tool · Protontricks');
+    expect(
+      dependencyToolCaption({
+        ...base,
+        dependency_tool: { tool: null, from_settings: false, fallback: null, message: 'no tool' },
+      })
+    ).toBeNull();
+    expect(dependencyToolCaption(base)).toBeNull();
   });
 });

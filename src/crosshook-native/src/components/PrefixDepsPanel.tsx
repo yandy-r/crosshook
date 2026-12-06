@@ -3,6 +3,7 @@ import { subscribeEvent } from '@/lib/events';
 import { usePrefixDeps } from '../hooks/usePrefixDeps';
 import {
   type DepState,
+  dependencyToolCaption,
   isPrefixBusy,
   type PrefixDepCompletePayload,
   type PrefixDependencyStatus,
@@ -71,6 +72,25 @@ function RecoveryRestoredNote({ repairStatus }: { repairStatus: PrefixVersionRep
     <p className="crosshook-help-text" role="status">
       CrossHook restored this prefix&apos;s Windows compatibility version after an interrupted dependency install.
     </p>
+  );
+}
+
+/** The tool a check or install runs with, and why it is not the one Settings named. */
+function DependencyToolNote({ repairStatus }: { repairStatus: PrefixVersionRepairStatus }) {
+  const caption = dependencyToolCaption(repairStatus);
+  const notice = repairStatus.dependency_tool?.message ?? null;
+  if (!caption && !notice) {
+    return null;
+  }
+  return (
+    <div className="crosshook-prefix-deps__tool" data-testid="prefix-deps-tool">
+      {caption ? <p className="crosshook-help-text">{caption}</p> : null}
+      {notice ? (
+        <p className="crosshook-help-text" role="note">
+          {notice}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -239,6 +259,8 @@ export function PrefixDepsPanel({ profileName, prefixPath, requiredPackages }: P
           </button>
         </div>
       ) : null}
+
+      <DependencyToolNote repairStatus={repairStatus} />
 
       {/* Package list */}
       <div className="crosshook-prefix-deps__list" aria-live="polite">

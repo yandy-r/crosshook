@@ -14,6 +14,7 @@ use crosshook_core::settings::AppSettingsData;
 use super::messages::tool_error;
 use super::tools::{
     profile_proton_path, profile_steam_app_id, resolve_tool, ResolvedTool, ToolContext,
+    ToolSelection, SETTINGS_SOURCE,
 };
 use super::PrefixDepsService;
 use crate::services::run_blocking;
@@ -110,10 +111,10 @@ impl PrefixDepsService {
         .await
     }
 
-    /// Selects the tool for `profile_name` on `prefix_path`: detection with
-    /// the settings override, the profile's Steam App ID and Proton build (a
-    /// profile that fails to load has neither), and the PATH lookups.
-    /// `check` picks the check-time text. Blocking.
+    /// Selects the tool for `profile_name` on `prefix_path` (see
+    /// [`Self::select_profile_tool`]); `check` picks the check-time text.
+    /// A fallback is logged; the panels report it from the repair status.
+    /// Blocking.
     pub(super) fn resolve_profile_tool(
         &self,
         settings: &AppSettingsData,
@@ -121,6 +122,23 @@ impl PrefixDepsService {
         prefix_path: &str,
         check: bool,
     ) -> Result<ResolvedTool, AppError> {
+        let selection = self.select_profile_tool(settings, profile_name, prefix_path);
+        if let Some(fallback) = selection.fallback() {
+            tracing::info!(?fallback, "prefix dependency tool fell back");
+        }
+        selection.result.map_err(|error| tool_error(error, check))
+    }
+
+    /// The one tool selection a check, an install and the panels share:
+    /// detection with the settings override, the profile's Steam App ID and
+    /// Proton build (a profile that fails to load has neither), and the PATH
+    /// lookups. Blocking.
+    pub(super) fn select_profile_tool(
+        &self,
+        settings: &AppSettingsData,
+        profile_name: &str,
+        prefix_path: &str,
+    ) -> ToolSelection {
         let detection = self.tools.detect(&settings.protontricks_binary_path);
         let effective = self
             .profiles
@@ -147,12 +165,17 @@ impl PrefixDepsService {
                 .as_ref()
                 .is_some_and(|profile| resolve_launch_method(profile) == METHOD_STEAM_APPLAUNCH),
         };
-        resolve_tool(
-            &detection,
-            &context,
-            || self.tools.winetricks_on_path(),
-            || self.tools.protontricks_on_path(),
-        )
-        .map_err(|error| tool_error(error, check))
+        let from_settings = detection.source == SETTINGS_SOURCE;
+        ToolSelection {
+            from_settings,
+            settings_path_unusable: !settings.protontricks_binary_path.trim().is_empty()
+                && !from_settings,
+            result: resolve_tool(
+                &detection,
+                &context,
+                || self.tools.winetricks_on_path(),
+                || self.tools.protontricks_on_path(),
+            ),
+        }
     }
 }

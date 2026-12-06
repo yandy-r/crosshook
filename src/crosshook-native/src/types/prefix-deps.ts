@@ -49,6 +49,42 @@ export interface PrefixVersionRepairStatus {
    * null without a row, for a protontricks row, or from an older backend).
    */
   repair_proton?: RepairProton | null;
+  /**
+   * The tool a check or install from the requesting profile runs with (the
+   * backend's own selection, not raw detection). Absent or null without a
+   * requesting profile, when settings could not be read, or from an older
+   * backend.
+   */
+  dependency_tool?: DependencyToolStatus | null;
+}
+
+/** Why the tool that runs is not the one Settings or detection named. */
+export type DependencyToolFallback =
+  | 'settings_path_unusable'
+  | 'protontricks_needs_app_id'
+  | 'protontricks_prefix_mismatch';
+
+/** The tool a check or install of this profile's prefix runs with. */
+export interface DependencyToolStatus {
+  /** The tool that runs; null when none can run (`message` says why). */
+  tool: 'winetricks' | 'protontricks' | null;
+  /** The tool path set in Settings is the one that runs. */
+  from_settings: boolean;
+  fallback: DependencyToolFallback | null;
+  /** Fixed, path-free text: the fallback's reason, or why no tool can run. */
+  message: string | null;
+}
+
+/** "Dependency tool · Winetricks" for the tool that runs (native `Snapshot::tool_caption`). */
+export function dependencyToolCaption(status: PrefixVersionRepairStatus): string | null {
+  switch (status.dependency_tool?.tool) {
+    case 'winetricks':
+      return 'Dependency tool · Winetricks';
+    case 'protontricks':
+      return 'Dependency tool · Protontricks';
+    default:
+      return null;
+  }
 }
 
 /** Where a winetricks restore replay finds its Proton build, in order. */

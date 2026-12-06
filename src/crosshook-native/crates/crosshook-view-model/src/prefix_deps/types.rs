@@ -13,14 +13,28 @@ pub struct Snapshot {
     pub packages: Vec<ObservedDependency>,
     /// Whether the cache was readable.
     pub packages_known: bool,
-    /// Detected host tool.
+    /// The tool a check or install runs with (the service's own selection
+    /// for this profile and prefix, not raw detection).
     pub tool: Option<String>,
-    /// Whether detection completed successfully.
+    /// Whether the tool selection was read.
     pub tool_known: bool,
+    /// Fixed text: why the tool that runs is not the one Settings named, or
+    /// why no tool can run for this prefix. `None` when no tool was found
+    /// at all (the panel then offers the install help).
+    pub tool_notice: Option<String>,
     /// Offline mode blocks downloads.
     pub offline: bool,
     /// The initial status read has completed.
     pub loaded: bool,
+}
+
+impl Snapshot {
+    /// The panel's tool line: the tool that runs, when one can.
+    pub fn tool_caption(&self) -> Option<String> {
+        self.tool
+            .as_deref()
+            .map(|tool| format!("Dependency tool · {tool}"))
+    }
 }
 
 /// A dependency observation and its freshness as reported by the service.

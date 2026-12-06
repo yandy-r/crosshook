@@ -58,6 +58,7 @@ fn repair_status_and_completion_convert_field_by_field() {
             build_name: Some("GE-Proton11-16".into()),
             sets_up_prefix: true,
         }),
+        dependency_tool: None,
     };
     assert_eq!(
         RepairStatus::from(&status),

@@ -4,6 +4,7 @@
 use crosshook_core::prefix_deps::{PrefixDepsError, MSG_PROTON_REQUIRED};
 
 use super::tools::ToolSelectionError;
+use super::types::ToolFallback;
 use crate::{AppError, AppErrorKind};
 
 /// Install refusal while offline (winetricks downloads its verbs).
@@ -77,5 +78,27 @@ pub(crate) fn deps_error(field: &'static str, error: PrefixDepsError) -> AppErro
         }
         PrefixDepsError::Timeout { .. } => AppError::new(AppErrorKind::Unavailable, message),
         PrefixDepsError::ProcessFailed { .. } => AppError::new(AppErrorKind::Internal, message),
+    }
+}
+
+/// Notice when the tool path set in Settings cannot be used.
+pub const MSG_SETTINGS_PATH_UNUSABLE: &str = "The dependency tool path set in Settings is not an executable file, so CrossHook uses the tool it found on PATH.";
+
+/// Notice of `fallback`; `from_settings` when Settings named protontricks.
+pub(crate) fn fallback_message(fallback: ToolFallback, from_settings: bool) -> &'static str {
+    match (fallback, from_settings) {
+        (ToolFallback::SettingsPathUnusable, _) => MSG_SETTINGS_PATH_UNUSABLE,
+        (ToolFallback::ProtontricksPrefixMismatch, true) => {
+            "protontricks is set in Settings, but it only works on the Steam app's own compatdata prefix, so winetricks runs for this prefix."
+        }
+        (ToolFallback::ProtontricksPrefixMismatch, false) => {
+            "protontricks only works on the Steam app's own compatdata prefix, so winetricks runs for this prefix."
+        }
+        (ToolFallback::ProtontricksNeedsAppId, true) => {
+            "protontricks is set in Settings, but it needs the profile's Steam App ID, so winetricks runs for this prefix."
+        }
+        (ToolFallback::ProtontricksNeedsAppId, false) => {
+            "protontricks needs the profile's Steam App ID, so winetricks runs for this prefix."
+        }
     }
 }

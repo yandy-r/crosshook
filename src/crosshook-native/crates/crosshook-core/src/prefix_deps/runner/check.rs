@@ -5,7 +5,7 @@ use tokio::process::Command;
 
 use super::bounded::{run_bounded, BoundedError, Limits, DRAIN_GRACE};
 use super::command::{build_prefix_dep_command_with, CommandPurpose, ToolCommand};
-use super::sanitize::sanitize_stderr;
+use super::sanitize::{sanitize_stderr, wine_failure_hint};
 use crate::platform::is_flatpak;
 use crate::prefix_deps::{PrefixDepsError, PrefixDepsTool};
 
@@ -126,6 +126,7 @@ pub async fn check_installed(request: CheckRequest) -> Result<Vec<String>, Prefi
     .map_err(|error| PrefixDepsError::ProcessFailed {
         exit_code: None,
         stderr: format!("failed to prepare the check: {error}"),
+        hint: None,
     })??;
     run_check(
         cmd,
@@ -149,10 +150,12 @@ pub(super) async fn run_check(
             BoundedError::Spawn(error) => PrefixDepsError::ProcessFailed {
                 exit_code: None,
                 stderr: format!("failed to spawn: {error}"),
+                hint: None,
             },
             BoundedError::Wait(error) => PrefixDepsError::ProcessFailed {
                 exit_code: None,
                 stderr: format!("failed to wait for process: {error}"),
+                hint: None,
             },
             BoundedError::TimedOut => PrefixDepsError::Timeout {
                 seconds: limits.timeout.as_secs(),
@@ -164,6 +167,7 @@ pub(super) async fn run_check(
         return Err(PrefixDepsError::ProcessFailed {
             exit_code: output.status.code(),
             stderr: sanitize_stderr(&stderr),
+            hint: wine_failure_hint(&stderr),
         });
     }
 

@@ -77,3 +77,45 @@ pub(super) fn summarize_tool_stderr(raw: &str) -> String {
 pub fn sanitize_output_for_ui(raw: &str) -> String {
     sanitize_stderr(raw)
 }
+
+/// Hint when Proton's Wine binary itself could not start (a missing 32-bit
+/// loader or library, or a binary the host cannot execute).
+pub const MSG_HINT_WINE_CANNOT_START: &str =
+    "Proton's Wine could not start: check the 32-bit runtime libraries (such as 32-bit glibc)";
+/// Hint when Wine started but could not load its own system DLLs.
+pub const MSG_HINT_WINE_SYSTEM_DLLS: &str = "Proton's Wine could not load its system DLLs: the prefix may belong to a different or removed Proton build";
+/// Hint when Wine refused a prefix owned by another user.
+pub const MSG_HINT_PREFIX_NOT_OWNED: &str = "Wine refused the prefix because another user owns it";
+
+/// Markers (matched case-insensitively) of each fixed hint, first match wins.
+const FAILURE_HINTS: &[(&[&str], &str)] = &[
+    (
+        &[
+            "wine32 is missing",
+            "could not exec the wine loader",
+            "error while loading shared libraries",
+            "ld-linux.so.2",
+            "cannot execute: required file not found",
+            "cannot execute binary file",
+            "exec format error",
+            "bad elf interpreter",
+        ],
+        MSG_HINT_WINE_CANNOT_START,
+    ),
+    (
+        &["could not load kernel32.dll", "c0000135"],
+        MSG_HINT_WINE_SYSTEM_DLLS,
+    ),
+    (&["is not owned by you"], MSG_HINT_PREFIX_NOT_OWNED),
+];
+
+/// A fixed, path-free hint for a common reason a Wine tool run failed, read
+/// from its raw output; `None` when the output matches no known cause. The
+/// output itself is never part of the hint.
+pub fn wine_failure_hint(output: &str) -> Option<&'static str> {
+    let output = output.to_ascii_lowercase();
+    FAILURE_HINTS
+        .iter()
+        .find(|(markers, _)| markers.iter().any(|marker| output.contains(marker)))
+        .map(|(_, hint)| *hint)
+}

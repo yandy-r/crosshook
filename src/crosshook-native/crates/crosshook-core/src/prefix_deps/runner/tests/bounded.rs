@@ -230,3 +230,46 @@ async fn bounded_runs_apply_the_installed_inherited_env_restore() {
     assert!(output.status.success());
     assert_eq!(output.stdout, test_probe::VALUE.as_bytes());
 }
+
+/// YAN-2846: a check whose Proton Wine cannot start reports the fixed hint,
+/// never its raw output or paths.
+#[tokio::test]
+async fn a_failed_check_reports_a_fixed_hint() {
+    let tmp = tempdir().unwrap();
+    fs::create_dir_all(tmp.path().join("pfx")).unwrap();
+    let binary = make_fake_binary(
+        tmp.path(),
+        "failing-tool",
+        "#!/bin/sh\necho '/home/someone/Proton/files/bin/wine: cannot execute: required file not found' >&2\nexit 126\n",
+    );
+    let command = build_check_command_with(
+        &binary,
+        tmp.path().to_str().unwrap(),
+        PrefixDepsTool::Winetricks,
+        None,
+        Some(&fake_proton(tmp.path())),
+        None,
+        false,
+    )
+    .unwrap();
+
+    let error = run_check(
+        command,
+        Limits {
+            timeout: HANG_GUARD,
+            drain_grace: SHORT_DRAIN,
+        },
+    )
+    .await
+    .unwrap_err();
+
+    let text = error.to_string();
+    assert_eq!(
+        text,
+        format!(
+            "process failed (exit code 126): {}",
+            crate::prefix_deps::runner::MSG_HINT_WINE_CANNOT_START
+        )
+    );
+    assert!(!text.contains("/home/"), "{text}");
+}

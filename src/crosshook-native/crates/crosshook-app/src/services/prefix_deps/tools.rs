@@ -7,6 +7,8 @@ use crosshook_core::prefix_deps::validation::parse_nonzero_steam_app_id;
 use crosshook_core::prefix_deps::{BinaryDetectionResult, PrefixDepsTool};
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
 
+use super::types::ToolFallback;
+
 /// The tool a check or install runs with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedTool {
@@ -19,6 +21,9 @@ pub struct ResolvedTool {
     /// The profile's Proton build winetricks runs with; always `None` for
     /// protontricks (it resolves the app's Proton itself).
     pub proton_path: Option<String>,
+    /// Why winetricks runs although detection named protontricks; never
+    /// silent: the panels report it.
+    pub fallback: Option<ToolFallback>,
 }
 
 /// What the selection knows about the profile and the target prefix.
@@ -64,7 +69,8 @@ pub enum ToolSelectionError {
 /// winetricks needs the profile's Proton build: it is never left to the
 /// host's system Wine on a Proton prefix. When protontricks cannot run,
 /// winetricks on PATH (`winetricks_on_path`) is the fallback. Each lookup
-/// runs only when its branch needs it.
+/// runs only when its branch needs it. When protontricks was named and
+/// winetricks runs in its place, [`ResolvedTool::fallback`] says why.
 ///
 /// # Errors
 /// [`ToolSelectionError::NotFound`] when detection found nothing;
@@ -101,12 +107,22 @@ pub fn resolve_tool(
             if let Some(app_id) = steam_prefix_app_id {
                 return Ok(protontricks(binary_path, app_id));
             }
-            let winetricks = winetricks_on_path().ok_or(if app_id.is_some() {
-                ToolSelectionError::ProtontricksPrefixMismatch
+            let (error, fallback) = if app_id.is_some() {
+                (
+                    ToolSelectionError::ProtontricksPrefixMismatch,
+                    ToolFallback::ProtontricksPrefixMismatch,
+                )
             } else {
-                ToolSelectionError::ProtontricksNeedsAppId
-            })?;
-            winetricks_with_proton(winetricks, context.proton_path)
+                (
+                    ToolSelectionError::ProtontricksNeedsAppId,
+                    ToolFallback::ProtontricksNeedsAppId,
+                )
+            };
+            let winetricks = winetricks_on_path().ok_or(error)?;
+            winetricks_with_proton(winetricks, context.proton_path).map(|resolved| ResolvedTool {
+                fallback: Some(fallback),
+                ..resolved
+            })
         }
         PrefixDepsTool::Winetricks => {
             let prefer_protontricks = context.steam_launch && !is_settings_override(detection);
@@ -126,6 +142,7 @@ fn protontricks(binary_path: String, app_id: &str) -> ResolvedTool {
         tool: PrefixDepsTool::Protontricks,
         steam_app_id: Some(app_id.to_string()),
         proton_path: None,
+        fallback: None,
     }
 }
 
@@ -142,12 +159,38 @@ fn winetricks_with_proton(
         tool: PrefixDepsTool::Winetricks,
         steam_app_id: None,
         proton_path: Some(proton_path.to_string()),
+        fallback: None,
     })
 }
 
+/// Detection `source` of a binary picked from the Settings override path.
+pub(super) const SETTINGS_SOURCE: &str = "settings";
+
 /// Detection picked the binary from the Settings override path.
 fn is_settings_override(detection: &BinaryDetectionResult) -> bool {
-    detection.source == "settings"
+    detection.source == SETTINGS_SOURCE
+}
+
+/// A profile's tool selection with what the panels report about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ToolSelection {
+    /// The binary detection used is the Settings override path.
+    pub from_settings: bool,
+    /// A Settings override path is set but detection could not use it.
+    pub settings_path_unusable: bool,
+    /// The selected tool, or why none can run.
+    pub result: Result<ResolvedTool, ToolSelectionError>,
+}
+
+impl ToolSelection {
+    /// Why the tool that runs is not the one Settings or detection named:
+    /// an unusable Settings path first, as it explains the rest.
+    pub(super) fn fallback(&self) -> Option<ToolFallback> {
+        if self.settings_path_unusable {
+            return Some(ToolFallback::SettingsPathUnusable);
+        }
+        self.result.as_ref().ok().and_then(|tool| tool.fallback)
+    }
 }
 
 /// Whether `prefix_path` (a compat-data root or its `pfx`) is Steam's

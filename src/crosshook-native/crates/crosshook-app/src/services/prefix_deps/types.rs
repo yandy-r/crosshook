@@ -2,7 +2,9 @@
 //! module; only additive fields).
 
 use crosshook_core::prefix_deps::runner::{proton_build_name, ProtonBuild, ProtonBuildSource};
-use crosshook_core::prefix_deps::{PrefixDependencyInstallOutcome, PrefixVersionRestoreState};
+use crosshook_core::prefix_deps::{
+    PrefixDependencyInstallOutcome, PrefixDepsTool, PrefixVersionRestoreState,
+};
 use serde::{Deserialize, Serialize};
 
 /// Restart-safe Windows compatibility repair status for a Wine prefix.
@@ -25,6 +27,11 @@ pub struct PrefixVersionRepairStatus {
     /// build). Additive.
     #[serde(default)]
     pub repair_proton: Option<RepairProton>,
+    /// The dependency tool a check or install from the requesting profile
+    /// runs with, from the same selection they use (`None` without a
+    /// requesting profile or when the settings could not be read). Additive.
+    #[serde(default)]
+    pub dependency_tool: Option<DependencyToolStatus>,
 }
 
 impl PrefixVersionRepairStatus {
@@ -37,8 +44,38 @@ impl PrefixVersionRepairStatus {
             in_progress: false,
             last_recovery: None,
             repair_proton: None,
+            dependency_tool: None,
         }
     }
+}
+
+/// The tool a check or install of a profile's prefix runs with, and why it
+/// is not the tool Settings or detection named.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DependencyToolStatus {
+    /// The tool that runs; `None` when no tool can run (`message` says why).
+    pub tool: Option<PrefixDepsTool>,
+    /// The tool path set in Settings is the one that runs.
+    pub from_settings: bool,
+    /// Why another tool runs in place of the one Settings or detection named.
+    pub fallback: Option<ToolFallback>,
+    /// Fixed, path-free text: the fallback's reason, or why no tool can run.
+    pub message: Option<String>,
+}
+
+/// Why the tool that runs is not the one Settings or detection named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolFallback {
+    /// The tool path set in Settings is not an executable file, so the tool
+    /// found on PATH runs.
+    SettingsPathUnusable,
+    /// protontricks was named, but the profile has no valid Steam App ID, so
+    /// winetricks runs.
+    ProtontricksNeedsAppId,
+    /// protontricks was named, but the prefix is not the Steam app's own
+    /// `compatdata/<App ID>` prefix, so winetricks runs.
+    ProtontricksPrefixMismatch,
 }
 
 /// The Proton build a winetricks restore replay would run with.

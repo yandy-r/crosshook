@@ -303,6 +303,7 @@ fn failed(exit_code: Option<i32>) -> Result<Vec<String>, PrefixDepsError> {
     Err(PrefixDepsError::ProcessFailed {
         exit_code,
         stderr: String::new(),
+        hint: None,
     })
 }
 
