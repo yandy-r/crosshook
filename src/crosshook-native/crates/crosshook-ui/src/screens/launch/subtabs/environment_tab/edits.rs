@@ -41,18 +41,24 @@ impl EnvironmentTab {
         }
     }
 
+    /// Whether a valid row edit is still waiting to be reported to autosave.
+    pub(in crate::screens::launch::subtabs) fn has_pending_row_write(&self) -> bool {
+        self.base.is_some() && self.unreported_record().is_some()
+    }
+
+    fn unreported_record(&self) -> Option<EnvVarRecord> {
+        self.draft
+            .as_ref()?
+            .pending_record()
+            .filter(|record| self.pending.as_ref() != Some(record))
+    }
+
     /// Reports the draft's record to the autosave, once per change, only
     /// while every row is valid (Classic skips the profile update otherwise).
     pub(super) fn report(&mut self, cx: &mut Context<Self>) {
-        let (Some(base), Some(draft)) = (&self.base, &self.draft) else {
+        let (Some(base), Some(record)) = (&self.base, self.unreported_record()) else {
             return;
         };
-        let Some(record) = draft.pending_record() else {
-            return;
-        };
-        if self.pending.as_ref() == Some(&record) {
-            return;
-        }
         let revision = environment_revision(base, &record);
         self.pending = Some(record);
         self.section_edited(AutosaveSection::Environment, revision, cx);

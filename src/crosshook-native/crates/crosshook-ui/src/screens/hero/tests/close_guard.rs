@@ -5,9 +5,10 @@
 
 use crosshook_widgets::form::KeyValueRow;
 
-use super::launch_options::{open_with_options, options, walk_to_launch_options};
+use super::launch_options::{fake_options, open_with_options, options, walk_to_launch_options};
 use super::*;
 use crate::screens::launch::subtabs::tests::{self as subtab_tests, edit_rows};
+use crate::screens::launch::subtabs::LaunchSubTabs;
 
 /// The hero on alpha's Launch options with an unblurred Environment edit
 /// `A=1`, so only the close's flush writes it.
@@ -251,5 +252,241 @@ fn escape_on_the_close_prompt_keeps_the_window_and_the_next_close_asks(cx: &mut 
     request_close(cx);
     assert_eq!(depth(&view, cx), 1, "the close prompt opened again");
     press(&view, cx, "retry");
+    assert!(!window_open(cx));
+}
+
+/// Opens the profile editor with both the Launch options and Trainer ports.
+fn with_all_editors(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    Entity<crate::screens::profiles::editor::ProfileEditorView>,
+    super::profile_navigation::EditorBackend,
+    subtab_tests::Fake,
+    super::super::trainer_tab::tests::Fake,
+    &mut VisualTestContext,
+) {
+    use super::profile_navigation::open_editor_with;
+
+    let launch = fake_options();
+    let trainer = super::super::trainer_tab::tests::Fake::default();
+    let (view, editor, backend, cx) = open_editor_with(
+        cx,
+        |_, _| {},
+        |host| {
+            let hero = host.hero.as_mut().expect("Hero host");
+            hero.launch_options = Some(subtab_tests::host(&launch));
+            hero.trainer = Some(Rc::new(trainer.clone()));
+        },
+    );
+    walk_to_launch_options(&view, cx);
+    walk_to_trainer(&view, cx);
+    focus(&view, cx, EDIT_ID);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(tab(&view, cx), Some(HeroTab::Profiles));
+    assert_eq!(
+        hero(&view, cx).read_with(cx, |hero, cx| {
+            hero.profile_workspace().unwrap().read(cx).editor().clone()
+        }),
+        editor
+    );
+    (view, editor, backend, launch, trainer, cx)
+}
+
+fn walk_to_trainer(view: &Entity<Shell>, cx: &mut VisualTestContext) {
+    focus(view, cx, tab_focus_id(0));
+    cx.simulate_keystrokes("right right right");
+    settle(cx);
+    assert_eq!(tab(view, cx), Some(HeroTab::Trainer));
+}
+
+#[gpui::test]
+fn an_unblurred_environment_edit_during_the_final_settle_is_saved(cx: &mut TestAppContext) {
+    use super::profile_navigation::edit;
+
+    let (view, editor, backend, launch, _, cx) = with_all_editors(cx);
+    let options = options(&view, cx);
+    let optimizations = options.read_with(cx, |tabs, _| tabs.optimizations().clone());
+    edit(&editor, "closing draft", cx);
+    request_close(cx);
+
+    // The first Launch options settle has answered. Queue two section edits
+    // while the guard waits for the profile editor, then hold the final writes.
+    edit_rows(&options, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(
+        &options,
+        vec![KeyValueRow::new("A", "1"), KeyValueRow::new("", "")],
+        Some(0),
+        cx,
+    );
+    optimizations.update(cx, |tab, cx| tab.toggle("hud", true, cx));
+    launch.0.borrow_mut().hold = true;
+    backend.respond("closing draft", true);
+    cx.run_until_parked();
+    assert_eq!(launch.0.borrow().saves.len(), 1);
+    assert_eq!(launch.0.borrow().optimization_saves.len(), 1);
+    assert_eq!(launch.0.borrow().held.len(), 2);
+
+    let environment = launch.0.borrow_mut().held.remove(0);
+    environment.send(()).expect("Environment write waiting");
+    cx.run_until_parked();
+    assert!(window_open(cx), "Optimizations is still settling");
+    edit_rows(
+        &options,
+        vec![KeyValueRow::new("A", "1"), KeyValueRow::new("B", "2")],
+        None,
+        cx,
+    );
+    let optimizations = launch.0.borrow_mut().held.remove(0);
+    launch.0.borrow_mut().hold = false;
+    optimizations.send(()).expect("Optimizations write waiting");
+    cx.run_until_parked();
+
+    assert_eq!(
+        launch.0.borrow().saves.last().cloned(),
+        Some((
+            "alpha".into(),
+            subtab_tests::record(&[("A", "1"), ("B", "2")])
+        )),
+        "the late row was saved before close"
+    );
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
+fn a_stalled_write_opens_the_close_prompt_even_after_another_request(cx: &mut TestAppContext) {
+    let (view, cx, fake) = with_pending_edit(cx);
+    fake.0.borrow_mut().hold = true;
+    request_close(cx);
+    cx.executor().advance_clock(Duration::from_secs(4));
+    request_close(cx);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    settle(cx);
+    assert_eq!(depth(&view, cx), 0, "the first deadline was superseded");
+
+    cx.executor().advance_clock(Duration::from_secs(4));
+    settle(cx);
+    assert_eq!(depth(&view, cx), 1, "the stalled write opened a prompt");
+
+    fake.0
+        .borrow_mut()
+        .held
+        .remove(0)
+        .send(())
+        .expect("write waiting");
+    cx.run_until_parked();
+    assert!(
+        window_open(cx),
+        "a late completion did not close the prompt"
+    );
+    assert_eq!(depth(&view, cx), 1);
+    press(&view, cx, "discard");
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
+fn discard_stops_launch_and_trainer_debounces_while_the_editor_finishes(cx: &mut TestAppContext) {
+    use super::super::trainer_tab::tests::edit_path;
+    use super::profile_navigation::edit;
+
+    let (view, editor, backend, launch, trainer, cx) = with_all_editors(cx);
+    let options = options(&view, cx);
+    let trainer_tab = hero(&view, cx).read_with(cx, |hero, _| hero.trainer().clone());
+
+    // Open the prompt from a failed Optimizations write, then put an editor
+    // write in flight so it holds the window open after Discard.
+    launch.0.borrow_mut().fail = true;
+    let optimizations = options.read_with(cx, |tabs, _| tabs.optimizations().clone());
+    optimizations.update(cx, |tab, cx| tab.toggle("hud", true, cx));
+    request_close(cx);
+    assert_eq!(depth(&view, cx), 1);
+    edit(&editor, "already writing", cx);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(editor.read_with(cx, |editor, _| editor.is_autosaving()));
+
+    edit_rows(&options, vec![KeyValueRow::new("A", "2")], Some(0), cx);
+    edit_path(&trainer_tab, "/discard-this.exe", cx);
+    assert!(options.read_with(cx, LaunchSubTabs::has_unsaved));
+    assert!(trainer_tab.read_with(cx, |trainer, _| trainer.has_unsaved()));
+    assert!(launch.0.borrow().saves.is_empty());
+    assert_eq!(trainer.attempts(), 0);
+    press(&view, cx, "discard");
+    assert!(window_open(cx), "the editor's write is still running");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+
+    assert!(
+        launch.0.borrow().saves.is_empty(),
+        "discarded row was not saved"
+    );
+    assert_eq!(trainer.attempts(), 0, "discarded Trainer edit was not sent");
+    backend.respond("already writing", true);
+    cx.run_until_parked();
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
+fn a_failed_trainer_write_on_close_offers_retry_then_closes(cx: &mut TestAppContext) {
+    use super::super::trainer_tab::tests::{edit_path, Fake};
+
+    let fake = Fake::default();
+    let (mut host, _) = shell_host();
+    host.hero.as_mut().expect("Hero host").trainer = Some(Rc::new(fake.clone()));
+    let (view, cx) = open_with_host(cx, host);
+    enter_alpha(&view, cx);
+    walk_to_trainer(&view, cx);
+    let trainer = hero(&view, cx).read_with(cx, |hero, _| hero.trainer().clone());
+    edit_path(&trainer, "/keep-this.exe", cx);
+
+    fake.set_fail(true);
+    request_close(cx);
+    assert_eq!(fake.attempts(), 1, "close flushed the Trainer draft");
+    assert_eq!(depth(&view, cx), 1, "the Trainer failure opened a prompt");
+    fake.set_fail(false);
+    press(&view, cx, "retry");
+    assert_eq!(fake.attempts(), 2);
+    assert_eq!(fake.last_saved_path().as_deref(), Some("/keep-this.exe"));
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
+fn discard_closes_after_a_stalled_profile_editor_write(cx: &mut TestAppContext) {
+    use super::profile_navigation::{edit, open_editor};
+
+    let (view, editor, backend, cx) = open_editor(cx);
+    edit(&editor, "stalled editor write", cx);
+    request_close(cx);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    settle(cx);
+    assert_eq!(depth(&view, cx), 1);
+    press(&view, cx, "discard");
+    assert!(window_open(cx), "the running write has time to finish");
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    assert!(
+        !window_open(cx),
+        "Discard still closes when the editor stalls"
+    );
+    backend.respond("stalled editor write", true);
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_row_with_a_value_and_no_key_opens_the_blocked_close_prompt(cx: &mut TestAppContext) {
+    let (view, cx, fake) = open_with_options(cx);
+    enter_alpha(&view, cx);
+    walk_to_launch_options(&view, cx);
+    let options = options(&view, cx);
+    edit_rows(&options, vec![KeyValueRow::new("", "")], None, cx);
+    edit_rows(&options, vec![KeyValueRow::new("", "unfinished")], None, cx);
+
+    assert!(!cx.simulate_close());
+    cx.run_until_parked();
+    assert!(window_open(cx), "the invalid edit stays in the window");
+    assert_eq!(depth(&view, cx), 1, "the guard asks about the invalid row");
+    assert!(fake.0.borrow().saves.is_empty());
+    press(&view, cx, "discard");
     assert!(!window_open(cx));
 }

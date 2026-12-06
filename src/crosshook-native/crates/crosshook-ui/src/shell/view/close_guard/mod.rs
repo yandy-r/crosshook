@@ -18,21 +18,25 @@
 //!
 //! After Keep my changes, Reload or Retry the close runs again, so it
 //! finishes once the choice lands, or asks again if it cannot. A close
-//! requested while the writes settle starts a fresh attempt; only the newest
-//! attempt acts on its answer, so a write whose answer never comes cannot
-//! keep the window open for good. gpui keeps one close handler per window,
-//! so this one covers every editor.
+//! requested while the writes settle supersedes the previous attempt. Each
+//! attempt has a deadline so a write that stalls opens the prompt. Choosing
+//! Discard cancels queued edits and gives a running profile editor write a
+//! bounded wait to finish. gpui keeps one close handler per window, so this
+//! one covers every editor.
 
 mod targets;
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalId, ModalSpec, Overlays};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::ButtonVariant;
 use crosshook_widgets::theme::Theme;
-use gpui::{AnyWindowHandle, App, Context, Window};
+use futures_util::future::{select, Either};
+use gpui::{AnyWindowHandle, App, Context, Task, Window};
+use tokio::sync::oneshot;
 
 use super::Shell;
 use crate::screens::profiles::dialogs;
@@ -44,6 +48,8 @@ const CONFLICT_TITLE: &str = "Profile changed on disk";
 const FAILED_TITLE: &str = "Changes not saved";
 /// The prompt's title when nothing failed that Retry could run again.
 const BLOCKED_TITLE: &str = "Changes cannot be saved now";
+const SLOW_TITLE: &str = "Changes are still saving";
+const WRITE_WAIT: Duration = Duration::from_secs(5);
 
 /// Where the window's close stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,26 +81,46 @@ impl Close {
         self.phase.set(Phase::Settling);
         let attempt = self.attempts.get().wrapping_add(1);
         self.attempts.set(attempt);
-        let close = self.clone();
+        let (answer, result) = oneshot::channel();
+        let deadline = cx.background_executor().timer(WRITE_WAIT);
+        let pending = Rc::downgrade(self);
         self.targets.settle_then(
-            move |ok, cx| {
-                if close.attempts.get() != attempt || close.phase.get() != Phase::Settling {
-                    return;
-                }
-                if ok && close.targets.dirty(cx) {
-                    // An edit landed while a later editor settled: write it too.
-                    close.attempt(cx);
-                } else if ok && !close.targets.failed(cx) {
-                    // A failed write a record tab rolled back settles as written
-                    // (its draft shows the file again) while its chip's Retry still
-                    // holds the edit: that one asks too.
-                    close.finish(cx);
-                } else {
-                    close.ask(cx);
-                }
+            move || {
+                pending
+                    .upgrade()
+                    .is_some_and(|close| close.is_settling(attempt))
+            },
+            move |ok, _| {
+                let _ = answer.send(ok);
             },
             cx,
         );
+        let close = self.clone();
+        cx.spawn(async move |cx| {
+            let result = wait_for_write(result, deadline).await;
+            cx.update(|cx| close.settled(attempt, result, cx));
+        })
+        .detach();
+    }
+
+    fn is_settling(&self, attempt: u64) -> bool {
+        self.attempts.get() == attempt && self.phase.get() == Phase::Settling
+    }
+
+    fn settled(self: &Rc<Self>, attempt: u64, result: Option<bool>, cx: &mut App) {
+        if !self.is_settling(attempt) {
+            return;
+        }
+        if result == Some(true) && self.targets.dirty(cx) {
+            // An edit landed while another section settled: write it too.
+            self.attempt(cx);
+        } else if result == Some(true) && !self.targets.failed(cx) && !self.targets.blocked(cx) {
+            // A record tab can roll back its draft after a failed write while
+            // its chip's Retry still holds the edits.
+            self.finish(cx);
+        } else {
+            self.ask(result.is_none(), cx);
+        }
     }
 
     /// Closes the window.
@@ -108,7 +134,7 @@ impl Close {
     }
 
     /// Opens the prompt for the writes that could not land.
-    fn ask(self: &Rc<Self>, cx: &mut App) {
+    fn ask(self: &Rc<Self>, timed_out: bool, cx: &mut App) {
         let conflict = self.targets.conflict(cx);
         let retryable = conflict || self.targets.failed(cx);
         let name = self.targets.profile_name(cx).map_or_else(
@@ -124,6 +150,11 @@ impl Close {
             (
                 FAILED_TITLE,
                 format!("Your latest edits to {name} could not be saved. Retry writes them again; Discard and close drops them. The window then closes."),
+            )
+        } else if timed_out {
+            (
+                SLOW_TITLE,
+                format!("A save for {name} is taking longer than expected. Stay open to let it finish, or choose Discard and close to drop your queued edits."),
             )
         } else {
             (
@@ -217,8 +248,24 @@ impl Close {
             Choice::Stay => self.phase.set(Phase::Idle),
             Choice::Discard => {
                 self.phase.set(Phase::Discarding);
-                let close = self.clone();
-                self.targets.discard_then(move |cx| close.finish(cx), cx);
+                let (answer, result) = oneshot::channel();
+                let deadline = cx.background_executor().timer(WRITE_WAIT);
+                self.targets.discard_then(
+                    move |_| {
+                        let _ = answer.send(());
+                    },
+                    cx,
+                );
+                let window = self.window;
+                cx.spawn(async move |cx| {
+                    let _ = wait_for_write(result, deadline).await;
+                    cx.update(|cx| {
+                        window
+                            .update(cx, |_, window, _| window.remove_window())
+                            .ok();
+                    });
+                })
+                .detach();
             }
             Choice::Reload => {
                 self.targets.resolve(false, cx);
@@ -235,6 +282,14 @@ impl Close {
                 self.attempt(cx);
             }
         }
+    }
+}
+
+/// Bounds the wait for an answer. The write stays owned by the editor.
+async fn wait_for_write<T>(answer: oneshot::Receiver<T>, deadline: Task<()>) -> Option<T> {
+    match select(answer, deadline).await {
+        Either::Left((answer, _)) => answer.ok(),
+        Either::Right(_) => None,
     }
 }
 

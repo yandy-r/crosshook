@@ -494,6 +494,18 @@ impl TrainerTab {
         self.section_flush(cx);
     }
 
+    /// Drops the draft and stops queued autosaves before the window closes.
+    pub fn discard_for_close(&mut self, cx: &mut Context<Self>) {
+        self.section_discard(cx);
+        self.pending_switch = None;
+        self.load_generation += 1;
+        self.load_snapshot = None;
+        self.port = None;
+        self.draft = None;
+        self.seen_draft = None;
+        cx.notify();
+    }
+
     /// The chip's Retry.
     pub fn retry(&mut self, cx: &mut Context<Self>) {
         self.section_retry(cx);
@@ -667,4 +679,4 @@ impl SectionAutosaveHost for TrainerTab {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

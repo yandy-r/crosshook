@@ -73,13 +73,21 @@ impl LaunchSubTabs {
         self.offline.update(cx, offline_tab::OfflineTab::clear);
     }
 
-    /// Whether an autosaved tab has edits waiting to be written.
+    /// Whether an autosaved tab has edits waiting to be written, including
+    /// Environment rows that have not reported an edit on blur yet.
     pub fn has_unsaved(&self, cx: &App) -> bool {
-        self.environment.read(cx).has_unsaved()
+        let environment = self.environment.read(cx);
+        environment.has_unsaved()
+            || environment.has_pending_row_write()
             || self.command_args.read(cx).has_unsaved()
             || self.optimizations.read(cx).has_unsaved()
             || self.mangohud.read(cx).has_unsaved()
             || self.gamescope.read(cx).has_unsaved()
+    }
+
+    /// Whether a typed Environment edit needs correction before it can be saved.
+    pub fn has_invalid_row_edits(&self, cx: &App) -> bool {
+        self.environment.read(cx).has_invalid_row_edits()
     }
 
     /// Writes pending edits now (a profile switch, the Classic handoff).
@@ -93,6 +101,20 @@ impl LaunchSubTabs {
         self.mangohud.update(cx, mangohud_tab::MangoHudTab::flush);
         self.gamescope
             .update(cx, gamescope_tab::GamescopeTab::flush);
+    }
+
+    /// Drops the section drafts and queued autosaves before the window closes.
+    pub fn discard_for_close(&mut self, cx: &mut Context<Self>) {
+        self.environment
+            .update(cx, environment_tab::EnvironmentTab::clear_now);
+        self.command_args
+            .update(cx, command_args_tab::CommandArgsTab::clear_now);
+        self.optimizations
+            .update(cx, optimizations_tab::OptimizationsTab::clear_now);
+        self.mangohud
+            .update(cx, mangohud_tab::MangoHudTab::clear_now);
+        self.gamescope
+            .update(cx, gamescope_tab::GamescopeTab::clear_now);
     }
 
     /// Flushes, then runs `then` once every autosaved tab settles (committed

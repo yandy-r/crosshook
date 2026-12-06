@@ -257,8 +257,9 @@ impl CommandArgsTab {
         self.clear_now(cx);
     }
 
-    fn clear_now(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn clear_now(&mut self, cx: &mut Context<Self>) {
         self.pending_clear = false;
+        self.pending_switch = None;
         self.section_discard(cx);
         self.load_generation += 1;
         self.profile = None;
