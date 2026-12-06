@@ -15,8 +15,7 @@ fn row(slug: &str, is_stale: bool) -> LauncherRow {
 
 fn listed() -> Script<LaunchersModel> {
     Script::new(LaunchersModel::new())
-        .step(LaunchersIntent::Mount, [LaunchersEffect::List])
-        .step(LaunchersIntent::Mount, [])
+        .step(LaunchersIntent::Open, [LaunchersEffect::List])
         .step(
             LaunchersIntent::Listed(Ok(vec![row("a", true), row("b", false), row("c", true)])),
             [],
@@ -28,7 +27,7 @@ fn io(message: &str) -> ServiceError {
 }
 
 #[test]
-fn mount_lists_once_and_refresh_lists_again() {
+fn opening_and_refresh_each_list_launchers() {
     let _ = listed()
         .assert_state(|vm| {
             assert_eq!(vm.phase(), ListPhase::Ready);
@@ -218,7 +217,7 @@ fn delete_all_confirms_every_listed_launcher_and_each_request_gets_a_new_seq() {
 #[test]
 fn empty_lists_start_nothing() {
     let _ = Script::new(LaunchersModel::new())
-        .step(LaunchersIntent::Mount, [LaunchersEffect::List])
+        .step(LaunchersIntent::Open, [LaunchersEffect::List])
         .step(LaunchersIntent::Listed(Ok(Vec::new())), [])
         .step(LaunchersIntent::ReexportStale, [])
         .step(LaunchersIntent::RequestDeleteAll, [])

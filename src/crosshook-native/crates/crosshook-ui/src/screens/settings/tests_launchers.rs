@@ -17,6 +17,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use super::launchers::{
     delete_focus_id, reexport_focus_id, DELETE_ALL_ID, REEXPORT_STALE_ID, REFRESH_ID,
 };
+use super::nav_focus_id;
 use super::tests::{depth, open, page, press, Shared};
 use super::tests_traversal::{name_of, names};
 use crate::bridge::{EffectRunner, LocalFuture};
@@ -31,7 +32,16 @@ impl EffectRunner<LaunchersModel> for FakeLaunchers {
         let mut log = self.0.borrow_mut();
         log.launcher_effects.push(effect.clone());
         let answer = match effect {
-            LaunchersEffect::List => LaunchersIntent::Listed(Ok(log.launchers.clone())),
+            LaunchersEffect::List => {
+                let listed = LaunchersIntent::Listed(Ok(log.launchers.clone()));
+                if let Some(pending) = log.pending_launcher_list.take() {
+                    return Box::pin(async move {
+                        pending.await.expect("complete the test listing");
+                        Some(listed)
+                    });
+                }
+                listed
+            }
             LaunchersEffect::Reexport(slugs) => {
                 for row in &mut log.launchers {
                     if slugs.contains(&row.slug) {
@@ -96,6 +106,66 @@ fn drawn(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId
     view.update_in(cx, |shell, window, cx| shell.focus_control(&id, window, cx))
 }
 
+fn focused(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(cx, |shell, _| {
+        shell.focus().zones().focused().map(ToString::to_string)
+    })
+}
+
+#[gpui::test]
+fn gamepad_back_from_a_launcher_returns_to_its_section_entry(cx: &mut TestAppContext) {
+    let (view, cx, _) = open_listed(cx);
+    assert!(drawn(&view, cx, delete_focus_id("elden-ring")));
+    cx.dispatch_action(DismissOverlayBack);
+    cx.run_until_parked();
+    assert_eq!(
+        focused(&view, cx),
+        Some(nav_focus_id(SettingsSection::ManageLaunchers))
+    );
+    assert_eq!(
+        page(&view, cx).read_with(cx, |s, _| s.view_model().section()),
+        SettingsSection::ManageLaunchers,
+    );
+}
+
+#[gpui::test]
+fn reopening_manage_launchers_refreshes_the_rows_for_delete_all(cx: &mut TestAppContext) {
+    let (view, cx, log) = open_listed(cx);
+    press(&view, cx, nav_focus_id(SettingsSection::General));
+    log.borrow_mut()
+        .launchers
+        .push(row("new", "New launcher", false));
+    press(&view, cx, nav_focus_id(SettingsSection::ManageLaunchers));
+    press(&view, cx, DELETE_ALL_ID);
+    let targets = page(&view, cx).read_with(cx, |s, _| {
+        s.launchers_model().confirm().unwrap().targets.clone()
+    });
+    assert_eq!(targets.len(), 3);
+    assert!(targets.iter().any(|(slug, _)| slug == "new"));
+}
+
+#[gpui::test]
+fn reopening_manage_launchers_queues_a_read_after_an_older_list(cx: &mut TestAppContext) {
+    let (view, cx, log) = open_listed(cx);
+    let (complete, pending) = tokio::sync::oneshot::channel();
+    log.borrow_mut().pending_launcher_list = Some(pending);
+    press(&view, cx, REFRESH_ID);
+
+    press(&view, cx, nav_focus_id(SettingsSection::General));
+    log.borrow_mut()
+        .launchers
+        .push(row("new", "New launcher", false));
+    press(&view, cx, nav_focus_id(SettingsSection::ManageLaunchers));
+
+    complete.send(()).unwrap();
+    cx.run_until_parked();
+    press(&view, cx, DELETE_ALL_ID);
+    let targets = page(&view, cx).read_with(cx, |s, _| {
+        s.launchers_model().confirm().unwrap().targets.clone()
+    });
+    assert!(targets.iter().any(|(slug, _)| slug == "new"));
+}
+
 #[gpui::test]
 fn the_section_lists_launchers_with_stale_flags_and_re_export_only_on_stale_rows(
     cx: &mut TestAppContext,
@@ -143,6 +213,7 @@ fn delete_needs_the_confirm_and_cancel_escape_and_b_delete_nothing(cx: &mut Test
     cx.dispatch_action(DismissOverlayBack);
     cx.run_until_parked();
     assert_eq!(depth(&view, cx), 0);
+    assert_eq!(focused(&view, cx).as_deref(), Some(delete.as_str()));
 
     press(&view, cx, delete.clone());
     cx.simulate_keystrokes("escape");
@@ -174,6 +245,7 @@ fn delete_needs_the_confirm_and_cancel_escape_and_b_delete_nothing(cx: &mut Test
             .collect()
     });
     assert_eq!(slugs, ["orphan"]);
+    assert_eq!(focused(&view, cx), Some(delete_focus_id("orphan")));
 }
 
 #[gpui::test]
@@ -201,6 +273,7 @@ fn bulk_re_export_and_delete_all_cover_every_launcher(cx: &mut TestAppContext) {
     );
     let empty = page(&view, cx).read_with(cx, |s, _| s.launchers_model().rows().is_empty());
     assert!(empty);
+    assert_eq!(focused(&view, cx).as_deref(), Some(REFRESH_ID));
     // Nothing left: the bulk actions are disabled.
     let names = {
         cx.update(|_, cx| cx.set_global(snapshot::Recorder::default()));

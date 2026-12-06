@@ -59,6 +59,7 @@ pub(super) struct Log {
     /// Manage Launchers effects, and the launchers the fake lists.
     pub(super) launcher_effects: Vec<crosshook_view_model::settings::launchers::LaunchersEffect>,
     pub(super) launchers: Vec<crosshook_view_model::settings::launchers::LauncherRow>,
+    pub(super) pending_launcher_list: Option<tokio::sync::oneshot::Receiver<()>>,
 }
 
 pub(super) type Shared = Rc<RefCell<Log>>;

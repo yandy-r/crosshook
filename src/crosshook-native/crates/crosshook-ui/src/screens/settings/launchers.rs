@@ -13,7 +13,7 @@ use crosshook_view_model::settings::launchers::{
     DeleteConfirm, LauncherRow, LaunchersIntent, LaunchersModel, ListPhase, Notice, OpKind,
 };
 use crosshook_view_model::settings::SettingsSection;
-use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::overlay::{ConfirmSpec, ToastSpec};
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
@@ -37,9 +37,11 @@ pub fn reexport_focus_id(slug: &str) -> String {
     format!("settings.launchers.reexport.{slug}")
 }
 
+const ROW_DELETE_PREFIX: &str = "settings.launchers.delete.";
+
 /// Focus id of a row's Delete button.
 pub fn delete_focus_id(slug: &str) -> String {
-    format!("settings.launchers.delete.{slug}")
+    format!("{ROW_DELETE_PREFIX}{slug}")
 }
 
 /// Longest name listed in the confirm dialog (characters).
@@ -125,11 +127,7 @@ impl SettingsScreen {
             )];
             return self.section_card(theme, title, section, focus, window, cx, rows);
         }
-        // First show lists the launchers (Classic lists on mount); the model
-        // ignores repeats.
-        if self.launchers_vm.phase() == ListPhase::NotLoaded {
-            self.launchers_send(LaunchersIntent::Mount, cx);
-        }
+        self.restore_launcher_focus(focus, window, cx);
         let mut rows = vec![muted(
             theme,
             "Trainer launcher scripts and desktop entries exported from your profiles. A stale launcher no longer matches its profile; re-export it to update the files.",
@@ -146,6 +144,44 @@ impl SettingsScreen {
             rows.push(self.launcher_row(theme, launcher, focus, window, cx));
         }
         self.section_card(theme, title, section, focus, window, cx, rows)
+    }
+
+    fn restore_launcher_focus(
+        &mut self,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let rows = self.launchers_vm.rows();
+        if self.launchers_vm.idle() {
+            let target = match focus.zones().focused().map(FocusId::as_str) {
+                Some(DELETE_ALL_ID) if rows.is_empty() => Some(REFRESH_ID.to_owned()),
+                Some(id) => id
+                    .strip_prefix(ROW_DELETE_PREFIX)
+                    .filter(|slug| !rows.iter().any(|row| row.slug == *slug))
+                    .and_then(|slug| self.launcher_row_order.iter().position(|old| old == slug))
+                    .map(|index| {
+                        let next = self.launcher_row_order[index + 1..].iter();
+                        let previous = self.launcher_row_order[..index].iter().rev();
+                        next.chain(previous)
+                            .find(|slug| rows.iter().any(|row| &row.slug == *slug))
+                            .map_or_else(|| REFRESH_ID.to_owned(), |slug| delete_focus_id(slug))
+                    }),
+                None => None,
+            };
+            if let Some(target) = target {
+                focus.request_focus_and_reveal(target.into());
+                // Delete all remains drawn and can still hold focus while disabled.
+                window.defer(cx, |window, _| window.refresh());
+            }
+        }
+        if rows
+            .iter()
+            .map(|row| &row.slug)
+            .ne(self.launcher_row_order.iter())
+        {
+            self.launcher_row_order = rows.iter().map(|row| row.slug.clone()).collect();
+        }
     }
 
     fn launcher_toolbar(

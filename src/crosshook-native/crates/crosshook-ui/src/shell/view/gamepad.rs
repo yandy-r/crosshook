@@ -6,7 +6,7 @@
 //! layer's back dismissal and the triggers are the shell's route actions. The source itself
 //! knows nothing about routes or overlays (see `crate::input::gamepad`).
 
-use crosshook_view_model::settings::ControllerChoice;
+use crosshook_view_model::settings::{ControllerChoice, SettingsSection};
 use crosshook_widgets::focus::{Dir, Zone};
 use crosshook_widgets::icons::PadLayout;
 use crosshook_widgets::overlay::DismissOverlayBack;
@@ -15,6 +15,7 @@ use gpui::{Action, App, Context, Entity, Keystroke, Subscription, Window};
 
 use super::Shell;
 use crate::input::gamepad::{Gamepad, GamepadIntent};
+use crate::screens::settings::nav_focus_id;
 use crate::shell::actions::{NextRoute, PreviousRoute};
 use crate::shell::route::{GamepadBackBehavior, Route};
 
@@ -192,6 +193,20 @@ impl Shell {
         // Inside Hero's Launch options tab, B first returns to the Hero tab strip (M3-08).
         if self.launch_options_up(window, cx) {
             return;
+        }
+        if self.route() == Route::Settings
+            && self
+                .focus
+                .zones()
+                .focused()
+                .is_some_and(|id| id.as_str().starts_with("settings.launchers."))
+        {
+            let entry = nav_focus_id(SettingsSection::ManageLaunchers).into();
+            self.focus.mark_navigation_input();
+            if self.focus.focus_and_reveal(&entry, window, cx) {
+                cx.notify();
+                return;
+            }
         }
         match self.route().info().gamepad.back {
             GamepadBackBehavior::ContentThenHistory => {

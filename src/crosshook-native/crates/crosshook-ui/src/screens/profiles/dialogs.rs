@@ -2,7 +2,7 @@
 //! dialog button and the title / body / button-row frame, drawn inside an
 //! `Overlays` modal so focus is trapped and returned by the overlay layer.
 
-use crosshook_widgets::focus::{A11y, FocusLayer, Role};
+use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role};
 use crosshook_widgets::overlay::ModalCx;
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
 use crosshook_widgets::theme::Theme;
@@ -39,6 +39,26 @@ pub fn button(
     )
 }
 
+/// A button whose own work temporarily prevents activation while it holds focus.
+#[allow(clippy::too_many_arguments)]
+pub fn busy_button(
+    mcx: &ModalCx,
+    focus: &mut FocusLayer,
+    suffix: &str,
+    label: &str,
+    variant: ButtonVariant,
+    busy: bool,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let a11y = A11y::new(Role::Button, label.to_owned());
+    button_control(mcx, suffix, label, a11y, variant, !busy, cx)
+        .keep_focus_while_disabled()
+        .on_activate(on_activate)
+        .build(focus, window, cx)
+}
+
 /// Like [`button`], with the accessible name and state in `a11y`: for a button whose visible
 /// label does not say what it acts on (one of several `Copy command` buttons) or that
 /// discloses something (`expanded`).
@@ -55,6 +75,20 @@ pub fn button_described(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    button_control(mcx, suffix, label, a11y, variant, enabled, cx)
+        .on_activate(on_activate)
+        .build(focus, window, cx)
+}
+
+fn button_control(
+    mcx: &ModalCx,
+    suffix: &str,
+    label: &str,
+    a11y: A11y,
+    variant: ButtonVariant,
+    enabled: bool,
+    cx: &App,
+) -> Focusable {
     let theme = Theme::global(cx).clone();
     let face = styles::button(&theme, variant, ButtonSize::Regular)
         .apply(div().id("button-face"), enabled)
@@ -63,10 +97,7 @@ pub fn button_described(
         .justify_center()
         .when(!enabled, |face| face.opacity(0.5))
         .child(label.to_owned());
-    mcx.focusable(suffix, a11y, face)
-        .disabled(!enabled)
-        .on_activate(on_activate)
-        .build(focus, window, cx)
+    mcx.focusable(suffix, a11y, face).disabled(!enabled)
 }
 
 /// The title, the body rows and the right-aligned button row.

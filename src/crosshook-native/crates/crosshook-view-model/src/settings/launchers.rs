@@ -72,8 +72,8 @@ pub struct Notice {
 /// User actions and service answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchersIntent {
-    /// The section was shown: lists once.
-    Mount,
+    /// The section opened: read the list even if a prior visit already loaded it.
+    Open,
     /// Lists again (Refresh).
     Refresh,
     /// The listing ended.
@@ -120,6 +120,8 @@ pub enum ListPhase {
 pub struct LaunchersModel {
     rows: Vec<LauncherRow>,
     phase: ListPhase,
+    /// Re-entry during a read requires one newer result before mutations can resume.
+    refresh_after_listing: bool,
     /// The last batch's failure; stays until the next batch.
     batch_error: Option<String>,
     /// The last listing's failure; cleared by the next good listing.
@@ -296,15 +298,12 @@ impl ViewModel for LaunchersModel {
 
     fn reduce(&mut self, intent: LaunchersIntent) -> Vec<LaunchersEffect> {
         match intent {
-            LaunchersIntent::Mount => {
-                if self.phase != ListPhase::NotLoaded {
-                    return Vec::new();
-                }
-                self.phase = ListPhase::Loading;
-                vec![LaunchersEffect::List]
+            LaunchersIntent::Open if self.is_listing() => {
+                self.refresh_after_listing = true;
+                Vec::new()
             }
-            LaunchersIntent::Refresh => {
-                if self.phase == ListPhase::Loading || self.busy.is_some() {
+            LaunchersIntent::Open | LaunchersIntent::Refresh => {
+                if self.is_listing() || self.busy.is_some() {
                     return Vec::new();
                 }
                 self.phase = ListPhase::Loading;
@@ -313,6 +312,9 @@ impl ViewModel for LaunchersModel {
             LaunchersIntent::Listed(result) => {
                 if self.phase != ListPhase::Loading {
                     return Vec::new();
+                }
+                if std::mem::take(&mut self.refresh_after_listing) {
+                    return vec![LaunchersEffect::List];
                 }
                 self.phase = ListPhase::Ready;
                 match result {

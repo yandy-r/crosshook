@@ -43,6 +43,8 @@ use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 
 #[path = "launcher_export/clipboard.rs"]
 mod clipboard;
+#[path = "launcher_export/focus.rs"]
+mod focus;
 use clipboard::SharedClipboard;
 
 const PROFILE: &str = "bench-game-0000";
@@ -67,6 +69,7 @@ fn recorded_node<'a>(update: &'a TreeUpdate, keys: &[(String, NodeId)], key: &st
 struct ScriptedDialogs {
     answers: RefCell<VecDeque<PickOutcome>>,
     requests: RefCell<Vec<FileDialogRequest>>,
+    pending: RefCell<Option<tokio::sync::oneshot::Receiver<PickOutcome>>>,
 }
 
 struct Dialogs(Rc<ScriptedDialogs>);
@@ -74,6 +77,9 @@ struct Dialogs(Rc<ScriptedDialogs>);
 impl FileDialogs for Dialogs {
     fn pick(&self, request: FileDialogRequest, _: &mut gpui::App) -> LocalFuture<PickOutcome> {
         self.0.requests.borrow_mut().push(request);
+        if let Some(pending) = self.0.pending.borrow_mut().take() {
+            return Box::pin(async move { pending.await.expect("answer the test picker") });
+        }
         let answer = self
             .0
             .answers

@@ -24,8 +24,7 @@ use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
 use crate::theme::Theme;
 
-/// The paint priority of the toast region with no modal open: above every menu and popover
-/// (`1 + i`). With a modal open the region drops to `0`, under the modal band.
+/// The paint priority of the toast region, above the overlay stack.
 const TOAST_PRIORITY: usize = 900;
 
 /// The paint priority of the tooltip: above everything.
@@ -190,14 +189,22 @@ impl Overlays {
                     .into_any_element(),
             );
         }
-        if let Some(region) = render_toasts(&toasts, &self.toast_callbacks(), focus, window, cx) {
-            // While a modal is open the toasts sit under its backdrop: visible but inert, so they
-            // can neither take a click meant for the dialog nor cover its buttons.
-            let modal_open = layers
-                .iter()
-                .any(|layer| matches!(layer.content, LayerContent::Modal { .. }));
-            let priority = if modal_open { 0 } else { TOAST_PRIORITY };
-            children.push(deferred(region).with_priority(priority).into_any_element());
+        let modal_open = layers
+            .iter()
+            .any(|layer| matches!(layer.content, LayerContent::Modal { .. }));
+        if let Some(region) = render_toasts(
+            &toasts,
+            &self.toast_callbacks(),
+            modal_open,
+            focus,
+            window,
+            cx,
+        ) {
+            children.push(
+                deferred(region)
+                    .with_priority(TOAST_PRIORITY)
+                    .into_any_element(),
+            );
         }
         if let Some(anchor) = tooltip {
             let bubble = render_tooltip(anchor.rect, &anchor.text, anchor.placement, cx);

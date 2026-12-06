@@ -222,13 +222,13 @@ pub(super) fn open(
             let mut buttons = Vec::new();
             {
                 let (screen, name) = (screen.clone(), name.clone());
-                buttons.push(dialogs::button(
+                buttons.push(dialogs::busy_button(
                     mcx,
                     focus,
                     VERIFY,
                     "Verify trainer hash",
                     ButtonVariant::Secondary,
-                    !matches!(info.hash, HashState::Running),
+                    matches!(info.hash, HashState::Running),
                     move |_, cx| {
                         _ = screen.update(cx, |s, cx| s.verify_hash(name.clone(), cx));
                     },

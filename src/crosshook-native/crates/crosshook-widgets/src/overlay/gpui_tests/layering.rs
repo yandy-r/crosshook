@@ -3,9 +3,11 @@
 
 use gpui::{div, point, px, Entity, Modifiers, Styled as _, TestAppContext, WindowHandle};
 
-use super::harness::{keys, open, rect_of, update, visual, HarnessOpts, Shell};
+use super::harness::{
+    focused, gpui_focused, keys, open, rect_of, update, visual, HarnessOpts, Shell,
+};
 use crate::focus::{A11y, Role};
-use crate::overlay::view::toast::dismiss_id;
+use crate::overlay::view::toast::{action_id, dismiss_id};
 use crate::overlay::{AnchorTarget, ConfirmSpec, MenuItem, ModalSpec, ToastSpec};
 
 fn depth(window: WindowHandle<Shell>, view: &Entity<Shell>, cx: &mut TestAppContext) -> usize {
@@ -67,26 +69,38 @@ fn an_outside_click_closes_a_menu_but_not_the_modal_under_it(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn while_a_modal_is_open_toasts_sit_under_its_backdrop(cx: &mut TestAppContext) {
+fn while_a_modal_is_open_a_toast_can_be_dismissed_above_its_backdrop(cx: &mut TestAppContext) {
     let (window, view) = open(cx, HarnessOpts::default());
     open_plain_modal(window, &view, cx);
+    let opener = focused(&view, cx).expect("the modal has focus");
     let toast = update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.toast(ToastSpec::info("Saved").sticky(), cx)
+        shell.overlays.toast_with_action(
+            ToastSpec::info("Saved").sticky(),
+            "retry",
+            "Retry",
+            |_, _, _, _| panic!("toast actions wait for the modal to close"),
+            cx,
+        )
     });
+    let action = rect_of(&view, cx, action_id(toast)).expect("the toast drew its action");
+    click(
+        window,
+        cx,
+        action.x + action.width / 2.0,
+        action.y + action.height / 2.0,
+    );
+    assert_eq!(depth(window, &view, cx), 1);
     let dismiss = rect_of(&view, cx, dismiss_id(toast)).expect("the toast drew its dismiss button");
 
-    // The press lands on the backdrop above the toast: the modal closes, the toast stays.
     click(
         window,
         cx,
         dismiss.x + dismiss.width / 2.0,
         dismiss.y + dismiss.height / 2.0,
     );
-    assert_eq!(depth(window, &view, cx), 0, "the backdrop took the press");
-    assert!(
-        rect_of(&view, cx, dismiss_id(toast)).is_some(),
-        "the toast's dismiss button never saw the press"
-    );
+    assert_eq!(depth(window, &view, cx), 1, "the modal stays open");
+    assert!(rect_of(&view, cx, dismiss_id(toast)).is_none());
+    assert!(gpui_focused(window, cx, opener));
 }
 
 #[gpui::test]

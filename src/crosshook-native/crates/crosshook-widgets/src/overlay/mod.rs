@@ -22,7 +22,7 @@
 //! | Band | Priority | Holds |
 //! | --- | --- | --- |
 //! | Modals | `1 + i` | The `i`-th open modal, dialog, menu, list box or popover, bottom to top |
-//! | Toasts | `900`, or `0` while a modal is open | The toast region: above menus and popovers, but under a modal's backdrop |
+//! | Toasts | `900` | The toast region, above the overlay stack |
 //! | Tooltip | `1000` | The tooltip bubble, above everything |
 //!
 //! # Wiring
