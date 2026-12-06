@@ -23,6 +23,9 @@ pub const ZED_DEVICE_ID: &str = "ZED_DEVICE_ID";
 
 /// Hides every Vulkan driver: the loader finds no manifest at this path.
 const NO_VULKAN: &str = "/dev/null";
+/// Hides every EGL vendor: libglvnd finds no vendor manifest at this path,
+/// so wgpu's GL backend enumerates no adapter.
+const NO_GL: &str = "/dev/null";
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
 const MESA_EGL_VENDOR: &str = "glvnd/egl_vendor.d/50_mesa.json";
 
@@ -64,14 +67,17 @@ pub fn loader_env(
             })?;
             // gpui also enumerates GL adapters and ranks a hardware GL one
             // above any CPU adapter, so GL must be software too, or lavapipe
-            // would lose to the GPU's GL driver (YAN-866).
-            let software_gl = find(&roots, &[MESA_EGL_VENDOR.to_owned()], probe)
-                .map(|vendor| (EGL_VENDOR_FILES, vendor));
+            // would lose to the GPU's GL driver (YAN-866). Without Mesa's EGL
+            // vendor manifest, every GL vendor is hidden instead (YAN-2851).
+            let egl_vendor = find(&roots, &[MESA_EGL_VENDOR.to_owned()], probe)
+                .unwrap_or_else(|| NO_GL.to_owned());
             [VK_DRIVER_FILES, VK_ICD_FILENAMES]
                 .into_iter()
                 .map(|key| (key, icd.clone()))
-                .chain(software_gl)
-                .chain([(LIBGL_ALWAYS_SOFTWARE, "1".to_owned())])
+                .chain([
+                    (EGL_VENDOR_FILES, egl_vendor),
+                    (LIBGL_ALWAYS_SOFTWARE, "1".to_owned()),
+                ])
                 .collect()
         }
         Renderer::LlvmpipeGl => {
@@ -164,9 +170,33 @@ mod tests {
         let pairs = loader_env(Renderer::Lavapipe, Some("/opt/share:/usr/share"), &probe).unwrap();
         assert_eq!(
             keys(&pairs),
-            [VK_DRIVER_FILES, VK_ICD_FILENAMES, LIBGL_ALWAYS_SOFTWARE]
+            [
+                VK_DRIVER_FILES,
+                VK_ICD_FILENAMES,
+                EGL_VENDOR_FILES,
+                LIBGL_ALWAYS_SOFTWARE
+            ]
         );
         assert!(pairs[..2].iter().all(|(_, v)| *v == early));
+    }
+
+    #[test]
+    fn lavapipe_without_mesa_egl_hides_every_gl_driver() {
+        // No Mesa EGL vendor manifest: a hardware GL vendor (radeonsi through
+        // another manifest, NVIDIA's EGL) would outrank lavapipe, so GL is
+        // hidden altogether (YAN-2851).
+        let arch = std::env::consts::ARCH;
+        let icd = format!("/usr/share/vulkan/icd.d/lvp_icd.{arch}.json");
+        let pairs = loader_env(Renderer::Lavapipe, None, &files(&[icd.as_str()])).unwrap();
+        assert_eq!(
+            pairs,
+            vec![
+                (VK_DRIVER_FILES, icd.clone()),
+                (VK_ICD_FILENAMES, icd),
+                (EGL_VENDOR_FILES, NO_GL.to_owned()),
+                (LIBGL_ALWAYS_SOFTWARE, "1".to_owned()),
+            ]
+        );
     }
 
     #[test]

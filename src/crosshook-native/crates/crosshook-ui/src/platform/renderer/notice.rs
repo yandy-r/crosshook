@@ -1,9 +1,10 @@
 //! The one-time renderer toast (M5-03): after a fallback or when `auto`
-//! opens on a CPU adapter, say which renderer runs and why.
+//! opens on a CPU adapter, say which renderer runs and why; and when a CPU
+//! renderer still opened on a hardware adapter, say that it is not in effect.
 //!
 //! Pure: the shell shows the text through the central toast system with a
 //! "Renderer settings" action. An explicit selection that opens successfully
-//! on its first attempt gets no toast.
+//! on its first attempt, on the kind of adapter it asked for, gets no toast.
 
 use super::{DecisionReason, NvidiaExtensionIssue, Renderer, RendererPlan};
 
@@ -26,6 +27,9 @@ pub fn renderer_notice(
     plan: &RendererPlan,
     software_adapter: Option<bool>,
 ) -> Option<RendererNotice> {
+    if plan.renderer.is_cpu() && software_adapter == Some(false) {
+        return Some(hardware_adapter_notice(plan));
+    }
     let software = software_adapter.unwrap_or(plan.renderer.is_cpu());
     let reason = match &plan.reason {
         reason if reason.is_auto_fallback() => reason.describe(),
@@ -59,6 +63,30 @@ pub fn renderer_notice(
         body,
         key: format!("{}:{kind}", plan.renderer),
     })
+}
+
+/// A CPU renderer was set up, but gpui still opened the window on a hardware
+/// adapter (YAN-2851): say so instead of letting the request look honoured.
+/// An explicit request clears the once-per-session marker, so this repeats
+/// on every start until the environment lets the CPU adapter win.
+fn hardware_adapter_notice(plan: &RendererPlan) -> RendererNotice {
+    let mut body = format!(
+        "You asked for {}, but the window opened on a hardware GPU adapter.",
+        plan.renderer
+    );
+    if plan.kept_explicit.is_empty() {
+        body.push_str(" Check the renderer log lines for the adapter in use.");
+    } else {
+        body.push_str(&format!(
+            " Your exported {} kept it; unset it to render in software.",
+            plan.kept_explicit.join(", ")
+        ));
+    }
+    RendererNotice {
+        title: "Software rendering is not in effect".to_owned(),
+        body,
+        key: format!("{}:hardware-adapter", plan.renderer),
+    }
 }
 
 fn nvidia_fix(issue: &NvidiaExtensionIssue) -> String {
@@ -168,5 +196,24 @@ mod tests {
         .unwrap();
         assert!(notice.body.contains("could not open a window"));
         assert!(notice.body.contains("slower"));
+    }
+
+    #[test]
+    fn a_cpu_renderer_on_a_hardware_adapter_says_software_is_not_in_effect() {
+        let mut lavapipe = plan(Renderer::Lavapipe, DecisionReason::Requested);
+        lavapipe.kept_explicit = vec!["__EGL_VENDOR_LIBRARY_FILENAMES"];
+        let notice = renderer_notice(&lavapipe, Some(false)).unwrap();
+        assert_eq!(notice.title, "Software rendering is not in effect");
+        assert!(notice.body.contains("lavapipe"));
+        assert!(notice.body.contains("__EGL_VENDOR_LIBRARY_FILENAMES"));
+        assert_eq!(notice.key, "lavapipe:hardware-adapter");
+        // An unknown adapter or a CPU one stays quiet.
+        assert_eq!(renderer_notice(&lavapipe, None), None);
+        assert_eq!(renderer_notice(&lavapipe, Some(true)), None);
+        // Without an exported variable to blame, the body still explains it.
+        let gl = plan(Renderer::LlvmpipeGl, DecisionReason::Requested);
+        let notice = renderer_notice(&gl, Some(false)).unwrap();
+        assert!(notice.body.contains("llvmpipe-gl"));
+        assert!(notice.body.contains("hardware GPU"));
     }
 }

@@ -485,8 +485,15 @@ exported wins over the mapping, except on a fallback relaunch.
 
 `software` is accepted as an alias for `lavapipe`. gpui also enumerates GL
 adapters and ranks a hardware GL adapter above any CPU one, so `lavapipe` also
-sets `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's manifest (when present) and
-`LIBGL_ALWAYS_SOFTWARE=1`; otherwise the GPU's GL driver would win over it.
+sets `LIBGL_ALWAYS_SOFTWARE=1` and `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's
+manifest, or to `/dev/null` (no GL adapter at all) when Mesa's manifest is
+missing; otherwise the GPU's GL driver would win over it (YAN-2851). An
+exported `__EGL_VENDOR_LIBRARY_FILENAMES` or `LIBGL_ALWAYS_SOFTWARE` still
+wins, except on a fallback relaunch. When a CPU renderer opens on a hardware
+adapter anyway, the app logs a warning and shows a "Software rendering is not
+in effect" toast naming the exported variables, on every such start (an
+explicit request clears the once-per-session marker); the status bar's adapter
+(`software=false`) shows what actually runs.
 
 `[ui].gpu_device` (`0x` + four hex digits) sets `ZED_DEVICE_ID` for GPU
 renderers. Mesa manifests are looked up under `$XDG_DATA_DIRS`, `/etc` and the
