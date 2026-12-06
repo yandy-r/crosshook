@@ -2,7 +2,7 @@
 
 - Classic screen and route: the sidebar Collections section and its dialogs, with no route of their own: `context/CollectionsContext.tsx`, `components/collections/{CollectionsSidebar,CollectionAssignMenu,CollectionViewModal,useCollectionViewModalState,CollectionEditModal,CollectionImportReviewModal,CollectionLaunchDefaultsEditor}.tsx`, and the description-retry toast in `AppShell`. `BrowserDevPresetExplainerModal` is dev-only and is not ported.
 - Native screen and route: the shell sidebar (`shell/view/collections/{mod,dialog,import,import_render}.rs`) and the view modal (`shell/view/collections/view/{mod,members,defaults,defaults_render,export}.rs`); the assign popover is the Library card menu's (`screens/library/collections.rs`, YAN-2722).
-- Tracking issue: YAN-800 (Linear), https://github.com/yandy-r/crosshook/issues/1019. Manual follow-up: YAN-3043 (`Needs Yandy`).
+- Tracking issue: YAN-800 (Linear), https://github.com/yandy-r/crosshook/issues/1019. Manual follow-up: YAN-3043.
 - Fixture and test paths: `crosshook-ui/src/screens/library/tests/collections/` (fake port `fake.rs`, scripted portal `chooser.rs`; `mod.rs`, `assign_input.rs`, `view.rs`, `defaults.rs`, `export.rs`, `import.rs`), `crosshook-ui/src/bridge/collections/tests.rs` (production port on the fixture app, golden file `crosshook-ui/tests/fixtures/collections/fixture-picks.crosshook-collection.toml`), `crosshook-ui/src/bridge/collection_import.rs` (defaults listing), `crosshook-view-model/src/library/{collections,collection_view,collection_defaults,collection_import}.rs`, `crosshook-app/src/services/collections/tests/{defaults_edit,export_file,import_apply}.rs`, `crosshook-core/src/metadata/collections_defaults_tests.rs`.
 
 ## Behavior
@@ -81,6 +81,8 @@ Sidebar: rows, New Collection, Import Preset (only with a file chooser). View mo
 - [x] Assert accessible role, name, value and state for important controls.
 - [x] Record the expected announcement for validation, loading, or modal changes.
 - [ ] Record real display, screen-reader, GPU or controller results when the port requires hardware testing. Link any follow-up. → YAN-3043.
+
+Hardware pass on g7 (2026-12-05, [YAN-3043](https://linear.app/itcn/issue/YAN-3043); record in [m4-health-and-collections.md](../native-desktop-e1/m4-health-and-collections.md)): Flatpak Export Preset and Import Preset through the GNOME portals passed (the native and Classic exports are byte-identical, an existing file is only replaced after the chooser asks, the review lists every default, Cancel creates nothing). Orca announced the view modal, `Method native, selected` and the import review's choice buttons. The controller-only assign popover and view modal passed with a virtual uinput pad; physical controller presses and the Steam Deck were not run, so the box stays open.
 
 Member buttons are named with their profile (`Edit alpha`), option buttons carry their state (`Method native, selected`), env fields are named by their key, and errors are `Role::Alert`. Every string read from a preset file or the store is drawn through `crosshook_widgets::text::one_line` (control and invisible characters removed, length bounded with a visible `…`).
 
