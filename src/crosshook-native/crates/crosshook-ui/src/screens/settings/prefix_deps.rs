@@ -9,7 +9,7 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use super::SettingsScreen;
@@ -60,14 +60,12 @@ impl SettingsScreen {
                 ColorToken::Warning
             };
             // `aria-live="polite"` in Classic: a named Status line.
-            rows.push(observed(
-                div()
-                    .id("settings.prefix-deps.detection")
-                    .role(gpui::Role::Status)
-                    .aria_label(text.clone())
-                    .text_color(theme.color(token))
-                    .child(text_line(theme, TextRole::Caption, &text)),
-            ));
+            let line = div()
+                .id("settings.prefix-deps.detection")
+                .text_color(theme.color(token))
+                .child(text_line(theme, TextRole::Caption, &text));
+            let line = crosshook_widgets::a11y::Region::Status.named(line, text, cx);
+            rows.push(observed(line));
         }
         rows.push(
             self.checkbox_row(

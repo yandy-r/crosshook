@@ -105,6 +105,7 @@ pub(crate) fn build(
                         theme,
                         "launch.options.opt.catalog_error",
                         &crosshook_widgets::text::one_line(error, 240),
+                        cx,
                     ))
                     .body(button(
                         theme,
@@ -126,6 +127,7 @@ pub(crate) fn build(
                     theme,
                     "launch.options.opt.loading",
                     opt::LOADING,
+                    cx,
                 ))
                 .build(theme),
         };
@@ -133,7 +135,7 @@ pub(crate) fn build(
     section = section
         .body(text_line(theme, TextRole::Heading, opt::TITLE))
         .body(text_line(theme, TextRole::Muted, opt::INTRO))
-        .body(summary(theme, &catalog, &frame));
+        .body(summary(theme, &catalog, &frame, cx));
     if !is_method_supported(frame.method) {
         section = section.body(banner(
             theme,
@@ -163,6 +165,7 @@ pub(crate) fn build(
             theme,
             "launch.options.opt.error",
             &crosshook_widgets::text::one_line(error, 240),
+            cx,
         ));
     }
     if let Some(switching) = &frame.switching {
@@ -171,6 +174,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.opt.switching",
                 &crosshook_widgets::text::one_line(switching, 240),
+                cx,
             ))
             .build(theme);
     }
@@ -180,6 +184,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.opt.profile_loading",
                 "Loading launch optimizations…",
+                cx,
             ));
         }
         return section.build(theme);
@@ -195,7 +200,7 @@ pub(crate) fn build(
 }
 
 /// "N enabled", "N common" and "N advanced".
-fn summary(theme: &Theme, catalog: &OptimizationCatalog, frame: &Frame) -> AnyElement {
+fn summary(theme: &Theme, catalog: &OptimizationCatalog, frame: &Frame, cx: &App) -> AnyElement {
     let counts = catalog.counts(&frame.enabled);
     div()
         .flex()
@@ -206,18 +211,21 @@ fn summary(theme: &Theme, catalog: &OptimizationCatalog, frame: &Frame) -> AnyEl
             format!("{PREFIX}.summary.enabled"),
             &count_label(counts.enabled, "enabled option", "enabled options"),
             Tone::Neutral,
+            cx,
         ))
         .child(pill(
             theme,
             format!("{PREFIX}.summary.common"),
             &format!("{} common", counts.common),
             Tone::Neutral,
+            cx,
         ))
         .child(pill(
             theme,
             format!("{PREFIX}.summary.advanced"),
             &format!("{} advanced", counts.advanced),
             Tone::Neutral,
+            cx,
         ))
         .into_any_element()
 }

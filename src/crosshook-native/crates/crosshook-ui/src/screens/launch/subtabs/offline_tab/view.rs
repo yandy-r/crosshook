@@ -12,6 +12,7 @@ use crosshook_view_model::launch::options::{
 };
 use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::launch::warnings::LaunchWarning;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
@@ -19,7 +20,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, IconSize, TextRole, 
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
+    IntoElement, ParentElement as _, Styled as _, Window,
 };
 
 use super::OfflineTab;
@@ -57,13 +58,14 @@ pub(crate) fn build(
         "Offline",
         "Offline Readiness",
     )
-    .heading_after(heading_after(theme, state))
+    .heading_after(heading_after(theme, state, cx))
     .actions(chip);
     if let Some(error) = error {
         section = section.body(status_line(
             theme,
             "launch.options.offline.error",
             &one_line(&error.message, LINE_MAX),
+            cx,
         ));
     }
     if loading && report.is_none() {
@@ -71,6 +73,7 @@ pub(crate) fn build(
             theme,
             "launch.options.offline.loading",
             "Loading offline readiness…",
+            cx,
         ));
     }
     if let Some(report) = report {
@@ -109,7 +112,7 @@ pub(crate) fn build(
                     .checks
                     .iter()
                     .enumerate()
-                    .map(|(index, check)| check_item(theme, index, check))
+                    .map(|(index, check)| check_item(theme, index, check, cx))
                     .collect(),
             ));
         }
@@ -145,13 +148,13 @@ pub(crate) fn build(
 
 /// The readiness badge and, once a report is on screen and no check runs, the
 /// readiness state (Classic `headingAfter`).
-fn heading_after(theme: &Theme, state: &OfflineTabState) -> AnyElement {
+fn heading_after(theme: &Theme, state: &OfflineTabState, cx: &App) -> AnyElement {
     let mut row = div()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(theme.spacing(10.0));
-    row = row.child(readiness_badge(theme, state));
+    row = row.child(readiness_badge(theme, state, cx));
     if let Some(report) = state.report().filter(|_| !state.is_loading()) {
         row = row.child(text_line(
             theme,
@@ -175,8 +178,9 @@ fn badge_colours(kind: OfflineBadgeKind) -> (ColorToken, f32) {
 
 /// The readiness badge (`OfflineStatusBadge`): label, score, the token colour
 /// of its kind as border over a faint fill, named by its accessible text.
-fn readiness_badge(theme: &Theme, state: &OfflineTabState) -> AnyElement {
+fn readiness_badge(theme: &Theme, state: &OfflineTabState, cx: &App) -> AnyElement {
     let badge = state.badge();
+    let name = badge.a11y_label();
     let computing = badge.kind() == OfflineBadgeKind::Computing;
     let (token, fill) = badge_colours(badge.kind());
     let rgba = theme.rgba(token);
@@ -187,8 +191,6 @@ fn readiness_badge(theme: &Theme, state: &OfflineTabState) -> AnyElement {
         .child(badge.label().to_owned());
     let badge = div()
         .id(format!("{PREFIX}.badge"))
-        .role(gpui::Role::Status)
-        .aria_label(badge.a11y_label())
         .debug_selector(|| format!("{PREFIX}.badge"))
         .flex()
         .items_center()
@@ -210,7 +212,7 @@ fn readiness_badge(theme: &Theme, state: &OfflineTabState) -> AnyElement {
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .child(score.to_string())
         }));
-    observed(badge).into_any_element()
+    observed(Region::Status.named(badge, name, cx)).into_any_element()
 }
 
 /// The check mark of a severity, from the icon set (Classic ✓, !, ✕).
@@ -222,13 +224,13 @@ fn check_icon(severity: OfflineSeverity) -> (Icon, Tone) {
     }
 }
 
-fn severity_badge(theme: &Theme, id_suffix: &str, label: &str, tone: Tone) -> AnyElement {
-    pill(theme, format!("{PREFIX}.{id_suffix}"), label, tone)
+fn severity_badge(theme: &Theme, id_suffix: &str, label: &str, tone: Tone, cx: &App) -> AnyElement {
+    pill(theme, format!("{PREFIX}.{id_suffix}"), label, tone, cx)
 }
 
 /// One readiness check: the mark, the severity label, `{field}: {message}`,
 /// then its path and remediation lines.
-fn check_item(theme: &Theme, index: usize, check: &OfflineCheck) -> AnyElement {
+fn check_item(theme: &Theme, index: usize, check: &OfflineCheck, cx: &App) -> AnyElement {
     let (icon, tone) = check_icon(check.severity);
     let mut lines = div().flex().flex_col().gap(theme.spacing(2.0)).child(
         div()
@@ -241,6 +243,7 @@ fn check_item(theme: &Theme, index: usize, check: &OfflineCheck) -> AnyElement {
                 &format!("check.{index}.badge"),
                 check.severity.label(),
                 tone,
+                cx,
             ))
             .child(text_line(
                 theme,
@@ -320,6 +323,7 @@ fn warning_item(
                 &format!("warning.{index}.badge"),
                 severity_label(warning.severity),
                 severity_tone(warning.severity),
+                cx,
             ))
             .child(text_line(
                 theme,

@@ -288,7 +288,7 @@ impl Render for Shell {
                         &theme,
                         self.route(),
                         header,
-                        self.background_status(&theme),
+                        self.background_status(&theme, cx),
                     )),
             )
             .child(self.region("body", regions.body).child(match ported {

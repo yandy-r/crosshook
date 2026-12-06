@@ -10,7 +10,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use super::{field_focus_id, ProfileEditorView, ID_PREFIX};
@@ -136,17 +136,21 @@ impl ProfileEditorView {
                     cx,
                 );
                 match self.editor.trainer_types_error() {
-                    Some(error) => div()
-                        .flex()
-                        .flex_col()
-                        .child(select)
-                        .child(
-                            div()
-                                .id(format!("{ID_PREFIX}.trainer-types-error"))
-                                .role(gpui::Role::Status)
-                                .child(error),
-                        )
-                        .into_any_element(),
+                    Some(error) => {
+                        let line = div()
+                            .id(format!("{ID_PREFIX}.trainer-types-error"))
+                            .child(error.to_owned());
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(select)
+                            .child(crosshook_widgets::a11y::Region::Status.named(
+                                line,
+                                error.to_owned(),
+                                cx,
+                            ))
+                            .into_any_element()
+                    }
                     None => select,
                 }
             }
@@ -265,11 +269,11 @@ impl ProfileEditorView {
             })
             .collect();
         let error = self.editor.dependency_error().map(|message| {
-            div()
+            let line = div()
                 .id(format!("{ID_PREFIX}.dependency-error"))
-                .role(gpui::Role::Alert)
                 .text_color(theme.color(ColorToken::Danger))
-                .child(message.to_owned())
+                .child(message.to_owned());
+            crosshook_widgets::a11y::Region::Alert.named(line, message.to_owned(), cx)
         });
         let frame = self.field_frame(field);
         frame

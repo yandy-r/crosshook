@@ -180,19 +180,24 @@ pub(super) fn build(
         let panel = state.config.clone();
         let recent = match &state.rows {
             None => muted(theme, "Loading recent launches…").into_any_element(),
-            Some(Err(error)) if error.kind == ServiceErrorKind::Unavailable => div()
-                .id("hero.history.launch-unavailable")
-                .debug_selector(|| "hero.history.launch-unavailable".into())
-                .role(gpui::Role::Status)
-                .child(
-                    "Recent launches are unavailable because the metadata store is inaccessible.",
-                )
-                .into_any_element(),
-            Some(Err(_)) => div()
-                .id("hero.history.launch-error")
-                .role(gpui::Role::Alert)
-                .child("Could not load recent launches.")
-                .into_any_element(),
+            Some(Err(error)) if error.kind == ServiceErrorKind::Unavailable => {
+                const MESSAGE: &str =
+                    "Recent launches are unavailable because the metadata store is inaccessible.";
+                let line = div()
+                    .id("hero.history.launch-unavailable")
+                    .debug_selector(|| "hero.history.launch-unavailable".into())
+                    .child(MESSAGE);
+                crosshook_widgets::a11y::Region::Status
+                    .named(line, MESSAGE, cx)
+                    .into_any_element()
+            }
+            Some(Err(_)) => {
+                const MESSAGE: &str = "Could not load recent launches.";
+                let line = div().id("hero.history.launch-error").child(MESSAGE);
+                crosshook_widgets::a11y::Region::Alert
+                    .named(line, MESSAGE, cx)
+                    .into_any_element()
+            }
             Some(Ok(rows)) if rows.is_empty() => {
                 muted(theme, "No recent launches recorded for this profile.")
                     .debug_selector(|| "hero.history.launch-empty".into())

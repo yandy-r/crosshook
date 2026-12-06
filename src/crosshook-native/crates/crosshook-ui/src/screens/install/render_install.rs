@@ -6,13 +6,14 @@
 use crosshook_view_model::install::{InstallField, InstallIntent, InstallStage};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::editor::{launch_method_id, LAUNCH_METHOD_OPTIONS};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Select, SelectOption};
 use crosshook_widgets::theme::styles::{ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use super::field_rows::{action_button, proton_row, status_card, ProtonRow, Row, Status};
@@ -72,13 +73,13 @@ fn hint(screen: &Entity<InstallScreen>, cx: &App) -> AnyElement {
     let hint = screen.read(cx).required_hint();
     div()
         .children((!hint.is_empty()).then(|| {
-            styles::text(&Theme::global(cx).clone(), TextRole::Muted)
-                .apply(
-                    div()
-                        .id("install.game.required-hint")
-                        .role(gpui::Role::Status),
-                )
-                .child(hint)
+            Region::Status.named(
+                styles::text(&Theme::global(cx).clone(), TextRole::Muted)
+                    .apply(div().id("install.game.required-hint"))
+                    .child(hint.clone()),
+                hint,
+                cx,
+            )
         }))
         .into_any_element()
 }

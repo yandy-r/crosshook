@@ -131,6 +131,7 @@ impl GamescopeForm {
                 ElementId::Name(ctx.id("session").into()),
                 warning,
                 Tone::Warning,
+                cx,
             ));
         }
         if let Some(notice) = &self.derived_notice {

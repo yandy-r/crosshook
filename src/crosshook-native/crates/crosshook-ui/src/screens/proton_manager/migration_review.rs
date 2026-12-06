@@ -143,7 +143,14 @@ fn content(
         ReviewPhase::Closed | ReviewPhase::Scanning => {
             migration_rows::muted(&theme, "Scanning profiles…")
         }
-        ReviewPhase::Failed(text) => banner(&theme, Tone::Danger, text.clone(), Vec::new()),
+        ReviewPhase::Failed(text) => banner(
+            &theme,
+            "proton-manager.migration.failed",
+            Tone::Danger,
+            text.clone(),
+            Vec::new(),
+            cx,
+        ),
         ReviewPhase::Review(scan) => {
             migration_rows::rows(&mut ui, &review, scan, &manual_review, cx)
         }
@@ -196,7 +203,7 @@ fn content(
         .children(
             review
                 .notice()
-                .map(|notice| migration_rows::notice_banner(&theme, notice)),
+                .map(|notice| migration_rows::notice_banner(&theme, notice, cx)),
         )
         .child(
             div()

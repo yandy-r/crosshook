@@ -155,21 +155,22 @@ impl ProfileEditorView {
         });
         let notice = self.editor.art_notice(field).map(|notice| {
             let id = format!("{ID_PREFIX}.art-notice.{}", field.id());
-            div()
+            let text = notice.text().to_owned();
+            let line = div()
                 .id(id.clone())
                 .debug_selector(move || id)
-                .role(if notice.is_error() {
-                    gpui::Role::Alert
-                } else {
-                    gpui::Role::Status
-                })
                 .text_color(theme.color(if notice.is_error() {
                     ColorToken::Danger
                 } else {
                     ColorToken::TextMuted
                 }))
-                .child(notice.text().to_owned())
-                .into_any_element()
+                .child(text.clone());
+            let region = if notice.is_error() {
+                crosshook_widgets::a11y::Region::Alert
+            } else {
+                crosshook_widgets::a11y::Region::Status
+            };
+            region.named(line, text, cx).into_any_element()
         });
         let badge = styles::text(theme, TextRole::Caption)
             .apply(div())

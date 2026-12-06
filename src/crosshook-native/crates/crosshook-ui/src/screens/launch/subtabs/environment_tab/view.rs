@@ -81,6 +81,7 @@ pub(crate) fn build(
                 &format!("Custom environment variables could not be loaded: {error}"),
                 LINE_MAX,
             ),
+            cx,
         ));
     }
     if let Some(switching) = &switching {
@@ -91,6 +92,7 @@ pub(crate) fn build(
             theme,
             "launch.options.environment.switching",
             &one_line(switching, LINE_MAX),
+            cx,
         ));
     } else if has_draft {
         if rows.is_empty() {
@@ -135,6 +137,7 @@ pub(crate) fn build(
             theme,
             "launch.options.environment.loading",
             "Loading environment variables…",
+            cx,
         ));
     }
     if conflict && !has_overlays {

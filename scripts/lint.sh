@@ -29,7 +29,7 @@ Run linters across the full stack.
   --shell            Shell scripts only (shellcheck)
   --deny             Cargo dependency policy only (always full workspace)
   --app-deps         UI-free dependency trees only (always full workspace)
-  --ui-layering      crosshook-ui bridge layering guardrail only (always full-tree scan)
+  --ui-layering      crosshook-ui bridge layering and named regions (always full-tree scan)
   --host-gateway     Host-command gateway check only (ADR-0001; always full-tree scan)
   --legacy-palette   Legacy palette check only (token migration; always full-tree scan)
   --schema-version   Schema-version drift check only (SUPPORTED_MAX_VERSION vs docs; always full-tree scan)
@@ -376,6 +376,7 @@ if (( RUN_UI_LAYERING )); then
     echo "note: scope flags do not narrow ui-layering; running full-tree check."
   fi
   "$ROOT_DIR/scripts/check-ui-layering.sh" || EXIT_CODE=1
+  "$ROOT_DIR/scripts/check-ui-regions.sh" || EXIT_CODE=1
 fi
 
 if (( RUN_AGENT_RULES )); then

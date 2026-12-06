@@ -95,6 +95,7 @@ pub(crate) fn build(
             theme,
             "launch.options.mangohud.error",
             &crosshook_widgets::text::one_line(error, 240),
+            cx,
         ));
     }
     if let Some(switching) = &frame.switching {
@@ -103,6 +104,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.mangohud.switching",
                 &crosshook_widgets::text::one_line(switching, 240),
+                cx,
             ))
             .build(theme);
     }
@@ -112,6 +114,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.mangohud.loading",
                 "Loading MangoHud config…",
+                cx,
             ));
         }
         return section.build(theme);

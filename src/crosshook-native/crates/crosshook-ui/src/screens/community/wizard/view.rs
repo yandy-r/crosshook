@@ -3,6 +3,7 @@ use crosshook_view_model::launch::preview::Severity;
 use crosshook_view_model::profile::editor::{
     AutoPopulateResult, CardState, EditorSection, ProfileField,
 };
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, ModalZone, Role};
 use crosshook_widgets::form::{Field, TextInput};
 use crosshook_widgets::overlay::ModalCx;
@@ -88,28 +89,32 @@ pub(super) fn build(
                 .child(name)
                 .child(Field::new(DIGEST_FIELD, DIGEST_LABEL).child(digest))
                 .when(!review.reset_settings().is_empty(), |view| {
+                    let label = format!(
+                        "The import uses defaults for these settings. {}",
+                        review.reset_settings().join(", ")
+                    );
                     view.child(
-                        styles::tone(&theme, Tone::Warning)
-                            .apply(
-                                div()
-                                    .id("community.import.reset-settings")
-                                    .role(gpui::Role::Status),
-                            )
-                            .debug_selector(|| "community.import.reset-settings".to_owned())
-                            .flex()
-                            .flex_col()
-                            .p(theme.spacing(10.0))
-                            .child("The import uses defaults for these settings.")
-                            .children(
-                                review
-                                    .reset_settings()
-                                    .iter()
-                                    .map(|setting| div().child(*setting)),
-                            ),
+                        Region::Status.named(
+                            styles::tone(&theme, Tone::Warning)
+                                .apply(div().id("community.import.reset-settings"))
+                                .debug_selector(|| "community.import.reset-settings".to_owned())
+                                .flex()
+                                .flex_col()
+                                .p(theme.spacing(10.0))
+                                .child("The import uses defaults for these settings.")
+                                .children(
+                                    review
+                                        .reset_settings()
+                                        .iter()
+                                        .map(|setting| div().child(*setting)),
+                                ),
+                            label,
+                            cx,
+                        ),
                     )
                 })
                 .when(!review.prefix_dependencies().is_empty(), |view| {
-                    view.child(prefix_warning(review.prefix_dependencies(), &theme))
+                    view.child(prefix_warning(review.prefix_dependencies(), &theme, cx))
                 })
                 .into_any_element()
         }
@@ -305,7 +310,7 @@ pub(super) fn build(
                 .child(body),
         )
         .when_some(error, |view, error| {
-            view.child(validation_message(error, &theme))
+            view.child(validation_message(error, &theme, cx))
         })
         .child(
             div()
@@ -323,29 +328,39 @@ fn fact(label: &str, value: &str) -> AnyElement {
     div().child(format!("{label} · {value}")).into_any_element()
 }
 
-fn prefix_warning(dependencies: &[String], theme: &Theme) -> AnyElement {
-    styles::tone(theme, Tone::Warning)
-        .apply(div().id("community.import.prefix-dependencies").role(gpui::Role::Alert))
-        .p(theme.spacing(10.0))
-        .debug_selector(|| "community.import.prefix-dependencies".to_owned())
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(6.0))
-        .child("Required prefix dependencies")
-        .child("This profile requires packages in your Wine prefix. Import profiles only from sources you trust.")
-        .child(dependencies.iter().map(|item| sanitize(item, 72, "Unknown dependency")).collect::<Vec<_>>().join(", "))
+fn prefix_warning(dependencies: &[String], theme: &Theme, cx: &App) -> AnyElement {
+    let dependencies = dependencies
+        .iter()
+        .map(|item| sanitize(item, 72, "Unknown dependency"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let description = "This profile requires packages in your Wine prefix. Import profiles only from sources you trust.";
+    let label = format!("Required prefix dependencies. {description} {dependencies}");
+    Region::Alert
+        .named(
+            styles::tone(theme, Tone::Warning)
+                .apply(div().id("community.import.prefix-dependencies"))
+                .p(theme.spacing(10.0))
+                .debug_selector(|| "community.import.prefix-dependencies".to_owned())
+                .flex()
+                .flex_col()
+                .gap(theme.spacing(6.0))
+                .child("Required prefix dependencies")
+                .child(description)
+                .child(dependencies),
+            label,
+            cx,
+        )
         .into_any_element()
 }
 
-fn validation_message(message: String, theme: &Theme) -> AnyElement {
+fn validation_message(message: String, theme: &Theme, cx: &App) -> AnyElement {
     let message = sanitize(&message, 240, "The import could not continue.");
-    let element = styles::tone(theme, Tone::Danger)
-        .apply(div().id("community.import.error").role(gpui::Role::Alert))
+    let alert = styles::tone(theme, Tone::Danger)
+        .apply(div().id("community.import.error"))
         .p(theme.spacing(8.0))
-        .aria_label(message.clone());
-    #[cfg(feature = "test-support")]
-    let element = gpui_base::TestSupportExt::test_support(element);
-    element.child(message).into_any_element()
+        .child(message.clone());
+    crosshook_widgets::parts::observed(Region::Alert.named(alert, message, cx))
 }
 
 fn resolution_report(scan: &AutoPopulateResult) -> AnyElement {

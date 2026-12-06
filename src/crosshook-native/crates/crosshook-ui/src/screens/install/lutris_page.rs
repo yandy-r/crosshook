@@ -1,6 +1,7 @@
 //! The Install tab's Lutris trigger and page-level prepare/result texts.
 
 use crosshook_view_model::install::LutrisImportIntent;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::parts::observed;
 use crosshook_widgets::text::one_line;
@@ -8,7 +9,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use super::field_rows::action_button;
@@ -63,31 +64,35 @@ pub(crate) fn status(
     if let Some(error) = error {
         let text = one_line(&error, 300);
         return Some(observed(
-            div()
-                .id(SharedString::from(format!("{prefix}.lutris-error")))
-                .role(gpui::Role::Alert)
-                .aria_label(text.clone())
-                .child(
-                    styles::text(theme, TextRole::Body)
-                        .apply(div())
-                        .text_color(theme.color(ColorToken::Danger))
-                        .child(text),
-                ),
+            Region::Alert.named(
+                div()
+                    .id(SharedString::from(format!("{prefix}.lutris-error")))
+                    .child(
+                        styles::text(theme, TextRole::Body)
+                            .apply(div())
+                            .text_color(theme.color(ColorToken::Danger))
+                            .child(text.clone()),
+                    ),
+                text,
+                cx,
+            ),
         ));
     }
     notice.map(|notice| {
         let text = one_line(&notice, 300);
         observed(
-            div()
-                .id(SharedString::from(format!("{prefix}.lutris-notice")))
-                .role(gpui::Role::Status)
-                .aria_label(text.clone())
-                .child(
-                    styles::text(theme, TextRole::Body)
-                        .apply(div())
-                        .text_color(theme.color(ColorToken::Success))
-                        .child(text),
-                ),
+            Region::Status.named(
+                div()
+                    .id(SharedString::from(format!("{prefix}.lutris-notice")))
+                    .child(
+                        styles::text(theme, TextRole::Body)
+                            .apply(div())
+                            .text_color(theme.color(ColorToken::Success))
+                            .child(text.clone()),
+                    ),
+                text,
+                cx,
+            ),
         )
     })
 }

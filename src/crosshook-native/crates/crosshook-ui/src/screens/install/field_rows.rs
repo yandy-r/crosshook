@@ -7,6 +7,7 @@
 use std::rc::Rc;
 
 use crosshook_view_model::profile::editor::{PickerSpec, ProtonInstallOption, ProtonInstalls};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{
     Field, FieldStatus, Select, SelectOption, SelectState, TextInput, TextInputState,
@@ -16,8 +17,8 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, Context, ElementId, Entity,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString, Styled as _,
+    Window,
 };
 
 use super::InstallScreen;
@@ -231,14 +232,14 @@ pub(super) fn proton_row(
                 .child(reload),
         )
         .children(row.error.map(|message| {
-            styles::text(&theme, TextRole::Body)
-                .apply(
-                    div()
-                        .id(format!("{}.error", row.id_prefix))
-                        .role(gpui::Role::Alert),
-                )
-                .text_color(theme.color(ColorToken::Danger))
-                .child(message)
+            Region::Alert.named(
+                styles::text(&theme, TextRole::Body)
+                    .apply(div().id(format!("{}.error", row.id_prefix)))
+                    .text_color(theme.color(ColorToken::Danger))
+                    .child(message.clone()),
+                message,
+                cx,
+            )
         }))
         .into_any_element()
 }
@@ -343,24 +344,29 @@ pub(super) fn status_card(
     }
     body = body.child(header);
     if !status.status.is_empty() {
+        let message = status.status;
         body = body.child(
-            styles::text(theme, TextRole::Body)
-                .apply(div().id("install.status").role(gpui::Role::Status))
-                .child(status.status),
+            Region::Status.named(
+                styles::text(theme, TextRole::Body)
+                    .apply(div().id("install.status"))
+                    .child(message.clone()),
+                message,
+                cx,
+            ),
         );
     }
     for (index, message) in status.errors.iter().enumerate() {
         body = body.child(
-            styles::text(theme, TextRole::Body)
-                .apply(
-                    div()
-                        .id(ElementId::Name(
-                            format!("install.status-error.{index}").into(),
-                        ))
-                        .role(gpui::Role::Alert),
-                )
-                .text_color(theme.color(ColorToken::Danger))
-                .child(message.clone()),
+            Region::Alert.named(
+                styles::text(theme, TextRole::Body)
+                    .apply(div().id(ElementId::Name(
+                        format!("install.status-error.{index}").into(),
+                    )))
+                    .text_color(theme.color(ColorToken::Danger))
+                    .child(message.clone()),
+                message.clone(),
+                cx,
+            ),
         );
     }
     if !status.hint.is_empty() {
@@ -417,13 +423,13 @@ pub(super) fn status_card(
     }
     if let Some(warning) = status.cancel_warning {
         body = body.child(
-            styles::text(theme, TextRole::Muted)
-                .apply(
-                    div()
-                        .id("install.status-cancel-warning")
-                        .role(gpui::Role::Status),
-                )
-                .child(warning),
+            Region::Status.named(
+                styles::text(theme, TextRole::Muted)
+                    .apply(div().id("install.status-cancel-warning"))
+                    .child(warning),
+                warning,
+                cx,
+            ),
         );
     }
     styles::surface(theme, styles::SurfaceKind::Inset)

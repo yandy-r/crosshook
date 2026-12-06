@@ -110,6 +110,7 @@ pub(super) fn custom_tokens(
                 theme,
                 format!("{PREFIX}.token.{row_id}.error"),
                 &error,
+                cx,
             ));
         }
         block = block.child(row);

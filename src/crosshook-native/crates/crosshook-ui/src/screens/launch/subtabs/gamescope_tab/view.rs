@@ -61,6 +61,7 @@ pub(crate) fn build(
             theme,
             "launch.options.gamescope.error",
             &crosshook_widgets::text::one_line(error, 240),
+            cx,
         ));
     }
     if let Some(switching) = &switching {
@@ -69,6 +70,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.gamescope.switching",
                 &crosshook_widgets::text::one_line(switching, 240),
+                cx,
             ))
             .build(theme);
     }
@@ -78,6 +80,7 @@ pub(crate) fn build(
                 theme,
                 "launch.options.gamescope.loading",
                 "Loading gamescope config…",
+                cx,
             ));
         }
         return section.build(theme);

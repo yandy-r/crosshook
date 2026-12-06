@@ -2,12 +2,10 @@
 
 use crosshook_view_model::launch::{RepairPrompt, RepairProtonSource};
 use crosshook_view_model::prefix_deps::{Action, Recovery};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::ColorToken;
-use gpui::{
-    div, Div, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _,
-};
+use gpui::{div, Div, InteractiveElement as _, ParentElement as _, Styled as _};
 
 use super::panel::Panel;
 
@@ -18,14 +16,12 @@ impl Panel<'_> {
             return Some(self.caption("Restoring and verifying the prefix’s Windows version…"));
         }
         if model.busy() {
-            return Some(
-                div().child(
-                    self.caption("Prefix busy. A job is using this prefix.")
-                        .id("prefix-deps.busy")
-                        .role(gpui::Role::Status)
-                        .aria_label("Prefix busy. A job is using this prefix."),
-                ),
-            );
+            const BUSY: &str = "Prefix busy. A job is using this prefix.";
+            return Some(div().child(Region::Status.named(
+                self.caption(BUSY).id("prefix-deps.busy"),
+                BUSY,
+                self.cx,
+            )));
         }
 
         if let Some(prompt) = model.repair_prompt() {

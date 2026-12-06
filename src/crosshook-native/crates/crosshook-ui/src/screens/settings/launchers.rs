@@ -204,18 +204,9 @@ impl SettingsScreen {
         let count_line = styles::text(theme, TextRole::Caption)
             .apply(div())
             .id(COUNT_ID)
-            .role(gpui::Role::Status)
-            .aria_label(summary.clone())
             .flex_1()
-            .child(summary);
-        #[cfg(any(test, feature = "test-support"))]
-        crosshook_widgets::a11y::snapshot::record_element(
-            COUNT_ID.to_owned(),
-            None,
-            &count_line,
-            false,
-            cx,
-        );
+            .child(summary.clone());
+        let count_line = crosshook_widgets::a11y::Region::Status.named(count_line, summary, cx);
         let refresh_label = if listing { "Refreshing…" } else { "Refresh" };
         let reexporting_all =
             matches!(vm.busy(), Some((OpKind::Reexport, slugs)) if slugs.len() > 1);
@@ -389,25 +380,15 @@ fn stale_chip(theme: &Theme, slug: &str, row_id: &str, cx: &App) -> AnyElement {
     let id = format!("settings.launchers.stale.{slug}");
     let chip = styles::tone(theme, Tone::Warning)
         .apply(styles::text(theme, TextRole::Caption).apply(div()))
-        .id(SharedString::from(id.clone()))
-        .role(gpui::Role::Status)
-        .aria_label("Stale")
+        .id(SharedString::from(id))
         .border(theme.scaled(1.0))
         .rounded(theme.length(LengthToken::RadiusMd))
         .px(theme.spacing(8.0))
         .py(theme.spacing(2.0))
         .child("Stale");
-    #[cfg(any(test, feature = "test-support"))]
-    crosshook_widgets::a11y::snapshot::record_element(
-        id,
-        Some(row_id.to_owned()),
-        &chip,
-        false,
-        cx,
-    );
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = (row_id, cx);
-    chip.into_any_element()
+    crosshook_widgets::a11y::Region::Status
+        .named_with_parent(chip, "Stale", Some(row_id), cx)
+        .into_any_element()
 }
 
 /// The destructive confirm for `request`, naming every launcher by display

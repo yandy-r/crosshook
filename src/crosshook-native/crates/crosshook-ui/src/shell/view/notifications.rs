@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crosshook_view_model::settings::runtime_services::BackgroundProtection;
 use crosshook_view_model::settings::SettingsSection;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::overlay::ToastSpec;
 use crosshook_widgets::theme::{ColorToken, Theme};
 use gpui::{
     div, AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Task,
+    Styled as _, Task,
 };
 
 use super::Shell;
@@ -16,7 +17,6 @@ use crate::bridge::{app_events, call, Session, StartupJob, StartupNotices, UiEve
 use crate::platform::renderer::RendererNotice;
 
 /// Recorder key of the newer-schema banner (test builds record it for the a11y tree).
-#[cfg(any(test, feature = "test-support"))]
 pub(super) const METADATA_BANNER_KEY: &str = "shell.metadata-banner";
 
 static MIGRATION_SHOWN: AtomicBool = AtomicBool::new(false);
@@ -110,26 +110,14 @@ impl Shell {
             "Library metadata uses schema {found}. This CrossHook supports up to {supported}. History, health and catalogs are read-only until you update. Profile files still save."
         );
         let banner = div()
-            .id("metadata-newer-schema")
-            .role(gpui::Role::Alert)
-            .aria_label(text.clone())
+            .id(METADATA_BANNER_KEY)
             .p(theme.spacing(8.0))
             .text_color(theme.color(ColorToken::Warning))
-            .child(text);
-        #[cfg(not(any(test, feature = "test-support")))]
-        let _ = cx;
-        #[cfg(any(test, feature = "test-support"))]
-        crosshook_widgets::a11y::snapshot::record_element(
-            METADATA_BANNER_KEY.to_owned(),
-            None,
-            &banner,
-            false,
-            cx,
-        );
-        Some(banner.into_any_element())
+            .child(text.clone());
+        Some(Region::Alert.named(banner, text, cx).into_any_element())
     }
 
-    pub(super) fn background_status(&self, theme: &Theme) -> Option<AnyElement> {
+    pub(super) fn background_status(&self, theme: &Theme, cx: &App) -> Option<AnyElement> {
         let state = self.notifications.background?;
         (state != BackgroundProtection::NotApplicable).then(|| {
             div()
@@ -142,6 +130,7 @@ impl Shell {
                     "shell-background",
                     state,
                     theme,
+                    cx,
                 ))
                 .into_any_element()
         })
@@ -230,7 +219,7 @@ mod tests {
 
         let nodes = recorded(cx);
         let (role, name) = named(&nodes, METADATA_BANNER_KEY);
-        assert_eq!(role, gpui::Role::Alert);
+        assert_eq!(role, gpui::Role::Alert); // allow: ui-region test assertion
         assert!(
             name.contains("schema 30") && name.contains("up to 29"),
             "{name}"
@@ -264,7 +253,7 @@ mod tests {
         assert!(
             nodes
                 .iter()
-                .any(|(key, role, _)| key == METADATA_BANNER_KEY && *role == gpui::Role::Alert),
+                .any(|(key, role, _)| key == METADATA_BANNER_KEY && *role == gpui::Role::Alert), // allow: ui-region test assertion
             "the banner is still in the tree: {nodes:?}"
         );
         let report = audit(cx, None);

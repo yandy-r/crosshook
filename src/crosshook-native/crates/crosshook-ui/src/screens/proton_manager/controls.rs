@@ -1,12 +1,14 @@
 //! Small drawing helpers shared by the page's sections: buttons, chips, pills, banners and
 //! section headings, in the theme's tokens.
 
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
-    div, prelude::FluentBuilder as _, AnyElement, Div, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
+    div, prelude::FluentBuilder as _, AnyElement, App, Div, ElementId, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Toggled,
 };
 
 use crate::format::FormatLocale;
@@ -99,10 +101,22 @@ pub(super) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) ->
 /// A banner strip: tone-tinted text with optional trailing controls.
 pub(super) fn banner(
     theme: &Theme,
+    id: impl Into<ElementId>,
     tone: Tone,
     text: impl Into<SharedString>,
     actions: Vec<AnyElement>,
+    cx: &App,
 ) -> AnyElement {
+    let text = text.into();
+    let kind = match tone {
+        Tone::Danger => Region::Alert,
+        _ => Region::Status,
+    };
+    let message = kind
+        .named(div().id(id), text.clone(), cx)
+        .flex_1()
+        .min_w_0()
+        .child(text);
     styles::tone(theme, tone)
         .apply(div())
         .flex()
@@ -113,7 +127,7 @@ pub(super) fn banner(
         .py(theme.spacing(8.0))
         .rounded(theme.length(LengthToken::RadiusMd))
         .border(theme.scaled(1.0))
-        .child(div().flex_1().min_w_0().child(text.into()))
+        .child(message)
         .children(actions)
         .into_any_element()
 }

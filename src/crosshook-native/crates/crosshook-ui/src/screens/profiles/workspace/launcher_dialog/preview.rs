@@ -181,7 +181,7 @@ fn preview_content(
     ];
     let feedback = state
         .copy_unconfirmed
-        .then(|| alert_line(&theme, "launcher.preview.copy", COPY_RETRY));
+        .then(|| alert_line(&theme, "launcher.preview.copy", COPY_RETRY, cx));
     scroll_frame(
         &theme,
         title,

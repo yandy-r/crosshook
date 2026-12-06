@@ -4,6 +4,7 @@
 use crosshook_view_model::install::{
     LutrisImportEntry, LutrisImportIntent, LutrisImportModel, LutrisSelection,
 };
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
 use crosshook_widgets::overlay::ModalCx;
 use crosshook_widgets::text::one_line;
@@ -11,7 +12,7 @@ use crosshook_widgets::theme::styles::{self, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
+    ParentElement as _, Styled as _, WeakEntity, Window,
 };
 
 use super::lutris_modal::SELECT_ALL;
@@ -28,16 +29,18 @@ pub(super) fn selection(
     let theme = Theme::global(cx).clone();
     let mut out = div().flex().flex_col().gap(theme.spacing(10.0));
     if let Some(error) = model.error() {
+        let error = one_line(error, 240);
         out = out.child(
-            div()
-                .id("install.lutris.import-error")
-                .role(gpui::Role::Alert)
-                .child(
+            Region::Alert.named(
+                div().id("install.lutris.import-error").child(
                     styles::text(&theme, TextRole::Body)
                         .apply(div())
                         .text_color(theme.color(ColorToken::Danger))
-                        .child(one_line(error, 240)),
+                        .child(error.clone()),
                 ),
+                error,
+                cx,
+            ),
         );
     }
     for diagnostic in model.diagnostics() {

@@ -6,6 +6,7 @@
 
 use crosshook_view_model::install::{InstallTab, RunField, RunIntent, RunStage};
 use crosshook_view_model::launch::{derive_pipeline, LaunchMethod, PipelineNodeId};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::r#virtual::LogView;
 use crosshook_widgets::text::one_line;
@@ -265,12 +266,17 @@ fn review_section(
         )
     };
     let mut body = div().flex().flex_col().gap(theme.spacing(10.0));
-    for message in [error, general_error].into_iter().flatten() {
+    for (index, message) in [error, general_error].into_iter().flatten().enumerate() {
+        let id = format!("install.run-error.{index}");
         body = body.child(
-            styles::text(theme, TextRole::Body)
-                .apply(div().id("install.run-error").role(gpui::Role::Alert))
-                .text_color(theme.color(ColorToken::Danger))
-                .child(message),
+            Region::Alert.named(
+                styles::text(theme, TextRole::Body)
+                    .apply(div().id(id))
+                    .text_color(theme.color(ColorToken::Danger))
+                    .child(message.clone()),
+                message,
+                cx,
+            ),
         );
     }
     if !status.is_empty() {
@@ -337,9 +343,13 @@ fn review_section(
     }
     if can_cancel {
         body = body.child(
-            styles::text(theme, TextRole::Muted)
-                .apply(div().id("install.running-warning").role(gpui::Role::Status))
-                .child(CANCEL_STOP_WARNING),
+            Region::Status.named(
+                styles::text(theme, TextRole::Muted)
+                    .apply(div().id("install.running-warning"))
+                    .child(CANCEL_STOP_WARNING),
+                CANCEL_STOP_WARNING,
+                cx,
+            ),
         );
     }
     styles::surface(theme, SurfaceKind::Inset)

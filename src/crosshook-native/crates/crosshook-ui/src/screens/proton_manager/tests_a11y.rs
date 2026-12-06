@@ -1,7 +1,7 @@
 //! Proton Manager accessible names (YAN-905): every focusable control on the page, in the
 //! uninstall confirmation and in the migration review carries the name a screen reader reads.
 
-use crosshook_view_model::proton_manager::{InstallRoot, RootKind};
+use crosshook_view_model::proton_manager::{InstallRoot, ProtonManagerIntent, RootKind};
 use gpui::{accesskit::Role, Entity, TestAppContext, VisualTestContext};
 
 use crate::a11y_support::record;
@@ -216,6 +216,10 @@ fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppCon
 fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppContext) {
     cx.update(record);
     let (_view, cx, _) = open_with(cx, Backend::default());
+    let page = names(cx);
+    let (role, name) = named(&page, "proton-manager.available.item.0.install");
+    assert_eq!(role, Role::Button);
+    assert!(name.starts_with("Install "), "{name}");
     let rows = row_names(cx);
     assert!(rows.len() > 5, "{rows:?}");
     for row in &rows {
@@ -245,6 +249,26 @@ fn without_a_writable_root_the_row_says_installing_is_unavailable(cx: &mut TestA
         ..Backend::default()
     };
     let (view, cx, _) = open_with(cx, backend);
+    let page = names(cx);
+    let (role, name) = named(&page, "proton-manager.no-writable-root");
+    assert_eq!(role, Role::Alert);
+    assert!(
+        name.starts_with("No writable compatibilitytools.d found."),
+        "{name}"
+    );
+    assert_eq!(
+        named(&page, "proton-manager.install-disabled"),
+        (
+            Role::Status,
+            "Install actions are disabled (see the notice above).".to_owned(),
+        ),
+    );
+    let (tree, keys) = crate::a11y_support::fresh_tree(cx);
+    let install =
+        crate::a11y_support::node(&tree, &keys, "proton-manager.available.item.0.install")
+            .expect("install button in the recorded tree");
+    assert!(install.is_disabled());
+    assert!(!install.supports_action(gpui::accesskit::Action::Click));
     let rows = row_names(cx);
     assert!(rows.len() > 5, "{rows:?}");
     for row in &rows {
@@ -259,4 +283,33 @@ fn without_a_writable_root_the_row_says_installing_is_unavailable(cx: &mut TestA
         assert!(!page.vm.has_writable_root(), "no root can be written");
         assert!(!page.vm.can_install(), "so installs are off");
     });
+}
+
+#[gpui::test]
+fn a_selected_root_becoming_read_only_exposes_a_named_alert(cx: &mut TestAppContext) {
+    cx.update(record);
+    let (view, cx, _) = open_with(cx, Backend::default());
+    let page = screen(&view, cx);
+    page.update(cx, |page, cx| {
+        let mut selected = page.vm.effective_root().expect("writable root").clone();
+        page.send(ProtonManagerIntent::SelectRoot(selected.path.clone()), cx);
+        selected.writable = false;
+        let alternative = InstallRoot {
+            kind: RootKind::NativeSteam,
+            path: "/writable/compatibilitytools.d".into(),
+            display: "/writable/compatibilitytools.d".into(),
+            writable: true,
+        };
+        page.send(
+            ProtonManagerIntent::RootsLoaded(Ok(vec![selected, alternative])),
+            cx,
+        );
+    });
+    let page = names(cx);
+    let (role, name) = named(&page, "proton-manager.read-only-root");
+    assert_eq!(role, Role::Alert);
+    assert!(
+        name.starts_with("The selected install root is read-only."),
+        "{name}"
+    );
 }

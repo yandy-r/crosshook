@@ -118,6 +118,7 @@ impl SettingsScreen {
                 "settings.advanced.background",
                 state,
                 theme,
+                cx,
             ))
             .child(caption(theme, background_protection::explanation(state)));
         if let Some(error) = error {

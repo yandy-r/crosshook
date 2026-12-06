@@ -166,18 +166,15 @@ impl ProfileEditorView {
         let error = error.map(|message| {
             let line = div()
                 .id(format!("{ID_PREFIX}.runtime-suggestion.error"))
-                .role(gpui::Role::Alert)
-                .aria_label(message.clone())
                 .debug_selector(|| SUGGESTION_ERROR.to_owned())
                 .text_color(theme.color(ColorToken::Danger))
-                .child(message);
+                .child(message.clone());
+            let line = crosshook_widgets::a11y::Region::Alert.named(line, message, cx);
             observed(line)
         });
         let banner = styles::surface(theme, SurfaceKind::Panel)
             .apply(div())
             .id(format!("{ID_PREFIX}.runtime-suggestion"))
-            .role(gpui::Role::Status)
-            .aria_label(RUNTIME_SUGGESTION_TITLE)
             .debug_selector(|| SUGGESTION.to_owned())
             .flex()
             .flex_col()
@@ -216,6 +213,8 @@ impl ProfileEditorView {
                     .child(dismiss),
             )
             .children(error);
+        let banner =
+            crosshook_widgets::a11y::Region::Status.named(banner, RUNTIME_SUGGESTION_TITLE, cx);
         Some(observed(banner))
     }
 

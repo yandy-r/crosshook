@@ -70,6 +70,7 @@ impl ProtonDbCard<'_> {
                 theme,
                 self.id("smart.error"),
                 &one_line(error, LINE_MAX),
+                cx,
             ));
         }
         for (row, item) in catalog.iter().enumerate() {
@@ -182,8 +183,13 @@ impl ProtonDbCard<'_> {
             SuggestionStatus::New | SuggestionStatus::Dismissed => None,
         };
         if let Some((suffix, text, tone)) = badge {
-            label_row =
-                label_row.child(pill(theme, self.id(&format!("{id}.{suffix}")), text, tone));
+            label_row = label_row.child(pill(
+                theme,
+                self.id(&format!("{id}.{suffix}")),
+                text,
+                tone,
+                cx,
+            ));
         }
         suggestion_row(
             theme,

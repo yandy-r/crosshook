@@ -83,5 +83,6 @@ pub(super) fn banner(
             body,
             actions,
         },
+        cx,
     )
 }

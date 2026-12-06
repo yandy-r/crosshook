@@ -58,10 +58,12 @@ pub(super) fn build(
     if offline {
         out.push(banner(
             theme,
+            "proton-manager.offline",
             Tone::Warning,
             "Offline: showing the cached catalog. Installs are disabled until the catalog can \
              be refreshed.",
             Vec::new(),
+            cx,
         ));
     } else if stale {
         let target = screen.clone();
@@ -72,68 +74,89 @@ pub(super) fn build(
             .build(focus, window, cx);
         out.push(banner(
             theme,
+            "proton-manager.stale",
             Tone::Info,
             "Catalog data may be stale.",
             vec![refresh],
+            cx,
         ));
     }
     if roots_listed && !writable_root {
         out.push(banner(
             theme,
+            "proton-manager.no-writable-root",
             Tone::Danger,
             "No writable compatibilitytools.d found. In Flatpak, this typically means the Steam \
              data path is read-only. Install actions are disabled.",
             Vec::new(),
+            cx,
         ));
     } else if root_read_only {
         out.push(banner(
             theme,
+            "proton-manager.read-only-root",
             Tone::Danger,
             "The selected install root is read-only. Choose a writable root to install versions.",
             Vec::new(),
+            cx,
         ));
     }
-    for shown in &banners {
+    for (index, shown) in banners.iter().enumerate() {
+        let id = ("proton-manager.notice", index);
         out.push(match shown {
             Banner::InstallFailed(text) => banner(
                 theme,
+                id,
                 Tone::Danger,
                 format!("Install failed: {text}"),
                 Vec::new(),
+                cx,
             ),
             Banner::InstallOffline(text) => banner(
                 theme,
+                id,
                 Tone::Warning,
                 format!("Install unavailable: {text}"),
                 Vec::new(),
+                cx,
             ),
             Banner::CancelFailed(text) => banner(
                 theme,
+                id,
                 Tone::Danger,
                 format!("Cancel failed: {text}"),
                 Vec::new(),
+                cx,
             ),
-            Banner::NothingToCancel => banner(theme, Tone::Info, NOTHING_TO_CANCEL, Vec::new()),
+            Banner::NothingToCancel => {
+                banner(theme, id, Tone::Info, NOTHING_TO_CANCEL, Vec::new(), cx)
+            }
             Banner::UninstallFailed(text) => banner(
                 theme,
+                id,
                 Tone::Danger,
                 format!("Uninstall failed: {text}"),
                 Vec::new(),
+                cx,
             ),
             Banner::Uninstalled { name, conflicting } if conflicting.is_empty() => banner(
                 theme,
+                id,
                 Tone::Success,
                 format!("{name} was uninstalled."),
                 Vec::new(),
+                cx,
             ),
             Banner::Uninstalled { name, conflicting } => banner(
                 theme,
+                id,
                 Tone::Warning,
                 format!(
                     "{name} was uninstalled. The following Steam app IDs referenced it: {}",
                     conflicting.join(", ")
                 ),
                 Vec::new(),
+                cx,
             ),
             Banner::LoadFailed(text) => {
                 let target = screen.clone();
@@ -142,7 +165,7 @@ pub(super) fn build(
                         target.update(cx, |s, cx| s.send(ProtonManagerIntent::Reload, cx));
                     })
                     .build(focus, window, cx);
-                banner(theme, Tone::Danger, text.clone(), vec![retry])
+                banner(theme, id, Tone::Danger, text.clone(), vec![retry], cx)
             }
         });
     }

@@ -3,6 +3,7 @@
 
 use crosshook_view_model::health::signals::{card_trend, Trend};
 use crosshook_view_model::health::Status;
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::skeleton::Skeleton;
 use crosshook_widgets::theme::styles::{self, TextRole, Tone};
 use crosshook_widgets::theme::{ColorToken, Theme};
@@ -144,10 +145,9 @@ pub(super) fn status_pills(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyE
         return div().into_any_element();
     }
     const ID: &str = "health.pills";
+    let name = pills.join(". ");
     let row = div()
         .id(ID)
-        .role(gpui::Role::Status)
-        .aria_label(pills.join(". "))
         .flex()
         .flex_wrap()
         .gap(theme.spacing(6.0))
@@ -158,9 +158,6 @@ pub(super) fn status_pills(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyE
                 .rounded_full()
                 .child(text)
         }));
-    #[cfg(any(test, feature = "test-support"))]
-    crosshook_widgets::a11y::snapshot::record_element(ID.to_owned(), None, &row, false, cx);
-    #[cfg(not(any(test, feature = "test-support")))]
-    let _ = cx;
+    let row = Region::Status.named(row, name, cx);
     row.into_any_element()
 }

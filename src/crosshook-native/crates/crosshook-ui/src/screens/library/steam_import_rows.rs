@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crosshook_view_model::library::steam_import::{SteamGame, SteamImportIntent, SteamImportModel};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role, Zone};
 use crosshook_widgets::form::Checkbox;
 use crosshook_widgets::overlay::ModalCx;
@@ -13,7 +14,7 @@ use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
+    ParentElement as _, Styled as _, WeakEntity, Window,
 };
 
 use super::steam_import::{
@@ -42,17 +43,14 @@ pub(super) fn review(
     });
     let mut out = div().flex().flex_col().gap(theme.spacing(10.0));
     if let Some(error) = model.error() {
-        out = out.child(
-            div()
-                .id("library.steam-import.error")
-                .role(gpui::Role::Alert)
-                .child(
-                    styles::text(&theme, TextRole::Body)
-                        .apply(div())
-                        .text_color(theme.color(ColorToken::Danger))
-                        .child(one_line(error, 240)),
-                ),
+        let message = one_line(error, 240);
+        let alert = div().id("library.steam-import.error").child(
+            styles::text(&theme, TextRole::Body)
+                .apply(div())
+                .text_color(theme.color(ColorToken::Danger))
+                .child(message.clone()),
         );
+        out = out.child(Region::Alert.named(alert, message, cx));
     }
     if !model.shows_review() {
         return out.into_any_element();
@@ -311,15 +309,14 @@ pub(super) fn summary(theme: &Theme, model: &SteamImportModel, cx: &App) -> AnyE
         );
     }
     for (index, (game, error)) in summary.failed.into_iter().enumerate() {
-        out = out.child(
-            div()
-                .id(ElementId::Name(
-                    format!("library.steam-import.failure.{index}").into(),
-                ))
-                .role(gpui::Role::Alert)
-                .text_color(theme.color(ColorToken::Danger))
-                .child(one_line(&format!("{game}: {error}"), 240)),
-        );
+        let message = one_line(&format!("{game}: {error}"), 240);
+        let alert = div()
+            .id(ElementId::Name(
+                format!("library.steam-import.failure.{index}").into(),
+            ))
+            .text_color(theme.color(ColorToken::Danger))
+            .child(message.clone());
+        out = out.child(Region::Alert.named(alert, message, cx));
     }
     out.into_any_element()
 }

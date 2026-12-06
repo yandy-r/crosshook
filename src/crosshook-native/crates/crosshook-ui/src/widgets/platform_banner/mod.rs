@@ -12,6 +12,7 @@
 mod tests;
 
 use crosshook_view_model::nags::{NagId, PlatformStatus};
+use crosshook_widgets::a11y::Region;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
@@ -19,7 +20,7 @@ use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, IconSize
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    Styled as _, Window,
 };
 
 use crate::screens::background_protection;
@@ -75,12 +76,10 @@ pub fn platform(
     };
     // Read-only: the strip has no control, so the layer and window go unused.
     let _ = (focus, window);
-    let facts = status_facts(status, theme);
+    let facts = status_facts(status, theme, cx);
     let strip = styles::tone(theme, Tone::Neutral)
         .apply(div())
         .id(PLATFORM_STATUS_ID)
-        .role(gpui::Role::Status)
-        .aria_label(STATUS_LABEL)
         .flex()
         .flex_wrap()
         .items_center()
@@ -90,8 +89,8 @@ pub fn platform(
         .rounded(theme.length(LengthToken::RadiusMd))
         .border(theme.scaled(1.0))
         .children(facts)
-        .children(checked_at.map(|at| caption(theme, format!("Checked {at}"))));
-    Some(observed(strip))
+        .children(checked_at.map(|at| caption(theme, format!("Checked {at}"), cx)));
+    Some(observed(Region::Status.named(strip, STATUS_LABEL, cx)))
 }
 
 /// The nested-gamescope notice, until it is dismissed for this session.
@@ -125,8 +124,6 @@ pub fn gamescope(
     let notice = style
         .apply(div())
         .id(GAMESCOPE_ID)
-        .role(gpui::Role::Alert)
-        .aria_label(GAMESCOPE_TEXT)
         .flex()
         .flex_wrap()
         .items_center()
@@ -150,12 +147,12 @@ pub fn gamescope(
                 .child(GAMESCOPE_TEXT),
         )
         .child(dismiss);
-    Some(observed(notice))
+    Some(observed(Region::Alert.named(notice, GAMESCOPE_TEXT, cx)))
 }
 
 /// The facts of the strip in order, as labelled chips; the two that only
 /// apply on some hosts (Steam Deck, inside gamescope) show when true only.
-fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
+fn status_facts(status: PlatformStatus, theme: &Theme, cx: &App) -> Vec<AnyElement> {
     let mut facts = vec![
         chip(
             PLATFORM_INSTALL_ID,
@@ -166,6 +163,7 @@ fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
             },
             Tone::Neutral,
             theme,
+            cx,
         ),
         fact(
             PLATFORM_STEAM_ID,
@@ -174,6 +172,7 @@ fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
             "missing",
             status.steam_client,
             theme,
+            cx,
         ),
         fact(
             PLATFORM_UMU_ID,
@@ -182,6 +181,7 @@ fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
             "missing",
             status.umu_available,
             theme,
+            cx,
         ),
         fact(
             PLATFORM_UNSHARE_ID,
@@ -190,10 +190,17 @@ fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
             "unavailable",
             status.unshare_net,
             theme,
+            cx,
         ),
     ];
     if status.steam_deck {
-        facts.push(chip(PLATFORM_DECK_ID, "Steam Deck", Tone::Accent, theme));
+        facts.push(chip(
+            PLATFORM_DECK_ID,
+            "Steam Deck",
+            Tone::Accent,
+            theme,
+            cx,
+        ));
     }
     if status.gamescope {
         facts.push(chip(
@@ -201,12 +208,14 @@ fn status_facts(status: PlatformStatus, theme: &Theme) -> Vec<AnyElement> {
             "Inside gamescope",
             Tone::Accent,
             theme,
+            cx,
         ));
     }
     facts.push(background_protection::indicator(
         PLATFORM_BACKGROUND_ID,
         status.background,
         theme,
+        cx,
     ));
     facts
 }
@@ -220,42 +229,46 @@ fn fact(
     absent: &'static str,
     holds: bool,
     theme: &Theme,
+    cx: &App,
 ) -> AnyElement {
     chip(
         id,
         format!("{name}: {}", if holds { present } else { absent }),
         if holds { Tone::Success } else { Tone::Warning },
         theme,
+        cx,
     )
 }
 
 /// One labelled fact: a small status chip whose accessible name is its text.
-fn chip(id: &'static str, label: impl Into<String>, tone: Tone, theme: &Theme) -> AnyElement {
+fn chip(
+    id: &'static str,
+    label: impl Into<String>,
+    tone: Tone,
+    theme: &Theme,
+    cx: &App,
+) -> AnyElement {
     let label = label.into();
     let chip = styles::tone(theme, tone)
         .apply(styles::text(theme, TextRole::Caption).apply(div()))
         .id(id)
-        .role(gpui::Role::Status)
-        .aria_label(label.clone())
         .border(theme.scaled(1.0))
         .rounded(theme.length(LengthToken::RadiusSm))
         .px(theme.spacing(8.0))
         .py(theme.spacing(2.0))
-        .child(label);
-    observed(chip)
+        .child(label.clone());
+    observed(Region::Status.named(chip, label, cx))
 }
 
 /// The checked-at caption: "Checked <when the probe ran>".
-fn caption(theme: &Theme, raw: String) -> AnyElement {
+fn caption(theme: &Theme, raw: String, cx: &App) -> AnyElement {
     let text = one_line(&raw, MAX_LABEL);
     let caption = styles::text(theme, TextRole::Caption)
         .apply(div())
         .id(PLATFORM_CHECKED_ID)
-        .role(gpui::Role::Status)
-        .aria_label(text.clone())
         .px(theme.spacing(4.0))
-        .child(text);
-    observed(caption)
+        .child(text.clone());
+    observed(Region::Status.named(caption, text, cx))
 }
 
 /// Makes a status region observable by headless tests, so its role and

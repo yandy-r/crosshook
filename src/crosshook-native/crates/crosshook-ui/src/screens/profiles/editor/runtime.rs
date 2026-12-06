@@ -64,11 +64,11 @@ impl ProfileEditorView {
         );
         let row = self.path_row(field, theme, focus, window, cx);
         let error = error.map(|message| {
-            div()
+            let line = div()
                 .id(format!("{ID_PREFIX}.proton-error"))
-                .role(gpui::Role::Alert)
                 .text_color(theme.color(ColorToken::Danger))
-                .child(message)
+                .child(message.clone());
+            crosshook_widgets::a11y::Region::Alert.named(line, message, cx)
         });
         self.field_frame(field)
             .child(
@@ -150,13 +150,13 @@ impl ProfileEditorView {
             hints
         };
         let error = match &state {
-            AutoPopulateState::Failed(message) => Some(
-                div()
+            AutoPopulateState::Failed(message) => {
+                let line = div()
                     .id(format!("{ID_PREFIX}.autopopulate-error"))
-                    .role(gpui::Role::Alert)
                     .text_color(theme.color(ColorToken::Danger))
-                    .child(message.clone()),
-            ),
+                    .child(message.clone());
+                Some(crosshook_widgets::a11y::Region::Alert.named(line, message.clone(), cx))
+            }
             _ => None,
         };
         let list = |title: &'static str, lines: Vec<String>| {

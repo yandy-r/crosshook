@@ -202,7 +202,7 @@ mod tests {
 
     impl Render for Status {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-            indicator("protection", self.0, Theme::global(cx))
+            indicator("protection", self.0, Theme::global(cx), cx)
         }
     }
 
@@ -236,7 +236,7 @@ mod tests {
             });
             sim.render(cx);
             let status = sim.find(cx, "protection");
-            assert_eq!(status.role(), Some(gpui::Role::Status));
+            assert_eq!(status.role(), Some(gpui::Role::Status)); // allow: ui-region test assertion
             assert_eq!(
                 status.label(),
                 Some(format!("Background protection: {label}").as_str())
