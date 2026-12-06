@@ -26,6 +26,7 @@
 
 use crosshook_app::bootstrap::Services;
 use crosshook_app::AppError;
+use crosshook_core::protonup::install_root::InstallRootCandidate;
 use crosshook_core::protonup::{ProtonUpInstallErrorKind, ProtonUpInstallResult};
 use crosshook_view_model::launch::preview::CsvCoverage;
 use crosshook_view_model::profile::editor::{ProtonSuggestion, SteamMetadataLookupResult};
@@ -73,6 +74,19 @@ pub(super) async fn profile_names(services: &Services) -> Vec<String> {
         Err(error) => {
             tracing::warn!(%error, "profile names unavailable for the editor suggestions");
             Vec::new()
+        }
+    }
+}
+
+/// Only the backend listing can establish that there's a writable trusted root.
+pub(super) fn has_writable_proton_install_root(
+    roots: Result<Vec<InstallRootCandidate>, AppError>,
+) -> bool {
+    match roots {
+        Ok(roots) => roots.iter().any(|root| root.writable),
+        Err(error) => {
+            tracing::warn!(%error, "Proton install roots unavailable for the profile editor");
+            false
         }
     }
 }
@@ -151,6 +165,34 @@ mod tests {
     use crosshook_view_model::profile::editor::{ProtonMatchStatus, SteamMetadataLookupState};
 
     use super::super::ProfileEditorPort;
+
+    #[test]
+    fn trusted_install_listing_requires_at_least_one_writable_root() {
+        use crosshook_core::protonup::install_root::InstallRootKind;
+
+        let root = |kind, path: &str, writable| InstallRootCandidate {
+            kind,
+            path: path.into(),
+            writable,
+            reason: None,
+        };
+        let read_only = root(InstallRootKind::NativeSteam, "/steam/tools", false);
+        let writable = root(InstallRootKind::FlatpakSteam, "/flatpak-steam/tools", true);
+        assert!(!has_writable_proton_install_root(Ok(vec![])));
+        assert!(!has_writable_proton_install_root(Ok(vec![
+            read_only.clone()
+        ])));
+        assert!(has_writable_proton_install_root(Ok(vec![writable.clone()])));
+        assert!(has_writable_proton_install_root(Ok(vec![
+            read_only, writable
+        ])));
+    }
+
+    #[test]
+    fn failed_trusted_root_listing_cannot_enable_install() {
+        let error = std::io::Error::other("could not list roots");
+        assert!(!has_writable_proton_install_root(Err(error.into())));
+    }
 
     fn failure(
         kind: Option<ProtonUpInstallErrorKind>,

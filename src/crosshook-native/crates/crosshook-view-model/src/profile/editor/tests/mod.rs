@@ -27,6 +27,7 @@ fn context() -> EditorContext {
     EditorContext {
         configured_steam_client_install_path: "/steam".to_owned(),
         discovered_steam_client_path: "/steam-default".to_owned(),
+        has_writable_proton_install_root: true,
         trainer_types: vec![
             TrainerTypeOption {
                 id: "unknown".to_owned(),

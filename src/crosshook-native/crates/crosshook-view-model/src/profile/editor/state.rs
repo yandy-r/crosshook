@@ -189,6 +189,8 @@ pub struct EditorContext {
     pub configured_steam_client_install_path: String,
     /// The backend's discovered default, used to invalidate cached lookups on refresh.
     pub discovered_steam_client_path: String,
+    /// At least one backend-trusted Proton install root is writable.
+    pub has_writable_proton_install_root: bool,
     /// Trainer type catalog; empty when it failed to load.
     pub trainer_types: Vec<TrainerTypeOption>,
     /// Why the trainer type catalog failed to load, if it did (sanitized).
@@ -216,12 +218,4 @@ pub struct SteamClientPathInput {
     pub compatdata_path: String,
     /// Explicit client root override, possibly blank.
     pub configured_default: String,
-}
-
-impl SteamClientPathInput {
-    /// Whether the editor has any user/profile path input for an install action.
-    #[must_use]
-    pub fn has_path_hint(&self) -> bool {
-        !self.configured_default.trim().is_empty() || !self.compatdata_path.trim().is_empty()
-    }
 }

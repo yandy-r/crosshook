@@ -134,6 +134,7 @@ impl Script {
             context: EditorContext {
                 configured_steam_client_install_path: "/steam".to_owned(),
                 discovered_steam_client_path: "/steam-default".to_owned(),
+                has_writable_proton_install_root: true,
                 trainer_types: Vec::new(),
                 trainer_types_error: None,
                 global_umu_preference: UmuPreference::Auto,
@@ -208,6 +209,12 @@ impl Script {
     pub(super) fn no_steam_root(mut self) -> Self {
         self.context.configured_steam_client_install_path.clear();
         self.context.discovered_steam_client_path.clear();
+        self
+    }
+
+    /// The backend found no writable trusted Proton install root.
+    pub(super) fn no_writable_install_root(mut self) -> Self {
+        self.context.has_writable_proton_install_root = false;
         self
     }
 

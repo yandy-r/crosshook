@@ -239,6 +239,23 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.button_described(id, label, None, variant, enabled, intent, focus, window, cx)
+    }
+
+    /// A button with an optional accessible description.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn button_described(
+        &mut self,
+        id: String,
+        label: impl Into<SharedString>,
+        description: Option<&str>,
+        variant: ButtonVariant,
+        enabled: bool,
+        intent: ProfileEditorIntent,
+        focus: &mut FocusLayer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let label = label.into();
         let theme = crosshook_widgets::theme::Theme::global(cx).clone();
         let face = styles::button(&theme, variant, ButtonSize::Compact)
@@ -249,18 +266,17 @@ impl ProfileEditorView {
             .when(!enabled, |face| face.opacity(0.5))
             .child(label.clone());
         let view = cx.weak_entity();
-        Focusable::new(
-            id,
-            Zone::Content,
-            A11y::new(Role::Button, label.to_string()),
-            face,
-        )
-        .disabled(!enabled)
-        .on_activate(move |_, cx| {
-            let intent = intent.clone();
-            view.update(cx, |view, cx| view.send(intent, cx)).ok();
-        })
-        .build(focus, window, cx)
+        let mut a11y = A11y::new(Role::Button, label.to_string());
+        if let Some(description) = description {
+            a11y = a11y.description(description.to_owned());
+        }
+        Focusable::new(id, Zone::Content, a11y, face)
+            .disabled(!enabled)
+            .on_activate(move |_, cx| {
+                let intent = intent.clone();
+                view.update(cx, |view, cx| view.send(intent, cx)).ok();
+            })
+            .build(focus, window, cx)
     }
 
     /// A read-only label/value row.

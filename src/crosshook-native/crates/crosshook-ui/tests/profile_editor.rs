@@ -67,6 +67,7 @@ impl ProfileEditorPort for Counting {
         Box::pin(std::future::ready(Ok(EditorContext {
             configured_steam_client_install_path: String::new(),
             discovered_steam_client_path: String::new(),
+            has_writable_proton_install_root: false,
             trainer_types: Vec::new(),
             trainer_types_error: None,
             global_umu_preference: UmuPreference::Auto,

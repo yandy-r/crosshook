@@ -153,7 +153,7 @@ fn the_banner_shows_only_for_missing_and_not_dismissed() {
 }
 
 #[test]
-fn install_needs_a_recommended_version_and_a_steam_root() {
+fn install_needs_a_recommended_version() {
     // A community version without a recommended one cannot be installed.
     let mut editor = opening(context(), OpenTarget::Existing("Alpha".to_owned()));
     editor.reduce(loaded_as(Some("Alpha"), saved_draft()));
@@ -170,8 +170,12 @@ fn install_needs_a_recommended_version_and_a_steam_root() {
     assert_eq!(banner.community_version, "GE-9");
     assert!(!banner.can_install);
     assert!(editor.reduce(Intent::InstallSuggestedProton).is_empty());
-    // Without a Steam root the query is still asked (the backend default)
-    // but Install stays disabled.
+}
+
+#[test]
+fn writable_trusted_root_enables_install_without_a_steam_path() {
+    // The backend can have a writable home-relative root even when the
+    // editor's Steam client path lookup comes back empty.
     let mut editor = opening(
         derived_root_context(),
         OpenTarget::Existing("Alpha".to_owned()),
@@ -185,12 +189,32 @@ fn install_needs_a_recommended_version_and_a_steam_root() {
     );
     editor.reduce(installs_loaded(2));
     editor.reduce(suggestion_loaded(3, Ok(missing("GE-9"))));
-    assert!(!editor.steam_client_path_input().has_path_hint());
     let banner = editor.runtime_suggestion_banner().unwrap();
     assert_eq!(banner.install_label, RUNTIME_SUGGESTION_INSTALL);
+    assert!(banner.can_install);
+    assert_eq!(banner.install_disabled_reason, None);
+    assert_eq!(
+        editor.reduce(Intent::InstallSuggestedProton),
+        [install_effect(4, "GE-9")]
+    );
+}
+
+#[test]
+fn a_refresh_with_no_writable_root_disables_install_even_with_a_steam_path() {
+    let mut editor = with_suggestion("GE-9");
+    assert_eq!(editor.reduce(Intent::RefreshContext), [Effect::LoadContext]);
+    let context = EditorContext {
+        has_writable_proton_install_root: false,
+        ..context()
+    };
+    assert!(editor.reduce(Intent::ContextLoaded(Ok(context))).is_empty());
+    let banner = editor.runtime_suggestion_banner().unwrap();
     assert!(!banner.can_install);
+    assert_eq!(
+        banner.install_disabled_reason,
+        Some("No writable trusted Proton install location is available.")
+    );
     assert!(editor.reduce(Intent::InstallSuggestedProton).is_empty());
-    assert!(!editor.hints_in_flight());
 }
 
 #[test]
@@ -398,7 +422,7 @@ fn an_effective_root_edit_resets_and_a_pick_asks_under_the_new_root() {
         .is_empty());
     assert_eq!(editor.proton_suggestion(), None);
     assert!(!editor.hints_in_flight());
-    // Blur asks with the committed prefix; Install is enabled now.
+    // Blur asks with the committed prefix.
     assert_eq!(
         editor.reduce(Intent::Blur(PREFIX)),
         [

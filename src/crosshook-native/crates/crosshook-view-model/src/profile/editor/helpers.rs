@@ -27,15 +27,6 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         }
     }
 
-    /// Whether an explicit/profile path exists or backend discovery found a default.
-    pub fn steam_client_path_available(&self) -> bool {
-        self.steam_client_path_input().has_path_hint()
-            || self
-                .context
-                .as_ref()
-                .is_some_and(|context| !context.discovered_steam_client_path.is_empty())
-    }
-
     /// Requests installs once the context and a profile are both there;
     /// unless `force`d, only when the search root changed.
     pub(super) fn request_proton_installs(&mut self, force: bool) -> Vec<EditorEffect<B>> {
