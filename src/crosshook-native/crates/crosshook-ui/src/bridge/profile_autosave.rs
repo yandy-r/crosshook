@@ -10,13 +10,16 @@
 //! changes the committed revision and regardless of event/reply ordering.
 //! Untagged or differently tagged writes remain external changes.
 //!
-//! Every write first re-reads the file. If it no longer matches the
+//! Every write re-reads the file under the `ProfileWriter` lock
+//! (`ProfileWriter::save_checked_with_origin`). If it no longer matches the
 //! revision the machine last saw, the write is refused
-//! ([`SaveOutcome::ChangedOnDisk`]) so an edit made outside CrossHook (no
-//! event) is never overwritten by a stale draft; the user then resolves the
-//! conflict. "Keep my changes" ([`SaveJob::keep_mine`]) replays only the
-//! fields the user edited onto the newer file. The check and the write are
-//! not atomic: a write landing between them is reported by its event.
+//! ([`SaveOutcome::ChangedOnDisk`]) so another writer's change, or an edit
+//! made outside CrossHook (no event), is never overwritten by a stale draft;
+//! the user then resolves the conflict. "Keep my changes"
+//! ([`SaveJob::keep_mine`]) replays only the fields the user edited onto the
+//! newer file, or recreates it after an outside delete. The check, the
+//! build and the write share the lock, so no profile mutation lands between
+//! them.
 //!
 //! Revisions are runtime-only (`DefaultHasher`, fixed keys); nothing here
 //! persists.
@@ -30,11 +33,11 @@ use crosshook_view_model::profile::autosave::{
 use crosshook_view_model::profile::editor::{
     apply_draft, apply_draft_onto, LoadedProfile, ProfileDraft, ProfileField, ALL_FIELDS,
 };
-use crosshook_view_model::{ServiceError, ServiceErrorKind};
+use crosshook_view_model::ServiceError;
 
 use super::call::{EventSource, LocalFuture};
 use super::profile_editor::{load_for_edit, loaded, ProfileBase};
-use super::profile_write::revision_of;
+use super::profile_write::{revision_of, save_checked, WriteRefusal};
 use super::session::run_on;
 use super::Session;
 
@@ -88,7 +91,7 @@ pub enum SaveOutcome {
 /// The calls the autosave makes. Every future resolves off the foreground
 /// thread's critical path.
 pub trait ProfileAutosavePort: 'static {
-    /// Writes `job` through `ProfileWriter::save_with_origin`.
+    /// Writes `job` through `ProfileWriter::save_checked_with_origin`.
     fn save(&self, job: SaveJob) -> LocalFuture<SaveOutcome>;
     /// The fields whose values differ between `draft` and the file on disk
     /// (the conflict summary), in display order.
@@ -123,6 +126,16 @@ impl AppProfileAutosave {
 }
 
 async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
+    write_with(app, job, || {}).await
+}
+
+/// [`write`] with `before_build` run under the writer lock, after the
+/// revision check and before the snapshot is built (a test seam).
+async fn write_with(
+    app: BootstrappedApp,
+    job: SaveJob,
+    before_build: impl FnOnce() + Send + 'static,
+) -> SaveOutcome {
     let SaveJob {
         origin,
         name,
@@ -131,64 +144,30 @@ async fn write(app: BootstrappedApp, job: SaveJob) -> SaveOutcome {
         expected,
         keep_mine,
     } = job;
-    let disk = match load_for_edit(&app, name.clone()).await {
-        Ok(disk) => Some(disk),
-        Err(error) => {
-            let error = ServiceError::from(error);
-            // "Keep my changes" after an outside delete saves the profile again.
-            if !(keep_mine && error.kind == ServiceErrorKind::NotFound) {
-                return SaveOutcome::Failed(error);
+    let written = save_checked(
+        &app,
+        name.clone(),
+        origin,
+        expected.as_ref(),
+        keep_mine,
+        move |disk| {
+            before_build();
+            match (keep_mine, disk) {
+                // "Keep my changes" replays only the edited fields onto the
+                // file as it is now, or recreates it after an outside delete.
+                (true, Some(disk)) => apply_draft_onto(disk, &base.0, &draft),
+                _ => apply_draft(&base.0, &draft),
             }
-            None
-        }
-    };
-    let profile = if keep_mine {
-        match &disk {
-            Some(disk) => apply_draft_onto(disk, &base.0, &draft),
-            None => apply_draft(&base.0, &draft),
-        }
-    } else if let Some(disk) = disk {
-        let current = revision_of(disk);
-        if expected
-            .as_ref()
-            .is_some_and(|expected| *expected != current)
-        {
-            return SaveOutcome::ChangedOnDisk { revision: current };
-        }
-        apply_draft(&base.0, &draft)
-    } else {
-        unreachable!("a failed read returned above unless keeping local changes")
-    };
-    if let Err(error) = app
-        .services()
-        .profiles
-        .save_with_origin(name.clone(), profile, origin)
-        .await
-    {
-        return SaveOutcome::Failed(error.into());
-    }
-    match load_for_edit(&app, name.clone()).await {
-        Ok(written) => {
-            let revision = revision_of(written.clone());
-            SaveOutcome::Committed {
-                loaded: loaded(Some(name), written),
-                revision,
-            }
-        }
-        // Written, but not re-readable: report the predicted revision and
-        // keep the snapshot as the base.
-        Err(error) => {
-            tracing::warn!(%error, "profile re-read after autosave failed");
-            let revision = draft_revision(&base, &draft);
-            SaveOutcome::Committed {
-                loaded: Box::new(LoadedProfile {
-                    name: Some(name),
-                    base: ProfileBase(apply_draft(&base.0, &draft)),
-                    draft,
-                }),
-                revision,
-            }
-        }
+        },
+    )
+    .await;
+    match written {
+        Ok(written) => SaveOutcome::Committed {
+            revision: revision_of(written.clone()),
+            loaded: loaded(Some(name), written),
+        },
+        Err(WriteRefusal::ChangedOnDisk { revision }) => SaveOutcome::ChangedOnDisk { revision },
+        Err(WriteRefusal::Failed(error)) => SaveOutcome::Failed(error),
     }
 }
 

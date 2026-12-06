@@ -1,13 +1,20 @@
 //! Full-profile autosaves that compare and merge against disk under the writer lock.
+//!
+//! Two concurrency contracts share one mutation: the native autosaves compare
+//! a runtime-only revision of the whole profile, and Classic's Environment
+//! autosave compares the Environment record it last saw. Both build their
+//! snapshot from the file as it is under the lock and persist it through the
+//! ordinary full-save pipeline (same TOML, metadata and events).
 
 use std::collections::hash_map::DefaultHasher;
+use std::collections::BTreeMap;
 use std::hash::{Hash as _, Hasher as _};
 
 use crosshook_core::profile::{normalize_profile, GameProfile, ProfileStore, ProfileStoreError};
 
 use super::lifecycle::persist_full_save;
 use super::reads::profile_for_edit;
-use super::types::{Persisted, ProfileCommit, ProfileMutation};
+use super::types::{Persisted, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
 use crate::{AppError, ProfileChangeReason, WriteOrigin};
@@ -21,6 +28,23 @@ pub enum CheckedProfileSave {
     ChangedOnDisk {
         /// The current, runtime-only revision.
         revision: String,
+    },
+}
+
+/// The outcome of an Environment record autosave ([`ProfileWriter::save_environment`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum EnvironmentSave {
+    /// Written; the Environment record as saved.
+    Saved {
+        /// `launch.custom_env_vars` as re-read after the write.
+        custom_env_vars: BTreeMap<String, String>,
+    },
+    /// The Environment record changed since the caller last saw it.
+    /// Nothing was written.
+    Conflict {
+        /// `launch.custom_env_vars` on disk now.
+        custom_env_vars: BTreeMap<String, String>,
     },
 }
 
@@ -60,26 +84,112 @@ impl ProfileWriter {
         build: impl FnOnce(Option<&GameProfile>) -> GameProfile + Send + 'static,
     ) -> Result<CheckedProfileSave, AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
-        self.commit(
-            CheckedSave {
-                name,
-                origin,
-                expected,
-                keep_mine,
-                build,
+        let guard = match expected {
+            Some(revision) if !keep_mine => Guard::Revision(revision),
+            _ => Guard::None,
+        };
+        let saved = self
+            .commit(
+                CheckedSave {
+                    name,
+                    origin: Some(origin),
+                    guard,
+                    recreate: keep_mine,
+                    build,
+                },
+                ProfileChangeReason::Saved,
+            )
+            .await?
+            .into_output();
+        Ok(match saved {
+            Checked::Committed(written) => CheckedProfileSave::Committed(written),
+            Checked::Stale(disk) => CheckedProfileSave::ChangedOnDisk {
+                revision: profile_revision(*disk),
             },
-            ProfileChangeReason::Saved,
-        )
-        .await
-        .map(ProfileCommit::into_output)
+        })
     }
+
+    /// Replaces `launch.custom_env_vars` of profile `name` (trimmed) on the
+    /// file as it is under the writer lock, leaving every other field as
+    /// stored (Classic's Environment autosave). With `expected`, the write is
+    /// declined when the stored record differs from it ([`EnvironmentSave::Conflict`]:
+    /// no TOML, event or metadata effect). A successful write is an untagged
+    /// full save: same TOML, `Saved` event and metadata effects as [`Self::save`].
+    ///
+    /// # Errors
+    /// Invalid profile name, a missing profile (`NotFound`), load or save failure.
+    pub async fn save_environment(
+        &self,
+        name: String,
+        custom_env_vars: BTreeMap<String, String>,
+        expected: Option<BTreeMap<String, String>>,
+    ) -> Result<EnvironmentSave, AppError> {
+        let name = ProfileStore::validate_profile_name(&name)?;
+        let guard = expected.map_or(Guard::None, Guard::Environment);
+        let saved = self
+            .commit(
+                CheckedSave {
+                    name,
+                    origin: None,
+                    guard,
+                    recreate: false,
+                    build: move |disk: Option<&GameProfile>| {
+                        let mut profile = disk
+                            .cloned()
+                            .expect("an existing profile, since recreate is off");
+                        profile.launch.custom_env_vars = custom_env_vars;
+                        profile
+                    },
+                },
+                ProfileChangeReason::Saved,
+            )
+            .await?
+            .into_output();
+        Ok(match saved {
+            Checked::Committed(written) => EnvironmentSave::Saved {
+                custom_env_vars: written.launch.custom_env_vars,
+            },
+            Checked::Stale(disk) => EnvironmentSave::Conflict {
+                custom_env_vars: disk.launch.custom_env_vars,
+            },
+        })
+    }
+}
+
+/// What the stored profile must still match for a checked save to write.
+enum Guard {
+    /// No comparison.
+    None,
+    /// The runtime-only [`profile_revision`] of the whole profile.
+    Revision(String),
+    /// The Environment record (`launch.custom_env_vars`).
+    Environment(BTreeMap<String, String>),
+}
+
+impl Guard {
+    fn is_stale(&self, disk: &GameProfile) -> bool {
+        match self {
+            Self::None => false,
+            Self::Revision(expected) => profile_revision(disk.clone()) != *expected,
+            Self::Environment(expected) => disk.launch.custom_env_vars != *expected,
+        }
+    }
+}
+
+/// A checked save's result before the caller maps it to its own contract.
+enum Checked {
+    /// The saved profile as loaded for editing.
+    Committed(Box<GameProfile>),
+    /// The stored profile, as loaded for editing, failed the guard.
+    Stale(Box<GameProfile>),
 }
 
 struct CheckedSave<B> {
     name: String,
-    origin: WriteOrigin,
-    expected: Option<String>,
-    keep_mine: bool,
+    origin: Option<WriteOrigin>,
+    guard: Guard,
+    /// Build from `None` when the profile is missing instead of failing.
+    recreate: bool,
     build: B,
 }
 
@@ -87,39 +197,36 @@ impl<B> ProfileMutation for CheckedSave<B>
 where
     B: FnOnce(Option<&GameProfile>) -> GameProfile + Send + 'static,
 {
-    type Output = CheckedProfileSave;
+    type Output = Checked;
 
     fn accepts(&self, reason: &ProfileChangeReason) -> bool {
         matches!(reason, ProfileChangeReason::Saved)
     }
 
     fn write_origin(&self) -> Option<WriteOrigin> {
-        Some(self.origin)
+        self.origin
     }
 
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<Self::Output>, AppError> {
         let Self {
             name,
-            expected,
-            keep_mine,
+            guard,
+            recreate,
             build,
             ..
         } = self;
         let existing = match ctx.profiles.load(&name) {
             Ok(profile) => Some(profile),
-            Err(ProfileStoreError::NotFound(_)) if keep_mine => None,
+            Err(ProfileStoreError::NotFound(_)) if recreate => None,
             Err(error) => return Err(error.into()),
         };
         let disk = existing.clone().map(profile_for_edit);
-        if let (false, Some(expected), Some(disk)) = (keep_mine, expected, &disk) {
-            let revision = profile_revision(disk.clone());
-            if revision != expected {
-                return Ok(Persisted {
-                    output: CheckedProfileSave::ChangedOnDisk { revision },
-                    effects: Vec::new(),
-                    names: None,
-                });
-            }
+        if let Some(disk) = disk.as_ref().filter(|disk| guard.is_stale(disk)) {
+            return Ok(Persisted {
+                output: Checked::Stale(Box::new(disk.clone())),
+                effects: Vec::new(),
+                names: None,
+            });
         }
 
         let snapshot = build(disk.as_ref());
@@ -136,7 +243,7 @@ where
                 snapshot
             });
         Ok(Persisted {
-            output: CheckedProfileSave::Committed(Box::new(written)),
+            output: Checked::Committed(Box::new(written)),
             effects,
             names,
         })

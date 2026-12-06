@@ -41,6 +41,7 @@ const IDLE_STATUS = { tone: 'idle', label: 'Ready' } as const;
 
 const selectProfile = vi.fn().mockResolvedValue(undefined);
 const persistProfileDraft = vi.fn();
+const recordSavedEnvironment = vi.fn();
 const updateLaunchSetting = vi.fn<(updater: (current: GameProfile) => GameProfile) => void>();
 
 function contextFor(selectedProfile: string, dirty: boolean, overrides: Record<string, unknown> = {}) {
@@ -56,6 +57,7 @@ function contextFor(selectedProfile: string, dirty: boolean, overrides: Record<s
     updateProfile: vi.fn(),
     updateLaunchSetting,
     persistProfileDraft,
+    recordSavedEnvironment,
     launchOptimizationsStatus: IDLE_STATUS,
     gamescopeAutoSaveStatus: IDLE_STATUS,
     trainerGamescopeAutoSaveStatus: IDLE_STATUS,
@@ -88,6 +90,7 @@ describe('useLaunchSubTabsProps onAcceptSuggestion', () => {
     selectProfile.mockClear();
     updateLaunchSetting.mockReset();
     persistProfileDraft.mockReset();
+    recordSavedEnvironment.mockReset();
     persistProfileDraft.mockResolvedValue({ ok: true });
     callCommandMock.mockImplementation((name: string) => {
       if (name === 'protondb_accept_suggestion') {
@@ -222,6 +225,11 @@ describe('useLaunchSubTabsProps onAcceptSuggestion', () => {
     expect(selectProfile).not.toHaveBeenCalled();
     const merged = applyMergedDraft(editedDraft);
     expect(merged.launch.custom_env_vars).toEqual({ DXVK_HUD: 'fps', PROTON_NO_ESYNC: '1' });
+    // The next Environment autosave is checked against the known record plus
+    // the accepted keys only, never keys the draft has not seen.
+    expect(recordSavedEnvironment).toHaveBeenCalledTimes(1);
+    const [update] = recordSavedEnvironment.mock.calls[0];
+    expect(update({ KNOWN: '1' })).toEqual({ KNOWN: '1', PROTON_NO_ESYNC: '1' });
     expect(merged.launch.gamescope).toEqual(editedDraft.launch.gamescope);
     expect(merged.launch.optimizations).toEqual(editedDraft.launch.optimizations);
   });

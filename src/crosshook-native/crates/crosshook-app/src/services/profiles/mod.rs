@@ -32,7 +32,7 @@ use crosshook_core::settings::SettingsStore;
 use super::run_blocking;
 use crate::EventBus;
 
-pub use checked_save::{profile_revision, CheckedProfileSave};
+pub use checked_save::{profile_revision, CheckedProfileSave, EnvironmentSave};
 pub use exchange::{LegacyImport, LegacyImportPreview, MAX_LEGACY_PROFILE_BYTES};
 pub use history_types::{
     ConfigDiffMode, ConfigDiffResult, ConfigRevisionSummary, ConfigRollbackResult,

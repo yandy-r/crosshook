@@ -19,6 +19,8 @@ interface EnvironmentTabContentProps {
     row: Readonly<{ key: string; value: string }>,
     nextEnvVars: Readonly<Record<string, string>>
   ) => void;
+  /** Why the last Environment autosave wrote nothing (e.g. a conflict). */
+  environmentSaveError?: string | null;
   showProtonDbLookup: boolean;
   steamAppId: string | undefined;
   trainerVersion?: string | null;
@@ -42,6 +44,7 @@ export function EnvironmentTabContent({
   customEnvVars,
   onUpdateProfile,
   onEnvironmentBlurAutoSave,
+  environmentSaveError,
   showProtonDbLookup,
   steamAppId,
   trainerVersion,
@@ -78,6 +81,12 @@ export function EnvironmentTabContent({
             idPrefix="launch-subtabs"
             onAutoSaveBlur={onEnvironmentBlurAutoSave}
           />
+
+          {environmentSaveError ? (
+            <p className="crosshook-danger" role="alert">
+              {environmentSaveError}
+            </p>
+          ) : null}
 
           {showProtonDbLookup && steamAppId ? (
             <div className="crosshook-protondb-panel">

@@ -45,3 +45,6 @@ fn changed_fields_lists_differences_without_the_name() {
     b.identity.game_name = "Other".to_owned();
     assert_eq!(changed_fields(&a, &b), vec![ProfileField::GameName]);
 }
+
+#[cfg(feature = "test-support")]
+mod concurrent_save;

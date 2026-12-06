@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeEvent } from '@/lib/events';
 import { parseProfilesChanged } from '@/lib/profileEvents';
 import type {
@@ -24,6 +24,7 @@ const EMPTY_OPTIONS_BY_ID: Record<string, OptimizationEntry> = {};
 const EMPTY_CONFLICT_MATRIX: Record<string, readonly string[]> = {};
 
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
+import { type PersistEnvironment, type SavedEnvironment, usePersistEnvironment } from './profile/usePersistEnvironment';
 import {
   type PendingDelete as PendingDeleteType,
   type PersistProfileDraftResult as PersistProfileDraftResultType,
@@ -111,6 +112,17 @@ export interface UseProfileResult {
   /** True while a rename IPC call is in-flight. */
   renaming: boolean;
   persistProfileDraft: PersistProfileDraft;
+  /** Saves only the Environment record (Environment blur autosave), checked against the last persisted record. */
+  persistEnvironment: PersistEnvironment;
+  /** The stored Environment record as last loaded or saved by this editor (runtime-only). */
+  savedEnvironment: SavedEnvironment;
+  /**
+   * Records the stored Environment record after a write made elsewhere in this
+   * editor (e.g. a ProtonDB accept), derived from the record the editor knew.
+   */
+  recordSavedEnvironment: (
+    update: (current: Readonly<Record<string, string>>) => Readonly<Record<string, string>>
+  ) => void;
   confirmDelete: (name: string) => Promise<void>;
   executeDelete: () => Promise<void>;
   cancelDelete: () => void;
@@ -153,10 +165,19 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   // Stable wrappers that call through refs. useCallback with [] ensures these never
   // change identity across renders — inline arrows would cause loadProfile to recreate
   // on every render cycle, leading to an infinite setState loop via InspectorSelectionContext.
-  const setLastSavedProfileSnapshot = useCallback(
-    (nextProfile: GameProfile) => setLastSavedProfileSnapshotRef.current(nextProfile),
-    []
-  );
+  // The stored Environment record as the editor last loaded or saved it. A new
+  // object on every snapshot, so the Environment autosave re-reads its
+  // expected record even when the values did not change.
+  const [savedEnvironment, setSavedEnvironment] = useState<SavedEnvironment>(() => ({ customEnvVars: {} }));
+  // Bumped whenever the stored record is learned from outside an Environment
+  // autosave (load, reload, manual save, ProtonDB accept), so a slower
+  // autosave result never replaces that newer record.
+  const savedEnvironmentGenRef = useRef(0);
+  const setLastSavedProfileSnapshot = useCallback((nextProfile: GameProfile) => {
+    setLastSavedProfileSnapshotRef.current(nextProfile);
+    savedEnvironmentGenRef.current += 1;
+    setSavedEnvironment({ customEnvVars: { ...nextProfile.launch.custom_env_vars } });
+  }, []);
   const clearAutosaveTimers = useCallback(() => clearAutosaveTimersRef.current(), []);
   const enqueueProfileWrite = useCallback(<T>(fn: () => Promise<T>): Promise<T> => {
     const enqueue = enqueueProfileWriteRef.current;
@@ -193,6 +214,37 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   clearAutosaveTimersRef.current = launchAutosave.clearAutosaveTimers;
   enqueueProfileWriteRef.current = launchAutosave.enqueueLaunchProfileWrite;
   flushPendingLaunchSectionSavesRef.current = launchAutosave.flushPendingLaunchSectionSaves;
+
+  // Successful Environment writes update the shared stored record too, so an
+  // Environment autosave that remounts (e.g. a tab switch) is checked against
+  // this editor's own last write, not the record from the last load. A result
+  // is dropped when the profile was switched or a newer record was learned
+  // while the write waited in the profile write queue.
+  const selectedProfileNameRef = useRef(crud.selectedProfile);
+  selectedProfileNameRef.current = crud.selectedProfile;
+  const recordSavedEnvironment = useCallback(
+    (update: (current: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) => {
+      savedEnvironmentGenRef.current += 1;
+      setSavedEnvironment((current) => ({ customEnvVars: { ...update(current.customEnvVars) } }));
+    },
+    []
+  );
+  const persistEnvironmentSection = usePersistEnvironment({ enqueueProfileWrite, setError: crud.setError });
+  const persistEnvironment = useCallback<PersistEnvironment>(
+    async (name, customEnvVars, expected) => {
+      const generation = savedEnvironmentGenRef.current;
+      const result = await persistEnvironmentSection(name, customEnvVars, expected);
+      if (
+        result.ok &&
+        generation === savedEnvironmentGenRef.current &&
+        selectedProfileNameRef.current.trim() === name.trim()
+      ) {
+        setSavedEnvironment({ customEnvVars: { ...result.customEnvVars } });
+      }
+      return result;
+    },
+    [persistEnvironmentSection]
+  );
 
   const history = useProfileHistory({ loadProfile: crud.loadProfile });
 
@@ -279,6 +331,9 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
     duplicateProfile: crud.duplicateProfile,
     renameProfile: crud.renameProfile,
     persistProfileDraft: crud.persistProfileDraft,
+    persistEnvironment,
+    savedEnvironment,
+    recordSavedEnvironment,
     confirmDelete: crud.confirmDelete,
     executeDelete: crud.executeDelete,
     cancelDelete: crud.cancelDelete,

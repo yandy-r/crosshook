@@ -5,9 +5,17 @@
 // sentinel.
 
 import type { LaunchCommandArguments } from '../../../types/launch-command-arguments';
-import type { DuplicateProfileResult, GameProfile, GamescopeConfig, MangoHudConfig } from '../../../types/profile';
+import type {
+  DuplicateProfileResult,
+  EnvironmentSaveResult,
+  GameProfile,
+  GamescopeConfig,
+  MangoHudConfig,
+} from '../../../types/profile';
 import { createDefaultProfile } from '../../../types/profile';
+import { envVarSignature } from '../../../utils/envVarSignature';
 import { getStore } from '../store';
+import { camelCaseArgsOnly } from './ipcArgs';
 import { profileFavorites, seedDemoProfiles } from './profile-core';
 import { appendRevision } from './profile-history';
 import { emitProfilesChanged, withProfileFixtureGate } from './profile-utils';
@@ -60,6 +68,41 @@ export function registerProfileMutations(map: Map<string, Handler>): void {
       emitProfilesChanged({ reason: { kind: 'saved' }, names: [trimmed] });
       return null;
     })
+  );
+
+  map.set(
+    'profile_save_environment',
+    withProfileFixtureGate(
+      'profile_save_environment',
+      camelCaseArgsOnly('profile_save_environment', async (args) => {
+        // Mirrors `ProfileWriter::save_environment`: replace only the
+        // Environment record of the stored profile, declining when it no
+        // longer matches the record the editor last saw.
+        const { name, customEnvVars, expectedCustomEnvVars } = args as {
+          name: string;
+          customEnvVars: Record<string, string>;
+          expectedCustomEnvVars: Record<string, string> | null;
+        };
+        const trimmed = name.trim();
+        const store = getStore();
+        const existing = store.profiles.get(trimmed);
+        if (!existing) {
+          throw new Error(`[dev-mock] profile_save_environment: profile not found: ${trimmed}`);
+        }
+        const stored = { ...existing.launch.custom_env_vars };
+        if (expectedCustomEnvVars && envVarSignature(expectedCustomEnvVars) !== envVarSignature(stored)) {
+          return { status: 'conflict', custom_env_vars: stored } satisfies EnvironmentSaveResult;
+        }
+        const updated: GameProfile = {
+          ...existing,
+          launch: { ...existing.launch, custom_env_vars: { ...customEnvVars } },
+        };
+        store.profiles.set(trimmed, updated);
+        appendRevision(trimmed, 'manual_save');
+        emitProfilesChanged({ reason: { kind: 'saved' }, names: [trimmed] });
+        return { status: 'saved', custom_env_vars: { ...customEnvVars } } satisfies EnvironmentSaveResult;
+      })
+    )
   );
 
   map.set(

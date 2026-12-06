@@ -265,13 +265,19 @@ against the latest row) → invalidate the cached health snapshot (scope
 below) → publish `AppEvent::ProfilesChanged { reason, names, origin }` with the
 trimmed names and an optional runtime-only `WriteOrigin`. `save` leaves the
 origin absent; native autosaves tag their own events so they can distinguish
-them from other writers' changes. Trainer and Environment (including ProtonDB
-environment recovery) call `save_checked_with_origin`. It loads the editable
+them from other writers' changes. The native full-profile editor, Trainer and
+Environment (including ProtonDB environment recovery) call
+`save_checked_with_origin`. It loads the editable
 profile, compares the runtime revision, applies the edit, and persists under
 the same lock. A conflict returns the current revision without writing,
 capturing history, or publishing an event. **Keep my changes** builds from the
-latest profile and can recreate a deleted profile. The checked path uses the
-usual TOML serializer and full-save effects. Dedicated launch and
+latest profile and can recreate a deleted profile. Classic's Environment blur
+autosave calls `save_environment` (IPC `profile_save_environment`): under the
+same lock it replaces only `launch.custom_env_vars` of the stored profile and,
+when the stored record differs from the record the editor last saw, returns
+`EnvironmentSave::Conflict` with the stored record and writes nothing. Its
+writes are untagged, like `save`; manual saves still use `profile_save`. The
+checked path uses the usual TOML serializer and full-save effects. Dedicated launch and
 section writers expose matching `save_*_with_origin` variants for their native
 bridges. `create` is the create-only full save (the native onboarding
 wizard): it checks that no profile has the name and writes under the same

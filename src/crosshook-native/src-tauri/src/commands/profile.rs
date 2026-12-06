@@ -3,10 +3,12 @@
 //! launch optimization, section and preset saves, favorites, command arguments
 //! and config revision history).
 
+use std::collections::BTreeMap;
+
 use crosshook_app::ipc::unavailable_or;
 use crosshook_app::services::profiles::{
     BundledOptimizationPresetDto, CommandArgumentsPayload, ConfigDiffResult, ConfigRevisionSummary,
-    ConfigRollbackResult, LaunchOptimizationsPayload, ProfileSummary,
+    ConfigRollbackResult, EnvironmentSave, LaunchOptimizationsPayload, ProfileSummary,
 };
 use crosshook_core::profile::{
     DuplicateProfileResult, GameProfile, GamescopeConfig, MangoHudConfig,
@@ -52,6 +54,28 @@ pub async fn profile_list_summaries(
 #[tauri::command]
 pub async fn profile_save(name: String, data: GameProfile, app: AppState<'_>) -> IpcResult<()> {
     commit(app.services().profiles.save(name, data).await)
+}
+
+/// Classic's Environment blur autosave: replaces only `launch.custom_env_vars`
+/// of the stored profile, declining (`status: "conflict"`) when the stored
+/// record differs from `expected_custom_env_vars`. Manual saves keep using
+/// [`profile_save`].
+///
+/// ```ts
+/// await invoke<EnvironmentSaveResult>('profile_save_environment', { name, customEnvVars, expectedCustomEnvVars });
+/// ```
+#[tauri::command]
+pub async fn profile_save_environment(
+    name: String,
+    custom_env_vars: BTreeMap<String, String>,
+    expected_custom_env_vars: Option<BTreeMap<String, String>>,
+    app: AppState<'_>,
+) -> IpcResult<EnvironmentSave> {
+    ipc(app
+        .services()
+        .profiles
+        .save_environment(name, custom_env_vars, expected_custom_env_vars)
+        .await)
 }
 
 #[tauri::command]
