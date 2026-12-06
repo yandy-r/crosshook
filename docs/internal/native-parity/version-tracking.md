@@ -59,8 +59,9 @@ Approved differences vs Classic (decided in the YAN-777 PRs, #1060 and the libra
 ## Accessibility
 
 - [x] Buttons are named by their labels; Mark as verified has the description "Confirm the trainer still works with this game version."; disabled Set carries the metadata reason.
-- [x] The badge kind is also written as text beside the chip ("Version mismatch", "Versions match", "Version unknown"), so it does not rely on colour. The dashboard's scan line has the `Status` role.
-- [ ] Orca pass over the Version section and the dashboard line on a real display: follow-up "Needs Yandy" issue (see the PR).
+- [x] The badge kind is also written as text beside the chip ("Version mismatch", "Versions match", "Version unknown"), so it does not rely on colour. The chip and the kind text form one `Status` node named "‹status›: ‹kind›" (`hero.trainer.version.status`), and the dashboard's scan line is a `Status` node named by its caption (`health.version-scan`): gpui exposes no plain text, so without the names Orca read neither (YAN-3080; `the_version_status_is_a_named_status_for_screen_readers`, `the_startup_version_scan_line_is_a_named_status`).
+- [ ] Orca pass on a real display (YAN-3080, [m4-launchers-and-version.md](../native-desktop-e1/m4-launchers-and-version.md)): Orca reads the buttons, Mark as verified's description and the field. After the fix the badge and the scan line are named Status nodes over AT-SPI, but Orca 51 did not speak them on its own in the test session; the spoken check stays with the owner. The Library badge and Health's other status lines are not exposed yet: YAN-3257.
+- [ ] Physical controller pass: with a virtual uinput pad the D-pad reaches Mark as verified, Copy details, the field and Set, and A activates Set and Mark as verified; A on Copy details does not reach the Wayland clipboard (YAN-3258). A real controller and the Steam Deck stay with the owner.
 
 ## Snapshots
 
