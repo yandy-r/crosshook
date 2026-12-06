@@ -84,7 +84,11 @@ The offline trainer dialog takes focus on Close. Tab stays inside it, and Escape
 - The offline badge is a button named with Classic's badge text, e.g. "Offline readiness: ready, score 85 of 100. Show offline trainer info".
 - The details are a named region and the offline section a named group.
 - Re-check All announces its result.
-- The bench capture (G4 `health_scroll` p95, G6 stalls) and the display, screen-reader and controller pass were not run on the headless build server; they are [YAN-3042](https://linear.app/itcn/issue/YAN-3042) (Needs Yandy).
+- Hardware pass on E1 (Hyprland, 2026-12-05, [YAN-3042](https://linear.app/itcn/issue/YAN-3042); record in [m4-health-and-collections.md](../native-desktop-e1/m4-health-and-collections.md)):
+  - G4 `health_scroll` over the seed-42 500-profile fixture at 180.06 Hz: p95 5.557 ms at the Library's 4 ms wheel cadence (one refresh period, 5.554 ms); the runner's standard 33 ms cadence gives p95 38.89 ms, which echoes the input ([YAN-3245](https://linear.app/itcn/issue/YAN-3245)).
+  - G6 during Re-check All (6 batches of 500 profiles): 0 UI-thread stalls over 16 ms; the 40 ms positive control was caught.
+  - Keyboard order, F6, sort/filter/search against Classic, the offline dialog (containment, Escape, Verify trainer hash, Copy details, guide through the portal), reduced motion idle (0 frames in 30 s) and the 960 px window passed. The run fixed the bench probe ([YAN-3240](https://linear.app/itcn/issue/YAN-3240)) and Re-check All losing focus ([YAN-3241](https://linear.app/itcn/issue/YAN-3241)); follow-ups [YAN-3244](https://linear.app/itcn/issue/YAN-3244) (narrow table scrolling) and [YAN-3246](https://linear.app/itcn/issue/YAN-3246) (Verify focus).
+  - Not run: physical controller presses (D-pad, B; a virtual uinput pad passed) and the Steam Deck.
 
 ## Snapshots
 
