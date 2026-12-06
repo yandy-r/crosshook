@@ -42,6 +42,8 @@ pub const FOCUS_PREFIX: &str = "health.";
 pub const RECHECK_ALL_ID: &str = "health.recheck-all";
 /// Focus id of the issue table (its rows are `health.table.rows`).
 pub const TABLE_ID: &str = "health.table";
+/// The startup version scan line, a Status node named by its caption.
+pub const VERSION_SCAN_ID: &str = "health.version-scan";
 /// Height of a table row.
 pub const ROW_HEIGHT: f32 = 36.0;
 /// Height of the table's scrolled viewport.

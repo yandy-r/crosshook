@@ -23,7 +23,7 @@ use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, Styled as _, Window,
+    IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use super::super::header::chip;
@@ -34,6 +34,9 @@ use crate::platform::clipboard::Clipboard;
 
 /// Longest untrusted value shown on one line (build ids, hashes, versions).
 const VALUE_MAX: usize = 96;
+
+/// The status row: the badge chip and its kind text, one named Status node.
+const STATUS_ID: &str = "hero.trainer.version.status";
 
 /// The section's state: the panel view-model and its effect runner.
 pub struct TrainerVersion {
@@ -184,21 +187,36 @@ pub(super) fn version_section(
 
     let mut card = section(theme, "Version");
     let mut status_row = div()
+        .id(STATUS_ID)
         .flex()
         .flex_wrap()
         .items_center()
         .gap(theme.spacing(8.0));
     if let Some(status) = vm.status() {
         let badge = status.badge();
-        status_row = status_row.child(
-            chip(theme, tone(badge), status.label())
-                .debug_selector(move || format!("hero.trainer.version.badge:{}", status.label())),
-        );
-        status_row = status_row.child(muted(theme, badge.label()));
+        // gpui exposes no plain text: the chip and its kind text are one named Status node, so
+        // a screen reader reads them (YAN-3080).
+        status_row = status_row
+            .role(gpui::Role::Status)
+            .aria_label(format!("{}: {}", status.label(), badge.label()))
+            .child(
+                chip(theme, tone(badge), status.label()).debug_selector(move || {
+                    format!("hero.trainer.version.badge:{}", status.label())
+                }),
+            )
+            .child(muted(theme, badge.label()));
     }
     if vm.refreshing() {
         status_row = status_row.child(muted(theme, "Checking…"));
     }
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(
+        STATUS_ID.to_owned(),
+        None,
+        &status_row,
+        false,
+        cx,
+    );
     card = card.child(status_row);
 
     if let Some(reason) = disabled_reason {
