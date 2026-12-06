@@ -241,18 +241,27 @@ describe('useLaunchEnvironmentAutosave', () => {
     expect(persistEnvironment.mock.calls[0][2]).toEqual({ SAVED: '1' });
   });
 
-  it('checks the next persist against a record written elsewhere in this editor', async () => {
-    const { result } = renderAutosaveHook({
+  it('a remounted autosave is checked against the shared record of its own last write', async () => {
+    const first = renderAutosaveHook({
       hasSavedSelectedProfile: true,
       profile: buildProfile({}),
       profileName: 'Test Profile',
+      savedEnvironment: { customEnvVars: {} },
     });
+    blur(first.result, { FOO: '1' });
+    await advancePastDebounce();
+    first.unmount();
 
-    // e.g. a ProtonDB accept rewrote the stored profile.
-    act(() => result.current.markEnvironmentSaved({ DXVK_ASYNC: '1' }));
-    blur(result, { DXVK_ASYNC: '1', FOO: '1' });
+    // useProfile publishes the successful write as the shared stored record.
+    const second = renderAutosaveHook({
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({ FOO: '1' }),
+      profileName: 'Test Profile',
+      savedEnvironment: { customEnvVars: { FOO: '1' } },
+    });
+    blur(second.result, { FOO: '2' });
     await advancePastDebounce();
 
-    expect(persistEnvironment.mock.calls[0][2]).toEqual({ DXVK_ASYNC: '1' });
+    expect(persistEnvironment.mock.calls[1]).toEqual(['Test Profile', { FOO: '2' }, { FOO: '1' }]);
   });
 });

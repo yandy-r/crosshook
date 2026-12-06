@@ -121,7 +121,7 @@ export function useLaunchSubTabsProps({
   // Environment autosave (400 ms blur debounce)
   // ---------------------------------------------------------------------------
 
-  const { handleEnvironmentBlurAutoSave, markEnvironmentSaved } = useLaunchEnvironmentAutosave({
+  const { handleEnvironmentBlurAutoSave } = useLaunchEnvironmentAutosave({
     hasSavedSelectedProfile,
     profile,
     profileName,
@@ -155,7 +155,7 @@ export function useLaunchSubTabsProps({
       }
       // The accept rewrote the stored profile; the next Environment autosave
       // is checked against its record, not the one loaded before the accept.
-      markEnvironmentSaved(result.updatedProfile.launch.custom_env_vars);
+      profileState.recordSavedEnvironment(result.updatedProfile.launch.custom_env_vars);
       // Merge only the accepted fields into the live draft instead of
       // reloading the profile from disk: a reload would replace edits made
       // while the accept or the reload was in flight. `updateLaunchSetting`
@@ -166,7 +166,7 @@ export function useLaunchSubTabsProps({
     [
       sectionAutosavePending,
       suggestions.acceptSuggestion,
-      markEnvironmentSaved,
+      profileState.recordSavedEnvironment,
       profileState.dirty,
       profileState.persistProfileDraft,
       profileState.profile,

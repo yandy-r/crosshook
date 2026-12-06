@@ -10,8 +10,9 @@ interface UseLaunchEnvironmentAutosaveOptions {
   /** Saves only the Environment record, checked against the last persisted one. */
   persistEnvironment: PersistEnvironment;
   /**
-   * The stored record whenever the editor loads, reloads or manually saves the
-   * profile; each new object becomes the expected record of the next persist.
+   * The stored record whenever the editor loads, reloads or saves the profile
+   * (including its own Environment autosaves and ProtonDB accepts); each new
+   * object becomes the expected record of the next persist, also after a remount.
    */
   savedEnvironment?: SavedEnvironment;
 }
@@ -22,8 +23,6 @@ interface LaunchEnvironmentAutosave {
     row: Readonly<{ key: string; value: string }>,
     nextEnvVars: Readonly<Record<string, string>>
   ) => void;
-  /** Records a write of the Environment record made elsewhere in this editor (e.g. a ProtonDB accept). */
-  markEnvironmentSaved: (customEnvVars: Readonly<Record<string, string>>) => void;
 }
 
 export function useLaunchEnvironmentAutosave({
@@ -80,10 +79,6 @@ export function useLaunchEnvironmentAutosave({
       lastPersistedEnvRef.current = { ...savedEnvironment.customEnvVars };
     }
   }, [savedEnvironment]);
-
-  const markEnvironmentSaved = useCallback((customEnvVars: Readonly<Record<string, string>>) => {
-    lastPersistedEnvRef.current = { ...customEnvVars };
-  }, []);
 
   // Clear timer on unmount
   useEffect(() => {
@@ -145,5 +140,5 @@ export function useLaunchEnvironmentAutosave({
     [hasSavedSelectedProfile]
   );
 
-  return { handleEnvironmentBlurAutoSave, markEnvironmentSaved };
+  return { handleEnvironmentBlurAutoSave };
 }

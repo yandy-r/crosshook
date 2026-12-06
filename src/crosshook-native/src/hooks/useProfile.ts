@@ -116,6 +116,8 @@ export interface UseProfileResult {
   persistEnvironment: PersistEnvironment;
   /** The stored Environment record as last loaded or saved by this editor (runtime-only). */
   savedEnvironment: SavedEnvironment;
+  /** Records the stored Environment record after a write made elsewhere in this editor (e.g. a ProtonDB accept). */
+  recordSavedEnvironment: (customEnvVars: Readonly<Record<string, string>>) => void;
   confirmDelete: (name: string) => Promise<void>;
   executeDelete: () => Promise<void>;
   cancelDelete: () => void;
@@ -203,7 +205,27 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   enqueueProfileWriteRef.current = launchAutosave.enqueueLaunchProfileWrite;
   flushPendingLaunchSectionSavesRef.current = launchAutosave.flushPendingLaunchSectionSaves;
 
-  const persistEnvironment = usePersistEnvironment({ enqueueProfileWrite, setError: crud.setError });
+  // Successful Environment writes update the shared stored record too, so an
+  // Environment autosave that remounts (e.g. a tab switch) is checked against
+  // this editor's own last write, not the record from the last load.
+  const selectedProfileNameRef = useRef(crud.selectedProfile);
+  selectedProfileNameRef.current = crud.selectedProfile;
+  const recordSavedEnvironment = useCallback((customEnvVars: Readonly<Record<string, string>>) => {
+    setSavedEnvironment({ customEnvVars: { ...customEnvVars } });
+  }, []);
+  const onEnvironmentSaved = useCallback(
+    (name: string, customEnvVars: Readonly<Record<string, string>>) => {
+      if (selectedProfileNameRef.current.trim() === name) {
+        recordSavedEnvironment(customEnvVars);
+      }
+    },
+    [recordSavedEnvironment]
+  );
+  const persistEnvironment = usePersistEnvironment({
+    enqueueProfileWrite,
+    setError: crud.setError,
+    onSaved: onEnvironmentSaved,
+  });
 
   const history = useProfileHistory({ loadProfile: crud.loadProfile });
 
@@ -292,6 +314,7 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
     persistProfileDraft: crud.persistProfileDraft,
     persistEnvironment,
     savedEnvironment,
+    recordSavedEnvironment,
     confirmDelete: crud.confirmDelete,
     executeDelete: crud.executeDelete,
     cancelDelete: crud.cancelDelete,

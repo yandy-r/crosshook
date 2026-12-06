@@ -28,11 +28,14 @@ export type PersistEnvironment = (
 interface UsePersistEnvironmentOptions {
   enqueueProfileWrite?: EnqueueProfileWrite;
   setError: (message: string | null) => void;
+  /** Called with the trimmed name and the record as saved after each successful write. */
+  onSaved?: (name: string, customEnvVars: Readonly<Record<string, string>>) => void;
 }
 
 export function usePersistEnvironment({
   enqueueProfileWrite,
   setError,
+  onSaved,
 }: UsePersistEnvironmentOptions): PersistEnvironment {
   return useCallback<PersistEnvironment>(
     async (name, customEnvVars, expected) => {
@@ -49,6 +52,7 @@ export function usePersistEnvironment({
           setError(ENVIRONMENT_CONFLICT_MESSAGE);
           return { ok: false, conflict: true, error: ENVIRONMENT_CONFLICT_MESSAGE };
         }
+        onSaved?.(trimmedName, result.custom_env_vars);
         return { ok: true, customEnvVars: result.custom_env_vars };
       } catch (err) {
         const message = formatInvokeError(err);
@@ -56,6 +60,6 @@ export function usePersistEnvironment({
         return { ok: false, conflict: false, error: message };
       }
     },
-    [enqueueProfileWrite, setError]
+    [enqueueProfileWrite, onSaved, setError]
   );
 }
