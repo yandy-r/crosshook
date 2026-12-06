@@ -121,7 +121,7 @@ export function useLaunchSubTabsProps({
   // Environment autosave (400 ms blur debounce)
   // ---------------------------------------------------------------------------
 
-  const { handleEnvironmentBlurAutoSave } = useLaunchEnvironmentAutosave({
+  const { handleEnvironmentBlurAutoSave, environmentSaveError } = useLaunchEnvironmentAutosave({
     hasSavedSelectedProfile,
     profile,
     profileName,
@@ -153,9 +153,23 @@ export function useLaunchSubTabsProps({
       if (selectedProfileRef.current !== requestedProfile) {
         return;
       }
-      // The accept rewrote the stored profile; the next Environment autosave
-      // is checked against its record, not the one loaded before the accept.
-      profileState.recordSavedEnvironment(result.updatedProfile.launch.custom_env_vars);
+      // An env-var accept stored the accepted keys; the next Environment
+      // autosave is checked against the record the editor knew plus those keys
+      // only, so a key another writer added meanwhile still conflicts instead
+      // of being dropped by the draft's map. A catalog accept leaves the
+      // Environment record as it was.
+      if (acceptance.kind === 'env_var') {
+        const stored = result.updatedProfile.launch.custom_env_vars;
+        profileState.recordSavedEnvironment((known) => {
+          const next = { ...known };
+          for (const key of result.appliedKeys) {
+            if (stored[key] !== undefined) {
+              next[key] = stored[key];
+            }
+          }
+          return next;
+        });
+      }
       // Merge only the accepted fields into the live draft instead of
       // reloading the profile from disk: a reload would replace edits made
       // while the accept or the reload was in flight. `updateLaunchSetting`
@@ -295,6 +309,7 @@ export function useLaunchSubTabsProps({
     profileName,
     onUpdateProfile: profileState.updateLaunchSetting,
     onEnvironmentBlurAutoSave: handleEnvironmentBlurAutoSave,
+    environmentSaveError,
 
     showProtonDbLookup,
     trainerVersion: selectedTrainerVersion,

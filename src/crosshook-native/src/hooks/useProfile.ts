@@ -116,8 +116,13 @@ export interface UseProfileResult {
   persistEnvironment: PersistEnvironment;
   /** The stored Environment record as last loaded or saved by this editor (runtime-only). */
   savedEnvironment: SavedEnvironment;
-  /** Records the stored Environment record after a write made elsewhere in this editor (e.g. a ProtonDB accept). */
-  recordSavedEnvironment: (customEnvVars: Readonly<Record<string, string>>) => void;
+  /**
+   * Records the stored Environment record after a write made elsewhere in this
+   * editor (e.g. a ProtonDB accept), derived from the record the editor knew.
+   */
+  recordSavedEnvironment: (
+    update: (current: Readonly<Record<string, string>>) => Readonly<Record<string, string>>
+  ) => void;
   confirmDelete: (name: string) => Promise<void>;
   executeDelete: () => Promise<void>;
   cancelDelete: () => void;
@@ -164,8 +169,13 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   // object on every snapshot, so the Environment autosave re-reads its
   // expected record even when the values did not change.
   const [savedEnvironment, setSavedEnvironment] = useState<SavedEnvironment>(() => ({ customEnvVars: {} }));
+  // Bumped whenever the stored record is learned from outside an Environment
+  // autosave (load, reload, manual save, ProtonDB accept), so a slower
+  // autosave result never replaces that newer record.
+  const savedEnvironmentGenRef = useRef(0);
   const setLastSavedProfileSnapshot = useCallback((nextProfile: GameProfile) => {
     setLastSavedProfileSnapshotRef.current(nextProfile);
+    savedEnvironmentGenRef.current += 1;
     setSavedEnvironment({ customEnvVars: { ...nextProfile.launch.custom_env_vars } });
   }, []);
   const clearAutosaveTimers = useCallback(() => clearAutosaveTimersRef.current(), []);
@@ -207,25 +217,34 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
 
   // Successful Environment writes update the shared stored record too, so an
   // Environment autosave that remounts (e.g. a tab switch) is checked against
-  // this editor's own last write, not the record from the last load.
+  // this editor's own last write, not the record from the last load. A result
+  // is dropped when the profile was switched or a newer record was learned
+  // while the write waited in the profile write queue.
   const selectedProfileNameRef = useRef(crud.selectedProfile);
   selectedProfileNameRef.current = crud.selectedProfile;
-  const recordSavedEnvironment = useCallback((customEnvVars: Readonly<Record<string, string>>) => {
-    setSavedEnvironment({ customEnvVars: { ...customEnvVars } });
-  }, []);
-  const onEnvironmentSaved = useCallback(
-    (name: string, customEnvVars: Readonly<Record<string, string>>) => {
-      if (selectedProfileNameRef.current.trim() === name) {
-        recordSavedEnvironment(customEnvVars);
-      }
+  const recordSavedEnvironment = useCallback(
+    (update: (current: Readonly<Record<string, string>>) => Readonly<Record<string, string>>) => {
+      savedEnvironmentGenRef.current += 1;
+      setSavedEnvironment((current) => ({ customEnvVars: { ...update(current.customEnvVars) } }));
     },
-    [recordSavedEnvironment]
+    []
   );
-  const persistEnvironment = usePersistEnvironment({
-    enqueueProfileWrite,
-    setError: crud.setError,
-    onSaved: onEnvironmentSaved,
-  });
+  const persistEnvironmentSection = usePersistEnvironment({ enqueueProfileWrite, setError: crud.setError });
+  const persistEnvironment = useCallback<PersistEnvironment>(
+    async (name, customEnvVars, expected) => {
+      const generation = savedEnvironmentGenRef.current;
+      const result = await persistEnvironmentSection(name, customEnvVars, expected);
+      if (
+        result.ok &&
+        generation === savedEnvironmentGenRef.current &&
+        selectedProfileNameRef.current.trim() === name.trim()
+      ) {
+        setSavedEnvironment({ customEnvVars: { ...result.customEnvVars } });
+      }
+      return result;
+    },
+    [persistEnvironmentSection]
+  );
 
   const history = useProfileHistory({ loadProfile: crud.loadProfile });
 

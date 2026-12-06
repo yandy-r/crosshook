@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameProfile } from '../../types/profile';
 import { envVarSignature } from '../../utils/envVarSignature';
 import type { PersistEnvironment, SavedEnvironment } from './usePersistEnvironment';
@@ -23,6 +23,8 @@ interface LaunchEnvironmentAutosave {
     row: Readonly<{ key: string; value: string }>,
     nextEnvVars: Readonly<Record<string, string>>
   ) => void;
+  /** Why the last Environment autosave wrote nothing (conflict or failure); `null` once one succeeds. */
+  environmentSaveError: string | null;
 }
 
 export function useLaunchEnvironmentAutosave({
@@ -52,6 +54,12 @@ export function useLaunchEnvironmentAutosave({
   const persistRequestSeqRef = useRef(0);
   // Tail of the serialized persist queue.
   const persistChainRef = useRef<Promise<void>>(Promise.resolve());
+  // Bumped whenever the baseline is replaced by a record learned elsewhere
+  // (profile switch, load, reload, manual save, ProtonDB accept). A save
+  // scheduled under an older baseline is rebased onto the live draft, which
+  // already reflects that record, instead of sending its stale snapshot.
+  const baselineGenRef = useRef(0);
+  const [environmentSaveError, setEnvironmentSaveError] = useState<string | null>(null);
 
   // Keep refs in sync with latest values
   useEffect(() => {
@@ -69,6 +77,8 @@ export function useLaunchEnvironmentAutosave({
   useEffect(() => {
     lastPersistedEnvRef.current = { ...latestProfileRef.current.launch.custom_env_vars };
     persistRequestSeqRef.current += 1;
+    baselineGenRef.current += 1;
+    setEnvironmentSaveError(null);
   }, [profileName]);
 
   // The editor learned the stored record (load, reload, manual save): check
@@ -76,6 +86,12 @@ export function useLaunchEnvironmentAutosave({
   // the stored record wins when both change together.
   useEffect(() => {
     if (savedEnvironment) {
+      const current = lastPersistedEnvRef.current;
+      // This hook's own saves come back as the same record; only a different
+      // record invalidates saves scheduled under the old baseline.
+      if (current === null || envVarSignature(current) !== envVarSignature(savedEnvironment.customEnvVars)) {
+        baselineGenRef.current += 1;
+      }
       lastPersistedEnvRef.current = { ...savedEnvironment.customEnvVars };
     }
   }, [savedEnvironment]);
@@ -105,7 +121,7 @@ export function useLaunchEnvironmentAutosave({
       latestNextEnvVarsRef.current = { ...nextEnvVars };
       const scheduledProfileName = latestProfileNameRef.current;
       const scheduledEnvVars = { ...latestNextEnvVarsRef.current };
-      const scheduledEnvSignature = envVarSignature(scheduledEnvVars);
+      const scheduledGen = baselineGenRef.current;
       if (environmentAutosaveTimerRef.current !== null) {
         clearTimeout(environmentAutosaveTimerRef.current);
       }
@@ -120,15 +136,26 @@ export function useLaunchEnvironmentAutosave({
           if (persistRequestSeqRef.current !== scheduledSeq) {
             return;
           }
+          const desired =
+            baselineGenRef.current === scheduledGen
+              ? scheduledEnvVars
+              : { ...latestProfileRef.current.launch.custom_env_vars };
           const expected = lastPersistedEnvRef.current;
-          if (expected !== null && scheduledEnvSignature === envVarSignature(expected)) {
+          if (expected !== null && envVarSignature(desired) === envVarSignature(expected)) {
             return;
           }
-          const result = await persistEnvironmentRef.current(scheduledProfileName, scheduledEnvVars, expected);
+          const startGen = baselineGenRef.current;
+          const result = await persistEnvironmentRef.current(scheduledProfileName, desired, expected);
+          // A persist for a profile that has since been switched away from
+          // changes nothing here.
+          if (persistRequestSeqRef.current !== scheduledSeq) {
+            return;
+          }
+          setEnvironmentSaveError(result.ok ? null : result.error);
           // On failure or conflict leave the baseline unchanged so the next
-          // blur retries against the same expected record. A persist for a
-          // profile that has since been switched away from never updates it.
-          if (result.ok && persistRequestSeqRef.current === scheduledSeq) {
+          // blur retries against the same expected record; a newer record
+          // learned while this one was in flight also wins over its result.
+          if (result.ok && baselineGenRef.current === startGen) {
             lastPersistedEnvRef.current = result.customEnvVars;
           }
         };
@@ -140,5 +167,5 @@ export function useLaunchEnvironmentAutosave({
     [hasSavedSelectedProfile]
   );
 
-  return { handleEnvironmentBlurAutoSave };
+  return { handleEnvironmentBlurAutoSave, environmentSaveError };
 }

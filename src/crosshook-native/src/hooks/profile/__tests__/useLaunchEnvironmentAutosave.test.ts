@@ -264,4 +264,72 @@ describe('useLaunchEnvironmentAutosave', () => {
 
     expect(persistEnvironment.mock.calls[1]).toEqual(['Test Profile', { FOO: '2' }, { FOO: '1' }]);
   });
+
+  it('rebases a pending save onto the live draft when a newer stored record arrives before it runs', async () => {
+    const props = {
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({ A: '1' }),
+      profileName: 'Test Profile',
+      savedEnvironment: { customEnvVars: { A: '1' } },
+    };
+    const { result, rerender } = renderAutosaveHook(props);
+
+    blur(result, { A: '2' });
+    // Before the debounce fires, the editor learns a newer stored record (e.g. a
+    // ProtonDB accept added B) and the draft reflects both.
+    rerender({
+      ...props,
+      profile: buildProfile({ A: '2', B: '1' }),
+      savedEnvironment: { customEnvVars: { A: '1', B: '1' } },
+    });
+    await advancePastDebounce();
+
+    expect(persistEnvironment.mock.calls[0]).toEqual(['Test Profile', { A: '2', B: '1' }, { A: '1', B: '1' }]);
+  });
+
+  it('keeps a newer stored record over a late autosave result', async () => {
+    const first = deferred();
+    persistEnvironment.mockReturnValueOnce(first.promise);
+    const props = {
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({}),
+      profileName: 'Test Profile',
+      savedEnvironment: { customEnvVars: {} },
+    };
+    const { result, rerender } = renderAutosaveHook(props);
+
+    blur(result, { FOO: '1' });
+    await advancePastDebounce();
+    // A reload lands while the save is still in flight.
+    rerender({
+      ...props,
+      profile: buildProfile({ FOO: 'reloaded' }),
+      savedEnvironment: { customEnvVars: { FOO: 'reloaded' } },
+    });
+    await act(async () => {
+      first.resolve({ ok: true, customEnvVars: { FOO: '1' } });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    blur(result, { FOO: '2' });
+    await advancePastDebounce();
+    expect(persistEnvironment.mock.calls[1][2]).toEqual({ FOO: 'reloaded' });
+  });
+
+  it('reports a conflict in environmentSaveError until a save succeeds', async () => {
+    persistEnvironment.mockResolvedValueOnce({ ok: false, conflict: true, error: 'changed elsewhere' });
+    const { result } = renderAutosaveHook({
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({}),
+      profileName: 'Test Profile',
+    });
+
+    blur(result, { FOO: '1' });
+    await advancePastDebounce();
+    expect(result.current.environmentSaveError).toBe('changed elsewhere');
+
+    blur(result, { FOO: '2' });
+    await advancePastDebounce();
+    expect(result.current.environmentSaveError).toBeNull();
+  });
 });

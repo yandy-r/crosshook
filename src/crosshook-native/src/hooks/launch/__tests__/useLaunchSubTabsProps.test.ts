@@ -225,8 +225,11 @@ describe('useLaunchSubTabsProps onAcceptSuggestion', () => {
     expect(selectProfile).not.toHaveBeenCalled();
     const merged = applyMergedDraft(editedDraft);
     expect(merged.launch.custom_env_vars).toEqual({ DXVK_HUD: 'fps', PROTON_NO_ESYNC: '1' });
-    // The next Environment autosave is checked against the record the accept stored.
-    expect(recordSavedEnvironment).toHaveBeenCalledWith(ENV_ACCEPT_RESULT.updatedProfile.launch.custom_env_vars);
+    // The next Environment autosave is checked against the known record plus
+    // the accepted keys only, never keys the draft has not seen.
+    expect(recordSavedEnvironment).toHaveBeenCalledTimes(1);
+    const [update] = recordSavedEnvironment.mock.calls[0];
+    expect(update({ KNOWN: '1' })).toEqual({ KNOWN: '1', PROTON_NO_ESYNC: '1' });
     expect(merged.launch.gamescope).toEqual(editedDraft.launch.gamescope);
     expect(merged.launch.optimizations).toEqual(editedDraft.launch.optimizations);
   });

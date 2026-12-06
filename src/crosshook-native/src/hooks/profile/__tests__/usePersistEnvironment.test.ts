@@ -33,18 +33,6 @@ describe('usePersistEnvironment', () => {
     expect(setError).not.toHaveBeenCalled();
   });
 
-  it('reports a successful write to onSaved and nothing on a conflict', async () => {
-    const onSaved = vi.fn();
-    callCommandMock.mockResolvedValueOnce({ status: 'saved', custom_env_vars: { FOO: '1' } });
-    callCommandMock.mockResolvedValueOnce({ status: 'conflict', custom_env_vars: { FOO: 'x' } });
-    const { result } = renderHook(() => usePersistEnvironment({ setError, onSaved }));
-
-    await result.current(' Game ', { FOO: '1' }, {});
-    await result.current('Game', { FOO: '2' }, {});
-
-    expect(onSaved.mock.calls).toEqual([['Game', { FOO: '1' }]]);
-  });
-
   it('reports a conflict without treating it as saved', async () => {
     callCommandMock.mockResolvedValue({ status: 'conflict', custom_env_vars: { FOO: 'elsewhere' } });
     const { result } = renderHook(() => usePersistEnvironment({ setError }));

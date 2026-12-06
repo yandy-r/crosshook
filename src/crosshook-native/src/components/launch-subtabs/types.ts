@@ -74,6 +74,8 @@ export interface LaunchSubTabsProps {
     row: Readonly<{ key: string; value: string }>,
     nextEnvVars: Readonly<Record<string, string>>
   ) => void;
+  /** Why the last Environment autosave wrote nothing (e.g. a conflict), shown in the Environment panel. */
+  environmentSaveError?: string | null;
   showProtonDbLookup: boolean;
   trainerVersion?: string | null;
   onApplyProtonDbEnvVars: (group: ProtonDbRecommendationGroup) => void;

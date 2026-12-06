@@ -49,6 +49,7 @@ export function LaunchSubTabs({
   profileName,
   onUpdateProfile,
   onEnvironmentBlurAutoSave,
+  environmentSaveError,
   showProtonDbLookup,
   trainerVersion,
   onApplyProtonDbEnvVars,
@@ -244,6 +245,7 @@ export function LaunchSubTabs({
             customEnvVars={customEnvVars}
             onUpdateProfile={onUpdateProfile}
             onEnvironmentBlurAutoSave={onEnvironmentBlurAutoSave}
+            environmentSaveError={environmentSaveError}
             showProtonDbLookup={showProtonDbLookup}
             steamAppId={steamAppId}
             trainerVersion={trainerVersion}
