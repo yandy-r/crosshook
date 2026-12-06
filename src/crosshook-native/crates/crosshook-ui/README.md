@@ -710,7 +710,9 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   `xdg_activation_v1` global private, so a token tied to the click cannot be requested, and
   CrossHook does not wait for gpui to expose one. On compositors with focus-stealing
   prevention (KWin, Mutter) the browser or file manager may open behind CrossHook or only
-  demand attention. The allow-list alone decides what opens; a token would change focus only.
+  demand attention. A token would change focus only: links are still gated by the
+  `external_links` allow-list, and folder requests (`OpenDirectory`, mod folders) by their
+  filesystem checks (a regular file or directory, opened `O_NOFOLLOW`).
 - **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
   (`SystemClipboard`), with `MemoryClipboard` for tests. On Wayland a write only lands after a
   real key or pointer event in a focused CrossHook window, which is how copy buttons are used.

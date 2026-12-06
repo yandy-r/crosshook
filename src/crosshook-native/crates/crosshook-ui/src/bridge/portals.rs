@@ -15,9 +15,10 @@
 //! `xdg_activation_v1` global private, so a token tied to the click cannot be
 //! requested through its public API, and CrossHook does not wait for one. On
 //! compositors with focus-stealing prevention (KWin, Mutter) the browser or
-//! file manager may therefore open without being raised. The token only ever
-//! affects focus: the link allow-list
-//! (`crosshook_app::external_links::validate`) alone decides what is opened.
+//! file manager may therefore open without being raised. A token would only
+//! affect focus: links are still gated by the allow-list
+//! (`crosshook_app::external_links::validate`), and folder requests by their
+//! filesystem checks (a regular file or directory, opened `O_NOFOLLOW`).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
