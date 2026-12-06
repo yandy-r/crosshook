@@ -227,8 +227,8 @@ fn render_card(
                 .id(("toast", id.0))
                 .role(severity_role(spec.severity))
                 .aria_label(spec.title.clone())
-                // While a modal is open, the card body lets clicks reach the dialog beneath it.
-                .when(!modal_open, gpui::InteractiveElement::occlude),
+                // A press on the card stays on the card, never reaching a control under it.
+                .occlude(),
         )
         .border_color(tint.border)
         .max_w(theme.scaled(TOAST_MAX_WIDTH))
@@ -249,15 +249,10 @@ fn render_card(
                 .child(title)
                 .children(body)
                 .when_some(action, |column, action| {
-                    column.child(
-                        div()
-                            .pt(theme.spacing(4.0))
-                            .when(modal_open, gpui::Div::occlude)
-                            .child(action),
-                    )
+                    column.child(div().pt(theme.spacing(4.0)).child(action))
                 }),
         )
-        .child(div().when(modal_open, gpui::Div::occlude).child(dismiss))
+        .child(dismiss)
         .into_any_element()
 }
 

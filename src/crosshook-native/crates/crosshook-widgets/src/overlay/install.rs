@@ -24,7 +24,7 @@ use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
 use crate::theme::Theme;
 
-/// The paint priority of the toast region, above the overlay stack.
+/// The paint priority of the toast region when there is no modal, above menus and popovers.
 const TOAST_PRIORITY: usize = 900;
 
 /// The paint priority of the tooltip: above everything.
@@ -180,26 +180,32 @@ impl Overlays {
         }
 
         let top = layers.len().saturating_sub(1);
+        let top_modal = layers
+            .iter()
+            .rposition(|layer| matches!(layer.content, LayerContent::Modal { .. }));
+        let mut toast_region = render_toasts(
+            &toasts,
+            &self.toast_callbacks(),
+            top_modal.is_some(),
+            focus,
+            window,
+            cx,
+        );
         let mut children = Vec::with_capacity(layers.len() + 2);
         for (index, layer) in layers.iter().enumerate() {
-            let element = self.render_layer(layer, index == top, focus, window, cx);
+            let over_backdrop = if top_modal == Some(index) {
+                toast_region.take()
+            } else {
+                None
+            };
+            let element = self.render_layer(layer, index == top, over_backdrop, focus, window, cx);
             children.push(
                 deferred(element)
                     .with_priority(1 + index)
                     .into_any_element(),
             );
         }
-        let modal_open = layers
-            .iter()
-            .any(|layer| matches!(layer.content, LayerContent::Modal { .. }));
-        if let Some(region) = render_toasts(
-            &toasts,
-            &self.toast_callbacks(),
-            modal_open,
-            focus,
-            window,
-            cx,
-        ) {
+        if let Some(region) = toast_region {
             children.push(
                 deferred(region)
                     .with_priority(TOAST_PRIORITY)
@@ -229,6 +235,7 @@ impl Overlays {
         &self,
         layer: &Layer,
         is_top: bool,
+        over_backdrop: Option<AnyElement>,
         focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut App,
@@ -252,7 +259,16 @@ impl Overlays {
                             host.dismiss_if_top(id, DismissReason::OutsideClick, cx)
                         });
                     });
-                render_modal(&ids, spec, content, on_backdrop, focus, window, cx)
+                render_modal(
+                    &ids,
+                    spec,
+                    content,
+                    on_backdrop,
+                    over_backdrop,
+                    focus,
+                    window,
+                    cx,
+                )
             }
             LayerContent::Popover {
                 label,

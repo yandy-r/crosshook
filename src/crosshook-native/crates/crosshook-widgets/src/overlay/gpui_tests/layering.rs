@@ -83,6 +83,18 @@ fn while_a_modal_is_open_a_toast_can_be_dismissed_above_its_backdrop(cx: &mut Te
         )
     });
     let action = rect_of(&view, cx, action_id(toast)).expect("the toast drew its action");
+    let dismiss = rect_of(&view, cx, dismiss_id(toast)).expect("the toast drew its dismiss button");
+    click(
+        window,
+        cx,
+        action.x + action.width / 2.0,
+        dismiss.y + dismiss.height / 2.0,
+    );
+    assert_eq!(
+        depth(window, &view, cx),
+        1,
+        "the toast body takes the press"
+    );
     click(
         window,
         cx,
@@ -90,7 +102,6 @@ fn while_a_modal_is_open_a_toast_can_be_dismissed_above_its_backdrop(cx: &mut Te
         action.y + action.height / 2.0,
     );
     assert_eq!(depth(window, &view, cx), 1);
-    let dismiss = rect_of(&view, cx, dismiss_id(toast)).expect("the toast drew its dismiss button");
 
     click(
         window,
