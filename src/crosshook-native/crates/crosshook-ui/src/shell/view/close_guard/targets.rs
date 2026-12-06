@@ -96,8 +96,10 @@ impl Targets {
     }
 
     /// Writes pending edits, then runs `then` with whether every edit is on
-    /// disk: the launch options, the Trainer tab, then the profile editor.
-    /// Each step is deferred: a settle can answer at once, inside an update.
+    /// disk: the launch options, the Trainer tab, the profile editor, then,
+    /// when all of them landed, the launch options once more (a row typed
+    /// meanwhile without a blur is reported only by a settle). Each step is
+    /// deferred: a settle can answer at once, inside an update.
     pub(super) fn settle_then(
         self: &Rc<Self>,
         then: impl FnOnce(bool, &mut App) + 'static,
@@ -109,9 +111,15 @@ impl Targets {
                 let after = targets.clone();
                 targets.settle_trainer(
                     Box::new(move |trainer_ok, cx| {
+                        let last = after.clone();
                         after.settle_editor(
                             Box::new(move |editor_ok, cx| {
-                                then(options_ok && trainer_ok && editor_ok, cx);
+                                let ok = options_ok && trainer_ok && editor_ok;
+                                if !ok {
+                                    then(false, cx);
+                                    return;
+                                }
+                                last.settle_options(Box::new(then), cx);
                             }),
                             cx,
                         );
