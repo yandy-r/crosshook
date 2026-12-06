@@ -1,0 +1,23 @@
+{
+  "frames_total": 119,
+  "frames_in_flow": 113,
+  "flow_window_s": 42.561,
+  "refresh_ms": 5.554,
+  "interval_p50_ms": 19.446,
+  "interval_p95_ms": 3178.052,
+  "interval_p99_ms": 3183.608,
+  "interval_max_ms": 3183.609,
+  "intervals_over_16ms": 57,
+  "back_to_back_frames": 64,
+  "back_to_back_interval_max_ms": 22.226,
+  "back_to_back_over_16ms": 9,
+  "commit_to_present_max_ms": 21.197,
+  "stalls_over_16ms_in_flow": 0,
+  "stalls_over_16ms_total": 0,
+  "stall_max_ms": 0.0,
+  "stall_log_capped": false,
+  "marks": {
+    "flow_start": 13701732500849,
+    "flow_end": 13744293443948
+  }
+}
