@@ -6,8 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
+use crosshook_core::game_images::{download_and_cache_image, GameImageType};
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
+use futures_util::FutureExt as _;
 
 use crate::generate::{generate, BenchConfig};
 use crate::guard;
@@ -138,7 +140,7 @@ fn counts_match_config_via_public_apis() {
             );
             assert_eq!(
                 n("SELECT COUNT(*) FROM game_image_cache"),
-                cfg.profiles as i64
+                (cfg.profiles * 2) as i64
             );
             assert_eq!(
                 n("SELECT COUNT(*) FROM proton_release_catalog"),
@@ -155,14 +157,33 @@ fn counts_match_config_via_public_apis() {
         .unwrap();
     assert!(!store.list_favorite_profiles().unwrap().is_empty());
 
-    // Portrait lookup resolves offline: row exists, far-future expiry, file exists.
-    let row = store
+    // Both art slots requested by the native Library and Hero are fresh cache hits. The
+    // pre-existing portrait metadata remains stable; the cover adds only a second lookup key.
+    let portrait = store
         .get_game_image("9900000", "portrait")
         .unwrap()
         .expect("portrait row");
-    assert_eq!(row.source, "steam_cdn");
-    assert!(row.expires_at.as_deref().unwrap().starts_with("2099"));
-    assert!(Path::new(&row.file_path).exists() || row.file_path.starts_with(TOKEN));
+    let cover = store
+        .get_game_image("9900000", "cover")
+        .unwrap()
+        .expect("cover row");
+    assert_eq!(
+        portrait.source_url,
+        "https://cdn.akamai.steamstatic.com/steam/apps/9900000/library_600x900_2x.jpg"
+    );
+    assert_eq!(
+        cover.source_url,
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/9900000/header.jpg"
+    );
+    assert_eq!(cover.file_path, portrait.file_path);
+    assert_eq!(cover.file_size, portrait.file_size);
+    assert_eq!(cover.content_hash, portrait.content_hash);
+    assert_eq!(cover.mime_type, portrait.mime_type);
+    for row in [&portrait, &cover] {
+        assert_eq!(row.source, "steam_cdn");
+        assert!(row.expires_at.as_deref().unwrap().starts_with("2099"));
+        assert!(Path::new(&row.file_path).exists() || row.file_path.starts_with(TOKEN));
+    }
 }
 
 #[test]
@@ -262,7 +283,7 @@ fn empty_variant_is_valid_and_migrated() {
 }
 
 #[test]
-fn materialize_swaps_token_in_db_and_text_and_db_opens() {
+fn materialize_swaps_token_and_native_art_resolves_before_network() {
     let d = tmp();
     let out = gen_into(d.path(), &BenchConfig::reduced(5));
     let root = d.path().join("isolated");
@@ -299,12 +320,28 @@ fn materialize_swaps_token_in_db_and_text_and_db_opens() {
         .unwrap();
     assert!(loaded.game.executable_path.starts_with(&real));
     assert!(!loaded.game.executable_path.contains(TOKEN));
-    // Portrait image file exists where the DB row points.
-    let row = store
-        .get_game_image("9900000", "portrait")
-        .unwrap()
-        .unwrap();
-    assert!(Path::new(&row.file_path).exists(), "{}", row.file_path);
+    // Exercise the online lookup used by the native shell. A fresh fixture row returns from
+    // the shared cache check before the downloader constructs or sends an HTTP request.
+    for app_index in 0..BenchConfig::reduced(5).profiles {
+        let app_id = format!("{}", 9_900_000 + app_index);
+        let expected = root
+            .join("data/crosshook/cache/images")
+            .join(&app_id)
+            .join("portrait_steam_cdn.jpg");
+        for image_type in [GameImageType::Portrait, GameImageType::Cover] {
+            let path = download_and_cache_image(&store, &app_id, image_type, None)
+                .now_or_never()
+                .unwrap_or_else(|| panic!("{image_type} for {app_id} reached the network path"))
+                .unwrap()
+                .unwrap_or_else(|| panic!("missing {image_type} fixture for {app_id}"));
+            assert_eq!(Path::new(&path), expected, "{image_type} for {app_id}");
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                include_bytes!("assets/portrait.jpg"),
+                "{image_type} for {app_id} did not return the seeded fixture bytes"
+            );
+        }
+    }
 }
 
 // ── Guard regressions: refuse BEFORE any mkdir ─────────────────────────────

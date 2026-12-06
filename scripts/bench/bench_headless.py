@@ -22,7 +22,7 @@ from bench_collect import MIN_ITERATION_INTERVALS
 from bench_memory import read_proc_memory
 from bench_present import frame_intervals_ms, parse_dir, require_clock, toplevel_frames
 from bench_shim import build
-from checkpoint_samplers import IdleSampler
+from checkpoint_samplers import IdleSampler, parse_adapter_log, process_memory_breakdown_mb
 
 SCENARIOS = ("search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch")
 READY = r"READY (\d+)"
@@ -227,21 +227,38 @@ def startup(args, roots, shim, out, warm, inject=False):
     return samples
 
 
-def pss_mb(pid):
-    return sum(read_proc_memory(item).pss_kb for item in process_tree(pid)) / 1024
+def pss_mb(pids):
+    return sum(read_proc_memory(pid).pss_kb for pid in pids) / 1024
+
+
+def idle_memory_sample(pid):
+    pids = process_tree(pid)
+    pss = pss_mb(pids)
+    try:
+        breakdown = process_memory_breakdown_mb(pids)
+    except (OSError, ValueError):
+        # A missing mapping breakdown must not change the smaps_rollup PSS gate.
+        breakdown = None
+    return pss, breakdown
 
 
 def idle(args, root, shim, out, inject=False):
     env = {"CROSSHOOK_BENCH_NATIVE_IDLE": "1"}
+    log_filter = os.environ.get("RUST_LOG")
+    if log_filter is not None:
+        env["RUST_LOG"] = ",".join(filter(None, (log_filter, "crosshook_ui::app=info")))
     if inject:
         env["CROSSHOOK_BENCH_INJECT_IDLE"] = "1"
     with app(args.binary, root, shim, out, env) as run:
         run.ready()
+        # The production logger writes to the isolated store. Read the startup
+        # record before a verbose log can rotate during the idle window.
+        adapter = parse_adapter_log(root / "data/crosshook/logs/crosshook.log")
         time.sleep(20)
         pid = run.proc.pid
         start_ns = time.monotonic_ns()
         procs = process_tree(pid)
-        pss = [pss_mb(pid)]
+        pss_start, memory_start = idle_memory_sample(pid)
         buckets = []
         seconds = args.idle_seconds
         # On the host the idle window also samples GPU wake and battery discharge.
@@ -273,14 +290,20 @@ def idle(args, root, shim, out, inject=False):
         total_cpu = parse_cpu((out / "pidstat.txt").read_text(), procs)
         end_ns = start_ns + seconds * 1_000_000_000
         stamps = [f.presented_ns for f in run.frames() if start_ns <= f.presented_ns <= end_ns]
-        pss.append(pss_mb(pid))
+        pss_end, memory_end = idle_memory_sample(pid)
         extra = {"idle_host": sampler.result()} if sampler else {}
-        return {**extra, "idle_pss_mb": pss, "idle_cpu_percent": [total_cpu],
-                "idle_wakeups_per_s": [] if wakeups is None else [wakeups],
-                "idle_wakeup_buckets": buckets,
-                "idle_periodic_present": periodic(stamps, start_ns, end_ns),
-                "idle_sustained_wakeups": len(buckets) >= 10
-                and sum(count > 0 for count in buckets) >= len(buckets) * 0.9}
+        samples = {
+            **extra,
+            "idle_pss_mb": [pss_start, pss_end],
+            "idle_memory_mb": [memory_start, memory_end],
+            "idle_cpu_percent": [total_cpu],
+            "idle_wakeups_per_s": [] if wakeups is None else [wakeups],
+            "idle_wakeup_buckets": buckets,
+            "idle_periodic_present": periodic(stamps, start_ns, end_ns),
+            "idle_sustained_wakeups": len(buckets) >= 10
+            and sum(count > 0 for count in buckets) >= len(buckets) * 0.9,
+        }
+        return samples, adapter
 
 
 def parse_wakeups(output, seconds):
@@ -368,16 +391,16 @@ def replay(args, root, shim, out):
 def memory_median(pid):
     samples = []
     for _ in range(5):
-        samples.append(pss_mb(pid))
+        samples.append(pss_mb(process_tree(pid)))
         time.sleep(0.1)
     return statistics.median(samples)
 
 
 def compare(samples, baseline):
     failures = []
-    for signal in ("idle_periodic_present", "idle_sustained_wakeups"):
-        if samples[signal]:
-            failures.append(signal)
+    for signal_name in ("idle_periodic_present", "idle_sustained_wakeups"):
+        if samples[signal_name]:
+            failures.append(signal_name)
     medians = {}
     for metric, budget in BUDGETS.items():
         values = samples[metric]
@@ -402,15 +425,17 @@ def attempt(args, work, out, shim, fixture, baseline):
     # The G2 warm-up also initializes the shared compositor and session services.
     # G1 still launches against a fresh app cache on every sample.
     warm = startup(args, work, shim, out / "warm", True)
+    cold = startup(args, work, shim, out / "cold", False)
+    idle_samples, adapter = idle(args, work / "idle", shim, out / "idle")
     values = {
-        "cold_ready_ms": startup(args, work, shim, out / "cold", False),
+        "cold_ready_ms": cold,
         "warm_ready_ms": warm,
-        **idle(args, work / "idle", shim, out / "idle"),
+        **idle_samples,
         **interactions(args, work / "interactions", shim, out / "interactions"),
         **replay(args, work / "replay", shim, out / "replay"),
     }
     medians, failures = compare(values, baseline)
-    return {"samples": values, "medians": medians, "failures": failures}
+    return {"samples": values, "medians": medians, "failures": failures, "adapter": adapter}
 
 
 def write(path, data):
@@ -473,7 +498,7 @@ def verify_regressions(args, work, shim, report, normal):
     reference = report["attempts"][-1]["samples"]
     roots = work / f"attempt-{len(report['attempts'])}"
     injected_start = startup(args, roots, shim, args.out / "injected-startup", True, inject=True)
-    injected_idle = idle(args, roots / "idle", shim, args.out / "injected-idle", inject=True)
+    injected_idle, _ = idle(args, roots / "idle", shim, args.out / "injected-idle", inject=True)
     _, starts = compare({**reference, "warm_ready_ms": injected_start}, normal)
     _, idles = compare({**reference, **injected_idle}, normal)
     report["negative_controls"] = {"startup": starts, "idle": idles}

@@ -15,6 +15,11 @@ STATUSES = ("pass", "fail", "not_measured", "not_applicable", "informational")
 # The v0.6.1 x86_64 bundle installed 32,210,944 bytes (release.yml measures the same).
 V061_INSTALLED_MB = 32210944 / 1048576
 DECK = ("E2-D", "E2-G")
+G3_MEMORY_ROWS = {
+    "private_anonymous": "G3-private-anonymous",
+    "private_file": "G3-private-file-backed",
+    "shared": "G3-shared",
+}
 
 
 def parse_tag(tag: str) -> dict:
@@ -66,6 +71,7 @@ def targets(env: str, refresh_hz: float | None) -> dict[str, tuple[float | None,
         "G1": (900 if deck else 500, "ms"),
         "G2": (400 if deck else 250, "ms"),
         "G3": (120, "MB"),
+        **{key: (None, "MB") for key in G3_MEMORY_ROWS.values()},
         "G4": (16.7 if deck else 8.3, "ms"),
         "G5-keystroke": (40 if deck else 25, "ms"),
         "G5-dpad": ((2 if deck else 1) * frame if frame else None, "ms"),
