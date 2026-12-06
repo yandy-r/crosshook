@@ -27,6 +27,17 @@ impl MetadataStore {
         })
     }
 
+    /// See [`version_store::record_trainer_version`].
+    pub fn record_trainer_version(
+        &self,
+        profile_id: &str,
+        trainer_version: &str,
+    ) -> Result<(), MetadataStoreError> {
+        self.with_conn_mut("record a trainer version", |conn| {
+            version_store::record_trainer_version(conn, profile_id, trainer_version)
+        })
+    }
+
     pub fn lookup_latest_version_snapshot(
         &self,
         profile_id: &str,

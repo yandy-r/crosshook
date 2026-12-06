@@ -1,7 +1,5 @@
 //! Version write operations: trainer version and acknowledge.
 
-use crosshook_core::metadata::VersionCorrelationStatus;
-
 use super::VersionService;
 use crate::error::{AppError, AppErrorKind};
 use crate::services::run_blocking;
@@ -43,8 +41,12 @@ impl VersionService {
     /// `Validation { field: "version" }` error writes nothing). Everything
     /// else (Steam app and build IDs, trainer hash, game version, status) is
     /// carried over from the latest snapshot, so a manual version never resets
-    /// version tracking. With no snapshot yet the row is `"untracked"` with an
-    /// empty app ID. A failed snapshot lookup fails the call and writes nothing.
+    /// version tracking. The copy is one atomic statement
+    /// ([`MetadataStore::record_trainer_version`]), so a launch snapshot written
+    /// at the same time is never replaced by older values. With no snapshot yet
+    /// the row is `"untracked"` with an empty app ID.
+    ///
+    /// [`MetadataStore::record_trainer_version`]: crosshook_core::metadata::MetadataStore::record_trainer_version
     pub async fn set_trainer_version(&self, name: String, version: String) -> Result<(), AppError> {
         let version = validate_trainer_version(&version)?;
         if !self.metadata.is_available() {
@@ -65,23 +67,8 @@ impl VersionService {
                     )
                 })?;
 
-            let latest = metadata
-                .lookup_latest_version_snapshot(&profile_id)
-                .map_err(|e| AppError::from_metadata_validation("version", e))?;
-            let latest = latest.as_ref();
-
             metadata
-                .upsert_version_snapshot(
-                    &profile_id,
-                    latest.map_or("", |row| row.steam_app_id.as_str()),
-                    latest.and_then(|row| row.steam_build_id.as_deref()),
-                    Some(&version),
-                    latest.and_then(|row| row.trainer_file_hash.as_deref()),
-                    latest.and_then(|row| row.human_game_ver.as_deref()),
-                    latest.map_or(VersionCorrelationStatus::Untracked.as_str(), |row| {
-                        row.status.as_str()
-                    }),
-                )
+                .record_trainer_version(&profile_id, &version)
                 .map_err(|e| AppError::from_metadata_validation("version", e))
         })
         .await
