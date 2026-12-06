@@ -26,7 +26,7 @@ interface DiscoveryCatalogSectionProps {
   catalog: UseCommunityCatalogReturn;
   /** `${tapUrl}::${relativePath}` of the entry currently importing, or null. */
   importingKey: string | null;
-  onImport: (entry: CatalogEntry) => void;
+  onImport: (entry: CatalogEntry, trigger: HTMLButtonElement) => void;
   onNavigateToBrowse?: () => void;
 }
 

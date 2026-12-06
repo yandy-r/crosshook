@@ -106,6 +106,8 @@ pub fn run() {
             commands::community::community_remove_tap,
             commands::community::community_export_profile,
             commands::community::community_import_profile,
+            commands::community::community_prepare_catalog_import,
+            commands::community::community_import_catalog_revision,
             commands::community::community_prepare_import,
             commands::lutris::lutris_prepare_import,
             commands::lutris::lutris_import_profiles,

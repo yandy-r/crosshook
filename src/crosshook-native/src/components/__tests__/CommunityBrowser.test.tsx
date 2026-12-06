@@ -1,7 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommunityTapSubscription, UseCommunityProfilesResult } from '@/hooks/useCommunityProfiles';
+import type {
+  CommunityImportPreview,
+  CommunityTapSubscription,
+  UseCommunityProfilesResult,
+} from '@/hooks/useCommunityProfiles';
+import { makeCommunityImportResult } from '@/test/fixtures';
+import type { CatalogEntry } from '@/types/discovery';
 import { chooseFile } from '@/utils/dialog';
 import { CommunityBrowser } from '../CommunityBrowser';
 
@@ -12,7 +18,18 @@ interface TapManagementMockProps {
 
 interface ProfilesSectionMockProps {
   onImportFromFile: () => void;
+  onImportEntry: (entry: CatalogEntry) => void;
 }
+
+const CATALOG_ENTRY: CatalogEntry = {
+  id: 1,
+  tapUrl: 'https://example.com/tap.git',
+  tapLocalPath: '/tmp/tap',
+  relativePath: 'example.json',
+  manifestPath: '/tmp/tap/example.json',
+  schemaVersion: 1,
+  sources: [],
+};
 
 // ---------------------------------------------------------------------------
 // Module mocks — keep IPC and heavy child sections out of scope
@@ -20,6 +37,7 @@ interface ProfilesSectionMockProps {
 
 const useCommunityProfilesMock = vi.fn();
 const useCommunityCatalogMock = vi.fn();
+const communityImportWizardMock = vi.fn();
 
 vi.mock('@/hooks/useCommunityProfiles', () => ({
   useCommunityProfiles: () => useCommunityProfilesMock(),
@@ -44,18 +62,24 @@ vi.mock('@/components/community/CommunityTapManagementSection', () => ({
 }));
 
 vi.mock('@/components/community/CommunityProfilesSection', () => ({
-  CommunityProfilesSection: ({ onImportFromFile }: ProfilesSectionMockProps) => (
+  CommunityProfilesSection: ({ onImportFromFile, onImportEntry }: ProfilesSectionMockProps) => (
     <div>
       Profiles Section
       <button type="button" onClick={onImportFromFile}>
         Import profile file now
+      </button>
+      <button type="button" onClick={() => onImportEntry(CATALOG_ENTRY)}>
+        Import catalog profile now
       </button>
     </div>
   ),
 }));
 
 vi.mock('@/components/CommunityImportWizardModal', () => ({
-  default: () => null,
+  default: (props: { open: boolean; draft: CommunityImportPreview | null }) => {
+    communityImportWizardMock(props);
+    return null;
+  },
 }));
 
 vi.mock('@/utils/dialog', () => ({
@@ -111,6 +135,7 @@ function buildCatalogReturn() {
 
 describe('CommunityBrowser', () => {
   beforeEach(() => {
+    communityImportWizardMock.mockClear();
     useCommunityProfilesMock.mockReturnValue(buildCommunityState());
     useCommunityCatalogMock.mockReturnValue(buildCatalogReturn());
   });
@@ -198,6 +223,26 @@ describe('CommunityBrowser', () => {
     expect(chooseFileMock).toHaveBeenCalledWith('Select Community Profile JSON', 'sandbox', [
       { name: 'JSON', extensions: ['json'] },
     ]);
+  });
+
+  it.each([
+    ['Import profile file now', '/tmp/selected/example.json'],
+    ['Import catalog profile now', CATALOG_ENTRY.manifestPath],
+  ])('opens the wizard with the prepared draft from %s before saving', async (button, path) => {
+    const { profile_name, profile, manifest } = makeCommunityImportResult();
+    profile.launch.custom_env_vars = { EXAMPLE_SETTING: 'example value' };
+    const draft = { profile_name, profile, manifest, source_path: path, required_prefix_deps: [] };
+    const state = buildCommunityState({ prepareCommunityImport: vi.fn().mockResolvedValue(draft) });
+    if (path !== CATALOG_ENTRY.manifestPath) chooseFileMock.mockResolvedValueOnce(path);
+    render(<CommunityBrowser state={state} />);
+
+    await userEvent.click(screen.getByRole('button', { name: button }));
+
+    await waitFor(() =>
+      expect(communityImportWizardMock).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, draft }))
+    );
+    expect(state.prepareCommunityImport).toHaveBeenCalledExactlyOnceWith(path);
+    expect(state.saveImportedProfile).not.toHaveBeenCalled();
   });
 
   // Mutations refresh the catalog so Browse stays in sync with the backend order

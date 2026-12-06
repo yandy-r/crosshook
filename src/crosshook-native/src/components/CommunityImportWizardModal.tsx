@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import type { CommunityImportPreview } from '../hooks/useCommunityProfiles';
@@ -6,6 +6,12 @@ import type { LaunchPreview, LaunchValidationIssue } from '../types';
 import type { GameProfile } from '../types/profile';
 import { configuredLaunchMethod, requestProfileLaunch } from '../utils/launch';
 import AutoResolveStep from './community-import/AutoResolveStep';
+import {
+  LAUNCH_SETTINGS_REVIEW_DESCRIPTION,
+  LAUNCH_SETTINGS_REVIEW_TITLE,
+  LaunchSettingsReview,
+} from './community-import/LaunchSettingsReview';
+import { launchSettingsReview } from './community-import/launch-settings';
 import ManualAdjustmentStep from './community-import/ManualAdjustmentStep';
 import ProfileDetailsStep from './community-import/ProfileDetailsStep';
 import SummaryBar from './community-import/SummaryBar';
@@ -31,6 +37,7 @@ interface CommunityImportWizardModalProps {
 }
 
 export function CommunityImportWizardModal({ open, draft, saving, onClose, onSave }: CommunityImportWizardModalProps) {
+  const [loadedDraft, setLoadedDraft] = useState<CommunityImportPreview | null>(null);
   const [step, setStep] = useState(0);
   const [profileName, setProfileName] = useState('');
   const [profile, setProfile] = useState<GameProfile | null>(null);
@@ -43,21 +50,30 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
   const [validationError, setValidationError] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
   const [initialPathValues, setInitialPathValues] = useState<Record<string, string>>({});
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const draftGeneration = useRef(0);
+  // A new source can arrive before the effect has reset the previous draft's fields.
+  const showingDraft = open && draft !== null && loadedDraft === draft;
 
   useEffect(() => {
     if (!open || !draft) {
+      setLoadedDraft(null);
       return;
     }
 
     setStep(0);
     const normalizedProfile = normalizeProfile(draft.profile);
+    setLoadedDraft(draft);
     setProfileName(draft.profile_name);
     setProfile(normalizedProfile);
     setAutoPopulateResult(null);
     setAutoPopulateError(null);
+    setAutoPopulating(false);
     setAutoResolvedFields(new Set());
     setValidationIssues([]);
     setValidationError(null);
+    setValidating(false);
     setInitialPathValues({
       game_path: normalizedProfile.game.executable_path,
       app_id: normalizedProfile.steam.app_id,
@@ -65,6 +81,10 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       proton_path: normalizedProfile.steam.proton_path,
       prefix_path: normalizedProfile.runtime.prefix_path,
     });
+
+    return () => {
+      draftGeneration.current += 1;
+    };
   }, [draft, open]);
 
   useEffect(() => {
@@ -95,6 +115,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       return;
     }
 
+    const generation = draftGeneration.current;
     setAutoPopulating(true);
     setAutoPopulateError(null);
     setValidationIssues([]);
@@ -107,6 +128,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
           steam_client_install_path: steamClientInstallPath,
         } satisfies SteamAutoPopulateRequest,
       });
+      if (generation !== draftGeneration.current) return;
       setAutoPopulateResult(response);
 
       setProfile((currentProfile) => {
@@ -157,20 +179,21 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
         return nextProfile;
       });
     } catch (error) {
+      if (generation !== draftGeneration.current) return;
       setAutoPopulateError(formatInvokeError(error));
       setAutoPopulateResult(null);
     } finally {
-      setAutoPopulating(false);
+      if (generation === draftGeneration.current) setAutoPopulating(false);
     }
   }, [profile, steamClientInstallPath]);
 
   useEffect(() => {
-    if (!open || !profile || step !== 1) {
+    if (!showingDraft || !profile || step !== 1) {
       return;
     }
     void runAutoPopulate();
     // Auto-run once when entering step 2.
-  }, [open, step, profile, runAutoPopulate]);
+  }, [showingDraft, step, profile, runAutoPopulate]);
 
   const validateDraft = useCallback(async (): Promise<LaunchValidationIssue[]> => {
     if (!profile) {
@@ -183,34 +206,38 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       return [MISSING_GAME_PATH_ISSUE];
     }
 
+    const generation = draftGeneration.current;
     setValidating(true);
     setValidationError(null);
     try {
       const request = await requestProfileLaunch({ draft: profile });
+      if (generation !== draftGeneration.current) return [];
       if (!request) {
         setValidationIssues([MISSING_GAME_PATH_ISSUE]);
         return [MISSING_GAME_PATH_ISSUE];
       }
       const preview = await callCommand<LaunchPreview>('preview_launch', { request });
+      if (generation !== draftGeneration.current) return [];
       setValidationIssues(preview.validation.issues);
       return preview.validation.issues;
     } catch (error) {
+      if (generation !== draftGeneration.current) return [];
       const message = formatInvokeError(error);
       setValidationError(message);
       setValidationIssues([]);
       return [];
     } finally {
-      setValidating(false);
+      if (generation === draftGeneration.current) setValidating(false);
     }
   }, [profile]);
 
   useEffect(() => {
-    if (!open || step !== 3 || !profile) {
+    if (!showingDraft || step !== 3 || !profile) {
       return;
     }
     void validateDraft();
   }, [
-    open,
+    showingDraft,
     step,
     profile?.game.executable_path,
     profile?.steam.app_id,
@@ -253,6 +280,51 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
 
   const canMoveForward = profile !== null && profileName.trim().length > 0;
   const canSave = profile !== null && profileName.trim().length > 0 && fatalCount === 0 && !saving && !validating;
+  const reviewEntries = useMemo(() => (profile ? launchSettingsReview(profile, 'wizard') : []), [profile]);
+  const finalStep = showingDraft && step === 3;
+  const reviewingLaunchSettings = finalStep && reviewEntries.length > 0;
+
+  useEffect(() => {
+    if (finalStep) (reviewHeading.current ?? cancelButton.current)?.focus();
+  }, [finalStep]);
+
+  function closeWizard() {
+    if (saving) return;
+    draftGeneration.current += 1;
+    setValidating(false);
+    onClose();
+  }
+
+  async function saveProfile() {
+    if (!profile || !canSave) return;
+    const generation = draftGeneration.current;
+    setValidationError(null);
+    setValidating(true);
+    cancelButton.current?.focus();
+    try {
+      const request = await requestProfileLaunch({ draft: profile });
+      if (generation !== draftGeneration.current) return;
+      if (!request) {
+        setValidationIssues([MISSING_GAME_PATH_ISSUE]);
+        return;
+      }
+      await callCommand<void>('validate_launch', { request });
+      if (generation !== draftGeneration.current) return;
+      await onSave(profileName.trim(), profile, {
+        autoResolvedCount: autoResolvedFields.size,
+        unresolvedCount,
+      });
+    } catch (error) {
+      if (generation !== draftGeneration.current) return;
+      if (isStrictLaunchValidationIssue(error)) {
+        setValidationIssues([error]);
+      } else {
+        setValidationError(formatInvokeError(error));
+      }
+    } finally {
+      if (generation === draftGeneration.current) setValidating(false);
+    }
+  }
 
   const applyProfileUpdate: ProfileUpdateHandler = (updater) => {
     setProfile((current) => (current ? updater(current) : current));
@@ -295,24 +367,36 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
     }
 
     return (
-      <ValidationStep
-        fatalCount={fatalCount}
-        warningCount={warningCount}
-        validationIssues={validationIssues}
-        validationError={validationError}
-        validating={validating}
-        onValidate={() => void validateDraft()}
-      />
+      <div className="crosshook-community-import-wizard__stack">
+        {reviewingLaunchSettings && (
+          <div className="crosshook-community-import-wizard__stack">
+            <h3 ref={reviewHeading} tabIndex={-1}>
+              {LAUNCH_SETTINGS_REVIEW_TITLE}
+            </h3>
+            <p>{LAUNCH_SETTINGS_REVIEW_DESCRIPTION}</p>
+            <LaunchSettingsReview entries={reviewEntries} />
+          </div>
+        )}
+        <ValidationStep
+          fatalCount={fatalCount}
+          warningCount={warningCount}
+          validationIssues={validationIssues}
+          validationError={validationError}
+          validating={validating}
+          onValidate={() => void validateDraft()}
+        />
+      </div>
     );
   };
 
   const footer = (
     <div className="crosshook-community-import-wizard__footer-actions">
       <button
+        ref={cancelButton}
         type="button"
         className="crosshook-button crosshook-button--secondary"
-        onClick={onClose}
-        disabled={saving || autoPopulating || validating}
+        onClick={closeWizard}
+        disabled={saving}
       >
         Cancel
       </button>
@@ -321,13 +405,14 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
           type="button"
           className="crosshook-button crosshook-button--secondary"
           onClick={() => setStep((current) => Math.max(0, current - 1))}
-          disabled={saving}
+          disabled={saving || validating}
         >
           Back
         </button>
       ) : null}
       {step < STEP_LABELS.length - 1 ? (
         <button
+          key="next"
           type="button"
           className="crosshook-button"
           onClick={() => setStep((current) => Math.min(STEP_LABELS.length - 1, current + 1))}
@@ -337,45 +422,13 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
         </button>
       ) : (
         <button
+          key="save"
           type="button"
           className="crosshook-button"
-          onClick={() => {
-            if (!profile) {
-              return;
-            }
-            void (async () => {
-              setValidationError(null);
-              setValidating(true);
-              try {
-                const request = await requestProfileLaunch({ draft: profile });
-                if (!request) {
-                  setValidationIssues([MISSING_GAME_PATH_ISSUE]);
-                  setStep(3);
-                  return;
-                }
-                await callCommand<void>('validate_launch', { request });
-              } catch (error) {
-                if (isStrictLaunchValidationIssue(error)) {
-                  setValidationIssues([error]);
-                  setStep(3);
-                  return;
-                }
-                setValidationError(formatInvokeError(error));
-                setStep(3);
-                return;
-              } finally {
-                setValidating(false);
-              }
-
-              await onSave(profileName.trim(), profile, {
-                autoResolvedCount: autoResolvedFields.size,
-                unresolvedCount,
-              });
-            })();
-          }}
+          onClick={() => void saveProfile()}
           disabled={!canSave}
         >
-          {saving ? 'Saving...' : 'Save Imported Profile'}
+          {saving ? 'Saving...' : reviewingLaunchSettings ? 'Confirm & Save Profile' : 'Save Imported Profile'}
         </button>
       )}
     </div>
@@ -385,7 +438,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
 
   return (
     <ProfileReviewModal
-      open={open && draft !== null && summaryProfile !== null}
+      open={showingDraft && summaryProfile !== null}
       title="Community Import Wizard"
       statusLabel={`Step ${step + 1} of ${STEP_LABELS.length}`}
       statusTone={fatalCount > 0 ? 'warning' : 'neutral'}
@@ -394,7 +447,7 @@ export function CommunityImportWizardModal({ open, draft, saving, onClose, onSav
       prefixPath={summaryProfile?.runtime?.prefix_path ?? ''}
       helperLogPath={draft?.source_path ?? ''}
       description="Review profile metadata, auto-resolve local paths, adjust unresolved values, validate, then save."
-      onClose={onClose}
+      onClose={closeWizard}
       footer={footer}
     >
       <div className="crosshook-community-import-wizard">

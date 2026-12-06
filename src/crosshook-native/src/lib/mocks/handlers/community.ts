@@ -7,12 +7,14 @@ import type {
   CommunityProfileManifest,
   CommunityTapSyncResult,
 } from '../../../hooks/useCommunityProfiles';
+import type { CatalogImportPreview } from '../../../hooks/useImportCommunityProfile';
 import { createDefaultProfile } from '../../../types/profile';
 import type { CommunityTapSubscription } from '../../../types/settings';
 import { getStore } from '../store';
 import { resolveMockLaunchMethod } from './launchRequest';
 import { appendRevision } from './profile-history';
 import { emitProfilesChanged } from './profile-utils';
+import { MOCK_CATALOG_PROFILE_ENTRIES } from './system';
 import type { Handler } from './types';
 
 // ---------------------------------------------------------------------------
@@ -55,6 +57,10 @@ function makeMockManifest(gameName: string, author: string, version: string): Co
         enabled: true,
         app_id: gameName === 'Synthetic Quest' ? '9999001' : gameName === 'Dev Test Game' ? '9999002' : '9999003',
       },
+      launch: {
+        ...profile.launch,
+        custom_env_vars: { EXAMPLE_SETTING: 'example value' },
+      },
     },
   };
 }
@@ -90,6 +96,16 @@ const MOCK_INDEX: CommunityProfileIndex = {
   entries: MOCK_ENTRIES,
   diagnostics: [],
 };
+
+function mockCatalogManifest(path: string): CommunityProfileManifest {
+  const entry = MOCK_CATALOG_PROFILE_ENTRIES.find((entry) => entry.manifestPath === path);
+  const indexed = MOCK_ENTRIES.find(
+    (indexed) => indexed.manifest_path === path || (entry && indexed.manifest.metadata.game_name === entry.gameName)
+  );
+  if (indexed) return indexed.manifest;
+  if (entry?.gameName) return makeMockManifest(entry.gameName, entry.author ?? '', entry.gameVersion ?? '');
+  throw new Error('[dev-mock] community catalog manifest not found');
+}
 
 // ---------------------------------------------------------------------------
 // Module-scope state
@@ -193,27 +209,41 @@ export function registerCommunity(map: Map<string, Handler>): void {
     };
   });
 
+  map.set('community_prepare_catalog_import', async (args): Promise<CatalogImportPreview> => {
+    const { path } = args as { path: string };
+    const manifest = mockCatalogManifest(path);
+    return { profile: structuredClone(manifest.profile), revision: JSON.stringify(manifest) };
+  });
+
   map.set('community_import_profile', async (args): Promise<CommunityImportResult> => {
     const { path } = args as { path: string };
-    const entry = MOCK_ENTRIES[0];
-    if (!entry) {
-      throw new Error('[dev-mock] community_import_profile: no mock entry available');
-    }
-    // Mirrors the backend writer: never overwrite — take the derived name or
-    // the first free `<name>-N` (2..=1000), persist, record an `import`
-    // revision, then publish one `imported` event with the name written.
-    const profileName = uniqueImportName('synthetic-quest');
-    getStore().profiles.set(profileName, structuredClone(entry.manifest.profile));
-    appendRevision(profileName, 'import');
-    emitProfilesChanged({ reason: { kind: 'imported' }, names: [profileName] });
-    return {
-      profile_name: profileName,
-      source_path: path ?? entry.manifest_path,
-      profile_path: `/home/devuser/.config/crosshook/profiles/${profileName}.toml`,
-      profile: entry.manifest.profile,
-      manifest: entry.manifest,
-    };
+    return importMockCatalogManifest(path, mockCatalogManifest(path));
   });
+
+  map.set('community_import_catalog_revision', async (args): Promise<CommunityImportResult> => {
+    const { path, expectedRevision } = args as { path: string; expectedRevision: string };
+    const manifest = mockCatalogManifest(path);
+    if (expectedRevision !== JSON.stringify(manifest)) {
+      throw new Error('The community profile changed. Open it again to review the new version.');
+    }
+    return importMockCatalogManifest(path, manifest);
+  });
+}
+
+function importMockCatalogManifest(path: string, manifest: CommunityProfileManifest): CommunityImportResult {
+  // The backend writer records one import revision and emits one event with the
+  // name actually used, including a suffix when the base name is taken.
+  const profileName = uniqueImportName(manifest.metadata.game_name.toLowerCase().replace(/\s+/g, '-'));
+  getStore().profiles.set(profileName, structuredClone(manifest.profile));
+  appendRevision(profileName, 'import');
+  emitProfilesChanged({ reason: { kind: 'imported' }, names: [profileName] });
+  return {
+    profile_name: profileName,
+    source_path: path,
+    profile_path: `/home/devuser/.config/crosshook/profiles/${profileName}.toml`,
+    profile: manifest.profile,
+    manifest,
+  };
 }
 
 /** Highest `-N` suffix the backend tries before failing with `AlreadyExists`. */
