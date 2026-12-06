@@ -4,8 +4,9 @@
 //! [`HEALTH_WAIT`]) for the live table to hold [`HEALTH_MIN_ROWS`] rows: the cached table
 //! does not count, as in Classic's probe. Then it focuses the table's rows once a frame has
 //! drawn them, scrolls them into view, and sends `health_ready` and `BENCH_BEGIN`; the runner
-//! waits for the page to go idle and scrolls. Too few rows at the deadline send `health_rows_too_few` and no
-//! begin. The probe only observes the page and emits markers; it never injects input.
+//! waits for the page to go idle and scrolls. Too few rows at the deadline send
+//! `health_rows_too_few` and no begin. The probe only observes the page and emits markers; it
+//! never injects input.
 
 use std::cell::RefCell;
 use std::rc::Rc;
