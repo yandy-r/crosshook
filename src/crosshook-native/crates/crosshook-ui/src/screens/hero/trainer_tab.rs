@@ -239,6 +239,16 @@ impl TrainerTab {
         self.autosave.has_unsaved()
     }
 
+    /// Whether a conflict with the file on disk waits for the user.
+    pub fn conflict(&self) -> bool {
+        self.autosave.conflict()
+    }
+
+    /// The autosave's status (its tone says whether the last write failed).
+    pub fn autosave_status(&self) -> &crosshook_view_model::profile::autosave::AutosaveStatus {
+        self.autosave.status()
+    }
+
     /// Creates the text-input states on first draw (they need a window).
     fn ensure_states(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.path_input.is_none() {
