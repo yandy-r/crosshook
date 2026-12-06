@@ -12,6 +12,8 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::*;
 use crate::bridge::{LocalFuture, StartupJob, VersionPort};
+use crate::input::gamepad::GamepadIntent;
+use crate::platform::clipboard::Clipboard;
 use crate::screens::hero::trainer_tab::TrainerVersion;
 use crate::screens::hero::HeroEvent;
 
@@ -84,9 +86,18 @@ fn open_trainer<'a>(
     cx: &'a mut TestAppContext,
     fake: &FakeVersion,
 ) -> (Entity<Shell>, &'a mut VisualTestContext, Harness) {
+    open_trainer_with_clipboard(cx, fake, None)
+}
+
+fn open_trainer_with_clipboard<'a>(
+    cx: &'a mut TestAppContext,
+    fake: &FakeVersion,
+    clipboard: Option<Rc<dyn Clipboard>>,
+) -> (Entity<Shell>, &'a mut VisualTestContext, Harness) {
     let (mut host, harness) = shell_host();
     if let Some(hero) = host.hero.as_mut() {
         hero.version = Some(Rc::new(fake.clone()));
+        hero.trainer_clipboard = clipboard;
     }
     let (view, cx) = open_with_host(cx, host);
     enter_alpha(&view, cx);
@@ -108,6 +119,41 @@ fn shown(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<VersionStat
 /// Whether the badge with `selector` (`hero.trainer.version.badge:<label>`) is drawn.
 fn badge_drawn(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
+}
+
+#[derive(Default)]
+struct RejectClipboard(RefCell<Vec<String>>);
+
+impl Clipboard for RejectClipboard {
+    fn write_text(&self, text: &str, _: &mut gpui::App) {
+        self.0.borrow_mut().push(text.to_owned());
+    }
+
+    fn read_text(&self, _: &gpui::App) -> Option<String> {
+        Some("previous clipboard".to_owned())
+    }
+}
+
+#[gpui::test]
+fn rejected_version_details_copy_shows_retry_after_gamepad_confirm(cx: &mut TestAppContext) {
+    let clipboard = Rc::new(RejectClipboard::default());
+    let (view, cx, _harness) =
+        open_trainer_with_clipboard(cx, &FakeVersion::default(), Some(clipboard.clone()));
+
+    cx.update(|window, _| window.activate_window());
+    settle(cx);
+    focus(&view, cx, "hero.trainer.version.copy");
+    cx.update(|window, cx| Shell::handle_gamepad(GamepadIntent::Confirm, window, cx));
+    settle(cx);
+    assert_eq!(clipboard.0.borrow().len(), 1);
+    assert!(clipboard.0.borrow()[0].contains("Current game build ID: 100"));
+    assert!(
+        cx.debug_bounds(
+            "alert:Could not confirm the copy. If pasting fails, press Enter or click Copy again."
+        )
+        .is_some(),
+        "Copy details reports the unconfirmed write and tells the user how to retry"
+    );
 }
 
 #[gpui::test]

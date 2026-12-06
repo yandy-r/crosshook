@@ -19,6 +19,7 @@ use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::{Overlays, ToastSpec};
+use crosshook_widgets::parts::alert_line;
 use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
 use crosshook_widgets::theme::Theme;
 use gpui::{
@@ -30,7 +31,7 @@ use super::super::header::chip;
 use super::super::{button, kv, muted, safe, section};
 use super::view::fid;
 use crate::bridge::{dispatch_observed, VersionEffects, VersionPort};
-use crate::platform::clipboard::Clipboard;
+use crate::platform::clipboard::{Clipboard, CopyOutcome, COPY_RETRY};
 
 /// Longest untrusted value shown on one line (build ids, hashes, versions).
 const VALUE_MAX: usize = 96;
@@ -44,6 +45,7 @@ pub struct TrainerVersion {
     port: Option<Rc<dyn VersionPort>>,
     runner: Option<Rc<VersionEffects>>,
     clipboard: Option<Rc<dyn Clipboard>>,
+    copy_unconfirmed: bool,
     input: Option<Entity<TextInputState>>,
     /// The window's overlays, for the acknowledge failure toast.
     overlays: Option<Overlays>,
@@ -61,6 +63,7 @@ impl TrainerVersion {
             port,
             runner,
             clipboard,
+            copy_unconfirmed: false,
             input: None,
             overlays: None,
             on_written: None,
@@ -122,6 +125,9 @@ impl TrainerVersion {
             return;
         };
         let metadata_available = port.metadata_available();
+        if self.vm.profile() != Some(profile) {
+            self.copy_unconfirmed = false;
+        }
         self.send(
             VersionIntent::Show {
                 profile: profile.to_owned(),
@@ -136,7 +142,7 @@ impl TrainerVersion {
         self.send(VersionIntent::Refresh, cx);
     }
 
-    /// Copies the snapshot details.
+    /// Requests a copy of the snapshot details and reports an unconfirmed write.
     pub fn copy_details(&mut self, cx: &mut Context<Self>) {
         let (Some(clipboard), Some(check), Some(profile)) =
             (&self.clipboard, self.vm.check(), self.vm.profile())
@@ -150,7 +156,8 @@ impl TrainerVersion {
             .map(|line| safe(line, 300))
             .collect::<Vec<_>>()
             .join("\n");
-        clipboard.write_text(&text, cx);
+        self.copy_unconfirmed = clipboard.copy_text(&text, cx) == CopyOutcome::Unconfirmed;
+        cx.notify();
     }
 
     fn ensure_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -183,6 +190,7 @@ pub(super) fn version_section(
     let vm = section_state.vm.clone();
     let input_state = section_state.input.clone()?;
     let can_copy = section_state.clipboard.is_some() && vm.check().is_some();
+    let copy_unconfirmed = section_state.copy_unconfirmed;
     let disabled_reason = vm.disabled_reason();
 
     let mut card = section(theme, "Version");
@@ -318,6 +326,13 @@ pub(super) fn version_section(
         actions = actions.child(copy.build(focus, window, cx));
     }
     card = card.child(actions);
+    if can_copy && copy_unconfirmed {
+        card = card.child(alert_line(
+            theme,
+            "hero.trainer.version.copy-status",
+            COPY_RETRY,
+        ));
+    }
     if let Some(error) = vm.acknowledge_error() {
         card = card.child(muted(theme, error.to_owned()));
     }

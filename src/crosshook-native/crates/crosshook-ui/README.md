@@ -716,12 +716,12 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   demand attention. A token would change focus only: links are still gated by the
   `external_links` allow-list, and folder requests (`OpenDirectory`, mod folders) by their
   filesystem checks (a regular file or directory, opened `O_NOFOLLOW`).
-- **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
-  (`SystemClipboard`), with `MemoryClipboard` for tests. On Wayland a write only lands after a
-  real key or pointer event in a focused CrossHook window, which is how copy buttons are used.
+- **Clipboard** (`platform/clipboard.rs`): the public seam for the GPUI desktop adapter in
+  `bridge/clipboard.rs`, with `MemoryClipboard` for tests. The Wayland backend uses a keyboard
+  or pointer serial for selection ownership. GPUI gives no write acknowledgement, so Trainer
+  Version and the launcher preview offer an Enter or click retry when the write is unconfirmed.
 
-Nothing is wired into a page yet; the M2–M4 ports call these. Portal handles, requests and the
-clipboard are runtime-only.
+Portal handles, requests, clipboard contents and copy feedback are runtime-only.
 
 Outside Flatpak (`cargo run`), `xdg-desktop-portal` and a backend that implements FileChooser
 and OpenURI (for example `xdg-desktop-portal-gtk`, `-gnome` or `-kde`) must be installed and

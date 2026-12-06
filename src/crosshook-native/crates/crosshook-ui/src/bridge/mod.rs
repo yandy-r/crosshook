@@ -22,6 +22,7 @@ mod activation;
 mod appearance;
 pub(crate) mod bench;
 mod call;
+pub(crate) mod clipboard;
 mod collection_defaults;
 mod collection_import;
 mod collections;

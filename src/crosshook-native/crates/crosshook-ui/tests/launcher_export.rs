@@ -21,7 +21,7 @@ use crosshook_ui::bridge::{
     AppLauncherExport, AppProfileActions, AppProfileAutosave, AppProfileEditor, LocalFuture,
     ProfileChanges, ProfileEditorEffects, UnavailableChooser,
 };
-use crosshook_ui::platform::clipboard::{Clipboard, MemoryClipboard};
+use crosshook_ui::platform::clipboard::Clipboard;
 use crosshook_ui::platform::dialogs::{
     DialogKind, FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
 };
@@ -40,6 +40,10 @@ use crosshook_view_model::profile::launcher_export::{
 use crosshook_widgets::text::one_line;
 use gpui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+
+#[path = "launcher_export/clipboard.rs"]
+mod clipboard;
+use clipboard::SharedClipboard;
 
 const PROFILE: &str = "bench-game-0000";
 
@@ -90,24 +94,12 @@ impl FileDialogs for Dialogs {
     fn remember(&self, _: RecentList, _: Vec<PathBuf>) {}
 }
 
-/// The clipboard the dialog copies into, readable by the test.
-struct SharedClipboard(Rc<MemoryClipboard>);
-
-impl Clipboard for SharedClipboard {
-    fn write_text(&self, text: &str, cx: &mut gpui::App) {
-        self.0.write_text(text, cx);
-    }
-    fn read_text(&self, cx: &gpui::App) -> Option<String> {
-        self.0.read_text(cx)
-    }
-}
-
 struct Harness {
     fixture: FixtureApp,
     sim: Simulator,
     view: Entity<ProfileWorkspaceView>,
     dialogs: Rc<ScriptedDialogs>,
-    clipboard: Rc<MemoryClipboard>,
+    clipboard: Rc<SharedClipboard>,
     home: tempfile::TempDir,
     out: tempfile::TempDir,
 }
@@ -138,13 +130,13 @@ fn harness(cx: &mut TestAppContext) -> Harness {
     let launchers = AppLauncherExport::for_fixture_at(&fixture, home.path());
     let dialogs = Rc::new(ScriptedDialogs::default());
     let shared: Rc<dyn FileDialogs> = Rc::new(Dialogs(dialogs.clone()));
-    let clipboard = Rc::new(MemoryClipboard::default());
-    let copy = SharedClipboard(clipboard.clone());
+    let clipboard = Rc::new(SharedClipboard::default());
+    let copy = clipboard.clone();
     let (sim, view) = open(cx, move |window, cx| {
         cx.new(|cx| {
             let mut view =
                 ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx);
-            view.attach_launcher_export(Rc::new(launchers), Rc::new(copy), shared, window, cx);
+            view.attach_launcher_export(Rc::new(launchers), copy, shared, window, cx);
             view
         })
     })

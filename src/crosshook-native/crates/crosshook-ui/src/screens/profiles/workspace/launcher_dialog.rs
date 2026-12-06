@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crosshook_view_model::profile::launcher_export::{
-    Busy, LauncherExportIntent, LauncherExportModel, PreviewFile, StatusKind,
+    Busy, LauncherExportIntent, LauncherExportModel, StatusKind,
 };
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Field, TextInput};
@@ -25,8 +25,11 @@ use super::launcher::LauncherState;
 use super::ProfileWorkspaceView;
 use crate::screens::profiles::dialogs;
 
+mod preview;
 mod read_only;
-use read_only::{fact_row, file_block};
+pub(super) use preview::open_preview;
+pub use preview::{COPY_DESKTOP, COPY_SCRIPT, SAVE_DESKTOP, SAVE_SCRIPT};
+use read_only::fact_row;
 
 /// Main dialog title.
 pub const TITLE: &str = "Export Launcher";
@@ -38,12 +41,6 @@ pub const RESET: &str = "reset";
 pub const DELETE: &str = "delete";
 pub const REEXPORT: &str = "reexport";
 pub const CLOSE: &str = "close";
-/// Focus suffixes of the preview dialog's controls.
-pub const COPY_SCRIPT: &str = "copy-script";
-pub const COPY_DESKTOP: &str = "copy-desktop";
-pub const SAVE_SCRIPT: &str = "save-script";
-pub const SAVE_DESKTOP: &str = "save-desktop";
-
 /// Tallest dialog body before it scrolls (logical pixels, scaled).
 const BODY_HEIGHT: f32 = 380.0;
 
@@ -221,7 +218,7 @@ fn main_content(
         }
     }
     let buttons = main_buttons(model, busy, weak, on_close, mcx, focus, window, cx);
-    scroll_frame(&theme, TITLE, "launcher.body", body, buttons)
+    scroll_frame(&theme, TITLE, "launcher.body", body, None, buttons)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -391,168 +388,13 @@ fn status_row(theme: &Theme, kind: StatusKind) -> AnyElement {
         .into_any_element()
 }
 
-/// Opens the preview dialog over the export dialog; `None` when the
-/// overlay stack is full.
-pub(super) fn open_preview(
-    overlays: &Overlays,
-    state: Rc<RefCell<LauncherState>>,
-    weak: Weak,
-    cx: &mut App,
-) -> Option<ModalId> {
-    let title = state
-        .borrow()
-        .model
-        .preview()
-        .map(|p| one_line(&p.display_name, 120))
-        .unwrap_or_default();
-    let id_slot: Rc<RefCell<Option<ModalId>>> = Rc::default();
-    let on_close = weak.clone();
-    let spec = ModalSpec::new(title.clone())
-        .role(DialogRole::Dialog)
-        .dismiss(DismissPolicy::DIALOG)
-        .width(760.0)
-        .initial_focus(CLOSE)
-        .on_dismiss_request(close_when_idle(overlays, &state, &id_slot))
-        .on_dismiss(move |_, _, _, cx| {
-            on_close
-                .update(cx, ProfileWorkspaceView::launcher_preview_closed)
-                .ok();
-        });
-    let closer = Rc::new(close(overlays, id_slot.clone()));
-    let id = overlays.open_modal(
-        spec,
-        move |mcx, focus, window, cx| {
-            let state = state.borrow();
-            let closer = closer.clone();
-            preview_content(
-                &state,
-                &title,
-                &weak,
-                move |w, cx| closer(w, cx),
-                mcx,
-                focus,
-                window,
-                cx,
-            )
-        },
-        cx,
-    )?;
-    *id_slot.borrow_mut() = Some(id);
-    Some(id)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn preview_content(
-    state: &LauncherState,
-    title: &str,
-    weak: &Weak,
-    on_close: impl Fn(&mut Window, &mut App) + 'static,
-    mcx: &ModalCx,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let theme = Theme::global(cx).clone();
-    let Some(preview) = state.model.preview() else {
-        return div().into_any_element();
-    };
-    let saving = state.model.busy();
-    let idle = saving.is_none();
-    let eyebrow = styles::text(&theme, TextRole::Eyebrow)
-        .apply(div())
-        .child("Launcher preview")
-        .into_any_element();
-    let body = vec![
-        eyebrow,
-        file_block(
-            &theme,
-            "Launcher Script",
-            "launcher.preview.script",
-            &preview.script,
-            cx,
-        ),
-        file_block(
-            &theme,
-            "Desktop Entry",
-            "launcher.preview.desktop",
-            &preview.desktop_entry,
-            cx,
-        ),
-    ];
-    let save_label = |file: PreviewFile, idle_label: &'static str| {
-        if saving == Some(Busy::Saving(file)) {
-            "Saving…"
-        } else {
-            idle_label
-        }
-    };
-    let buttons = vec![
-        dialogs::button(
-            mcx,
-            focus,
-            COPY_SCRIPT,
-            "Copy Script",
-            ButtonVariant::Ghost,
-            true,
-            send(weak, LauncherExportIntent::Copy(PreviewFile::Script)),
-            window,
-            cx,
-        ),
-        dialogs::button(
-            mcx,
-            focus,
-            COPY_DESKTOP,
-            "Copy Desktop Entry",
-            ButtonVariant::Ghost,
-            true,
-            send(weak, LauncherExportIntent::Copy(PreviewFile::DesktopEntry)),
-            window,
-            cx,
-        ),
-        dialogs::button(
-            mcx,
-            focus,
-            SAVE_SCRIPT,
-            save_label(PreviewFile::Script, "Save Script…"),
-            ButtonVariant::Secondary,
-            idle,
-            send(weak, LauncherExportIntent::Save(PreviewFile::Script)),
-            window,
-            cx,
-        ),
-        dialogs::button(
-            mcx,
-            focus,
-            SAVE_DESKTOP,
-            save_label(PreviewFile::DesktopEntry, "Save Desktop Entry…"),
-            ButtonVariant::Secondary,
-            idle,
-            send(weak, LauncherExportIntent::Save(PreviewFile::DesktopEntry)),
-            window,
-            cx,
-        ),
-        dialogs::button(
-            mcx,
-            focus,
-            CLOSE,
-            "Close",
-            ButtonVariant::Ghost,
-            idle,
-            on_close,
-            window,
-            cx,
-        ),
-    ];
-    scroll_frame(&theme, title, "launcher.preview.body", body, buttons)
-}
-
-/// The title, the body in a scroll area of bounded height and the button
-/// row, so the buttons stay on screen however long the body is.
+/// The title, a bounded scroll area, and a footer that keeps the feedback and buttons visible.
 fn scroll_frame(
     theme: &Theme,
     title: &str,
     id: &'static str,
     body: Vec<AnyElement>,
+    feedback: Option<AnyElement>,
     buttons: Vec<AnyElement>,
 ) -> AnyElement {
     div()
@@ -574,6 +416,7 @@ fn scroll_frame(
                 .overflow_y_scroll()
                 .children(body),
         )
+        .children(feedback)
         .child(
             div()
                 .flex()
