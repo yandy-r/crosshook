@@ -34,6 +34,7 @@ struct View {
     table: VirtualTableState<usize>,
     page: ScrollHandle,
     page_wheels: Rc<Cell<usize>>,
+    min_width: f32,
 }
 
 impl Render for View {
@@ -47,7 +48,7 @@ impl Render for View {
         )
         .build(&mut self.focus, window, cx);
         let table = VirtualTable::new("t", "Rows", &self.table)
-            .min_width(px(MIN_WIDTH))
+            .min_width(px(self.min_width))
             .build(&mut self.focus, window, cx);
         let page_wheels = self.page_wheels.clone();
         let page = div()
@@ -89,7 +90,15 @@ fn columns() -> Vec<Column<usize>> {
 }
 
 fn open_table(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
-    open(cx, |_, cx| View {
+    open_table_at(cx, MIN_WIDTH)
+}
+
+fn open_table_at(
+    cx: &mut TestAppContext,
+    min_width: f32,
+) -> (Entity<View>, &mut VisualTestContext) {
+    open(cx, move |_, cx| View {
+        min_width,
         focus: FocusLayer::new("t", cx),
         table: VirtualTableState::new(columns(), (0..ROWS).collect(), px(20.)),
         page: ScrollHandle::new(),
@@ -246,4 +255,18 @@ fn a_repaint_keeps_the_user_s_sideways_offset(cx: &mut TestAppContext) {
         scrolled,
         "a repaint does not snap back to the header"
     );
+}
+
+#[gpui::test]
+fn the_last_header_is_revealed_when_the_fixed_columns_exceed_the_min_width(
+    cx: &mut TestAppContext,
+) {
+    // A min width under the fixed columns' 900 px (a small UI scale): they overflow it.
+    let (view, cx) = open_table_at(cx, 700.0);
+    keys(cx, "tab tab tab tab tab tab tab tab");
+    assert_eq!(
+        focused(&view, cx, |v| &v.focus).as_deref(),
+        Some("t.sort.6")
+    );
+    assert_header_visible(cx, 6);
 }

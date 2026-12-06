@@ -68,13 +68,7 @@ impl TableSide {
 /// Left and right edge of column `index` in a row `content` wide: fixed columns keep their
 /// width and fill columns share what is left.
 pub(super) fn column_span(widths: &[ColumnWidth], content: f32, index: usize) -> (f32, f32) {
-    let fixed: f32 = widths
-        .iter()
-        .map(|width| match width {
-            ColumnWidth::Fixed(w) => f32::from(*w),
-            ColumnWidth::Fill => 0.0,
-        })
-        .sum();
+    let fixed = fixed_width(widths);
     let fills = widths
         .iter()
         .filter(|width| **width == ColumnWidth::Fill)
@@ -91,6 +85,17 @@ pub(super) fn column_span(widths: &[ColumnWidth], content: f32, index: usize) ->
     let left: f32 = widths.iter().take(index).map(width).sum();
     let right = left + widths.get(index).map_or(0.0, width);
     (left, right)
+}
+
+/// The total width of the fixed columns.
+pub(super) fn fixed_width(widths: &[ColumnWidth]) -> f32 {
+    widths
+        .iter()
+        .map(|width| match width {
+            ColumnWidth::Fixed(w) => f32::from(*w),
+            ColumnWidth::Fill => 0.0,
+        })
+        .sum()
 }
 
 /// The offset (zero or negative) that shows `span` in a box `viewport` wide over a row

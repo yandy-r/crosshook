@@ -291,7 +291,7 @@ impl<T: 'static> VirtualTable<T> {
     /// Keeps the table at least `width` wide: in a narrower box, header and rows scroll
     /// sideways together. A horizontal scroll over the table then moves only the table (never
     /// its rows or the page around it), and a header the keyboard or D-pad moves to is scrolled
-    /// into view (see [`crate::side_scroll`]). The box has debug selector `<id>.side`.
+    /// into view. The box has debug selector `<id>.side`.
     pub fn min_width(mut self, width: Pixels) -> Self {
         self.min_width = Some(width);
         self
@@ -433,6 +433,9 @@ impl<T: 'static> VirtualTable<T> {
         };
         let side = &self.state.side;
         let widths: Vec<ColumnWidth> = columns.iter().map(|column| column.width).collect();
+        // Fixed columns never shrink: a smaller min width (a small UI scale) would let them
+        // overflow a box gpui cannot scroll past.
+        let min_width = min_width.max(gpui::px(super::side::fixed_width(&widths)));
         side.follow(focused_header, &widths, min_width);
         let id = format!("{}.side", self.id.as_str());
         side.scroll
