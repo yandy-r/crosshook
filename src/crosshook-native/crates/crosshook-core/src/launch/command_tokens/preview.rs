@@ -3,12 +3,18 @@
 //! Direct Rust equivalent of Classic's `HighlightedCommandBlock.tsx::commandTokens`,
 //! producing [`HighlightedSpan`]s tagged with [`CommandHighlightRole`] for native
 //! UI widgets.
+//!
+//! The line reads like the launch: the active gamescope invocation (its flags
+//! with their values), the wrappers, the Proton runner, the executable, then up
+//! to [`MAX_PREVIEW_FLAG_TOKENS`] of the game's own arguments, taken from the
+//! effective command after the executable (or Steam's `%command%`).
 
-use crate::launch::preview::{EnvVarSource, LaunchPreview};
+use crate::launch::preview::{EnvVarSource, LaunchPreview, ResolvedLaunchMethod};
+use crate::platform::normalize_flatpak_host_path;
 
 use super::CommandHighlightRole;
 
-/// Maximum number of flag tokens extracted from `effective_command` in
+/// Maximum number of game argument tokens taken from `effective_command` in
 /// [`highlight_launch_preview`] (matches Classic `MAX_FLAG_TOKENS`).
 pub const MAX_PREVIEW_FLAG_TOKENS: usize = 8;
 
@@ -126,8 +132,29 @@ pub fn highlight_launch_preview(preview: &LaunchPreview) -> Vec<HighlightedSpan>
         }
     }
 
+    let effective_command = preview
+        .effective_command
+        .as_deref()
+        .filter(|cmd| !cmd.is_empty());
+    let gamescope = effective_command.and_then(|cmd| gamescope_arguments(preview, cmd));
+    if let Some(arguments) = &gamescope {
+        push_span(&mut spans, "gamescope", CommandHighlightRole::Binary);
+        push_span(&mut spans, " ", CommandHighlightRole::Comment);
+        push_argument_spans(&mut spans, arguments);
+        push_span(&mut spans, "--", CommandHighlightRole::Comment);
+        push_span(&mut spans, " ", CommandHighlightRole::Comment);
+    }
+
     if let Some(wrappers) = &preview.wrappers {
-        push_word_spans(&mut spans, wrappers, CommandHighlightRole::Binary);
+        // MangoHud folded into gamescope runs as its `--mangoapp`.
+        let folded =
+            gamescope.is_some() && preview.gamescope_decision.mangohud_folded_into_gamescope;
+        let wrappers: Vec<String> = wrappers
+            .iter()
+            .filter(|wrapper| !(folded && wrapper.trim() == "mangohud"))
+            .cloned()
+            .collect();
+        push_word_spans(&mut spans, &wrappers, CommandHighlightRole::Binary);
     }
 
     if let Some(proton) = preview
@@ -149,25 +176,13 @@ pub fn highlight_launch_preview(preview: &LaunchPreview) -> Vec<HighlightedSpan>
         CommandHighlightRole::Binary,
     );
 
-    if let Some(effective_command) = preview
-        .effective_command
-        .as_deref()
-        .filter(|cmd| !cmd.is_empty())
-    {
-        let all_flags: Vec<String> = effective_command
-            .split_whitespace()
-            .filter(|part| is_strict_preview_flag_token(part))
-            .map(ToOwned::to_owned)
-            .collect();
-        let truncated = all_flags.len() > MAX_PREVIEW_FLAG_TOKENS;
-        let shown = if truncated {
-            &all_flags[..MAX_PREVIEW_FLAG_TOKENS]
-        } else {
-            &all_flags[..]
-        };
+    if let Some(cmd) = effective_command {
+        let arguments: Vec<&str> = game_arguments(preview, cmd).split_whitespace().collect();
+        let truncated = arguments.len() > MAX_PREVIEW_FLAG_TOKENS;
+        let shown = &arguments[..arguments.len().min(MAX_PREVIEW_FLAG_TOKENS)];
         if !shown.is_empty() {
             push_span(&mut spans, " ", CommandHighlightRole::Comment);
-            push_word_spans(&mut spans, shown, CommandHighlightRole::Flag);
+            push_argument_spans(&mut spans, shown);
             if truncated {
                 push_span(&mut spans, "…", CommandHighlightRole::Comment);
             }
@@ -175,4 +190,68 @@ pub fn highlight_launch_preview(preview: &LaunchPreview) -> Vec<HighlightedSpan>
     }
 
     spans
+}
+
+/// Pushes command arguments: flags as [`CommandHighlightRole::Flag`], their
+/// values (and any other word) as [`CommandHighlightRole::Value`].
+fn push_argument_spans(spans: &mut Vec<HighlightedSpan>, arguments: &[&str]) {
+    for argument in arguments {
+        let shown = sanitize_display_field(argument);
+        if shown.is_empty() {
+            continue;
+        }
+        let role = if is_strict_preview_flag_token(argument) {
+            CommandHighlightRole::Flag
+        } else {
+            CommandHighlightRole::Value
+        };
+        push_span(spans, shown, role);
+        push_span(spans, " ", CommandHighlightRole::Comment);
+    }
+}
+
+/// The arguments of the active gamescope invocation in `effective_command`:
+/// the words between the `gamescope` word and its `--`. `None` while gamescope
+/// is not active or the command holds no such invocation.
+fn gamescope_arguments<'a>(
+    preview: &LaunchPreview,
+    effective_command: &'a str,
+) -> Option<Vec<&'a str>> {
+    if !preview.gamescope_active {
+        return None;
+    }
+    let mut words = effective_command.split_whitespace();
+    words.by_ref().find(|word| *word == "gamescope")?;
+    let mut arguments = Vec::new();
+    for word in words {
+        if word == "--" {
+            return Some(arguments);
+        }
+        arguments.push(word);
+    }
+    None
+}
+
+/// What follows the executable in `effective_command`: the game's own
+/// arguments. A Steam launch's executable is its `%command%`; a command that
+/// does not hold the executable (a trainer-only launch) gives none.
+fn game_arguments<'a>(preview: &LaunchPreview, effective_command: &'a str) -> &'a str {
+    let anchors: Vec<String> = if preview.resolved_method == ResolvedLaunchMethod::SteamApplaunch {
+        vec!["%command%".to_owned()]
+    } else {
+        let game = preview.game_executable.trim();
+        vec![
+            game.to_owned(),
+            normalize_flatpak_host_path(game).trim().to_owned(),
+        ]
+    };
+    anchors
+        .iter()
+        .filter(|anchor| !anchor.is_empty())
+        .find_map(|anchor| {
+            effective_command
+                .find(anchor.as_str())
+                .map(|at| &effective_command[at + anchor.len()..])
+        })
+        .unwrap_or_default()
 }

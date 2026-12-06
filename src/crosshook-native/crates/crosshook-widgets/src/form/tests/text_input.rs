@@ -22,6 +22,7 @@ struct View {
     escapes: usize,
     /// Draws the field only while set (a section switch).
     shown: bool,
+    disabled: bool,
 }
 
 impl Render for View {
@@ -31,6 +32,7 @@ impl Render for View {
         let field = self.shown.then(|| {
             TextInput::new("name", &self.input, self.value.clone())
                 .label("Game Name")
+                .disabled(self.disabled)
                 .on_change(move |value, _, cx| {
                     a.update(cx, |v, cx| {
                         v.value = value;
@@ -73,6 +75,7 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
         submits: 0,
         escapes: 0,
         shown: true,
+        disabled: false,
     });
     // gpui reports focus and blur only for the active window.
     cx.update(|window, _| window.activate_window());
@@ -80,32 +83,59 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
     (view, cx)
 }
 
-#[gpui::test]
-fn a_form_field_exposes_one_named_entry_with_its_value(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_global(crate::a11y::snapshot::Recorder::default()));
-    let (_, cx) = field(cx);
-    let (update, _) = cx.update(|_, cx| crate::a11y::snapshot::tree(cx));
-    let tree = accesskit_consumer::Tree::new(update, true);
-    let state = tree.state();
+/// The recorded text entries: name, value and whether each is disabled.
+fn entries(cx: &mut VisualTestContext) -> Vec<(Option<String>, Option<String>, bool)> {
     fn collect(
         node: accesskit_consumer::Node<'_>,
-        entries: &mut Vec<(Option<String>, Option<String>)>,
+        entries: &mut Vec<(Option<String>, Option<String>, bool)>,
     ) {
         if matches!(
             node.role(),
             gpui::accesskit::Role::TextInput | gpui::accesskit::Role::PasswordInput
         ) {
-            entries.push((node.label(), node.value()));
+            entries.push((node.label(), node.value(), node.is_disabled()));
         }
         for child in node.children() {
             collect(child, entries);
         }
     }
+    let (update, _) = cx.update(|_, cx| crate::a11y::snapshot::tree(cx));
+    let tree = accesskit_consumer::Tree::new(update, true);
     let mut entries = Vec::new();
-    collect(state.root(), &mut entries);
+    collect(tree.state().root(), &mut entries);
+    entries
+}
+
+#[gpui::test]
+fn a_form_field_exposes_one_named_entry_with_its_value(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::a11y::snapshot::Recorder::default()));
+    let (_, cx) = field(cx);
     assert_eq!(
-        entries,
-        [(Some("Game Name".to_owned()), Some("Alpha".to_owned()))]
+        entries(cx),
+        [(
+            Some("Game Name".to_owned()),
+            Some("Alpha".to_owned()),
+            false
+        )]
+    );
+}
+
+/// YAN-3235: GPUI Kit's input never marks its node disabled, so a disabled
+/// field must expose a node that is (AT-SPI then drops `enabled`).
+#[gpui::test]
+fn a_disabled_field_exposes_one_disabled_entry_with_its_value(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(crate::a11y::snapshot::Recorder::default()));
+    let (view, cx) = field(cx);
+    view.update(cx, |v, cx| {
+        v.disabled = true;
+        cx.notify();
+    });
+    cx.update(|_, cx| crate::a11y::snapshot::clear(cx));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(
+        entries(cx),
+        [(Some("Game Name".to_owned()), Some("Alpha".to_owned()), true)]
     );
 }
 
