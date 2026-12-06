@@ -1,6 +1,7 @@
 //! `ProfileWriter` tests. `helpers` is the shared harness; each B1 slice
 //! owns its own file.
 
+mod environment;
 mod events;
 mod exchange;
 mod helpers;

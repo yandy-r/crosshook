@@ -24,6 +24,7 @@ const EMPTY_OPTIONS_BY_ID: Record<string, OptimizationEntry> = {};
 const EMPTY_CONFLICT_MATRIX: Record<string, readonly string[]> = {};
 
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
+import { type PersistEnvironment, usePersistEnvironment } from './profile/usePersistEnvironment';
 import {
   type PendingDelete as PendingDeleteType,
   type PersistProfileDraftResult as PersistProfileDraftResultType,
@@ -111,6 +112,8 @@ export interface UseProfileResult {
   /** True while a rename IPC call is in-flight. */
   renaming: boolean;
   persistProfileDraft: PersistProfileDraft;
+  /** Saves only the Environment record (Environment blur autosave), checked against the last persisted record. */
+  persistEnvironment: PersistEnvironment;
   confirmDelete: (name: string) => Promise<void>;
   executeDelete: () => Promise<void>;
   cancelDelete: () => void;
@@ -193,6 +196,8 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   clearAutosaveTimersRef.current = launchAutosave.clearAutosaveTimers;
   enqueueProfileWriteRef.current = launchAutosave.enqueueLaunchProfileWrite;
   flushPendingLaunchSectionSavesRef.current = launchAutosave.flushPendingLaunchSectionSaves;
+
+  const persistEnvironment = usePersistEnvironment({ enqueueProfileWrite, setError: crud.setError });
 
   const history = useProfileHistory({ loadProfile: crud.loadProfile });
 
@@ -279,6 +284,7 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
     duplicateProfile: crud.duplicateProfile,
     renameProfile: crud.renameProfile,
     persistProfileDraft: crud.persistProfileDraft,
+    persistEnvironment,
     confirmDelete: crud.confirmDelete,
     executeDelete: crud.executeDelete,
     cancelDelete: crud.cancelDelete,

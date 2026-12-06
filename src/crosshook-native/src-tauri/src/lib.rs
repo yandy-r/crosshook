@@ -142,6 +142,7 @@ pub fn run() {
             commands::profile::profile_save,
             commands::profile::profile_save_launch_optimizations,
             commands::profile::profile_save_command_arguments,
+            commands::profile::profile_save_environment,
             commands::profile::profile_save_mangohud_config,
             commands::profile::profile_save_gamescope_config,
             commands::profile::profile_save_trainer_gamescope_config,

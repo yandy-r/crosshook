@@ -457,3 +457,12 @@ export function isCollectionDefaultsEmpty(d: CollectionDefaults | null | undefin
     d.mangohud === undefined
   );
 }
+
+/**
+ * Result of `profile_save_environment` (Classic's Environment blur autosave).
+ * `conflict` means the stored Environment record no longer matched the one the
+ * editor last saw, so nothing was written; `custom_env_vars` is the stored record.
+ */
+export type EnvironmentSaveResult =
+  | { status: 'saved'; custom_env_vars: Record<string, string> }
+  | { status: 'conflict'; custom_env_vars: Record<string, string> };

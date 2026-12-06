@@ -179,7 +179,7 @@ export function useLaunchSubTabsProps({
     hasSavedSelectedProfile,
     profile,
     profileName,
-    persistProfileDraft: profileState.persistProfileDraft,
+    persistEnvironment: profileState.persistEnvironment,
   });
 
   // ---------------------------------------------------------------------------

@@ -17,6 +17,7 @@ import { useHeroProfilesAutosave } from '@/components/library/profiles/useHeroPr
 import { useHeroTrainerAutosave } from '@/components/library/trainer/useHeroTrainerAutosave';
 import { launchOptimizationsAutosaveDelayMs } from '@/hooks/profile/constants';
 import { useLaunchEnvironmentAutosave } from '@/hooks/profile/useLaunchEnvironmentAutosave';
+import { usePersistEnvironment } from '@/hooks/profile/usePersistEnvironment';
 import { useProfileCrud } from '@/hooks/profile/useProfileCrud';
 import { useProfileLaunchAutosave } from '@/hooks/profile/useProfileLaunchAutosave';
 import {
@@ -109,6 +110,12 @@ const SECTION_COMMANDS: Record<string, { kind: SectionKind; readRev: (args: Reco
 
 function summarizeSave(command: string, args: Record<string, unknown> = {}): RecordedSave {
   const profile_name = String(args.name ?? '');
+  if (command === 'profile_save_environment') {
+    // The backend writes the whole profile (merged under the writer lock), so
+    // this stays a full-profile write in the parity contract.
+    const revision = JSON.stringify(args.customEnvVars);
+    return { at_ms: nowMs(), target: 'full_profile', section_kind: null, profile_name, revision };
+  }
   if (command === 'profile_save') {
     const data = args.data as GameProfile;
     let revision = data.steam.app_id || 'saved';
@@ -133,6 +140,14 @@ vi.mock('@/lib/ipc', () => ({
       recordedSaves.push(summarizeSave(name, args));
       if (saveGate) await saveGate.promise;
       disk.set(args?.name as string, structuredClone(args?.data as GameProfile));
+    } else if (name === 'profile_save_environment') {
+      recordedSaves.push(summarizeSave(name, args));
+      if (saveGate) await saveGate.promise;
+      const stored = disk.get(args?.name as string);
+      const customEnvVars = { ...(args?.customEnvVars as Record<string, string>) };
+      if (stored)
+        disk.set(args?.name as string, { ...stored, launch: { ...stored.launch, custom_env_vars: customEnvVars } });
+      return { status: 'saved', custom_env_vars: customEnvVars };
     } else if (name in SECTION_COMMANDS) {
       recordedSaves.push(summarizeSave(name, args));
     }
@@ -200,7 +215,13 @@ function useFullHarness(draftNameOverride?: string) {
     profileName: draftName,
     persistProfileDraft: crud.persistProfileDraft,
   };
-  const envAutosave = useLaunchEnvironmentAutosave(common);
+  const persistEnvironment = usePersistEnvironment({ setError: crud.setError });
+  const envAutosave = useLaunchEnvironmentAutosave({
+    hasSavedSelectedProfile: common.hasSavedSelectedProfile,
+    profile: common.profile,
+    profileName: common.profileName,
+    persistEnvironment,
+  });
   const hooksAutosave = useHeroLaunchHooksAutosave(common);
   const trainerAutosave = useHeroTrainerAutosave(common);
   return { crud, heroAutosave, launchAutosave, envAutosave, hooksAutosave, trainerAutosave };
