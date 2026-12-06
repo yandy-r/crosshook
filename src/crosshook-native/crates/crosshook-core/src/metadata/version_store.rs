@@ -76,7 +76,7 @@ pub fn record_trainer_version(
                     human_game_ver, status
              FROM version_snapshots
              WHERE profile_id = ?1
-             ORDER BY checked_at DESC
+             ORDER BY checked_at DESC, id DESC
              LIMIT 1
          ) AS latest",
         params![
@@ -106,7 +106,7 @@ fn prune_and_commit(
            AND id NOT IN (
                SELECT id FROM version_snapshots
                WHERE profile_id = ?1
-               ORDER BY checked_at DESC
+               ORDER BY checked_at DESC, id DESC
                LIMIT ?2
            )",
         params![profile_id, MAX_VERSION_SNAPSHOTS_PER_PROFILE as i64],
@@ -134,7 +134,7 @@ pub fn lookup_latest_version_snapshot(
                     trainer_file_hash, human_game_ver, status, checked_at
              FROM version_snapshots
              WHERE profile_id = ?1
-             ORDER BY checked_at DESC
+             ORDER BY checked_at DESC, id DESC
              LIMIT 1",
         )
         .map_err(|source| MetadataStoreError::Database {
@@ -214,7 +214,7 @@ pub fn acknowledge_version_change(
          WHERE id = (
              SELECT id FROM version_snapshots
              WHERE profile_id = ?1
-             ORDER BY checked_at DESC
+             ORDER BY checked_at DESC, id DESC
              LIMIT 1
          )",
         params![profile_id],

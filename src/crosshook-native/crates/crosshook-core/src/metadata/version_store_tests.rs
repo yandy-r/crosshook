@@ -296,3 +296,36 @@ fn test_record_trainer_version_copies_the_newest_snapshot() {
         "the newest status, not a stale one"
     );
 }
+
+#[test]
+fn test_latest_snapshot_breaks_checked_at_ties_by_insert_order() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    {
+        let conn = connection(&store);
+        insert_test_profile_row(&conn, "tie-profile");
+        for (build, status) in [("1", "matched"), ("2", "game_updated")] {
+            conn.execute(
+                "INSERT INTO version_snapshots
+                     (profile_id, steam_app_id, steam_build_id, status, checked_at)
+                 VALUES ('tie-profile', '70', ?1, ?2, '2024-01-01T00:00:00+00:00')",
+                params![build, status],
+            )
+            .unwrap();
+        }
+    }
+
+    let latest = store
+        .lookup_latest_version_snapshot("tie-profile")
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest.steam_build_id.as_deref(), Some("2"));
+
+    store.record_trainer_version("tie-profile", "1.1").unwrap();
+    let row = store
+        .lookup_latest_version_snapshot("tie-profile")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.trainer_version.as_deref(), Some("1.1"));
+    assert_eq!(row.steam_build_id.as_deref(), Some("2"));
+    assert_eq!(row.status, "game_updated");
+}
