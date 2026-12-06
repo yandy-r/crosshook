@@ -11,7 +11,7 @@ use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::form::Suggestions;
 use crate::ime::guard_composition;
 use crate::theme::styles::{self, ButtonSize, ButtonVariant};
-use crate::theme::Theme;
+use crate::theme::{ColorToken, Theme};
 
 /// A Kit text input as a focus-layer text field.
 pub(in crate::form) struct TextCell<'a> {
@@ -33,7 +33,7 @@ pub(in crate::form) struct TextCell<'a> {
 impl TextCell<'_> {
     /// Draws the input in the theme's input box (danger border when invalid, accent when
     /// focused), offers `suggestions` under it unless it is disabled, and registers it with
-    /// `layer` under its own Kit focus handle.
+    /// `layer` under its own Kit focus handle. A disabled field draws [`Self::build_disabled`].
     pub fn build(
         self,
         theme: &Theme,
@@ -41,6 +41,9 @@ impl TextCell<'_> {
         window: &Window,
         cx: &mut App,
     ) -> AnyElement {
+        if self.disabled {
+            return self.build_disabled(theme, layer, window, cx);
+        }
         let style = styles::input(theme);
         let handle = self.input.read(cx).focus_handle(cx);
         let border = if self.invalid {
@@ -81,7 +84,6 @@ impl TextCell<'_> {
                 &self.id,
                 &self.label,
                 value,
-                self.disabled,
                 handle.contains_focused(window, cx),
                 cx,
             );
@@ -97,6 +99,59 @@ impl TextCell<'_> {
         .handle(handle)
         .disabled(self.disabled)
         .build(layer, window, cx)
+    }
+}
+
+impl TextCell<'_> {
+    /// A disabled field: its text, dimmed in the input box, under one text-entry node that is
+    /// marked disabled. GPUI Kit's input never marks its own node disabled, so a screen reader
+    /// would read it as editable (YAN-3235); Kit's input is not drawn while disabled. A secret
+    /// or masked value is drawn as bullets and its node carries no value.
+    fn build_disabled(
+        self,
+        theme: &Theme,
+        layer: &mut FocusLayer,
+        window: &Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let input = self.input.read(cx);
+        let masked = self.secret || input.presentation().is_masked();
+        let value = input.value().to_string();
+        let shown = if masked {
+            "•".repeat(value.chars().count())
+        } else {
+            value.clone()
+        };
+        let style = styles::input(theme);
+        let border = if self.invalid {
+            style.border_invalid
+        } else {
+            style.border
+        };
+        // Kit's medium input: a 10 px inset and small text, dimmed while disabled.
+        let text = div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .px(gpui::px(10.))
+            .text_sm()
+            .text_color(theme.color(ColorToken::TextSubtle))
+            .child(shown);
+        let face = style
+            .apply(div())
+            .border_color(border)
+            .flex()
+            .items_center()
+            .child(text);
+        let mut a11y = A11y::new(Role::TextInput, self.label);
+        if !masked {
+            a11y = a11y.value(value);
+        }
+        Focusable::new(self.id, self.zone, a11y, face)
+            .layer(self.layer)
+            .disabled(true)
+            .build(layer, window, cx)
     }
 }
 
