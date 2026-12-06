@@ -22,12 +22,17 @@ fn optimization(id: &str) -> OptimizationEntry {
     }
 }
 
+pub(super) fn fake_options() -> subtab_tests::Fake {
+    let fake = subtab_tests::Fake::default();
+    fake.0.borrow_mut().optimization_catalog = Some(vec![optimization("hud"), optimization("hdr")]);
+    fake
+}
+
 /// The hero shell with the launch options sub-tabs over `fake`.
 pub(super) fn open_with_options(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, subtab_tests::Fake) {
-    let fake = subtab_tests::Fake::default();
-    fake.0.borrow_mut().optimization_catalog = Some(vec![optimization("hud"), optimization("hdr")]);
+    let fake = fake_options();
     let (mut host, _harness) = shell_host();
     if let Some(hero) = host.hero.as_mut() {
         hero.launch_options = Some(subtab_tests::host(&fake));

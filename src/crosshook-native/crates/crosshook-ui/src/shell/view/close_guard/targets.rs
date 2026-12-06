@@ -57,6 +57,13 @@ impl Targets {
             || self.editor_pending(cx)
     }
 
+    /// Whether typed rows need correction before they can be saved.
+    pub(super) fn blocked(&self, cx: &App) -> bool {
+        self.options
+            .as_ref()
+            .is_some_and(|options| options.read(cx).has_invalid_row_edits(cx))
+    }
+
     /// Whether a conflict with the file on disk waits for the user.
     pub(super) fn conflict(&self, cx: &App) -> bool {
         self.options
@@ -102,24 +109,35 @@ impl Targets {
     /// deferred: a settle can answer at once, inside an update.
     pub(super) fn settle_then(
         self: &Rc<Self>,
+        current: impl Fn() -> bool + 'static,
         then: impl FnOnce(bool, &mut App) + 'static,
         cx: &mut App,
     ) {
-        let targets = self.clone();
+        // A pending write can outlive the close attempt. Its waiter should
+        // neither keep the other editors alive nor start another settle.
+        let targets = Rc::downgrade(self);
         self.settle_options(
             Box::new(move |options_ok, cx| {
-                let after = targets.clone();
+                let Some(targets) = targets.upgrade().filter(|_| current()) else {
+                    return;
+                };
+                let next = Rc::downgrade(&targets);
                 targets.settle_trainer(
                     Box::new(move |trainer_ok, cx| {
-                        let last = after.clone();
-                        after.settle_editor(
+                        let Some(targets) = next.upgrade().filter(|_| current()) else {
+                            return;
+                        };
+                        let next = Rc::downgrade(&targets);
+                        targets.settle_editor(
                             Box::new(move |editor_ok, cx| {
-                                let ok = options_ok && trainer_ok && editor_ok;
-                                if !ok {
-                                    then(false, cx);
+                                let Some(targets) = next.upgrade().filter(|_| current()) else {
                                     return;
+                                };
+                                if options_ok && trainer_ok && editor_ok {
+                                    targets.settle_options(Box::new(then), cx);
+                                } else {
+                                    then(false, cx);
                                 }
-                                last.settle_options(Box::new(then), cx);
                             }),
                             cx,
                         );
@@ -198,10 +216,13 @@ impl Targets {
         }
     }
 
-    /// Drops the profile editor's pending edits and waits for its running
-    /// writes, then runs `then`. The launch options and the Trainer tab need
-    /// nothing: no write starts once the window is gone.
+    /// Drops queued edits in every editor before waiting for the profile
+    /// editor's running write.
     pub(super) fn discard_then(&self, then: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+        if let Some(options) = &self.options {
+            options.update(cx, LaunchSubTabs::discard_for_close);
+        }
+        self.trainer.update(cx, TrainerTab::discard_for_close);
         match &self.editor {
             Some(editor) => editor.update(cx, |editor, cx| {
                 editor.discard_autosave_then(cx, move |_, cx| then(cx));

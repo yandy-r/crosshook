@@ -17,7 +17,34 @@ struct Backend {
 }
 
 #[derive(Clone, Default)]
-struct Fake(Rc<RefCell<Backend>>);
+pub(crate) struct Fake(Rc<RefCell<Backend>>);
+
+#[cfg(feature = "test-support")]
+impl Fake {
+    pub(crate) fn set_fail(&self, fail: bool) {
+        self.0.borrow_mut().fail = fail;
+    }
+
+    pub(crate) fn attempts(&self) -> usize {
+        self.0.borrow().attempts
+    }
+
+    pub(crate) fn last_saved_path(&self) -> Option<String> {
+        self.0
+            .borrow()
+            .saves
+            .last()
+            .map(|(_, draft)| draft.trainer_path.clone())
+    }
+}
+
+#[cfg(feature = "test-support")]
+pub(crate) fn edit_path(tab: &gpui::Entity<TrainerTab>, path: &str, cx: &mut TestAppContext) {
+    tab.update(cx, |tab, cx| {
+        tab.draft.as_mut().expect("loaded Trainer tab").trainer_path = path.into();
+        tab.edited(cx);
+    });
+}
 
 impl TrainerPort for Fake {
     fn load(&self, _name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>> {

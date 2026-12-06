@@ -321,8 +321,9 @@ impl EnvironmentTab {
     }
 
     /// Clears the tab at once (see [`Self::clear`]).
-    fn clear_now(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn clear_now(&mut self, cx: &mut Context<Self>) {
         self.pending_clear = false;
+        self.pending_switch = None;
         self.section_discard(cx);
         self.load_generation += 1;
         self.profile = None;
@@ -406,6 +407,21 @@ impl EnvironmentTab {
         }
         self.reload_answers_machine = false;
         self.begin_load(cx);
+    }
+
+    /// Whether a local edit is blocked by row validation. A blank placeholder
+    /// and an unchanged legacy record don't count as local edits.
+    pub(super) fn has_invalid_row_edits(&self) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            draft.has_errors()
+                && (self.has_unreported_edits()
+                    || draft
+                        .rows
+                        .iter()
+                        .filter(|row| !classic_trim(&row.key).is_empty() || !row.value.is_empty())
+                        .count()
+                        > self.pending.as_ref().map_or(0, EnvVarRecord::len))
+        })
     }
 
     /// Whether the draft holds typed edits not yet reported to the autosave.

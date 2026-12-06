@@ -220,7 +220,7 @@ pub(super) type AttachFn = fn(&mut ProfileWorkspaceView, &mut gpui::Context<Prof
 pub(super) fn open_editor_with(
     cx: &mut TestAppContext,
     attach: AttachFn,
-    configure: fn(&mut ShellHost),
+    configure: impl FnOnce(&mut ShellHost),
 ) -> (
     Entity<Shell>,
     Entity<ProfileEditorView>,
