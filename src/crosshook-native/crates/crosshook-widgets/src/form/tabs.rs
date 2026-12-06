@@ -93,8 +93,9 @@ type OnSelect<K> = Rc<dyn Fn(&K, &mut Window, &mut App)>;
 ///
 /// The strip becomes its own scroll container. Horizontal scrolling (shift+wheel, which gpui
 /// turns into a horizontal delta on X11 and Wayland, or a touchpad) scrolls it; a plain
-/// vertical wheel is left to the page around it, as a browser does, and a horizontal scroll the
-/// strip takes does not also reach the page (which would turn it into a vertical scroll).
+/// vertical wheel is left to the page around it, as a browser does, and a horizontal scroll over
+/// it never reaches the page (which would turn it into a vertical scroll), not even at either
+/// end of the strip.
 ///
 /// Whenever the focused tab, the selection, the tab count, the window width or the UI scale
 /// changes, the focused tab (else the selected one) is scrolled into view. A frame where none
@@ -139,19 +140,18 @@ impl TabScroll {
         self.seen_x.set(None);
     }
 
-    /// Whether the strip itself scrolled sideways on a wheel event. Runs after the strip's own
-    /// scroll listener; the delta gpui applied went through its axis lock, so this compares
-    /// offsets, and falls back to the raw delta only right after a reveal.
+    /// Whether a wheel event over a strip that can scroll is the strip's: it moved the strip, or
+    /// it is a sideways scroll. A sideways scroll at either end of the strip moves nothing but
+    /// is still kept from the page, which would turn it into a vertical scroll. Runs after the
+    /// strip's own scroll listener; the delta gpui applied went through its axis lock, so this
+    /// also compares offsets.
     fn took_scroll(&self, delta: gpui::Point<Pixels>) -> bool {
         let now = self.handle.offset().x;
         let previous = self.seen_x.replace(Some(now));
         if delta.x == Pixels::ZERO || self.handle.max_offset().x <= Pixels::ZERO {
             return false;
         }
-        match previous {
-            Some(previous) => previous != now,
-            None => delta.x.abs() > delta.y.abs(),
-        }
+        previous.is_some_and(|previous| previous != now) || delta.x.abs() > delta.y.abs()
     }
 }
 

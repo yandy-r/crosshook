@@ -218,3 +218,22 @@ fn shrinking_the_window_reveals_the_focused_tab(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_visible(cx, 5);
 }
+
+#[gpui::test]
+fn shift_wheel_at_either_end_of_the_strip_does_not_scroll_the_page(cx: &mut TestAppContext) {
+    let (view, cx) = open_strip(cx);
+    let page_wheels = view.read_with(cx, |v, _| v.page_wheels.clone());
+    // At the start, a shift+wheel toward the start has nowhere to go.
+    wheel(cx, (60.0, 0.0));
+    assert_eq!(offset(&view, cx), 0.0);
+    assert_eq!(page_wheels.get(), 0, "the page never saw it at the start");
+    // Scroll to the end, then keep going.
+    wheel(cx, (-1000.0, 0.0));
+    let end = offset(&view, cx);
+    assert!(end < 0.0, "the strip reached its end");
+    for _ in 0..3 {
+        wheel(cx, (-60.0, 0.0));
+    }
+    assert_eq!(offset(&view, cx), end, "the strip stays at its end");
+    assert_eq!(page_wheels.get(), 0, "the page never saw it at the end");
+}
