@@ -7,7 +7,9 @@
 //!
 //! - **Conflict.** Keep my changes (writes them over the newer file),
 //!   Reload from disk (drops them for the file) or Discard and close.
-//! - **Failed write.** Retry or Discard and close. A write that cannot run
+//! - **Failed write.** Retry or Discard and close. This includes a write a
+//!   record tab (Optimizations, MangoHud, Gamescope) rolled back: its draft
+//!   shows the file again and only its chip's Retry holds the edit. A write that cannot run
 //!   now (nothing failed to retry, such as a draft the autosave gates)
 //!   offers only Discard and close.
 //! - **Stay open** (the first focus, and Escape) keeps the window and the
@@ -82,7 +84,10 @@ impl Close {
                 if ok && close.targets.dirty(cx) {
                     // An edit landed while a later editor settled: write it too.
                     close.attempt(cx);
-                } else if ok {
+                } else if ok && !close.targets.failed(cx) {
+                    // A failed write a record tab rolled back settles as written
+                    // (its draft shows the file again) while its chip's Retry still
+                    // holds the edit: that one asks too.
                     close.finish(cx);
                 } else {
                     close.ask(cx);
