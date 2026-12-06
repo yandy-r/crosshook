@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultProfile, type GameProfile } from '@/types/profile';
 import { useLaunchEnvironmentAutosave } from '../useLaunchEnvironmentAutosave';
-import type { PersistEnvironmentResult } from '../usePersistEnvironment';
+import type { PersistEnvironmentResult, SavedEnvironment } from '../usePersistEnvironment';
 
 type EnvRecord = Readonly<Record<string, string>>;
 
@@ -16,6 +16,7 @@ interface HookProps {
   hasSavedSelectedProfile: boolean;
   profile: GameProfile;
   profileName: string;
+  savedEnvironment?: SavedEnvironment;
 }
 
 function deferred() {
@@ -38,6 +39,7 @@ describe('useLaunchEnvironmentAutosave', () => {
           profile: props.profile,
           profileName: props.profileName,
           persistEnvironment,
+          savedEnvironment: props.savedEnvironment,
         }),
       { initialProps }
     );
@@ -220,5 +222,37 @@ describe('useLaunchEnvironmentAutosave', () => {
     await advancePastDebounce();
 
     expect(persistEnvironment).not.toHaveBeenCalled();
+  });
+
+  it('checks the next persist against the record the editor reloaded or manually saved', async () => {
+    const props = {
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({}),
+      profileName: 'Test Profile',
+      savedEnvironment: { customEnvVars: {} },
+    };
+    const { result, rerender } = renderAutosaveHook(props);
+
+    // A manual save (or reload) of the same profile stored a new record.
+    rerender({ ...props, profile: buildProfile({ SAVED: '1' }), savedEnvironment: { customEnvVars: { SAVED: '1' } } });
+    blur(result, { SAVED: '1', FOO: '1' });
+    await advancePastDebounce();
+
+    expect(persistEnvironment.mock.calls[0][2]).toEqual({ SAVED: '1' });
+  });
+
+  it('checks the next persist against a record written elsewhere in this editor', async () => {
+    const { result } = renderAutosaveHook({
+      hasSavedSelectedProfile: true,
+      profile: buildProfile({}),
+      profileName: 'Test Profile',
+    });
+
+    // e.g. a ProtonDB accept rewrote the stored profile.
+    act(() => result.current.markEnvironmentSaved({ DXVK_ASYNC: '1' }));
+    blur(result, { DXVK_ASYNC: '1', FOO: '1' });
+    await advancePastDebounce();
+
+    expect(persistEnvironment.mock.calls[0][2]).toEqual({ DXVK_ASYNC: '1' });
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { GameProfile } from '../../types/profile';
 import { envVarSignature } from '../../utils/envVarSignature';
-import type { PersistEnvironment } from './usePersistEnvironment';
+import type { PersistEnvironment, SavedEnvironment } from './usePersistEnvironment';
 
 interface UseLaunchEnvironmentAutosaveOptions {
   hasSavedSelectedProfile: boolean;
@@ -9,6 +9,11 @@ interface UseLaunchEnvironmentAutosaveOptions {
   profileName: string;
   /** Saves only the Environment record, checked against the last persisted one. */
   persistEnvironment: PersistEnvironment;
+  /**
+   * The stored record whenever the editor loads, reloads or manually saves the
+   * profile; each new object becomes the expected record of the next persist.
+   */
+  savedEnvironment?: SavedEnvironment;
 }
 
 interface LaunchEnvironmentAutosave {
@@ -17,6 +22,8 @@ interface LaunchEnvironmentAutosave {
     row: Readonly<{ key: string; value: string }>,
     nextEnvVars: Readonly<Record<string, string>>
   ) => void;
+  /** Records a write of the Environment record made elsewhere in this editor (e.g. a ProtonDB accept). */
+  markEnvironmentSaved: (customEnvVars: Readonly<Record<string, string>>) => void;
 }
 
 export function useLaunchEnvironmentAutosave({
@@ -24,6 +31,7 @@ export function useLaunchEnvironmentAutosave({
   profile,
   profileName,
   persistEnvironment,
+  savedEnvironment,
 }: UseLaunchEnvironmentAutosaveOptions): LaunchEnvironmentAutosave {
   const environmentAutosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistEnvironmentRef = useRef(persistEnvironment);
@@ -63,6 +71,19 @@ export function useLaunchEnvironmentAutosave({
     lastPersistedEnvRef.current = { ...latestProfileRef.current.launch.custom_env_vars };
     persistRequestSeqRef.current += 1;
   }, [profileName]);
+
+  // The editor learned the stored record (load, reload, manual save): check
+  // the next persist against it. Declared after the profile-switch seed so
+  // the stored record wins when both change together.
+  useEffect(() => {
+    if (savedEnvironment) {
+      lastPersistedEnvRef.current = { ...savedEnvironment.customEnvVars };
+    }
+  }, [savedEnvironment]);
+
+  const markEnvironmentSaved = useCallback((customEnvVars: Readonly<Record<string, string>>) => {
+    lastPersistedEnvRef.current = { ...customEnvVars };
+  }, []);
 
   // Clear timer on unmount
   useEffect(() => {
@@ -124,5 +145,5 @@ export function useLaunchEnvironmentAutosave({
     [hasSavedSelectedProfile]
   );
 
-  return { handleEnvironmentBlurAutoSave };
+  return { handleEnvironmentBlurAutoSave, markEnvironmentSaved };
 }

@@ -7,6 +7,9 @@ import type { EnqueueProfileWrite } from './useProfileCrud';
 export const ENVIRONMENT_CONFLICT_MESSAGE =
   'Environment variables were changed elsewhere, so this edit was not saved. Reload the profile to see the latest values.';
 
+/** The stored Environment record as the editor last loaded or saved it. */
+export type SavedEnvironment = Readonly<{ customEnvVars: Readonly<Record<string, string>> }>;
+
 export type PersistEnvironmentResult =
   | { ok: true; customEnvVars: Record<string, string> }
   | { ok: false; conflict: boolean; error: string };

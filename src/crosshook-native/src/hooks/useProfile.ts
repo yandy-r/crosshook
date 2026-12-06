@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeEvent } from '@/lib/events';
 import { parseProfilesChanged } from '@/lib/profileEvents';
 import type {
@@ -24,7 +24,7 @@ const EMPTY_OPTIONS_BY_ID: Record<string, OptimizationEntry> = {};
 const EMPTY_CONFLICT_MATRIX: Record<string, readonly string[]> = {};
 
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
-import { type PersistEnvironment, usePersistEnvironment } from './profile/usePersistEnvironment';
+import { type PersistEnvironment, type SavedEnvironment, usePersistEnvironment } from './profile/usePersistEnvironment';
 import {
   type PendingDelete as PendingDeleteType,
   type PersistProfileDraftResult as PersistProfileDraftResultType,
@@ -114,6 +114,8 @@ export interface UseProfileResult {
   persistProfileDraft: PersistProfileDraft;
   /** Saves only the Environment record (Environment blur autosave), checked against the last persisted record. */
   persistEnvironment: PersistEnvironment;
+  /** The stored Environment record as last loaded or saved by this editor (runtime-only). */
+  savedEnvironment: SavedEnvironment;
   confirmDelete: (name: string) => Promise<void>;
   executeDelete: () => Promise<void>;
   cancelDelete: () => void;
@@ -156,10 +158,14 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
   // Stable wrappers that call through refs. useCallback with [] ensures these never
   // change identity across renders — inline arrows would cause loadProfile to recreate
   // on every render cycle, leading to an infinite setState loop via InspectorSelectionContext.
-  const setLastSavedProfileSnapshot = useCallback(
-    (nextProfile: GameProfile) => setLastSavedProfileSnapshotRef.current(nextProfile),
-    []
-  );
+  // The stored Environment record as the editor last loaded or saved it. A new
+  // object on every snapshot, so the Environment autosave re-reads its
+  // expected record even when the values did not change.
+  const [savedEnvironment, setSavedEnvironment] = useState<SavedEnvironment>(() => ({ customEnvVars: {} }));
+  const setLastSavedProfileSnapshot = useCallback((nextProfile: GameProfile) => {
+    setLastSavedProfileSnapshotRef.current(nextProfile);
+    setSavedEnvironment({ customEnvVars: { ...nextProfile.launch.custom_env_vars } });
+  }, []);
   const clearAutosaveTimers = useCallback(() => clearAutosaveTimersRef.current(), []);
   const enqueueProfileWrite = useCallback(<T>(fn: () => Promise<T>): Promise<T> => {
     const enqueue = enqueueProfileWriteRef.current;
@@ -285,6 +291,7 @@ export function useProfile(options: UseProfileOptions = {}): UseProfileResult {
     renameProfile: crud.renameProfile,
     persistProfileDraft: crud.persistProfileDraft,
     persistEnvironment,
+    savedEnvironment,
     confirmDelete: crud.confirmDelete,
     executeDelete: crud.executeDelete,
     cancelDelete: crud.cancelDelete,

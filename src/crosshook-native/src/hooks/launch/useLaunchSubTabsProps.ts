@@ -117,6 +117,18 @@ export function useLaunchSubTabsProps({
     profileState.commandArgumentsAutoSaveStatus,
   ].some((status) => status.tone === 'saving');
 
+  // ---------------------------------------------------------------------------
+  // Environment autosave (400 ms blur debounce)
+  // ---------------------------------------------------------------------------
+
+  const { handleEnvironmentBlurAutoSave, markEnvironmentSaved } = useLaunchEnvironmentAutosave({
+    hasSavedSelectedProfile,
+    profile,
+    profileName,
+    persistEnvironment: profileState.persistEnvironment,
+    savedEnvironment: profileState.savedEnvironment,
+  });
+
   const handleAcceptSuggestion = useCallback(
     async (acceptance: SuggestionAcceptance): Promise<void> => {
       // Accepting loads and rewrites the profile on disk. A debounced section
@@ -141,6 +153,9 @@ export function useLaunchSubTabsProps({
       if (selectedProfileRef.current !== requestedProfile) {
         return;
       }
+      // The accept rewrote the stored profile; the next Environment autosave
+      // is checked against its record, not the one loaded before the accept.
+      markEnvironmentSaved(result.updatedProfile.launch.custom_env_vars);
       // Merge only the accepted fields into the live draft instead of
       // reloading the profile from disk: a reload would replace edits made
       // while the accept or the reload was in flight. `updateLaunchSetting`
@@ -151,6 +166,7 @@ export function useLaunchSubTabsProps({
     [
       sectionAutosavePending,
       suggestions.acceptSuggestion,
+      markEnvironmentSaved,
       profileState.dirty,
       profileState.persistProfileDraft,
       profileState.profile,
@@ -169,17 +185,6 @@ export function useLaunchSubTabsProps({
     catalog: profileState.catalog,
     onUpdateProfile: profileState.updateProfile,
     onAcceptSuggestion: handleAcceptSuggestion,
-  });
-
-  // ---------------------------------------------------------------------------
-  // Environment autosave (400 ms blur debounce)
-  // ---------------------------------------------------------------------------
-
-  const { handleEnvironmentBlurAutoSave } = useLaunchEnvironmentAutosave({
-    hasSavedSelectedProfile,
-    profile,
-    profileName,
-    persistEnvironment: profileState.persistEnvironment,
   });
 
   // ---------------------------------------------------------------------------
