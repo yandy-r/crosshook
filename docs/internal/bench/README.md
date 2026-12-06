@@ -45,7 +45,7 @@ Materialize canonical fixtures into an isolated launcher root with:
 -- materialize --from canonical --root isolated
 ```
 
-Canonical tree includes `DIR/config/crosshook/profiles` and settings, `DIR/data/crosshook/metadata.db`, cache/images portraits, `DIR/logs/launch-50k.log`, and a manifest. Portable paths use `@CROSSHOOK_BENCH_ROOT@`. Same-seed canonical contents must compare equal; materialized paths intentionally depend on root. Seeded timestamps/UUIDs are normalized through public SQL API in the example; production schema and user data remain unchanged. Cover fixture is one generated 600×900 JPEG copied 500 times (identical-pixel limitation).
+Canonical tree includes `DIR/config/crosshook/profiles` and settings, `DIR/data/crosshook/metadata.db`, cache/images art, `DIR/logs/launch-50k.log`, and a manifest. Each profile has fresh `portrait` and `cover` cache rows that point to its seeded file, so native Library grid/list and Hero lookups resolve locally before the download path. Portable paths use `@CROSSHOOK_BENCH_ROOT@`. Same-seed canonical contents must compare equal; materialized paths intentionally depend on root. Seeded timestamps/UUIDs are normalized through public SQL API in the example; production schema and user data remain unchanged. The art fixture is one generated 600×900 JPEG copied 500 times and reused for both row types (identical-pixel and aspect-ratio limitation).
 
 Fixtures and test state are runtime-only artifacts in isolated roots. No TOML user settings or SQLite user metadata changes are permitted. No real game/trainer launch. Production behavior is untouched unless `CROSSHOOK_BENCH=1`; when unset, benchmark instrumentation does one no-op IPC call.
 

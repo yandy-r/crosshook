@@ -76,7 +76,9 @@ E2 (Steam Deck LCD, then OLED when available):
 
 To assemble a checkpoint from captures already on disk, use `--from-results DIR` in place of the capture flags. `DIR` holds:
 
-- `native/results.json`: the `run-headless.sh --display host` output.
+- `native/results.json`: the `run-headless.sh --display host` output. Each successful
+  attempt records the selected adapter (`name`, `backend`, `driver`) and two idle
+  process-tree memory breakdowns alongside the existing G3 PSS samples.
 - `classic/G2.csv` and `classic/G3.csv` (optional): `run.sh` CSV-mode outputs.
 - `size/G10.csv` (optional): `run.sh --metric G10`.
 - `native-input/` (optional): the native input collectors' results, `G4.csv`, `G4-pacing.csv`, `G6.csv` and `G5-gamepad.csv`, or `<name>.error` holding the error code of a capture that failed (`G4`, `G6`, `gamepad`).
@@ -87,8 +89,11 @@ To assemble a checkpoint from captures already on disk, use `--from-results DIR`
 `docs/internal/perf/checkpoints/<tag>/<env>.json` and `<env>.md`. The JSON (`crosshook-hardware-checkpoint/1`) records:
 
 - the host inventory: kernel, compositor, GPUs and drivers, NVIDIA driver, refresh rate;
+- the adapter selected by gpui for the native run: device name, graphics backend and driver;
 - the build hashes;
 - one row per metric: value, target, ratio, required flag, source and status;
+- the informational native G3 composition rows: private anonymous, private file-backed and
+  shared memory. They describe the same sampling window as PSS; only total PSS is gated;
 - the idle samplers: GPU `gpu_busy_percent` and runtime-PM status per card, and battery discharge. `gpu_busy_percent` is whole-device busy (every process and the compositor), not CrossHook's share, and reading it can wake a runtime-suspended device;
 - an overall status: `passed`, `failed` or `incomplete` (a required gate was not measured).
 
@@ -111,6 +116,15 @@ Each collector is described in [`docs/internal/bench/README.md`](../bench/README
 ## Limitations
 
 The native G3 is the start route with the 500-profile fixture, not "after visiting all routes".
+The composition rows use a detailed `/proc/<pid>/smaps` read alongside each of the two G3
+`smaps_rollup` readings. Private anonymous and private file-backed sum
+`Private_Clean + Private_Dirty` by mapping backing. Copy-on-write pages in a file mapping count
+toward that mapping. Shared is the proportional PSS remaining after subtracting both private
+parts. The separate reads can leave a small difference between the sum and the gated PSS.
+If either detailed snapshot is unavailable, all three composition rows are `not_measured`.
+The native runner reads the `window opened` record from the isolated app log at READY.
+A new native capture needs the selected device name to assemble. The backend and driver can
+be `null` if gpui leaves them unknown. Older captures without adapter data still assemble.
 
 The Deck runs, including the gamepad collector on a real Deck, are tracked in [YAN-2493](https://linear.app/itcn/issue/YAN-2493). The virtual gamepad proves the input path from evdev to the presented focus change; a physical controller press adds its own USB or Bluetooth latency, which no checkpoint row measures.
 
