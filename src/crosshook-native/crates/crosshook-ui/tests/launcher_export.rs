@@ -37,10 +37,26 @@ use crosshook_view_model::profile::editor::{LoadState, OpenTarget};
 use crosshook_view_model::profile::launcher_export::{
     Busy, LauncherExportIntent as I, PreviewFile, StatusKind,
 };
-use gpui::accesskit::Role;
+use crosshook_widgets::text::one_line;
+use gpui::accesskit::{Node, NodeId, Role, TreeUpdate};
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 
 const PROFILE: &str = "bench-game-0000";
+
+fn recorded_id(keys: &[(String, NodeId)], key: &str) -> NodeId {
+    keys.iter()
+        .find_map(|(recorded, id)| (recorded == key).then_some(*id))
+        .unwrap_or_else(|| panic!("{key} was not recorded: {keys:?}"))
+}
+
+fn recorded_node<'a>(update: &'a TreeUpdate, keys: &[(String, NodeId)], key: &str) -> &'a Node {
+    let id = recorded_id(keys, key);
+    update
+        .nodes
+        .iter()
+        .find_map(|(node_id, node)| (*node_id == id).then_some(node))
+        .unwrap_or_else(|| panic!("{key} has no AccessKit node"))
+}
 
 /// A save dialog answering from a script.
 #[derive(Default)]
@@ -338,6 +354,52 @@ fn a_native_profile_has_no_launcher_export(cx: &mut TestAppContext) {
     assert!(!h.launchers_dir().exists());
 }
 
+/// Orca on a real display (YAN-3256): gpui exposes no plain text, so every read-only fact in
+/// the export dialog is a Label whose value contains the exact visible label and value.
+#[gpui::test]
+fn the_launcher_export_facts_have_accessible_values(cx: &mut TestAppContext) {
+    assert_launcher_facts(cx, "proton_run");
+}
+
+#[gpui::test]
+fn the_steam_launcher_export_facts_have_accessible_values(cx: &mut TestAppContext) {
+    assert_launcher_facts(cx, "steam_applaunch");
+}
+
+fn assert_launcher_facts(cx: &mut TestAppContext, method: &str) {
+    cx.update(record_accessibility);
+    let h = harness(cx);
+    h.ready(cx, method);
+    h.sim
+        .click(cx, format!("profile-workspace.{LAUNCHER_ACTION}"));
+    h.idle(cx);
+
+    let fact_rows = h.view.read_with(cx, |view, _| {
+        let model = view.launcher_model().expect("launcher model");
+        let context = model.context().expect("export context");
+        let icon = if context.icon_path.trim().is_empty() {
+            "Use the launcher icon field from the current profile".to_owned()
+        } else {
+            context.icon_path.clone()
+        };
+        std::iter::once(("Launcher Icon".to_owned(), icon))
+            .chain(context.facts.iter().cloned())
+            .collect::<Vec<_>>()
+    });
+    let mut vcx = VisualTestContext::from_window(h.sim.window(), cx);
+    let (update, keys) = fresh_a11y_tree(&mut vcx);
+    for (label, value) in fact_rows {
+        let key = format!("launcher.fact.{label}");
+        let node = recorded_node(&update, &keys, &key);
+        assert_eq!(node.role(), Role::Label, "{key}");
+        assert_eq!(
+            node.value(),
+            Some(format!("{label}: {}", one_line(&value, 240)).as_str()),
+            "{key} exposes the exact visible fact"
+        );
+    }
+}
+
 /// Classic: modals.a11y.test.tsx › LauncherPreviewModal accessibility › has no axe violations
 /// when open.
 ///
@@ -368,7 +430,48 @@ fn the_launcher_preview_modal_passes_the_accessibility_audit(cx: &mut TestAppCon
     );
     report.assert_clean();
 
-    let (update, _) = fresh_a11y_tree(&mut vcx);
+    let preview = h
+        .view
+        .read_with(cx, |view, _| {
+            view.launcher_model()
+                .expect("launcher model")
+                .preview()
+                .cloned()
+        })
+        .expect("launcher preview");
+    let (update, keys) = fresh_a11y_tree(&mut vcx);
+
+    for (key, title, contents) in [
+        (
+            "launcher.preview.script",
+            "Launcher Script",
+            &preview.script,
+        ),
+        (
+            "launcher.preview.desktop",
+            "Desktop Entry",
+            &preview.desktop_entry,
+        ),
+    ] {
+        let block = recorded_node(&update, &keys, key);
+        assert_eq!(block.role(), Role::Group, "{key}");
+        assert_eq!(block.label(), Some(title), "{key}");
+        for (index, line) in contents
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| !line.trim().is_empty())
+        {
+            let line_key = format!("{key}.{index}");
+            let node = recorded_node(&update, &keys, &line_key);
+            assert_eq!(node.role(), Role::Label, "{line_key}");
+            assert_eq!(node.value(), Some(line), "{line_key}");
+            assert!(
+                block.children().contains(&recorded_id(&keys, &line_key)),
+                "{line_key} is a direct child of {key}"
+            );
+        }
+    }
+
     let dialogs: Vec<_> = update
         .nodes
         .iter()

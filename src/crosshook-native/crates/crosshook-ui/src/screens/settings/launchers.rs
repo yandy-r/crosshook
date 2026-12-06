@@ -19,7 +19,7 @@ use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::{LengthToken, Theme};
 use gpui::{
-    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    div, AnyElement, App, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -160,9 +160,25 @@ impl SettingsScreen {
         let stale = vm.stale_count();
         let idle = vm.idle();
         let listing = vm.is_listing();
-        let summary = format!(
+        const COUNT_ID: &str = "settings.launchers.count";
+        let summary = SharedString::from(format!(
             "{count} launcher{} on disk",
             if count == 1 { "" } else { "s" }
+        ));
+        let count_line = styles::text(theme, TextRole::Caption)
+            .apply(div())
+            .id(COUNT_ID)
+            .role(gpui::Role::Status)
+            .aria_label(summary.clone())
+            .flex_1()
+            .child(summary);
+        #[cfg(any(test, feature = "test-support"))]
+        crosshook_widgets::a11y::snapshot::record_element(
+            COUNT_ID.to_owned(),
+            None,
+            &count_line,
+            false,
+            cx,
         );
         let refresh_label = if listing { "Refreshing…" } else { "Refresh" };
         let reexporting_all =
@@ -183,12 +199,7 @@ impl SettingsScreen {
             .flex_wrap()
             .items_center()
             .gap(theme.spacing(8.0))
-            .child(
-                styles::text(theme, TextRole::Caption)
-                    .apply(div())
-                    .flex_1()
-                    .child(SharedString::from(summary)),
-            )
+            .child(count_line)
             .child(self.screen_button(
                 REFRESH_ID.to_owned(),
                 refresh_label.to_owned(),
@@ -233,6 +244,13 @@ impl SettingsScreen {
         let vm = &self.launchers_vm;
         let idle = vm.idle();
         let running = vm.busy_on(&launcher.slug);
+        let row_id = format!("settings.launchers.row.{}", launcher.slug);
+        let display_name = one_line(&launcher.display_name, 120);
+        let accessible_name = if display_name.trim().is_empty() {
+            launcher.slug.as_str()
+        } else {
+            &display_name
+        };
         let mut label = div()
             .flex()
             .flex_wrap()
@@ -241,18 +259,24 @@ impl SettingsScreen {
             .child(
                 styles::text(theme, TextRole::Body)
                     .apply(div())
-                    .child(SharedString::from(one_line(&launcher.display_name, 120))),
+                    .child(SharedString::from(display_name.clone())),
             );
         if launcher.is_stale {
-            label = label.child(stale_chip(theme, &launcher.slug));
+            label = label.child(stale_chip(theme, &launcher.slug, &row_id, cx));
         }
-        let paths: Vec<&str> = [
+        let paths = [
             launcher.script.as_deref(),
             launcher.desktop_entry.as_deref(),
         ]
         .into_iter()
         .flatten()
-        .collect();
+        .collect::<Vec<_>>()
+        .join(" | ");
+        let description = if paths.is_empty() {
+            format!("Slug: {}.", launcher.slug)
+        } else {
+            format!("Slug: {}. {paths}", launcher.slug)
+        };
         let info = div()
             .flex()
             .flex_col()
@@ -268,7 +292,7 @@ impl SettingsScreen {
             .child(
                 styles::text(theme, TextRole::Mono)
                     .apply(div())
-                    .child(SharedString::from(paths.join(" | "))),
+                    .child(SharedString::from(paths)),
             );
         let mut actions = div().flex().items_center().gap(theme.spacing(8.0));
         if launcher.is_stale {
@@ -290,14 +314,15 @@ impl SettingsScreen {
             ));
         }
         let slug = launcher.slug.clone();
-        let label = if running == Some(OpKind::Delete) {
-            "Deleting…"
+        let (label, delete_name) = if running == Some(OpKind::Delete) {
+            ("Deleting…", format!("Deleting {accessible_name}…"))
         } else {
-            "Delete"
+            ("Delete", format!("Delete {accessible_name}"))
         };
-        actions = actions.child(self.screen_button(
+        actions = actions.child(self.screen_button_named(
             delete_focus_id(&launcher.slug),
             label.to_owned(),
+            delete_name,
             ButtonVariant::Ghost,
             idle,
             move |view, cx| view.launchers_send(LaunchersIntent::RequestDelete(slug.clone()), cx),
@@ -305,33 +330,48 @@ impl SettingsScreen {
             window,
             cx,
         ));
-        styles::surface(theme, styles::SurfaceKind::Inset)
+        let row = styles::surface(theme, styles::SurfaceKind::Inset)
             .apply(div())
+            .id(SharedString::from(row_id.clone()))
+            .role(gpui::Role::Group)
+            .aria_label(accessible_name.to_owned())
+            .aria_description(description)
             .flex()
             .flex_wrap()
             .items_center()
             .gap(theme.spacing(12.0))
             .p(theme.spacing(8.0))
             .child(info)
-            .child(actions)
-            .into_any_element()
+            .child(actions);
+        #[cfg(any(test, feature = "test-support"))]
+        crosshook_widgets::a11y::snapshot::record_element(row_id, None, &row, false, cx);
+        row.into_any_element()
     }
 }
 
-fn stale_chip(theme: &Theme, slug: &str) -> AnyElement {
-    styles::tone(theme, Tone::Warning)
+fn stale_chip(theme: &Theme, slug: &str, row_id: &str, cx: &App) -> AnyElement {
+    let id = format!("settings.launchers.stale.{slug}");
+    let chip = styles::tone(theme, Tone::Warning)
         .apply(styles::text(theme, TextRole::Caption).apply(div()))
-        .id(SharedString::from(format!(
-            "settings.launchers.stale.{slug}"
-        )))
+        .id(SharedString::from(id.clone()))
         .role(gpui::Role::Status)
         .aria_label("Stale")
         .border(theme.scaled(1.0))
         .rounded(theme.length(LengthToken::RadiusMd))
         .px(theme.spacing(8.0))
         .py(theme.spacing(2.0))
-        .child("Stale")
-        .into_any_element()
+        .child("Stale");
+    #[cfg(any(test, feature = "test-support"))]
+    crosshook_widgets::a11y::snapshot::record_element(
+        id,
+        Some(row_id.to_owned()),
+        &chip,
+        false,
+        cx,
+    );
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = (row_id, cx);
+    chip.into_any_element()
 }
 
 /// The destructive confirm for `request`, naming every launcher by display

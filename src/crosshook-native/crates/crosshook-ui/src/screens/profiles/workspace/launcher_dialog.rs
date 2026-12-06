@@ -25,6 +25,9 @@ use super::launcher::LauncherState;
 use super::ProfileWorkspaceView;
 use crate::screens::profiles::dialogs;
 
+mod read_only;
+use read_only::{fact_row, file_block};
+
 /// Main dialog title.
 pub const TITLE: &str = "Export Launcher";
 /// Focus suffixes of the main dialog's controls.
@@ -164,9 +167,9 @@ fn main_content(
             } else {
                 context.icon_path.clone()
             };
-            body.push(fact_row(&theme, "Launcher Icon", &icon));
+            body.push(fact_row(&theme, "Launcher Icon", &icon, cx));
             for (label, value) in &context.facts {
-                body.push(fact_row(&theme, label, value));
+                body.push(fact_row(&theme, label, value, cx));
             }
         }
     }
@@ -190,9 +193,9 @@ fn main_content(
                             one_line(&result.display_name, 120)
                         ))),
                 )
-                .child(fact_row(&theme, "Script", &result.script))
-                .child(fact_row(&theme, "Desktop entry", &result.desktop_entry))
-                .child(fact_row(&theme, "Slug", &result.slug))
+                .child(fact_row(&theme, "Script", &result.script, cx))
+                .child(fact_row(&theme, "Desktop entry", &result.desktop_entry, cx))
+                .child(fact_row(&theme, "Slug", &result.slug, cx))
                 .into_any_element(),
         );
     }
@@ -338,27 +341,6 @@ fn name_field(
         .into_any_element()
 }
 
-fn fact_row(theme: &Theme, label: &str, value: &str) -> AnyElement {
-    div()
-        .flex()
-        .gap(theme.spacing(12.0))
-        .child(
-            styles::text(theme, TextRole::Caption)
-                .apply(div())
-                .min_w(theme.spacing(160.0))
-                .child(label.to_owned()),
-        )
-        .child(
-            styles::text(theme, TextRole::Body)
-                .apply(div())
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .child(SharedString::from(one_line(value, 240))),
-        )
-        .into_any_element()
-}
-
 fn line(theme: &Theme, tone: Tone, text: &str, id: &'static str) -> AnyElement {
     styles::tone(theme, tone)
         .apply(styles::text(theme, TextRole::Body).apply(div()))
@@ -487,12 +469,14 @@ fn preview_content(
             "Launcher Script",
             "launcher.preview.script",
             &preview.script,
+            cx,
         ),
         file_block(
             &theme,
             "Desktop Entry",
             "launcher.preview.desktop",
             &preview.desktop_entry,
+            cx,
         ),
     ];
     let save_label = |file: PreviewFile, idle_label: &'static str| {
@@ -560,36 +544,6 @@ fn preview_content(
         ),
     ];
     scroll_frame(&theme, title, "launcher.preview.body", body, buttons)
-}
-
-/// A titled, scrollable monospace block holding a generated file.
-fn file_block(theme: &Theme, title: &'static str, id: &'static str, text: &str) -> AnyElement {
-    let lines = text.lines().map(|line| {
-        styles::text(theme, TextRole::Mono)
-            .apply(div())
-            .min_h(theme.spacing(16.0))
-            .child(SharedString::from(line.to_owned()))
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(4.0))
-        .child(
-            styles::text(theme, TextRole::Caption)
-                .apply(div())
-                .child(title),
-        )
-        .child(
-            styles::surface(theme, styles::SurfaceKind::Inset)
-                .apply(div())
-                .id(id)
-                .aria_label(title)
-                .max_h(theme.spacing(160.0))
-                .overflow_y_scroll()
-                .p(theme.spacing(8.0))
-                .children(lines),
-        )
-        .into_any_element()
 }
 
 /// The title, the body in a scroll area of bounded height and the button

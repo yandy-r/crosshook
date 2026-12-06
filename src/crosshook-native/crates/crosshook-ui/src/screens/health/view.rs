@@ -36,7 +36,7 @@ pub fn build(
     let announcement = vm.announcement().map(str::to_owned);
     let fix_failed = view.fix_failed.clone();
     let cards = super::overview::cards(&theme, view, cx);
-    let pills = super::overview::status_pills(&theme, view);
+    let pills = super::overview::status_pills(&theme, view, cx);
 
     let retry = failed.then(|| {
         button(
@@ -143,13 +143,16 @@ pub fn build(
         page = page.child(cached_section(screen, &theme, focus, window, cx));
     }
     if let Some(text) = announcement {
-        page = page.child(
-            div()
-                .id("health.announcement")
-                .debug_selector(|| "health.announcement".to_owned())
-                .role(gpui::Role::Status)
-                .child(text),
-        );
+        const ID: &str = "health.announcement";
+        let line = div()
+            .id(ID)
+            .debug_selector(|| ID.to_owned())
+            .role(gpui::Role::Status)
+            .aria_label(text.clone())
+            .child(text);
+        #[cfg(any(test, feature = "test-support"))]
+        crosshook_widgets::a11y::snapshot::record_element(ID.to_owned(), None, &line, false, cx);
+        page = page.child(line);
     }
     page.into_any_element()
 }
