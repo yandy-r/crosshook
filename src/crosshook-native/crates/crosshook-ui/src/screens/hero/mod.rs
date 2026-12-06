@@ -203,6 +203,8 @@ pub struct HeroScreen {
     launch_options: Option<Entity<LaunchSubTabs>>,
     tab_router: Option<TabRouter>,
     scroll: ScrollHandle,
+    /// The tab strip's sideways scroll at a column narrower than its tabs (YAN-3230).
+    tab_scroll: crosshook_widgets::form::TabScroll,
     workspace: Option<Entity<ProfileWorkspaceView>>,
     history_host: Option<HistoryHost>,
     history_overlays: Option<crosshook_widgets::overlay::Overlays>,
@@ -270,6 +272,7 @@ impl HeroScreen {
             launch_options,
             tab_router: None,
             scroll: ScrollHandle::new(),
+            tab_scroll: crosshook_widgets::form::TabScroll::default(),
             workspace: None,
             history_host: host.history,
             history_overlays: None,

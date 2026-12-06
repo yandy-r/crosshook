@@ -67,28 +67,29 @@ Status legend: **Ported** (same behaviour), **Seam** (control present, its targe
 
 Every Classic test maps to its native test in the [Classic test map](classic-test-map.md).
 
-| Scenario                                                              | Native                                                                                 | Status | Test / note                                                                    |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------ |
-| "hero detail opens and Back returns to library grid at desktop width" | 1920x1080: desk bucket; the inspector rail is not drawn while Hero is open             | Gap    | core_loop Back test; pixel snapshot `hero-detail-1920x1080`; YAN-3229          |
-| "hero detail overview deep-link opens launch options tab"             | the card's Launch button opens the tab                                                 | Ported | `LibraryCard` Launch → `open_detail(LaunchOptions)`                            |
-| "hero detail works at deck width without inspector" (1024x800)        | Deck bucket (below 1100): no inspector, status-bar console                             | Ported | `hero/tests/page.rs` `hero_detail_works_at_deck_width_without_the_inspector`   |
-| "hero detail responsive no-horizontal-overflow"                       | the page scrolls vertically only                                                       | Ported | `hero/tests/page.rs` `the_{launch_options,profiles}_tab_does_not_overflow_…`   |
-| "launch pipeline node count is stable on hero detail launch options"  | `launch_pipeline.txt`                                                                  | Ported | core_loop `the_launch_options_tab_draws_the_six_proton_run_pipeline_nodes…`    |
-| Context rail at ultrawide (3440x1440)                                 | drawn next to the inspector from 3300 px (Classic's `CONTEXT_RAIL_MIN_VIEWPORT_WIDTH`) | Ported | pixel snapshot `hero-detail-3440x1440`; `shell_sizes_show_the_selected_rails…` |
+| Scenario                                                              | Native                                                                            | Status | Test / note                                                                       |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| "hero detail opens and Back returns to library grid at desktop width" | 1920x1080: desk bucket with the Library inspector on the open game (YAN-3229)     | Ported | core_loop Back test; `hero_detail_keeps_the_inspector_and_hides_the_context_rail` |
+| "hero detail overview deep-link opens launch options tab"             | the card's Launch button opens the tab                                            | Ported | `LibraryCard` Launch → `open_detail(LaunchOptions)`                               |
+| "hero detail works at deck width without inspector" (1024x800)        | Deck bucket (below 1100): no inspector, status-bar console                        | Ported | `hero/tests/page.rs` `hero_detail_works_at_deck_width_without_the_inspector`      |
+| "hero detail responsive no-horizontal-overflow"                       | the page scrolls vertically only                                                  | Ported | `hero/tests/page.rs` `the_{launch_options,profiles}_tab_does_not_overflow_…`      |
+| "launch pipeline node count is stable on hero detail launch options"  | `launch_pipeline.txt`                                                             | Ported | core_loop `the_launch_options_tab_draws_the_six_proton_run_pipeline_nodes…`       |
+| Context rail at ultrawide (3440x1440)                                 | hidden in detail mode, as Classic (`contextRailVariants.ts`); the inspector stays | Ported | pixel snapshot `hero-detail-3440x1440`; `hero_detail_keeps_the_inspector_…`       |
 
 ## Snapshots
 
 Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified three times per PR by `.github/workflows/native-ui-snapshots.yml` on lavapipe.
 
-| Scenario                        | Fixture state and viewport                    | Approved hash (SHA-256)                                            |
-| ------------------------------- | --------------------------------------------- | ------------------------------------------------------------------ |
-| `hero-detail-1280x800`          | Overview, "Alpha Quest", deck                 | `7176e519d3f2933565b4b86d467b8c3a6f3e54324942ef6e0395dea6230b8031` |
-| `hero-detail-1920x1080`         | Overview, desk                                | `9a3c17fe3248697cd45c127363ac20b39a66744f7538b5cbdfa7ef342a5714b6` |
-| `hero-detail-3440x1440`         | Overview, ultrawide with the context rail     | `e53e9efbed5e1bac57a528d5ad9c8dfa1cb9d6235b0b390167c6f4e747384366` |
-| `hero-launch-options-1280x800`  | Launch options scrolled to the sub-tabs, deck | `5609374842521970688c5e3e4c04a2788617684c2eb639515e8fc2faf18f823d` |
-| `hero-launch-options-1440x900`  | Launch options scrolled to the sub-tabs, desk | `3f12410e8461d5dac80f7fbd236d84615fe28e031e650ba8599861b32fe11e88` |
-| `hero-launch-options-1920x1080` | Launch options scrolled to the sub-tabs, desk | `797556cdc4379b7609b9c3c0df1f40f20ec463eda65305a1bd659864cbde0c73` |
-| `hero-launch-options-2560x1440` | Launch options, ultrawide                     | `f7d53ddb08ffb534be89a47808d82b12fc1fb65ed6ee276fae507b0c948661d9` |
+| Scenario                        | Fixture state and viewport                      | Approved hash (SHA-256)                                            |
+| ------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| `hero-detail-1280x800`          | Overview, "Alpha Quest", narrow, inspector      | `a7ed5af032182daf23ec48e8e09afb4b8d8add46b0379aa46f913b21ea260635` |
+| `hero-detail-1920x1080`         | Overview, desk, inspector                       | `a0a0f492aca5ff47bce45adb4ed897614731245e2b0eac2d2bdfa52f7a09f0e3` |
+| `hero-detail-3440x1440`         | Overview, ultrawide, inspector, no context rail | `c91f5f727e93a639dda4ed1c5997dfe87fa675eaf61b78b3fd6f1da4eba22dce` |
+| `hero-launch-options-1280x800`  | Launch options scrolled to the sub-tabs, deck   | `9a9cece4ee04cc6027ec569e75f290b3d1125d8a4a5b07ce1077842271c7b15f` |
+| `hero-launch-options-1440x900`  | Launch options scrolled to the sub-tabs, desk   | `e7e28f11db2a54a5b386279a63f2f3acf570ce6b8ae374606743c33c047b5a01` |
+| `hero-launch-options-1920x1080` | Launch options scrolled to the sub-tabs, desk   | `08bf16b6e3dacaaec7d7c8bb3bc42e6fbb86bb2eda30f1003e7e7b6549c7e4d9` |
+| `hero-launch-options-2560x1440` | Launch options, ultrawide                       | `ae5ce15252c787a9830f59abbb66f80f073d3ea32a10b4df36184d1d1a180e3c` |
 
 - [x] Reviewed (M3-08, ubsrv bless host): the four `hero-launch-options-*` images show the strip and the Optimizations body at every width.
+- [x] Re-blessed (YAN-3229, Ubuntu 24.04.5 container, Mesa lavapipe 25.2.8-0ubuntu0.24.04.5): all seven Hero images now draw the Library inspector on Alpha Quest at the right (280 px wide at 1280, 320 px at 1920, per `hero_layout.txt`) with no context rail, and the Hero body is that much narrower. At 1440 the narrower body wraps the pipeline's "Optimizations" node label mid-word (follow-up [YAN-3236](https://linear.app/itcn/issue/YAN-3236)). The sub-tab strip still fits at every snapshot width; the YAN-3230 sideways scroll changed no approved pixel.
 - [x] Reviewed: the deck-width images (header, chips, quick actions, the six-tab strip, the summary sections and the console status bar); the desk and ultrawide images by dimensions and content profile.
