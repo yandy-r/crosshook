@@ -15,7 +15,7 @@ use rusqlite::{Connection, MAIN_DB};
 
 use super::pga_lock::{lock_shared, reserved_held, LockError};
 use super::LutrisImportError;
-use crate::fs_util::PinnedRoot;
+use crate::fs_util::{PinnedRoot, WorkspacePathError};
 
 /// Largest `pga.db` read into memory; real libraries are a few MiB at most.
 const MAX_PGA_DB_BYTES: u64 = 64 * 1024 * 1024;
@@ -37,17 +37,22 @@ pub(super) fn open_pga_snapshot(
     db_path: &Path,
     file: File,
 ) -> Result<Connection, LutrisImportError> {
+    let db_path = db_path
+        .strip_prefix(root.path())
+        .map_err(|_| sidecar_error())?;
     let journal = sidecar(db_path, "-journal");
     let wal = sidecar(db_path, "-wal");
+    let shm = sidecar(db_path, "-shm");
     let mut image = {
         let _shared = lock_shared(&file).map_err(|error| match error {
             LockError::Busy => pga_error("database is busy; close Lutris and try again"),
             LockError::Io(errno) => pga_error(format!("failed to lock database: {errno}")),
         })?;
         refuse_hot_journal(root, &journal, &file)?;
-        let wal_before = pending_wal(root, &wal);
+        drop(inspect_sidecar(root, &shm)?);
+        let wal_before = pending_wal(root, &wal)?;
         let image = read_stable_image(&file)?;
-        if wal_before || pending_wal(root, &wal) {
+        if wal_before || pending_wal(root, &wal)? {
             return Err(pga_error(
                 "database has changes that are not merged yet; close Lutris and try again",
             ));
@@ -80,7 +85,7 @@ fn refuse_hot_journal(
     journal: &Path,
     file: &File,
 ) -> Result<(), LutrisImportError> {
-    if !journal_header_live(root, journal) {
+    if !journal_header_live(root, journal)? {
         return Ok(());
     }
     let writer_active = reserved_held(file)
@@ -95,26 +100,40 @@ fn refuse_hot_journal(
     ))
 }
 
-fn journal_header_live(root: &PinnedRoot, journal: &Path) -> bool {
-    let Some(mut file) = regular_sidecar(root, journal) else {
-        return false;
+fn journal_header_live(root: &PinnedRoot, journal: &Path) -> Result<bool, LutrisImportError> {
+    let Some((mut file, 1..)) = inspect_sidecar(root, journal)? else {
+        return Ok(false);
     };
     let mut first = [0u8; 1];
-    // Unreadable counts as live: refusing is the safe answer.
-    file.read_exact(&mut first).map_or(true, |()| first[0] != 0)
+    file.read_exact(&mut first).map_err(|_| sidecar_error())?;
+    Ok(first[0] != 0)
 }
 
 /// Whether the `-wal` file holds frames. The copy reads only the main file,
 /// and a WAL checkpoint may write it under a reader's `SHARED` lock.
-fn pending_wal(root: &PinnedRoot, wal: &Path) -> bool {
-    regular_sidecar(root, wal).is_some()
+fn pending_wal(root: &PinnedRoot, wal: &Path) -> Result<bool, LutrisImportError> {
+    Ok(inspect_sidecar(root, wal)?.is_some_and(|(_, size)| size > 0))
 }
 
-/// Opens a non-empty regular sidecar beneath the root.
-fn regular_sidecar(root: &PinnedRoot, path: &Path) -> Option<File> {
-    let file = root.open_file(path).ok()?.file;
-    let meta = file.metadata().ok()?;
-    (meta.is_file() && meta.len() > 0).then_some(file)
+/// Opens an optional SQLite sidecar and checks the type on the opened handle.
+fn inspect_sidecar(
+    root: &PinnedRoot,
+    path: &Path,
+) -> Result<Option<(File, u64)>, LutrisImportError> {
+    let file = match root.open_file_no_symlinks(path) {
+        Ok(file) => file,
+        Err(WorkspacePathError::NotFound) => return Ok(None),
+        Err(_) => return Err(sidecar_error()),
+    };
+    let metadata = file.metadata().map_err(|_| sidecar_error())?;
+    if !metadata.is_file() {
+        return Err(sidecar_error());
+    }
+    Ok(Some((file, metadata.len())))
+}
+
+fn sidecar_error() -> LutrisImportError {
+    pga_error("failed to inspect database sidecar")
 }
 
 /// Reads the whole file, retrying when its size, mtime or ctime moved during
