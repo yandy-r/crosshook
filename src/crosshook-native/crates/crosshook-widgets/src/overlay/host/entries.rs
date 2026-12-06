@@ -285,6 +285,7 @@ impl OverlayHost {
     /// A pending [`Resolver`](crate::overlay::Resolver) drops with the entry and resolves `false`.
     fn release(&mut self, closed: Closed) {
         self.rendered_layers.take();
+        self.owners.remove(&closed.id);
         let reason = closed.reason;
         self.effects.push_back(Effect::Close {
             outside_click: reason == DismissReason::OutsideClick,

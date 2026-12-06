@@ -40,6 +40,8 @@ struct View {
     value: Rc<RefCell<Option<&'static str>>>,
     changes: Changes,
     disabled: Rc<Cell<bool>>,
+    /// Stops drawing the select (a route change or a collapsed section).
+    hidden: Rc<Cell<bool>>,
     options: Rc<RefCell<Vec<SelectOption<&'static str>>>>,
     /// Draws the select below a spacer in a scroll container scrolled by this much.
     scrolled: Option<f32>,
@@ -73,17 +75,19 @@ impl Render for View {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.focus.begin_frame(window, cx);
         let options = self.options.borrow().clone();
-        let select = build_select(
-            "runner",
-            options,
-            &self.state,
-            &self.value,
-            &self.changes,
-            self.disabled.get(),
-            &mut self.focus,
-            window,
-            cx,
-        );
+        let select = (!self.hidden.get()).then(|| {
+            build_select(
+                "runner",
+                options,
+                &self.state,
+                &self.value,
+                &self.changes,
+                self.disabled.get(),
+                &mut self.focus,
+                window,
+                cx,
+            )
+        });
         let next = Focusable::new(
             "next",
             Zone::Content,
@@ -93,7 +97,7 @@ impl Render for View {
         .build(&mut self.focus, window, cx);
         let body = div()
             .p(px(20.))
-            .child(div().w(px(240.)).child(select))
+            .child(div().w(px(240.)).children(select))
             .child(next);
         let body = match self.scrolled {
             Some(_) => div()
@@ -132,6 +136,7 @@ fn open_with<'a>(
             value: Rc::new(RefCell::new(value)),
             changes: Rc::default(),
             disabled: Rc::default(),
+            hidden: Rc::default(),
             options: Rc::new(RefCell::new(protons())),
             scrolled,
             scroll: ScrollHandle::new(),

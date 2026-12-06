@@ -112,9 +112,10 @@ pub(super) type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// closed select picks the option whose label starts with them at once (like a native select).
 ///
 /// The overlay list closes when the select is disabled or its options or value change while it
-/// is open. A pick reports through the latest frame's `on_change`. A
-/// screen that stops drawing the select while its list is open must close the list
-/// ([`Overlays::dismiss_top`]); otherwise it stays open until dismissed.
+/// is open, and in the first frame that does not draw the select (a route change, a collapsed
+/// section, a dropped [`SelectState`]); focus then returns as for any close. A pick reports
+/// through the latest frame's `on_change`. Do not draw a select inside a cached view
+/// (`AnyView::cached`): a frame that reuses the view does not build it, which closes its list.
 ///
 /// The select holds no value: pass the current one each frame and apply
 /// [`Select::on_change`]. Debug selectors: `select-trigger:<id>`, `select-list:<id>` and

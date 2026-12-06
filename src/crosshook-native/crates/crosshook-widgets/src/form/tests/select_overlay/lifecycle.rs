@@ -1,6 +1,6 @@
 //! The overlay list against changes while it is open, and the inline fallback.
 
-use gpui::TestAppContext;
+use gpui::{AppContext as _, TestAppContext};
 
 use super::{changes, depth, focused_option, is_open, keys, open_view, protons, redraw_view};
 use crate::form::SelectOption;
@@ -78,4 +78,65 @@ fn a_pick_reports_when_a_frame_draws_before_the_deferred_pick(cx: &mut TestAppCo
     cx.run_until_parked();
     assert_eq!(changes(&view, cx), ["ge"]);
     assert_eq!(depth(&view, cx), 0);
+}
+
+/// Asserts focus is not in a closed list: on the root (`None`) or one of `drawn`, the controls
+/// the frame still draws.
+fn assert_focus_reachable(
+    view: &gpui::Entity<super::View>,
+    cx: &mut gpui::VisualTestContext,
+    drawn: &[&str],
+) {
+    let focused = super::focused(view, cx, super::layer);
+    assert!(
+        focused.as_deref().is_none_or(|id| drawn.contains(&id)),
+        "focus landed on {focused:?}, which is not drawn"
+    );
+}
+
+/// YAN-3027: a select that stops being drawn (a route change, a collapsed section) closes its
+/// open list in the same frame, leaving no overlay entry and no focus in the gone list.
+#[gpui::test]
+fn a_select_that_stops_being_drawn_closes_its_list(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab enter");
+    assert_eq!(depth(&view, cx), 1);
+    view.update(cx, |v, _| v.hidden.set(true));
+    redraw_view(&view, cx);
+    assert_eq!(depth(&view, cx), 0, "the list outlived its select");
+    assert_focus_reachable(&view, cx, &["next"]);
+    keys(cx, "enter");
+    assert!(changes(&view, cx).is_empty(), "no stale pick");
+
+    view.update(cx, |v, _| v.hidden.set(false));
+    redraw_view(&view, cx);
+    assert!(!is_open(&view, cx), "the select forgot the closed list");
+    keys(cx, "tab enter");
+    assert_eq!(depth(&view, cx), 1, "the select opens again");
+}
+
+/// A select drawn with a new state entity (the old one dropped) closes the old state's list.
+#[gpui::test]
+fn a_dropped_select_state_closes_its_list(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab enter");
+    assert_eq!(depth(&view, cx), 1);
+    view.update(cx, |v, cx| {
+        v.state = cx.new(|_| crate::form::SelectState::new());
+    });
+    redraw_view(&view, cx);
+    assert_eq!(depth(&view, cx), 0, "the dropped state's list stayed open");
+    assert_focus_reachable(&view, cx, &["runner", "next"]);
+}
+
+/// A drawn select keeps its list open across frames.
+#[gpui::test]
+fn a_drawn_select_keeps_its_list_open(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab enter");
+    for _ in 0..3 {
+        redraw_view(&view, cx);
+    }
+    assert_eq!(depth(&view, cx), 1);
+    assert!(is_open(&view, cx));
 }

@@ -204,6 +204,8 @@ impl Overlays {
                     .with_priority(1 + index)
                     .into_any_element(),
             );
+            // Not deferred: it only reads a mark set while the frame was built.
+            children.push(self.owner_probe(layer.entry.id));
         }
         if let Some(region) = toast_region {
             children.push(
