@@ -10,9 +10,15 @@
 //! `portal_parent`), so the dialog opens modal to it; with no window it is
 //! sent without one.
 //!
-//! OpenURI gets no activation token: gpui keeps the input serial and its
+//! OpenURI requests are sent without an XDG activation token, by decision
+//! (YAN-2704, Dec 2026): gpui keeps the input serial and its
 //! `xdg_activation_v1` global private, so a token tied to the click cannot be
-//! requested through its public API (YAN-2683 follow-up).
+//! requested through its public API, and CrossHook does not wait for one. On
+//! compositors with focus-stealing prevention (KWin, Mutter) the browser or
+//! file manager may therefore open without being raised. A token would only
+//! affect focus: links are still gated by the allow-list
+//! (`crosshook_app::external_links::validate`), and folder requests by their
+//! filesystem checks (a regular file or directory, opened `O_NOFOLLOW`).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -119,9 +125,7 @@ impl UriOpener for AshpdPortals {
     ) -> SendFuture<'a, Result<(), PortalError>> {
         Box::pin(async move {
             let uri = ashpd::Uri::parse(url.as_str()).map_err(|_| PortalError::Failed)?;
-            let result = OpenFileRequest::default()
-                .identifier(parent.and_then(ParentWindow::identifier))
-                .ask(false)
+            let result = open_file_request(parent)
                 .send_uri(&uri)
                 .await
                 .and_then(|request| request.response());
@@ -189,9 +193,7 @@ pub(super) async fn open_mod_location(
     .await
     .map_err(|_| LinkOpenError::Failed)?;
     let result = if let Ok(directory) = directory {
-        let response = OpenFileRequest::default()
-            .identifier(parent.and_then(ParentWindow::identifier))
-            .ask(false)
+        let response = open_file_request(parent)
             .send_file(&directory)
             .await
             .and_then(|request| request.response());
@@ -206,6 +208,15 @@ pub(super) async fn open_mod_location(
         PortalError::Missing => LinkOpenError::PortalUnavailable,
         PortalError::Failed => LinkOpenError::Failed,
     })
+}
+
+/// The OpenURI `OpenFile`/`OpenURI` request: parented to `parent` when there
+/// is one, no "choose an application" prompt, and no activation token (module
+/// docs, YAN-2704).
+fn open_file_request(parent: Option<&ParentWindow>) -> OpenFileRequest {
+    OpenFileRequest::default()
+        .identifier(parent.and_then(ParentWindow::identifier))
+        .ask(false)
 }
 
 /// Sends the request and waits for the answer.
@@ -316,6 +327,19 @@ fn bus_or_service_missing(error: &zbus::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_uri_requests_carry_no_activation_token() {
+        // Tokenless by decision (YAN-2704): `ashpd` keeps the options private,
+        // so the request's debug form is what can be checked.
+        let request = format!("{:?}", open_file_request(None));
+        assert!(
+            request.contains("activation_token: None"),
+            "request: {request}"
+        );
+        assert!(request.contains("ask: Some(false)"), "request: {request}");
+        assert!(request.contains("identifier: None"), "request: {request}");
+    }
 
     #[test]
     fn only_local_file_uris_become_paths() {

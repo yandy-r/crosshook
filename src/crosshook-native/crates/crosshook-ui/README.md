@@ -567,7 +567,7 @@ on the bootstrapped app; the relay's blocking pool queues each `Activate`
 request and the foreground task answers only after
 `Window::activate_window` ran, so exit 0 means the window was raised. The
 launcher's activation token cannot be forwarded (gpui exposes no token API;
-YAN-2704), so on focus-stealing-prevention compositors the raise may only
+YAN-2792), so on focus-stealing-prevention compositors the raise may only
 mark the window as demanding attention. While neither the instance lock nor
 the bus name guards the process, the shell shows the session-dismissible
 unguarded-instance warning (`ShellHost::instance_unguarded`).
@@ -704,8 +704,15 @@ Views use three UI-owned seams in `platform/`, and the bridge supplies the porta
   each window is exported once and its handle reused; the export ends with the window. With
   no focused window, a compositor without `xdg-foreign` or no export within 2 s, the request
   goes out without a parent; a window that could not be exported is not tried again. The parent never
-  changes which links are allowed. OpenURI gets no activation token yet: gpui keeps the input
-  serial and its `xdg_activation_v1` global private (YAN-2704).
+  changes which links are allowed.
+- **No activation token** (YAN-2704): OpenURI and `OpenDirectory` requests are sent without
+  an XDG activation token, by decision. gpui keeps the input serial and its
+  `xdg_activation_v1` global private, so a token tied to the click cannot be requested, and
+  CrossHook does not wait for gpui to expose one. On compositors with focus-stealing
+  prevention (KWin, Mutter) the browser or file manager may open behind CrossHook or only
+  demand attention. A token would change focus only: links are still gated by the
+  `external_links` allow-list, and folder requests (`OpenDirectory`, mod folders) by their
+  filesystem checks (a regular file or directory, opened `O_NOFOLLOW`).
 - **Clipboard** (`platform/clipboard.rs`): the `Clipboard` trait over gpui's clipboard
   (`SystemClipboard`), with `MemoryClipboard` for tests. On Wayland a write only lands after a
   real key or pointer event in a focused CrossHook window, which is how copy buttons are used.

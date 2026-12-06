@@ -17,7 +17,8 @@
 //! the request, but gpui exposes no way to hand an externally created token
 //! to the window system: `Window::activate_window` requests a fresh token
 //! from the compositor without the second launch's input serial (the same
-//! upstream gap as YAN-2704, Blocked). The token is therefore not forwarded;
+//! upstream gap that made OpenURI ship tokenless, YAN-2704; tracked for
+//! the raise in YAN-2792). The token is therefore not forwarded;
 //! its value is never logged. On compositors with focus-stealing prevention
 //! the raise may only mark the window as demanding attention until gpui
 //! exposes a token API.
@@ -138,7 +139,7 @@ fn channel() -> (GpuiActivation, ActivationJobs) {
 /// presence is logged.
 pub(crate) fn raise(cx: &mut App, request: &ActivationRequest) -> ActivationStatus {
     if request.startup_id().is_some() {
-        tracing::debug!("activation token not forwarded: gpui exposes no token API (YAN-2704)");
+        tracing::debug!("activation token not forwarded: gpui exposes no token API (YAN-2792)");
     }
     let Some(handle) = cx
         .active_window()
