@@ -23,6 +23,10 @@ use std::{cell::Cell, rc::Rc};
 
 /// Focus id of the Retry button (first-load error and reload banner).
 pub const RETRY_ID: &str = "library.retry";
+/// Debug selector of the card or row under the cursor, other than the first (that one keeps
+/// `library.first-card`): headless tests read its drawn bounds.
+#[cfg(any(debug_assertions, test))]
+pub(super) const CURSOR_CARD: &str = "library.cursor-card";
 /// Placeholder tiles drawn while the first load runs.
 const PLACEHOLDER_TILES: usize = 12;
 
@@ -212,15 +216,21 @@ fn items(
             #[cfg(debug_assertions)]
             if ctx.index == 0 {
                 item = item.debug_selector(|| "library.first-card".into());
+            } else if ctx.cursor {
+                item = item.debug_selector(|| CURSOR_CARD.into());
             }
             if ctx.cursor || (ctx.index == 0 && initial) {
                 let anchor = anchor.clone();
+                // Pinned to the item's origin: an absolute child without insets sits at its
+                // static position, after the card content, one item height too low (YAN-2800).
                 item = item.child(
                     canvas(
                         move |bounds, _, _| anchor.set(Some((ctx.index, rect(bounds)))),
                         |_, _, _, _| {},
                     )
                     .absolute()
+                    .top_0()
+                    .left_0()
                     .size_full(),
                 );
             }
@@ -284,6 +294,8 @@ fn items(
                 |_, _, _, _| {},
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full(),
         )
         .on_action(move |_: &ActivateItem, window, cx| {
