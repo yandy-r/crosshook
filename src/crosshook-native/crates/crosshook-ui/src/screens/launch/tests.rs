@@ -7,6 +7,9 @@
 #[cfg(all(test, feature = "test-support"))]
 mod banners;
 
+/// Pipeline node labels never break mid-word (YAN-3236).
+mod pipeline_labels;
+
 /// The pipeline's accessible names and hover tooltips (YAN-797).
 #[cfg(all(test, feature = "test-support"))]
 mod pipeline_a11y;
@@ -468,7 +471,12 @@ fn pipeline_snapshots_match_for_every_fixture_state_at_deck_and_desk_widths(
             cx.run_until_parked();
             writeln!(text, "## {name} @ {w}x{h}").expect("write");
             for node in &nodes {
-                let bounds = probe.borrow().get(&node.id).copied().expect("node drawn");
+                let bounds = probe
+                    .borrow()
+                    .get(&node.id)
+                    .copied()
+                    .expect("node drawn")
+                    .node;
                 writeln!(
                     text,
                     "{} {:?} {:?} {}x{}+{}+{} {:?}",

@@ -143,6 +143,7 @@ impl Opened {
             .borrow()
             .get(&id)
             .unwrap_or_else(|| panic!("{id:?} is not drawn"))
+            .node
             .center()
     }
 

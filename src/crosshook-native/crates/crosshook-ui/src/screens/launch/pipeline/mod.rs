@@ -24,9 +24,34 @@ use gpui::{
 pub mod detail;
 pub mod motion;
 
+/// Pixel bounds of one drawn node and of its label.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ProbedNode {
+    /// The whole node (indicator, label and status line).
+    pub node: Bounds<Pixels>,
+    /// The node's label.
+    pub label: Bounds<Pixels>,
+}
+
 /// Pixel bounds of each drawn node, recorded during prepaint (tests and
 /// snapshot probes only).
-pub type NodeProbe = Rc<RefCell<BTreeMap<PipelineNodeId, Bounds<Pixels>>>>;
+pub type NodeProbe = Rc<RefCell<BTreeMap<PipelineNodeId, ProbedNode>>>;
+
+/// An absolutely placed, invisible child that records its parent's bounds
+/// into `probe` during prepaint.
+fn probe_canvas(
+    probe: &NodeProbe,
+    id: PipelineNodeId,
+    record: fn(&mut ProbedNode, Bounds<Pixels>),
+) -> impl IntoElement {
+    let probe = probe.clone();
+    canvas(
+        move |bounds, _, _| record(probe.borrow_mut().entry(id).or_default(), bounds),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
 
 /// Status mark (Classic `STATUS_ICON`), drawn from the embedded icon set so
 /// it renders identically on every system; [`status_label`] stays the
@@ -126,6 +151,12 @@ pub const PIPELINE_LABEL: &str = "Launch pipeline";
 
 /// The accessible key of the diagram's list; each node's key ([`node_key`]) sits under it.
 pub const PIPELINE_KEY: &str = "launch.pipeline";
+
+/// Narrowest a node gets, in unscaled pixels; a longer label widens it.
+const NODE_MIN_WIDTH: f32 = 88.0;
+
+/// A node's inner padding, in unscaled pixels.
+const NODE_PADDING: f32 = 4.0;
 
 /// Longest status line a node draws or names itself with, in characters.
 const MAX_STATUS_CHARS: usize = 200;
@@ -283,15 +314,31 @@ fn node_element(
             .into_any_element(),
         _ => indicator.into_any_element(),
     };
-    let label = styles::text(theme, TextRole::Body)
+    // The label never wraps (Classic's `white-space: nowrap`) and carries the
+    // node's minimum width, so a node is never narrower than its label: the
+    // row wraps whole nodes instead of breaking a label mid-word (YAN-3236).
+    let mut label = styles::text(theme, TextRole::Body)
         .apply(div())
+        .relative()
+        .whitespace_nowrap()
+        .text_center()
+        .min_w(theme.spacing(NODE_MIN_WIDTH - 2.0 * NODE_PADDING))
         .when_current(current)
         .child(node.id.label());
+    if let Some(probe) = probe {
+        label = label.child(probe_canvas(probe, node.id, |probed, bounds| {
+            probed.label = bounds;
+        }));
+    }
     let status = styles::text(theme, TextRole::Caption)
         .apply(div())
         .text_color(color)
         .truncate()
-        .max_w_full()
+        .text_center()
+        // Zero intrinsic width: a long detail never widens its node; it fills
+        // the node and ellipsizes instead.
+        .w_0()
+        .min_w_full()
         .child(drawn_status_text(node));
     let mut element = div()
         .id(SharedString::from(node_key(node.id)))
@@ -303,8 +350,7 @@ fn node_element(
         .items_center()
         .gap(theme.spacing(4.0))
         .flex_1()
-        .min_w(theme.spacing(88.0))
-        .p(theme.spacing(4.0))
+        .p(theme.spacing(NODE_PADDING))
         .rounded(theme.length(LengthToken::RadiusSm))
         .child(indicator)
         .child(label)
@@ -325,18 +371,9 @@ fn node_element(
         element = element.bg(theme.color(ColorToken::AccentSoft));
     }
     if let Some(probe) = probe {
-        let probe = probe.clone();
-        let id = node.id;
-        element = element.child(
-            canvas(
-                move |bounds, _, _| {
-                    probe.borrow_mut().insert(id, bounds);
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full(),
-        );
+        element = element.child(probe_canvas(probe, node.id, |probed, bounds| {
+            probed.node = bounds;
+        }));
     }
     element.into_any_element()
 }
