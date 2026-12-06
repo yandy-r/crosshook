@@ -79,7 +79,10 @@ impl Close {
                 if close.attempts.get() != attempt || close.phase.get() != Phase::Settling {
                     return;
                 }
-                if ok {
+                if ok && close.targets.dirty(cx) {
+                    // An edit landed while a later editor settled: write it too.
+                    close.attempt(cx);
+                } else if ok {
                     close.finish(cx);
                 } else {
                     close.ask(cx);
@@ -158,7 +161,7 @@ impl Close {
                 Choice::Keep,
             ));
         } else if retryable {
-            choices.push(("retry", "Retry", ButtonVariant::Primary, Choice::Keep));
+            choices.push(("retry", "Retry", ButtonVariant::Primary, Choice::Retry));
         }
         let close = self.clone();
         let opened = self.overlays.open_modal(
@@ -221,6 +224,11 @@ impl Close {
                 self.targets.retry(cx);
                 self.attempt(cx);
             }
+            // Never resolves a conflict: one that opened meanwhile asks again.
+            Choice::Retry => {
+                self.targets.retry(cx);
+                self.attempt(cx);
+            }
         }
     }
 }
@@ -231,8 +239,10 @@ enum Choice {
     Stay,
     Discard,
     Reload,
-    /// Keep my changes, or Retry for a failed write.
+    /// Keep my changes: resolves conflicts with the edits, retries failed writes.
     Keep,
+    /// Retries failed writes only.
+    Retry,
 }
 
 /// A prompt button: focus suffix, label and variant.

@@ -47,6 +47,16 @@ impl Targets {
             .is_some_and(|editor| editor.read(cx).has_unsaved_changes())
     }
 
+    /// Whether an editor reports edits that are not on disk (checked once
+    /// every settle answered, so an edit made meanwhile is not dropped).
+    pub(super) fn dirty(&self, cx: &App) -> bool {
+        self.options
+            .as_ref()
+            .is_some_and(|options| options.read(cx).has_unsaved(cx))
+            || self.trainer.read(cx).has_unsaved()
+            || self.editor_pending(cx)
+    }
+
     /// Whether a conflict with the file on disk waits for the user.
     pub(super) fn conflict(&self, cx: &App) -> bool {
         self.options
@@ -193,8 +203,12 @@ impl Targets {
     }
 }
 
+/// Whether the editor's last write failed in a way Retry can run again: a
+/// draft its save checks refuse fails before any write, until it is fixed.
 fn editor_failed(editor: &ProfileEditorView) -> bool {
-    !editor.has_conflict() && editor.autosave_status().tone == AutosaveTone::Error
+    !editor.has_conflict()
+        && editor.autosave_status().tone == AutosaveTone::Error
+        && editor.editor().draft_errors().is_empty()
 }
 
 /// Runs `then` with `ok` on the next turn.
