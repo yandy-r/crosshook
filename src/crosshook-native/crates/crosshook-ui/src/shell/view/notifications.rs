@@ -163,7 +163,7 @@ fn migration_toast(
     }
     Some(
         ToastSpec::success("Imported legacy CrossHook data").body(format!(
-        "Configuration files imported: {}. Data folders imported: {}. Data folders skipped: {}.",
+        "Configuration folders imported: {}. Data folders imported: {}. Data folders skipped: {}.",
         counts.config, counts.imported, counts.skipped
     )),
     )
@@ -193,7 +193,7 @@ mod tests {
         let toast = migration_toast(counts(1, 2, 3), &shown).expect("migration toast");
         assert_eq!(
             toast.body.as_deref(),
-            Some("Configuration files imported: 1. Data folders imported: 2. Data folders skipped: 3.")
+            Some("Configuration folders imported: 1. Data folders imported: 2. Data folders skipped: 3.")
         );
         assert!(migration_toast(counts(1, 2, 3), &shown).is_none());
     }

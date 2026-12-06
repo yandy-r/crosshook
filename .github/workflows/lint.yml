@@ -173,10 +173,12 @@ jobs:
         # `crosshook-ui/gallery` turns the feature on for both crates in one build.
         run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets -p crosshook-ui --features crosshook-ui/gallery --lib -- gallery::tests platform::cli
 
-      - name: Single-instance D-Bus round trip (private session bus)
+      - name: D-Bus round trips (private session buses)
         # Without a session bus the test skips; run it on a private bus so the
-        # claim and Activate paths are exercised for real.
-        run: dbus-run-session -- cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-app --test instance_activation --test zbus_backend
+        # claim, Activate and immediate Background response paths are exercised.
+        run: |
+          dbus-run-session -- cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-app --test instance_activation --test zbus_backend
+          dbus-run-session -- cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core --lib receives_grant_emitted_before_request_reply
 
       - name: View-model tests (all features)
         run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-view-model --all-features
