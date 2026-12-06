@@ -364,6 +364,7 @@ fn opened_with_hints(port: &Rc<FakePort>) -> (ProfileEditorModel, Vec<EditorEffe
     let context = EditorContext {
         configured_steam_client_install_path: "/steam".to_owned(),
         discovered_steam_client_path: "/steam-default".to_owned(),
+        has_writable_proton_install_root: true,
         trainer_types: Vec::<TrainerTypeOption>::new(),
         trainer_types_error: None,
         global_umu_preference: UmuPreference::Umu,

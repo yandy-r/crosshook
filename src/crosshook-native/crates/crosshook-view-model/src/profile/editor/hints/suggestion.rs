@@ -111,6 +111,8 @@ pub struct RuntimeSuggestionBanner<'a> {
     pub install_label: &'static str,
     /// Whether Install can start.
     pub can_install: bool,
+    /// Why Install is unavailable when there is a version to install.
+    pub install_disabled_reason: Option<&'static str>,
     /// The last install error, when one failed.
     pub error: Option<&'a str>,
 }
@@ -177,9 +179,11 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         }
         let installing = self.is_installing_suggested_proton();
         let community_version = suggestion.shown_version();
-        let can_install = !installing
-            && suggestion.installable_version().is_some()
-            && self.steam_client_path_available();
+        let has_version = suggestion.installable_version().is_some();
+        let has_writable_root = self
+            .context
+            .as_ref()
+            .is_some_and(|context| context.has_writable_proton_install_root);
         Some(RuntimeSuggestionBanner {
             community_version,
             body: runtime_suggestion_body(community_version),
@@ -188,7 +192,9 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             } else {
                 RUNTIME_SUGGESTION_INSTALL
             },
-            can_install,
+            can_install: !installing && has_version && has_writable_root,
+            install_disabled_reason: (!installing && has_version && !has_writable_root)
+                .then_some("No writable trusted Proton install location is available."),
             error: self.suggestion.error.as_deref(),
         })
     }

@@ -479,7 +479,7 @@ fn focused(h: &Harness, cx: &mut TestAppContext, id: &str) -> bool {
 }
 
 #[gpui::test]
-fn install_is_disabled_without_a_recommended_version_or_steam_root(cx: &mut TestAppContext) {
+fn install_is_disabled_without_a_recommended_version_or_writable_root(cx: &mut TestAppContext) {
     // A Missing suggestion with no version to install: the selector keeps
     // Install disabled; pressing it starts nothing and takes no focus.
     let h = open_with_suggestion(
@@ -503,8 +503,29 @@ fn install_is_disabled_without_a_recommended_version_or_steam_root(cx: &mut Test
         "a disabled control takes no focus"
     );
 
-    // Without a Steam root the install is refused the same way, even with a
-    // recommended version (the lookup itself lets the backend pick).
+    // A Steam path does not make the install available when the backend has
+    // no writable trusted root. The button and the banner explain why.
+    let h = harness(
+        cx,
+        Script::new(profile(APP_ID, ""))
+            .suggestion(missing(VERSION))
+            .no_writable_install_root(),
+    );
+    h.open(cx);
+    assert!(h.drawn(cx, SUGGESTION).is_some());
+    let reason = "No writable trusted Proton install location is available.";
+    let install = h.sim.find(cx, SUGGESTION_INSTALL);
+    assert_eq!(install.label(), Some(RUNTIME_SUGGESTION_INSTALL));
+    assert_eq!(install.description(), Some(reason));
+    assert!(h.drawn(cx, reason).is_some());
+    assert!(!can_install(&h, cx));
+    h.sim.click(cx, SUGGESTION_INSTALL);
+    assert!(h.log.borrow().installs.is_empty());
+    assert!(!focused(&h, cx, SUGGESTION_INSTALL));
+}
+
+#[gpui::test]
+fn writable_trusted_root_allows_install_without_a_steam_path(cx: &mut TestAppContext) {
     let h = harness(
         cx,
         Script::new(profile(APP_ID, ""))
@@ -512,16 +533,15 @@ fn install_is_disabled_without_a_recommended_version_or_steam_root(cx: &mut Test
             .no_steam_root(),
     );
     h.open(cx);
-    assert!(h.drawn(cx, SUGGESTION).is_some());
     assert_eq!(
         h.log.borrow().suggestions,
-        [("Alpha Quest".to_owned(), None)],
-        "no root given"
+        [("Alpha Quest".to_owned(), None)]
     );
-    assert!(!can_install(&h, cx));
+    assert!(can_install(&h, cx));
+    assert_eq!(h.sim.find(cx, SUGGESTION_INSTALL).description(), None);
     h.sim.click(cx, SUGGESTION_INSTALL);
-    assert!(h.log.borrow().installs.is_empty());
-    assert!(!focused(&h, cx, SUGGESTION_INSTALL));
+    h.settle(cx, |cx| h.read(cx, settled));
+    assert_eq!(h.log.borrow().installs, [VERSION.to_owned()]);
 }
 
 #[gpui::test]

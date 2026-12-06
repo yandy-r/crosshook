@@ -514,9 +514,13 @@ impl ProfileEditorPort for AppProfileEditor {
                     }
                 };
             let profile_names = extras::profile_names(services).await;
+            let has_writable_proton_install_root = extras::has_writable_proton_install_root(
+                services.protonup.resolve_install_roots(None).await,
+            );
             EditorContext {
                 configured_steam_client_install_path: String::new(),
                 discovered_steam_client_path,
+                has_writable_proton_install_root,
                 trainer_types_error: None,
                 trainer_types,
                 global_umu_preference,

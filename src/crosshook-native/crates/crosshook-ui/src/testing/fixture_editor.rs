@@ -54,6 +54,7 @@ impl ProfileEditorPort for FixedPort {
         Box::pin(ready(Ok(EditorContext {
             configured_steam_client_install_path: String::new(),
             discovered_steam_client_path: "/home/gamer/.local/share/Steam".to_owned(),
+            has_writable_proton_install_root: true,
             trainer_types: vec![TrainerTypeOption {
                 id: "fling".to_owned(),
                 display_name: "FLiNG Trainer".to_owned(),

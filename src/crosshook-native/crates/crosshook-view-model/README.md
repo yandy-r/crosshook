@@ -961,8 +961,10 @@ save effect.
     call; blur asks again. `runtime_suggestion_banner` shows only a
     `Missing` suggestion that was not dismissed, with the exact Classic
     title, body and actions; `InstallSuggestedProton` emits
-    `EditorEffect::InstallProtonVersion` (disabled while installing, without
-    a recommended version or Steam root). An install error stays in the
+    `EditorEffect::InstallProtonVersion` when there is a recommended version,
+    the editor context reports a writable trusted install root and no
+    install is running. The bridge checks roots through ProtonUp. An empty,
+    read-only or failed listing disables the action. An install error stays in the
     banner and is announced while the banner is visible; a success dismisses
     it and forces the Proton install list to reload. The dismissed state
     never changes on an answer (a banner dismissed during the install stays

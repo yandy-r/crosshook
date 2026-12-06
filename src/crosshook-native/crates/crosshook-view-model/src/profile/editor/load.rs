@@ -134,6 +134,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             Err(error) => EditorContext {
                 configured_steam_client_install_path: String::new(),
                 discovered_steam_client_path: String::new(),
+                has_writable_proton_install_root: false,
                 trainer_types: Vec::new(),
                 trainer_types_error: Some(error.message),
                 global_umu_preference: super::sections::UmuPreference::Auto,

@@ -7,8 +7,8 @@
 //! Everything shown comes from the view-model's selectors: the bar is
 //! `game_metadata_bar()` (name, genres in store order, and `Cached` for a
 //! stale lookup, also without details), the banner `runtime_suggestion_banner()`
-//! (title, body, button labels, whether Install can start and the last
-//! install error), the note `umu_coverage_note()` (the tooltip by the control
+//! (title, body, button labels, availability and the last install error),
+//! the note `umu_coverage_note()` (the tooltip by the control
 //! and the help line under it, beside the field's own help). Typing never
 //! asks a service; the view-model does, on load and on commit, and the
 //! answers land here through the same selectors.
@@ -139,13 +139,15 @@ impl ProfileEditorView {
             body,
             install_label,
             can_install,
+            install_disabled_reason,
             error,
             ..
         } = banner;
         let error = error.map(str::to_owned);
-        let install = self.button(
+        let install = self.button_described(
             SUGGESTION_INSTALL.to_owned(),
             install_label,
+            install_disabled_reason,
             ButtonVariant::Primary,
             can_install,
             I::InstallSuggestedProton,
@@ -211,6 +213,9 @@ impl ProfileEditorView {
                     .gap(theme.spacing(8.0))
                     .child(install)
                     .child(dismiss),
+            )
+            .children(
+                install_disabled_reason.map(|reason| text_line(theme, TextRole::Muted, reason)),
             )
             .children(error);
         let banner =
