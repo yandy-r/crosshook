@@ -8,8 +8,8 @@ use crosshook_core::profile::{
 use super::containment::{open_in_taps, read_tap_manifest, require_regular_json};
 use super::taps::current_workspaces;
 use super::CommunityService;
-use crate::services::export_target::{check_export_target, protected_roots, write_export};
-use crate::services::{profiles::ProfileCommit, run_blocking};
+use crate::services::export_target::{check_exchange_export_target, protected_roots, write_export};
+use crate::services::{profiles::ProfileCommit, run_blocking, ExchangeFile};
 use crate::{AppError, AppErrorKind};
 
 impl CommunityService {
@@ -34,7 +34,7 @@ impl CommunityService {
     /// [`Self::export_profile`]) to the user-chosen `output`, atomically,
     /// after the `export_target` checks: absolute `.json` path, regular file
     /// if it exists, outside every CrossHook folder. No folder is created.
-    /// An existing file requires `replace_existing`. Returns the path written.
+    /// An existing file requires `replace_existing`. Returns the host path.
     ///
     /// # Errors
     /// `Validation` for a refused target; `NotFound` for a missing profile
@@ -43,17 +43,18 @@ impl CommunityService {
     pub async fn export_profile_file(
         &self,
         profile_name: String,
-        output: PathBuf,
+        output: impl Into<ExchangeFile>,
         replace_existing: bool,
     ) -> Result<PathBuf, AppError> {
         let name = crosshook_core::profile::ProfileStore::validate_profile_name(&profile_name)?;
+        let output = output.into();
         let profiles_dir = self.profiles.base_path.clone();
         let roots = protected_roots(&[&self.profiles.base_path, &self.settings.base_path]);
         run_blocking(move || {
-            let target = check_export_target(&roots, &output, "json")?;
+            let target = check_exchange_export_target(&roots, &output, "json")?;
             let json = community_profile_json(&profiles_dir, &name)?;
             write_export(&target, json.as_bytes(), replace_existing)?;
-            Ok(output)
+            Ok(output.host_path)
         })
         .await
     }

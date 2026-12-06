@@ -16,7 +16,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crosshook_core::metadata::{ConfigRevisionSource, SyncSource};
 use crosshook_core::profile::{parse_legacy, GameProfile, ProfileStore};
@@ -29,8 +29,9 @@ use super::types::{Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
 use crate::services::export_target::{
-    check_export_target, io_error, protected_roots, write_export,
+    check_exchange_export_target, io_error, protected_roots, write_export,
 };
+use crate::services::ExchangeFile;
 use crate::{AppError, AppErrorKind, ProfileChangeReason};
 
 /// Largest legacy `.profile` file accepted, in bytes. Real files are a few
@@ -68,8 +69,12 @@ impl ProfileWriter {
     /// extension, a file over [`MAX_LEGACY_PROFILE_BYTES`], non-UTF-8 text or
     /// a file stem that is not a valid profile name; `NotFound` / `Io` when it
     /// cannot be read.
-    pub async fn preview_legacy(&self, path: PathBuf) -> Result<LegacyImportPreview, AppError> {
+    pub async fn preview_legacy(
+        &self,
+        path: impl Into<ExchangeFile>,
+    ) -> Result<LegacyImportPreview, AppError> {
         let profiles = self.profiles.clone();
+        let path = path.into();
         run_blocking(move || {
             let file = read_legacy_file(&path)?;
             let mut profile = GameProfile::from(parse_legacy(&file.content));
@@ -95,9 +100,10 @@ impl ProfileWriter {
     /// that name exists (left untouched), or a filesystem failure.
     pub async fn import_legacy(
         &self,
-        path: PathBuf,
+        path: impl Into<ExchangeFile>,
         fingerprint: u64,
     ) -> Result<ProfileCommit<LegacyImport>, AppError> {
+        let path = path.into();
         let file = run_blocking(move || read_legacy_file(&path)).await?;
         if self::fingerprint(&file.content) != fingerprint {
             return Err(AppError::new(
@@ -117,7 +123,7 @@ impl ProfileWriter {
 
     /// Writes the saved profile `name` as shareable TOML (Classic
     /// `profile_export_toml` with hooks stripped, byte for byte) to `output`.
-    /// An existing file requires `replace_existing`. Returns the path written. Records nothing.
+    /// An existing file requires `replace_existing`. Returns the host path. Records nothing.
     ///
     /// # Errors
     /// `Validation` for an invalid name or a target `export_target` refuses
@@ -127,18 +133,19 @@ impl ProfileWriter {
     pub async fn export_toml_file(
         &self,
         name: String,
-        output: PathBuf,
+        output: impl Into<ExchangeFile>,
         replace_existing: bool,
     ) -> Result<PathBuf, AppError> {
         let name = ProfileStore::validate_profile_name(&name)?;
+        let output = output.into();
         let profiles = self.profiles.clone();
         let roots = protected_roots(&[&self.profiles.base_path, &self.settings.base_path]);
         run_blocking(move || {
-            let target = check_export_target(&roots, &output, "toml")?;
+            let target = check_exchange_export_target(&roots, &output, "toml")?;
             let profile = profiles.load(&name)?;
             let text = shareable_toml(&name, &profile, false)?;
             write_export(&target, text.as_bytes(), replace_existing)?;
-            Ok(output)
+            Ok(output.host_path)
         })
         .await
     }
@@ -155,9 +162,16 @@ fn invalid(message: &'static str) -> AppError {
 
 /// Opens `path` once (no symlink, no blocking on a FIFO), checks it is a
 /// small regular `.profile` file, and reads it from that handle.
-fn read_legacy_file(path: &Path) -> Result<LegacyFile, AppError> {
-    if !path.is_absolute() {
+fn read_legacy_file(selection: &ExchangeFile) -> Result<LegacyFile, AppError> {
+    let path = &selection.host_path;
+    let access = selection.access_path();
+    if !path.is_absolute() || !access.is_absolute() {
         return Err(invalid("the legacy profile path must be absolute"));
+    }
+    if access.file_name() != path.file_name() {
+        return Err(invalid(
+            "the document portal returned an invalid legacy profile path",
+        ));
     }
     let has_extension = path
         .extension()
@@ -175,7 +189,7 @@ fn read_legacy_file(path: &Path) -> Result<LegacyFile, AppError> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
-        .open(path)
+        .open(access)
         .map_err(|error| match error.raw_os_error() {
             Some(libc::ELOOP) => invalid("the legacy profile must not be a symbolic link"),
             _ => io_error(&error, "read"),

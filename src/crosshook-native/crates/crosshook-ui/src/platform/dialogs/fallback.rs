@@ -32,7 +32,8 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use tokio::sync::oneshot;
 
 use super::{
-    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, TypedPathError,
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PickedFile, PortalProblem,
+    TypedPathError,
 };
 
 /// Focus suffixes of the fallback dialog's controls.
@@ -57,7 +58,7 @@ const DIALOG_BODY: &str = "Type the full path, starting with /.";
 /// Dialog width, in logical pixels.
 const WIDTH: f32 = 560.0;
 
-type DoneFn = Box<dyn FnOnce(Vec<PathBuf>, SaveMode, &mut App)>;
+type DoneFn = Box<dyn FnOnce(Vec<PickedFile>, SaveMode, &mut App)>;
 
 /// Shows the dialog for `request` and calls `on_done` with the host paths
 /// picked or typed, with the chooser's permission to replace an existing file.
@@ -73,6 +74,29 @@ pub fn choose(
     overlays: &Overlays,
     request: FileDialogRequest,
     on_done: impl FnOnce(Vec<PathBuf>, SaveMode, &mut App) + 'static,
+    cx: &mut App,
+) -> Task<()> {
+    choose_with_access(
+        dialogs,
+        overlays,
+        request,
+        move |paths, mode, cx| {
+            on_done(
+                paths.into_iter().map(PickedFile::into_host_path).collect(),
+                mode,
+                cx,
+            );
+        },
+        cx,
+    )
+}
+
+/// Like [`choose`], with the document grant available for in-process I/O.
+pub fn choose_with_access(
+    dialogs: Rc<dyn FileDialogs>,
+    overlays: &Overlays,
+    request: FileDialogRequest,
+    on_done: impl FnOnce(Vec<PickedFile>, SaveMode, &mut App) + 'static,
     cx: &mut App,
 ) -> Task<()> {
     let pick = dialogs.pick(request.clone(), cx);
@@ -461,7 +485,14 @@ impl Fallback {
             return;
         }
         if let Some(on_done) = on_done {
-            accept(&*self.dialogs, &self.request, vec![path], mode, on_done, cx);
+            accept(
+                &*self.dialogs,
+                &self.request,
+                vec![path.into()],
+                mode,
+                on_done,
+                cx,
+            );
         }
     }
 
@@ -476,13 +507,19 @@ impl Fallback {
 fn accept(
     dialogs: &dyn FileDialogs,
     request: &FileDialogRequest,
-    paths: Vec<PathBuf>,
+    paths: Vec<PickedFile>,
     mode: SaveMode,
     on_done: DoneFn,
     cx: &mut App,
 ) {
     if let Some(list) = request.recent {
-        dialogs.remember(list, paths.clone());
+        dialogs.remember(
+            list,
+            paths
+                .iter()
+                .map(|path| path.host_path().to_path_buf())
+                .collect(),
+        );
     }
     on_done(paths, mode, cx);
 }

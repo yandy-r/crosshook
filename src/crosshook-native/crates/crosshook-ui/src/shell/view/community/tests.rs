@@ -16,7 +16,7 @@ use super::Shell;
 use crate::bridge::community::AppCommunity;
 use crate::bridge::LocalFuture;
 use crate::platform::dialogs::{
-    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PickedFile, RecentList, TypedPathError,
 };
 use crate::screens::community::ProfileChosen;
 use crate::shell::Route;
@@ -221,7 +221,7 @@ fn community_wizard_saves_a_validated_draft_from_the_summary(cx: &mut TestAppCon
 }
 
 struct SaveDialog {
-    path: PathBuf,
+    path: PickedFile,
     request: RefCell<Option<FileDialogRequest>>,
 }
 
@@ -249,8 +249,13 @@ impl FileDialogs for SaveDialog {
 fn export_chooses_a_profile_then_saves_its_community_json(cx: &mut TestAppContext) {
     let app = testing::fixture_app().unwrap();
     let (sim, shell) = open(cx, &app);
+    let grant = tempfile::tempdir_in(app.root()).unwrap();
+    let portal = grant.path().join("fixture-community-export.json");
+    let host = app
+        .root()
+        .join("var/tmp/outside-grants/fixture-community-export.json");
     let dialog = Rc::new(SaveDialog {
-        path: app.root().join("fixture-community-export.json"),
+        path: PickedFile::simulated_grant(host.clone(), portal.clone()),
         request: RefCell::new(None),
     });
     shell.update(cx, |shell, cx| {
@@ -273,7 +278,7 @@ fn export_chooses_a_profile_then_saves_its_community_json(cx: &mut TestAppContex
         sim.render(cx);
         if shell.read_with(cx, |shell, _| shell.community_export.is_none()) {
             break app
-                .exported_manifest(&dialog.path)
+                .exported_manifest(&portal)
                 .unwrap()
                 .expect("save wrote the manifest");
         }
@@ -291,4 +296,5 @@ fn export_chooses_a_profile_then_saves_its_community_json(cx: &mut TestAppContex
     assert_eq!(request.filters.len(), 1);
     assert_eq!(request.filters[0].label, "JSON");
     assert!(manifest["metadata"]["game_name"].is_string());
+    assert!(app.exported_manifest(&host).unwrap().is_none());
 }

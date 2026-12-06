@@ -29,7 +29,7 @@ use gpui::{App, Context, Task};
 use super::actions::action_id;
 use super::exchange_bar::exchange_id;
 use super::{ProfileWorkspaceView, UNSAVED};
-use crate::bridge::{call, ProfileExchangePort};
+use crate::bridge::{call, PickedFile, ProfileExchangePort};
 use crate::platform::dialogs::{self, FileDialogRequest, FileDialogs, FileFilter};
 use crate::platform::links::LinkOpenError;
 use crate::screens::profiles::review::{self, ReviewSpec};
@@ -51,7 +51,7 @@ pub struct FavoriteState {
 pub(super) struct ExchangeHost {
     port: Rc<dyn ProfileExchangePort>,
     dialogs: Rc<dyn FileDialogs>,
-    model: ProfileExchange,
+    model: ProfileExchange<PickedFile>,
     /// The file dialog flow; dropping it abandons the dialog.
     pick: Option<Task<()>>,
 }
@@ -68,7 +68,7 @@ impl ExchangeHost {
     }
 
     /// The view-model, for the bar.
-    pub(super) fn model(&self) -> &ProfileExchange {
+    pub(super) fn model(&self) -> &ProfileExchange<PickedFile> {
         &self.model
     }
 }
@@ -113,7 +113,7 @@ impl ProfileWorkspaceView {
     }
 
     /// The exchange view-model, when attached.
-    pub fn exchange(&self) -> Option<&ProfileExchange> {
+    pub fn exchange(&self) -> Option<&ProfileExchange<PickedFile>> {
         self.exchange.as_ref().map(ExchangeHost::model)
     }
 
@@ -170,7 +170,11 @@ impl ProfileWorkspaceView {
     }
 
     /// Reduces `intent` and runs the effects it returns.
-    pub(super) fn exchange_send(&mut self, intent: ExchangeIntent, cx: &mut Context<Self>) {
+    pub(super) fn exchange_send(
+        &mut self,
+        intent: ExchangeIntent<PickedFile>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(host) = self.exchange.as_mut() else {
             return;
         };
@@ -190,7 +194,7 @@ impl ProfileWorkspaceView {
         }
     }
 
-    fn run_exchange_effect(&mut self, effect: ExchangeEffect, cx: &mut Context<Self>) {
+    fn run_exchange_effect(&mut self, effect: ExchangeEffect<PickedFile>, cx: &mut Context<Self>) {
         let Some(host) = &self.exchange else {
             return;
         };
@@ -224,7 +228,7 @@ impl ProfileWorkspaceView {
                 mode,
             } => {
                 let work = port.export_toml(profile, path, mode);
-                self.finish_with_path(work, cx);
+                self.finish_export(work, cx);
             }
             ExchangeEffect::ExportCommunity {
                 profile,
@@ -232,7 +236,7 @@ impl ProfileWorkspaceView {
                 mode,
             } => {
                 let work = port.export_community(profile, path, mode);
-                self.finish_with_path(work, cx);
+                self.finish_export(work, cx);
             }
             ExchangeEffect::MarkKnownGood { profile } => {
                 call(
@@ -248,14 +252,13 @@ impl ProfileWorkspaceView {
         }
     }
 
-    fn finish_with_path(
+    fn finish_export(
         &mut self,
-        work: crate::bridge::LocalFuture<Result<PathBuf, crosshook_view_model::ServiceError>>,
+        work: crate::bridge::LocalFuture<Result<(), crosshook_view_model::ServiceError>>,
         cx: &mut Context<Self>,
     ) {
         call(cx, work, |view: &mut Self, result, cx| {
-            let result = result.map(|path| Some(path.to_string_lossy().into_owned()));
-            view.exchange_send(ExchangeIntent::Finished(result), cx);
+            view.exchange_send(ExchangeIntent::Finished(result.map(|()| None)), cx);
         })
         .detach();
     }
@@ -271,7 +274,7 @@ impl ProfileWorkspaceView {
         let flow = {
             let picked = picked.clone();
             let weak = weak.clone();
-            dialogs::choose(
+            dialogs::choose_with_access(
                 dialogs,
                 &self.overlays,
                 request,
@@ -336,22 +339,25 @@ impl ProfileWorkspaceView {
         }
     }
 
-    fn notify_exchange(&mut self, notice: ExchangeNotice, cx: &mut Context<Self>) {
+    fn notify_exchange(&mut self, notice: ExchangeNotice<PickedFile>, cx: &mut Context<Self>) {
         let title = one_line(&notice.title(), 120);
         match notice {
             ExchangeNotice::Exported { path, .. } => {
                 let name = path
+                    .host_path()
                     .file_name()
                     .map(|name| one_line(&name.to_string_lossy(), 80))
                     .unwrap_or_default();
                 let spec = ToastSpec::success(title).body(format!("Saved as {name}."));
                 let weak = cx.weak_entity();
+                let access_path = path.into_access_path();
                 self.overlays.toast_with_action(
                     spec,
                     OPEN_FOLDER_ACTION,
                     "Open folder",
                     move |_, _, _, cx| {
-                        weak.update(cx, |view, cx| view.open_folder(path, cx)).ok();
+                        weak.update(cx, |view, cx| view.open_folder(access_path, cx))
+                            .ok();
                     },
                     cx,
                 );

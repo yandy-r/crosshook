@@ -259,7 +259,7 @@ fn export_writes_the_previewed_files_and_delete_needs_the_confirm(cx: &mut TestA
     h.dialogs
         .answers
         .borrow_mut()
-        .push_back(PickOutcome::Picked(vec![saved.clone()]));
+        .push_back(PickOutcome::Picked(vec![saved.clone().into()]));
     h.send(cx, I::Save(PreviewFile::Script));
     h.settle(cx, |view, _| {
         view.launcher_model()

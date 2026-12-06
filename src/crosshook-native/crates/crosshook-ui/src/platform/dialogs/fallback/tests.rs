@@ -285,7 +285,13 @@ fn a_full_overlay_stack_says_so_instead_of_offering_the_fallback(cx: &mut TestAp
 
 #[gpui::test]
 fn a_pick_is_reported_without_any_dialog(cx: &mut TestAppContext) {
-    let mut h = run(cx, PickOutcome::Picked(vec![PathBuf::from(GAME)]));
+    let mut h = run(
+        cx,
+        PickOutcome::Picked(vec![PickedFile::simulated_grant(
+            GAME.into(),
+            "/run/user/1000/doc/abc/game.exe".into(),
+        )]),
+    );
     assert_eq!(*h.done.borrow(), [vec![PathBuf::from(GAME)]]);
     assert_eq!(
         *h.remembered.borrow(),

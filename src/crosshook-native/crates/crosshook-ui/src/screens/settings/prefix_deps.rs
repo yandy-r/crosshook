@@ -126,7 +126,7 @@ impl SettingsScreen {
             cx.spawn(async move |cx| match pick.await {
                 crate::platform::dialogs::PickOutcome::Picked(paths) => {
                     if let Some(path) = paths.into_iter().next() {
-                        let text = path.display().to_string();
+                        let text = path.host_path().display().to_string();
                         view.update(cx, |view, cx| {
                             view.dispatch(PageIntent::ProtontricksPicked(text), cx);
                         })

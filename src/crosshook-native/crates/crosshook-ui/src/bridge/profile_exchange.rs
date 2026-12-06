@@ -9,9 +9,9 @@
 //! hooks stripped) and the community export through the M1-34
 //! `CommunityService::export_profile_file` (the same manifest, written
 //! atomically after the same target checks as the TOML export). Paths
-//! come from the portal dialogs (`bridge::dialogs`), already resolved to host
-//! paths; "Open folder" asks the OpenURI portal's `OpenDirectory`, parented
-//! to the focused CrossHook window (read on gpui's thread, like links).
+//! come from the portal dialogs (`bridge::dialogs`), with a host path and
+//! an optional document grant. "Open folder" sends a file descriptor to
+//! the OpenURI portal's `OpenDirectory`, parented to the focused window.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ use super::call::LocalFuture;
 use super::portal_parent::{parent_for_active_window, ParentWindow};
 use super::portals::{AshpdPortals, FolderOpener, PortalError};
 use super::session::run_on;
-use super::Session;
+use super::{PickedFile, Session};
 use crate::platform::links::LinkOpenError;
 
 /// The exchange calls the profile workspace makes. Every future resolves
@@ -37,28 +37,28 @@ pub trait ProfileExchangePort: 'static {
     /// Whether the metadata store is available (known-good needs it).
     fn metadata_available(&self) -> bool;
     /// Reads and converts the legacy file at `path` without writing.
-    fn preview_legacy(&self, path: PathBuf) -> LocalFuture<Result<LegacyReview, ServiceError>>;
+    fn preview_legacy(&self, path: PickedFile) -> LocalFuture<Result<LegacyReview, ServiceError>>;
     /// Imports the legacy file at `path` as reviewed (`fingerprint` from
     /// the preview); the new profile's name.
     fn import_legacy(
         &self,
-        path: PathBuf,
+        path: PickedFile,
         fingerprint: u64,
     ) -> LocalFuture<Result<String, ServiceError>>;
-    /// Writes `profile` as shareable TOML to `path`; the path written.
+    /// Writes `profile` as shareable TOML to `path`.
     fn export_toml(
         &self,
         profile: String,
-        path: PathBuf,
+        path: PickedFile,
         mode: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>>;
-    /// Writes `profile` as a community manifest to `path`; the path written.
+    ) -> LocalFuture<Result<(), ServiceError>>;
+    /// Writes `profile` as a community manifest to `path`.
     fn export_community(
         &self,
         profile: String,
-        path: PathBuf,
+        path: PickedFile,
         mode: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>>;
+    ) -> LocalFuture<Result<(), ServiceError>>;
     /// Marks the newest config revision of `profile` known-good.
     fn mark_known_good(&self, profile: String) -> LocalFuture<Result<(), ServiceError>>;
     /// Shows the folder holding `file` in the file manager. Any chooser the
@@ -105,12 +105,13 @@ impl ProfileExchangePort for AppProfileExchange {
         self.app.stores().metadata.is_available()
     }
 
-    fn preview_legacy(&self, path: PathBuf) -> LocalFuture<Result<LegacyReview, ServiceError>> {
+    fn preview_legacy(&self, path: PickedFile) -> LocalFuture<Result<LegacyReview, ServiceError>> {
         let app = self.app.clone();
         self.run(async move {
-            let preview = app.services().profiles.preview_legacy(path.clone()).await?;
+            let host = path.host_path().to_path_buf();
+            let preview = app.services().profiles.preview_legacy(path).await?;
             Ok(LegacyReview {
-                path,
+                path: host,
                 rows: review_rows(&preview.name, &preview.profile),
                 name: preview.name,
                 name_taken: preview.name_taken,
@@ -121,7 +122,7 @@ impl ProfileExchangePort for AppProfileExchange {
 
     fn import_legacy(
         &self,
-        path: PathBuf,
+        path: PickedFile,
         fingerprint: u64,
     ) -> LocalFuture<Result<String, ServiceError>> {
         let app = self.app.clone();
@@ -138,30 +139,32 @@ impl ProfileExchangePort for AppProfileExchange {
     fn export_toml(
         &self,
         profile: String,
-        path: PathBuf,
+        path: PickedFile,
         mode: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+    ) -> LocalFuture<Result<(), ServiceError>> {
         let app = self.app.clone();
         self.run(async move {
             app.services()
                 .profiles
                 .export_toml_file(profile, path, mode == SaveMode::Replace)
                 .await
+                .map(drop)
         })
     }
 
     fn export_community(
         &self,
         profile: String,
-        path: PathBuf,
+        path: PickedFile,
         mode: SaveMode,
-    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+    ) -> LocalFuture<Result<(), ServiceError>> {
         let app = self.app.clone();
         self.run(async move {
             app.services()
                 .community
                 .export_profile_file(profile, path, mode == SaveMode::Replace)
                 .await
+                .map(drop)
         })
     }
 

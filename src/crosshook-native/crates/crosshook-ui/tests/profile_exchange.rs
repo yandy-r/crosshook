@@ -24,7 +24,7 @@ use crosshook_ui::bridge::{
     ProfileEditorIntent as I, UnavailableChooser,
 };
 use crosshook_ui::platform::dialogs::{
-    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PortalProblem, RecentList,
+    DialogKind, FileDialogRequest, FileDialogs, PickOutcome, PickedFile, PortalProblem, RecentList,
     TypedPathError,
 };
 use crosshook_ui::screens::profiles::workspace::{
@@ -205,7 +205,7 @@ fn export_toml_writes_classic_bytes_through_a_save_dialog(cx: &mut TestAppContex
     h.ready(cx, PROFILE);
     let target = h.out.path().join("bench.toml");
     fs::write(&target, b"original").unwrap();
-    h.answer(PickOutcome::Picked(vec![target.clone()]));
+    h.answer(PickOutcome::Picked(vec![target.clone().into()]));
 
     h.sim.click(cx, "profile-workspace.export-toml");
     h.idle(cx);
@@ -303,7 +303,7 @@ fn community_export_writes_the_service_manifest(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.ready(cx, PROFILE);
     let target = h.out.path().join("bench.json");
-    h.answer(PickOutcome::Picked(vec![target.clone()]));
+    h.answer(PickOutcome::Picked(vec![target.clone().into()]));
 
     h.sim.click(cx, "profile-workspace.export-community");
     h.settle(cx, |_, _| target.is_file());
@@ -313,6 +313,36 @@ fn community_export_writes_the_service_manifest(cx: &mut TestAppContext) {
     assert!(text.contains("\"schema_version\""), "{text}");
     assert!(!text.contains(EXE), "local paths are stripped: {text}");
     assert!(!text.contains(h.fixture.root().to_str().unwrap()));
+}
+
+#[gpui::test]
+fn exports_write_to_the_portal_when_the_host_folder_is_inaccessible(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    let docs = h.out.path().join("run/user/1000/doc");
+    for (action, document, file, expected) in [
+        ("profile-workspace.export-toml", "abc", "bench.toml", EXE),
+        (
+            "profile-workspace.export-community",
+            "def",
+            "bench.json",
+            "\"schema_version\"",
+        ),
+    ] {
+        let portal = docs.join(document).join(file);
+        fs::create_dir_all(portal.parent().unwrap()).unwrap();
+        let host = h.out.path().join("var/tmp/outside-grants").join(file);
+        h.answer(PickOutcome::Picked(vec![PickedFile::simulated_grant(
+            host.clone(),
+            portal.clone(),
+        )]));
+        h.sim.click(cx, action);
+        h.idle(cx);
+
+        let text = fs::read_to_string(portal).expect("export through the portal grant");
+        assert!(text.contains(expected), "{text}");
+        assert!(!host.exists());
+    }
 }
 
 #[gpui::test]
@@ -346,7 +376,7 @@ fn legacy_import_reviews_imports_and_opens_the_profile(cx: &mut TestAppContext) 
     let h = harness(cx);
     h.ready(cx, PROFILE);
     let legacy = legacy_file(&h, "legacy-game.profile");
-    h.answer(PickOutcome::Picked(vec![legacy.clone()]));
+    h.answer(PickOutcome::Picked(vec![legacy.clone().into()]));
 
     h.sim.click(cx, "profile-workspace.import-legacy");
     h.settle(cx, |view, cx| view.overlays().depth(cx) == 1);
@@ -381,12 +411,52 @@ fn legacy_import_reviews_imports_and_opens_the_profile(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn legacy_import_reads_the_portal_when_the_host_file_is_inaccessible(cx: &mut TestAppContext) {
+    let h = harness(cx);
+    h.ready(cx, PROFILE);
+    let portal = h
+        .out
+        .path()
+        .join("run/user/1000/doc/abc/Portal Game.profile");
+    fs::create_dir_all(portal.parent().unwrap()).unwrap();
+    fs::write(&portal, "SteamAppId=4242\n").unwrap();
+    let host = h
+        .out
+        .path()
+        .join("var/tmp/outside-grants/Portal Game.profile");
+    h.answer(PickOutcome::Picked(vec![PickedFile::simulated_grant(
+        host.clone(),
+        portal,
+    )]));
+
+    h.sim.click(cx, "profile-workspace.import-legacy");
+    h.settle(cx, |view, cx| {
+        view.overlays().depth(cx) == 1 || view.exchange().unwrap().busy().is_none()
+    });
+    h.view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.overlays().depth(cx),
+            1,
+            "the portal file reaches review"
+        );
+    });
+    h.sim.tap_key(cx, "tab");
+    h.sim.tap_key(cx, "enter");
+    h.idle(cx);
+
+    let saved = fs::read_to_string(h.dir().join("Portal Game.toml"))
+        .expect("the reviewed portal file is imported");
+    assert!(saved.contains("4242"), "{saved}");
+    assert!(!host.exists());
+}
+
+#[gpui::test]
 fn legacy_import_refuses_a_taken_name_before_any_review(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.ready(cx, PROFILE);
     let before = fs::read(h.dir().join(format!("{PROFILE}.toml"))).unwrap();
     let legacy = legacy_file(&h, &format!("{PROFILE}.profile"));
-    h.answer(PickOutcome::Picked(vec![legacy]));
+    h.answer(PickOutcome::Picked(vec![legacy.into()]));
 
     h.sim.click(cx, "profile-workspace.import-legacy");
     h.idle(cx);

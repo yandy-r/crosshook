@@ -16,6 +16,7 @@ pub mod collections;
 pub mod community;
 pub mod diagnostics;
 pub mod discovery;
+mod exchange_file;
 pub mod export_target;
 pub mod health;
 pub mod host_tools;
@@ -55,6 +56,7 @@ pub use diagnostics::{
     DiagnosticAttachment, DiagnosticsExport, DiagnosticsRequest, DiagnosticsService, ExportFile,
 };
 pub use discovery::DiscoveryService;
+pub use exchange_file::ExchangeFile;
 pub use health::HealthService;
 pub use host_tools::{CoreHostProbe, HostProbe, HostToolsService};
 pub use install::{InstallCompletion, InstallService};

@@ -103,7 +103,7 @@ fn a_pick_is_resolved_to_a_host_path() {
     // Single pick: the extra path is dropped; `/run/host` is stripped.
     assert_eq!(
         block_on(pick_with(&portal, game_request(), None)),
-        PickOutcome::Picked(vec![PathBuf::from("/home/deck/Games/game.exe")])
+        PickOutcome::Picked(vec![PathBuf::from("/home/deck/Games/game.exe").into()])
     );
 }
 
