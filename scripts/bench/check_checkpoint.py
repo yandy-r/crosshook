@@ -14,8 +14,8 @@ import re
 import sys
 from pathlib import Path
 
-from checkpoint_metrics import (ENVIRONMENTS, SCHEMA, STATUSES, expected_rows, gate_of, is_required,
-                                limit_of, overall, policy, targets)
+from checkpoint_metrics import (ENVIRONMENTS, G3_MEMORY_ROWS, SCHEMA, STATUSES, expected_rows,
+                                gate_of, is_required, limit_of, overall, policy, targets)
 
 TOP = {"schema": str, "tag": str, "stage": str, "ratio_limit": (int, float), "required_gates": list,
        "environment": str, "commit": (str, type(None)), "captured_at": str, "host": dict,
@@ -24,6 +24,7 @@ ROW = {"key": str, "gate": str, "subject": str, "unit": (str, type(None)),
        "value": (int, float, type(None)), "target": (int, float, type(None)),
        "ratio": (int, float, type(None)), "required": bool, "source": str, "status": str}
 SUBJECTS = ("native", "classic", "bundle", "host")
+G3_INFORMATIONAL = set(G3_MEMORY_ROWS.values())
 # The JSON is a public release asset: no home, temp or runtime paths of the capturing host.
 LOCAL_PATH = re.compile(r"(?:^|[^\w.-])/(?:home|tmp|run|root|Users|var/home|var/tmp|mnt|media)/")
 
@@ -67,6 +68,16 @@ def validate(report: object, tag: str, env: str) -> list[str]:
               if LOCAL_PATH.search(text)]
     if report["environment"] != env:
         errors.append(f"checkpoint is for {report['environment']!r}, but the file is for {env!r}")
+    if "native" in report and report["native"] is not None:
+        native = report["native"]
+        adapter = native.get("adapter") if isinstance(native, dict) else None
+        if not isinstance(native, dict) or set(native) != {"adapter"}:
+            errors.append("native: needs exactly one adapter field")
+        elif (not isinstance(adapter, dict) or not adapter.get("name") or
+                set(adapter) != {"name", "backend", "driver"} or any(
+                    value is not None and (not isinstance(value, str) or not value)
+                    for value in adapter.values())):
+            errors.append("native.adapter: needs a name and nullable backend and driver strings")
     stage = policy(tag, env)
     refresh = report["host"].get("refresh_hz")
     if isinstance(refresh, bool) or not isinstance(refresh, (int, float)) or not refresh > 0:
@@ -109,7 +120,15 @@ def validate(report: object, tag: str, env: str) -> list[str]:
         for field in ("value", "target", "ratio"):
             if isinstance(row[field], float) and not math.isfinite(row[field]):
                 errors.append(f"{where}.{field}: not finite")
-        if row["key"] in table:
+        if row["key"] in G3_INFORMATIONAL:
+            if (row["gate"], row["subject"], row["unit"], row["target"], row["ratio"], row["required"]) != (
+                    "G3", "native", "MB", None, None, False):
+                errors.append(f"{where}: malformed informational G3 memory row")
+            if row["status"] not in ("informational", "not_measured"):
+                errors.append(f"{where}: G3 memory rows are informational or not_measured")
+            if row["status"] == "informational" and (row["value"] is None or row["value"] < 0):
+                errors.append(f"{where}: an informational G3 memory row needs a nonnegative value")
+        elif row["key"] in table:
             target = table[row["key"]][0]
             if row["gate"] != gate_of(row["key"]):
                 errors.append(f"{where}: gate {row['gate']!r} is not {gate_of(row['key'])!r}")
@@ -127,6 +146,11 @@ def validate(report: object, tag: str, env: str) -> list[str]:
             limit = limit_of(row["key"], row["target"], stage)
             if (row["value"] <= limit) != (row["status"] == "pass"):
                 errors.append(f"{where}: status {row['status']} contradicts value {row['value']} and limit {limit}")
+    if isinstance(report.get("native"), dict):
+        keys = [row.get("key") for row in report["metrics"] if isinstance(row, dict)]
+        for key in sorted(G3_INFORMATIONAL):
+            if keys.count(key) != 1:
+                errors.append(f"native checkpoint needs exactly one {key} row")
     if errors:
         return errors
     required = [row["key"] for row in report["metrics"] if row["required"]]

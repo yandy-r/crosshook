@@ -91,6 +91,72 @@ class HeadlessGateTests(unittest.TestCase):
         self.assertEqual(parse_cpu(normal_header, {42}), 0.13)
 
 
+class NativeMeasurementsTests(unittest.TestCase):
+    def test_idle_breakdown_uses_the_same_tree_as_rollup_pss(self):
+        split = {"pss": 3.0, "private_anonymous": 1.5, "private_file": 1.0, "shared": 1.0}
+        with (
+            patch("bench_headless.process_tree", return_value={42, 43}) as tree,
+            patch("bench_headless.read_proc_memory", return_value=SimpleNamespace(pss_kb=2048)) as rollup,
+            patch("bench_headless.process_memory_breakdown_mb", return_value=split) as breakdown,
+        ):
+            self.assertEqual(bench_headless.idle_memory_sample(42), (4.0, split))
+        tree.assert_called_once_with(42)
+        self.assertEqual({call.args[0] for call in rollup.call_args_list}, {42, 43})
+        breakdown.assert_called_once_with({42, 43})
+
+    def test_unreadable_breakdown_keeps_the_pss_sample(self):
+        with (
+            patch("bench_headless.process_tree", return_value={42}),
+            patch("bench_headless.read_proc_memory", return_value=SimpleNamespace(pss_kb=2048)),
+            patch("bench_headless.process_memory_breakdown_mb", side_effect=PermissionError),
+        ):
+            self.assertEqual(bench_headless.idle_memory_sample(42), (2.0, None))
+
+    def test_idle_reads_adapter_from_the_isolated_app_log_before_settling(self):
+        adapter = {"name": "AMD Radeon RX", "backend": "Vulkan", "driver": "radv"}
+        run = MagicMock()
+        run.proc.pid = 42
+        run.proc.poll.return_value = None
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            root = out / "isolated"
+            with (
+                patch("bench_headless.app") as app,
+                patch("bench_headless.time.sleep") as sleep,
+                patch("bench_headless.subprocess.Popen") as pidstat,
+                patch("bench_headless.process_tree", return_value={42}),
+                patch("bench_headless.idle_memory_sample", side_effect=[(4.0, None), (5.0, None)]),
+                patch("bench_headless.parse_cpu", return_value=0.1),
+                patch("bench_headless.parse_adapter_log", return_value=adapter) as read_adapter,
+            ):
+                app.return_value.__enter__.return_value = run
+                pidstat.return_value.wait.return_value = 0
+                sleep.side_effect = lambda _: read_adapter.assert_called_once_with(
+                    root / "data/crosshook/logs/crosshook.log",
+                )
+                args = SimpleNamespace(binary=Path("ui"), display="headless", idle_seconds=60, skip_wakeups=True)
+                samples, selected = bench_headless.idle(args, root, Path("shim"), out)
+        self.assertEqual(samples["idle_pss_mb"], [4.0, 5.0])
+        self.assertEqual(selected, adapter)
+
+    def test_attempt_keeps_the_adapter_from_its_idle_launch(self):
+        adapter = {"name": "AMD Radeon RX", "backend": "Vulkan", "driver": "radv"}
+        with tempfile.TemporaryDirectory() as directory:
+            work, out = Path(directory) / "work", Path(directory) / "out"
+            with (
+                patch("bench_headless.materialize"),
+                patch("bench_headless.startup", return_value=[1.0, 2.0]),
+                patch("bench_headless.idle", return_value=({"idle_memory_mb": [None, None]}, adapter)),
+                patch("bench_headless.interactions", return_value={}),
+                patch("bench_headless.replay", return_value={}),
+                patch("bench_headless.compare", return_value=({}, [])),
+            ):
+                args = SimpleNamespace(generator=Path("generator"), runs=2)
+                result = bench_headless.attempt(args, work, out, Path("shim"), Path("fixture"), {})
+        self.assertEqual(result["adapter"], adapter)
+        self.assertEqual(result["samples"]["idle_memory_mb"], [None, None])
+
+
 class DisplayModeTests(unittest.TestCase):
     def tearDown(self):
         bench_headless.APP_ARGS[:] = ["--renderer", "lavapipe"]

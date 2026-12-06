@@ -23,9 +23,10 @@ use crate::guard;
 use crate::layout::{Layout, TOKEN};
 use crate::rng::Rng;
 
-// One committed gradient JPEG is the cover for every profile — identical
-// pixels everywhere. Upgrade to per-profile variants if decode-cache effects ever matter.
-static PORTRAIT_JPEG: &[u8] = include_bytes!("assets/portrait.jpg");
+// One committed gradient JPEG supplies both portrait and landscape cache slots for every
+// profile. The bytes stay identical so existing decode-cache measurements remain comparable.
+// Upgrade to per-profile variants if decode-cache effects ever matter.
+static ART_JPEG: &[u8] = include_bytes!("assets/portrait.jpg");
 
 use crate::normalize::EPOCH_ANCHOR;
 /// Far-future expiry so no image/catalog refresh is triggered by the app.
@@ -434,8 +435,8 @@ fn write_community(
 }
 
 fn write_images(store: &MetadataStore, layout: &Layout, cfg: &BenchConfig) -> Result<(), String> {
-    let content_hash = sha256_hex(PORTRAIT_JPEG);
-    let file_size = PORTRAIT_JPEG.len() as i64;
+    let content_hash = sha256_hex(ART_JPEG);
+    let file_size = ART_JPEG.len() as i64;
     for i in 0..cfg.profiles {
         let app_id = steam_app_id(i);
         let dest = layout
@@ -445,23 +446,33 @@ fn write_images(store: &MetadataStore, layout: &Layout, cfg: &BenchConfig) -> Re
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("mkdir image cache: {e}"))?;
         }
-        std::fs::write(&dest, PORTRAIT_JPEG).map_err(|e| format!("write portrait: {e}"))?;
-        let source_url = format!(
-            "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_600x900_2x.jpg"
-        );
-        store
-            .upsert_game_image(
-                &app_id,
+        std::fs::write(&dest, ART_JPEG).map_err(|e| format!("write fixture art: {e}"))?;
+        for (image_type, source_url) in [
+            (
                 "portrait",
-                "steam_cdn",
-                &dest.to_string_lossy(),
-                Some(file_size),
-                Some(&content_hash),
-                Some("image/jpeg"),
-                Some(&source_url),
-                Some(FAR_FUTURE),
-            )
-            .map_err(|e| format!("upsert game image {app_id}: {e}"))?;
+                format!(
+                    "https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_600x900_2x.jpg"
+                ),
+            ),
+            (
+                "cover",
+                format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/header.jpg"),
+            ),
+        ] {
+            store
+                .upsert_game_image(
+                    &app_id,
+                    image_type,
+                    "steam_cdn",
+                    &dest.to_string_lossy(),
+                    Some(file_size),
+                    Some(&content_hash),
+                    Some("image/jpeg"),
+                    Some(&source_url),
+                    Some(FAR_FUTURE),
+                )
+                .map_err(|e| format!("upsert {image_type} image {app_id}: {e}"))?;
+        }
     }
     Ok(())
 }

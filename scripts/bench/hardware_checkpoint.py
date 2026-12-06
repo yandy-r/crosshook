@@ -20,8 +20,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from checkpoint_metrics import (ENVIRONMENTS, SCHEMA, V061_INSTALLED_MB, metric, missing_required,
-                                not_applicable, not_measured, overall, policy)
+from checkpoint_metrics import (ENVIRONMENTS, G3_MEMORY_ROWS, SCHEMA, V061_INSTALLED_MB, metric,
+                                missing_required, not_applicable, not_measured, overall, policy)
 from checkpoint_collectors import input_rows, run_input
 from checkpoint_samplers import host_inventory
 
@@ -70,26 +70,76 @@ NATIVE_KEYS = ("G1", "G2", "G3", "G5-keystroke", "G5-dpad", "G5-route", "G7-cpu"
 IDLE_SIGNALS = ("idle_periodic_present", "idle_sustained_wakeups")
 
 
-def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
+def _native_details(attempt: dict) -> dict | None:
+    """Selected adapter from a new runner result; absent for legacy raw captures."""
+    if "adapter" not in attempt:
+        return None
+    adapter = attempt["adapter"]
+    if not isinstance(adapter, dict) or not adapter.get("name"):
+        raise ValueError("native runner did not record the selected adapter name; see the raw run")
+    fields = {key: adapter.get(key) for key in ("name", "backend", "driver")}
+    if any(value is not None and (not isinstance(value, str) or not value)
+           for value in fields.values()):
+        raise ValueError("native runner recorded an incomplete selected adapter")
+    return {"adapter": fields}
+
+
+def _memory_rows(samples: dict, source: str, ctx: dict) -> list[dict]:
+    def row(key: str, value: float | None, reason: str | None = None) -> dict:
+        return metric(key, "native", value, source=source, reason=reason, **ctx)
+
+    breakdowns = samples.get("idle_memory_mb")
+    pss = samples.get("idle_pss_mb")
+    if breakdowns is None:
+        reason = "the native runner did not record idle process-tree smaps breakdowns"
+        return [row(key, None, reason) for key in G3_MEMORY_ROWS.values()]
+    if not isinstance(breakdowns, list) or len(breakdowns) != 2 or len(pss or []) != 2:
+        raise ValueError("native idle memory breakdown needs both G3 PSS sampling points")
+    if any(item is None for item in breakdowns):
+        reason = "the native runner could not read both idle process-tree smaps breakdowns"
+        return [row(key, None, reason) for key in G3_MEMORY_ROWS.values()]
+    values = {field: [] for field in G3_MEMORY_ROWS}
+    for index, breakdown in enumerate(breakdowns):
+        if not isinstance(breakdown, dict):
+            raise ValueError(f"native idle memory breakdown {index} is not an object")
+        parts = []
+        for field in G3_MEMORY_ROWS:
+            value = breakdown.get(field)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"native idle memory breakdown {index}.{field} is invalid")
+            values[field].append(float(value))
+            parts.append(value)
+        total = breakdown.get("pss")
+        if (isinstance(total, bool) or not isinstance(total, (int, float))
+                or not math.isfinite(total) or total < 0):
+            raise ValueError(f"native idle memory breakdown {index}.pss is invalid")
+        if not math.isclose(sum(parts), total, abs_tol=0.01):
+            raise ValueError(f"native idle memory breakdown {index} does not sum to its smaps PSS total")
+    reason = "memory composition only; G3 remains gated on total PSS"
+    return [row(key, median(values[field]), reason) for field, key in G3_MEMORY_ROWS.items()]
+
+
+def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict, dict | None]:
     """Metrics from the headless runner's results.json (host display)."""
     def row(key, value, source, reason=None):
         return metric(key, "native", value, source=source, reason=reason, **ctx)
 
     if not results.is_file():
-        return [], {}
+        return [], {}, None
     report = json.loads(results.read_text())
     attempts = [a for a in report.get("attempts", []) if "samples" in a]
     if not attempts:
         # The runner's error text names local paths (app.log, /tmp roots, sockets); it stays in
         # the raw capture and never reaches the published checkpoint.
         reason = "native runner failed (see the raw capture)"
-        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}
+        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}, None
     if report.get("display") != "host":
         # The checkpoint exists for real GPU, compositor and input behaviour; a private
         # software-rendered Cage run cannot stand in for it.
         reason = "the native capture was not on the host display (run-headless.sh --display host)"
-        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}
-    s = attempts[-1]["samples"]
+        return [row(key, None, "native", reason) for key in NATIVE_KEYS], {}, None
+    attempt = attempts[-1]
+    s = attempt["samples"]
     src = f"run-headless.sh --display host (renderer {report.get('renderer')})"
     # G5 times the runner's synthetic stdin commands (CROSSHOOK_BENCH_HEADLESS=1) to the tagged
     # presentation; it is not real input-to-photon through the input device stack.
@@ -123,7 +173,8 @@ def native_rows(results: Path, ctx: dict) -> tuple[list[dict], dict]:
             if card.get("busy_max_percent") is not None]
     rows.append(row("G7-gpu-busy", max(busy) if busy else None, f"{src}: max gpu_busy_percent while idle",
                     None if busy else "no card exposes gpu_busy_percent"))
-    return rows, host
+    rows += _memory_rows(s, f"{src}: idle process-tree /proc/<pid>/smaps", ctx)
+    return rows, host, _native_details(attempt)
 
 
 def classic_rows(directory: Path, ctx: dict) -> list[dict]:
@@ -190,7 +241,7 @@ def assemble(results: Path, args, host: dict) -> dict:
         # G5-dpad and G8-frame are one refresh interval; without the rate they cannot be judged.
         raise ValueError("refresh rate unknown: pass --refresh-hz for the output the window is on")
     ctx = {"env": args.env, "refresh_hz": refresh, "stage": stage}
-    native, idle_host = native_rows(results / "native/results.json", ctx)
+    native, idle_host, native_details = native_rows(results / "native/results.json", ctx)
     metrics = native + classic_rows(results / "classic", ctx) + size_rows(results / "size/G10.csv", ctx)
     metrics += input_rows(results, ctx, host.get("compositor") or "unknown")
     metrics += extra_rows(results / "extra.json", ctx)
@@ -213,7 +264,7 @@ def assemble(results: Path, args, host: dict) -> dict:
         "schema": SCHEMA, "tag": args.tag, "stage": stage["stage"], "ratio_limit": stage["ratio_limit"],
         "required_gates": stage["required_gates"], "environment": args.env, "commit": git_commit(),
         "captured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "host": {**host, "refresh_hz": refresh}, "builds": builds,
+        "host": {**host, "refresh_hz": refresh}, "native": native_details, "builds": builds,
         "samplers": idle_host or None, "metrics": metrics, "status": overall(metrics),
     }
 
@@ -228,6 +279,13 @@ def summary_markdown(report: dict) -> str:
              f"refresh {report['host']['refresh_hz']} Hz, NVIDIA driver {report['host'].get('nvidia_driver')}.", "",
              "| Metric | Subject | Value | Target | Ratio | Required | Status |",
              "| ------ | ------- | ----- | ------ | ----- | -------- | ------ |"]
+    adapter = (report.get("native") or {}).get("adapter")
+    if adapter:
+        name, backend, driver = (adapter[field] or "unknown" for field in ("name", "backend", "driver"))
+        lines[5:5] = [
+            f"Native adapter: `{name}` (backend `{backend}`, driver `{driver}`).",
+            "",
+        ]
     for row in report["metrics"]:
         value = "—" if row["value"] is None else f"{row['value']:.2f} {row['unit'] or ''}".strip()
         target = "—" if row["target"] is None else f"{row['target']:g}"

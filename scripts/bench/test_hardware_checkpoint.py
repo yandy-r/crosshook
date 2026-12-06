@@ -20,6 +20,12 @@ def samples(scale=1.0):
     ten = lambda value: [value * scale] * 10  # noqa: E731
     return {
         "cold_ready_ms": ten(500), "warm_ready_ms": ten(250), "idle_pss_mb": [120 * scale] * 2,
+        "idle_memory_mb": [
+            {"pss": 120 * scale, "private_anonymous": 40 * scale,
+             "private_file": 70 * scale, "shared": 10 * scale},
+            {"pss": 120 * scale, "private_anonymous": 42 * scale,
+             "private_file": 68 * scale, "shared": 10 * scale},
+        ],
         "idle_cpu_percent": [0.2 * scale], "idle_wakeups_per_s": [2 * scale],
         "search_ms": ten(25), "toggle_favorite_ms": ten(20), "toggle_optimization_ms": ten(20),
         "dpad_ms": ten(16.6), "route_switch_ms": ten(50), "replay_frame_ms": ten(16.6),
@@ -32,7 +38,10 @@ def samples(scale=1.0):
 def results_dir(root: Path, scale=1.0, size=True, extra=True) -> Path:
     (root / "native").mkdir(parents=True)
     (root / "native/results.json").write_text(json.dumps(
-        {"display": "host", "renderer": "auto", "attempts": [{"samples": samples(scale)}]}))
+        {"display": "host", "renderer": "auto", "attempts": [{
+            "adapter": {"name": "AMD Radeon 890M", "backend": "Vulkan", "driver": "radv"},
+            "samples": samples(scale),
+        }]}))
     if size:
         (root / "size").mkdir()
         (root / "size/G10.csv").write_text(
@@ -107,6 +116,115 @@ class StageTests(unittest.TestCase):
 
 
 class AssemblyTests(unittest.TestCase):
+    def test_live_flatpak_classic_plan_keeps_the_existing_g2_and_g3_captures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            args = SimpleNamespace(
+                fixtures=directory / "fixtures", generator=Path("generator"),
+                native_binary=Path("crosshook-ui"), perf_sudo=False, skip_input=True,
+                env="E1", refresh_hz=60, skip_classic=False, classic_flatpak=True,
+                classic_binary=None, bundle=None,
+            )
+            with patch("hardware_checkpoint.subprocess.run") as run, \
+                    patch("hardware_checkpoint.shutil.copy"):
+                hardware_checkpoint.run_live(args, directory / "raw")
+        commands = [call.args[0] for call in run.call_args_list]
+        classic = [command for command in commands if command[0].endswith("run.sh")]
+        self.assertEqual([command[command.index("--metric") + 1] for command in classic], ["G2", "G3"])
+        self.assertTrue(all("--flatpak" in command and "--branch" in command and "master" in command
+                            for command in classic))
+
+    def test_native_adapter_and_g3_memory_composition_are_published(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = build("v0.7.0-alpha.1", results_dir(Path(tmp)))
+        self.assertEqual(report["native"]["adapter"],
+                         {"name": "AMD Radeon 890M", "backend": "Vulkan", "driver": "radv"})
+        rows = {row["key"]: row for row in report["metrics"]}
+        self.assertEqual(rows["G3-private-anonymous"]["value"], 41)
+        self.assertEqual(rows["G3-private-file-backed"]["value"], 69)
+        self.assertEqual(rows["G3-shared"]["value"], 10)
+        self.assertTrue(all(rows[key]["status"] == "informational"
+                            for key in hardware_checkpoint.G3_MEMORY_ROWS.values()))
+        self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
+
+    def test_missing_memory_breakdown_is_explicit_and_malformed_data_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            del data["attempts"][0]["samples"]["idle_memory_mb"]
+            (root / "native/results.json").write_text(json.dumps(data))
+            report = build("v0.7.0-alpha.1", root)
+        rows = {row["key"]: row for row in report["metrics"]}
+        self.assertTrue(all(rows[key]["status"] == "not_measured"
+                            for key in hardware_checkpoint.G3_MEMORY_ROWS.values()))
+        self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
+        forged = json.loads(json.dumps(report))
+        rows = {row["key"]: row for row in forged["metrics"]}
+        rows["G3-shared"]["subject"] = "host"
+        self.assertTrue(any("malformed informational G3" in error
+                            for error in validate(forged, "v0.7.0-alpha.1")))
+
+    def test_memory_breakdown_requires_both_sampling_points(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            data["attempts"][0]["samples"]["idle_memory_mb"].pop()
+            (root / "native/results.json").write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "both G3 PSS sampling points"):
+                build("v0.7.0-alpha.1", root)
+
+    def test_new_runner_result_requires_a_selected_adapter_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            for adapter in (None, {"name": None, "backend": "Vulkan", "driver": "radv"}):
+                with self.subTest(adapter=adapter):
+                    data["attempts"][0]["adapter"] = adapter
+                    (root / "native/results.json").write_text(json.dumps(data))
+                    with self.assertRaisesRegex(ValueError, "selected adapter name"):
+                        build("v0.7.0-alpha.1", root)
+
+    def test_legacy_raw_results_can_be_assembled_without_new_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            del data["attempts"][0]["adapter"]
+            del data["attempts"][0]["samples"]["idle_memory_mb"]
+            (root / "native/results.json").write_text(json.dumps(data))
+            report = build("v0.7.0-alpha.1", root)
+        self.assertIsNone(report.get("native"))
+        rows = {row["key"]: row for row in report["metrics"]}
+        self.assertEqual(rows["G3"]["value"], 120)
+        self.assertEqual(rows["G3-shared"]["status"], "not_measured")
+        self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
+
+    def test_partial_adapter_fields_remain_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = results_dir(Path(tmp))
+            data = json.loads((root / "native/results.json").read_text())
+            data["attempts"][0]["adapter"]["driver"] = None
+            (root / "native/results.json").write_text(json.dumps(data))
+            report = build("v0.7.0-alpha.1", root)
+        self.assertIsNone(report["native"]["adapter"]["driver"])
+        self.assertEqual(validate(report, "v0.7.0-alpha.1"), [])
+        report["native"]["adapter"]["name"] = "/home/capture/private-gpu"
+        self.assertTrue(any("local path" in error
+                            for error in validate(report, "v0.7.0-alpha.1")))
+
+    def test_validator_requires_the_complete_g3_composition_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = build("v0.7.0-alpha.1", results_dir(Path(tmp)))
+        report["metrics"] = [row for row in report["metrics"] if row["key"] != "G3-shared"]
+        self.assertTrue(any("exactly one G3-shared" in error
+                            for error in validate(report, "v0.7.0-alpha.1")))
+        report["metrics"].append({
+            "key": "G3-shared", "gate": "G3", "subject": "native", "unit": "MB",
+            "value": -1, "target": None, "ratio": None, "required": False, "source": "test",
+            "status": "informational",
+        })
+        self.assertTrue(any("nonnegative value" in error
+                            for error in validate(report, "v0.7.0-alpha.1")))
+
     def test_rc_passes_only_when_every_required_gate_is_measured_and_within_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = build("v0.7.0-rc.1", results_dir(Path(tmp)))

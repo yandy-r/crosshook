@@ -41,6 +41,23 @@
         "refresh_hz": { "type": ["number", "null"] }
       }
     },
+    "native": {
+      "type": ["object", "null"],
+      "required": ["adapter"],
+      "properties": {
+        "adapter": {
+          "type": "object",
+          "required": ["name", "backend", "driver"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "backend": { "type": ["string", "null"], "minLength": 1 },
+            "driver": { "type": ["string", "null"], "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "builds": {
       "type": "object",
       "additionalProperties": {

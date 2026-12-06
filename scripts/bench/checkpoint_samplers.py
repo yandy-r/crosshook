@@ -14,8 +14,21 @@ import threading
 import time
 from pathlib import Path
 
+from bench_memory import stat_start_time
+
 DRM = Path("/sys/class/drm")
 VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
+_QUOTED = r'"(?:\\.|[^"\\])*"'
+_ADAPTER = re.compile(
+    rf"(?:^|\s)adapter=(?:adapter=)?(?P<name>{_QUOTED}|unknown)\s+"
+    rf"backend=(?P<backend>\S+)(?:\s+software=\S+)?"
+    rf"(?:\s+driver=(?P<driver>{_QUOTED}|unknown))?"
+)
+_SMAPS_HEADER = re.compile(
+    r"^[0-9a-fA-F]+-[0-9a-fA-F]+\s+\S{4}\s+\S+\s+\S+\s+\S+\s*(.*)$"
+)
+_ADAPTER_LOG_LIMIT = 4 << 20
+_SMAPS_FIELDS = {"Pss", "Private_Clean", "Private_Dirty"}
 
 
 def _read(path: Path) -> str | None:
@@ -34,6 +47,140 @@ def _run(command: list[str], timeout: float = 10) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def _unquote(value: str | None) -> str | None:
+    if value is None or value == "unknown":
+        return None
+    try:
+        decoded = json.loads(value)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return decoded if isinstance(decoded, str) and decoded else None
+
+
+def _proc_start_time(path: Path) -> int:
+    try:
+        return stat_start_time(path.read_text())
+    except IndexError as error:
+        raise ValueError("malformed proc stat") from error
+
+
+def parse_adapter_log(path: Path) -> dict | None:
+    """The last adapter gpui selected in an app log, without retaining the log's local paths.
+
+    CrossHook logs ``window opened`` with the stable description produced by
+    ``platform::logging::describe_adapter``. A missing or truncated line is unknown rather than
+    inferred from the requested renderer or the host's GPU inventory.
+    """
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, 2)
+            offset = max(0, handle.tell() - _ADAPTER_LOG_LIMIT)
+            handle.seek(offset)
+            lines = handle.read().decode(errors="replace").splitlines()
+    except OSError:
+        return None
+    if offset and lines:
+        lines = lines[1:]  # the bounded tail can begin in the middle of a record
+    for line in reversed(lines):
+        if "window opened" not in line or (match := _ADAPTER.search(line)) is None:
+            continue
+        backend = match.group("backend")
+        return {
+            "name": _unquote(match.group("name")),
+            "backend": None if backend == "unknown" else backend,
+            "driver": _unquote(match.group("driver")),
+        }
+    return None
+
+
+def _anonymous_mapping(name: str) -> bool:
+    """Whether a smaps mapping has anonymous backing for the private-memory split."""
+    return (not name or name == "[heap]" or name.startswith("[stack")
+            or name.startswith("[anon:") or name.startswith("[anon_shmem:")
+            or name.startswith("SYSV") or name.startswith("/SYSV"))
+
+
+def parse_smaps_memory(text: str) -> dict[str, int]:
+    """Partition smaps PSS into private anonymous, private file-backed and shared kB.
+
+    Private pages are classified by the mapping's backing. Thus copy-on-write pages in a named
+    file VMA remain private file-backed, while heaps, stacks and named anonymous VMAs are private
+    anonymous. ``shared`` is the PSS left after USS (Private_Clean + Private_Dirty), retaining
+    PSS's proportional accounting for pages mapped by other processes. The three values add back
+    to this one smaps read's PSS. Consumers that take separate medians of each series must not
+    assume those independently selected samples still sum exactly.
+    """
+    pss = private_anonymous = private_file = 0
+    mapping: str | None = None
+    mappings = 0
+    fields_seen: set[str] = set()
+
+    def require_complete() -> None:
+        if mapping is not None and fields_seen != _SMAPS_FIELDS:
+            missing = ", ".join(sorted(_SMAPS_FIELDS - fields_seen))
+            raise ValueError(f"smaps mapping is missing {missing}")
+
+    for line in text.splitlines():
+        if match := _SMAPS_HEADER.match(line):
+            require_complete()
+            mapping = match.group(1).strip()
+            mappings += 1
+            fields_seen = set()
+            continue
+        if mapping is None:
+            continue
+        key, separator, rest = line.partition(":")
+        if not separator or key not in _SMAPS_FIELDS:
+            continue
+        fields = rest.split()
+        if not fields:
+            raise ValueError(f"smaps {key} has no value")
+        value = int(fields[0])
+        if value < 0:
+            raise ValueError(f"smaps {key} is negative")
+        if key in fields_seen:
+            raise ValueError(f"smaps mapping repeats {key}")
+        fields_seen.add(key)
+        if key == "Pss":
+            pss += value
+        elif _anonymous_mapping(mapping):
+            private_anonymous += value
+        else:
+            private_file += value
+    if mappings == 0:
+        raise ValueError("smaps has no mappings")
+    require_complete()
+    shared = pss - private_anonymous - private_file
+    if shared < 0:
+        raise ValueError("smaps private memory exceeds PSS")
+    return {"pss": pss, "private_anonymous": private_anonymous,
+            "private_file": private_file, "shared": shared}
+
+
+def process_memory_breakdown_mb(pids: set[int], proc_root: Path = Path("/proc")) -> dict[str, float]:
+    """Sum the smaps split for a process tree and return MiB under checkpoint field names.
+
+    The caller supplies one process-tree snapshot, matching the gated PSS sample. Each process
+    identity is checked around its full smaps read. Any unreadable, reused or malformed member
+    raises so the runner can mark the informational breakdown unavailable instead of publishing a
+    plausible partial total.
+    """
+    if not pids:
+        raise ValueError("process tree is empty")
+    totals = {"pss": 0, "private_anonymous": 0, "private_file": 0, "shared": 0}
+    for pid in sorted(pids):
+        directory = proc_root / str(pid)
+        before = _proc_start_time(directory / "stat")
+        if directory.stat().st_uid != os.getuid():
+            raise PermissionError(f"pid {pid} belongs to another user")
+        parsed = parse_smaps_memory((directory / "smaps").read_text())
+        if _proc_start_time(directory / "stat") != before:
+            raise OSError(f"pid {pid} changed during smaps read")
+        for key in totals:
+            totals[key] += parsed[key]
+    return {key: round(value / 1024, 3) for key, value in totals.items()}
 
 
 def gpu_cards(drm: Path = DRM) -> list[dict]:
