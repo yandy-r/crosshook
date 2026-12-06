@@ -15,6 +15,7 @@ from bench_collect_pacing import (MANGOHUD_CONSOLE_DURATION_S, MANGOHUD_DURATION
 from bench_pacing import observation_text
 from bench_drivers import (
     CONSOLE_SCENARIOS,
+    HEALTH_SCENARIOS,
     LIBRARY_SCENARIOS,
     LOG_ENV,
     DriveResult,
@@ -66,7 +67,6 @@ from bench_present import (
     toplevel_pids,
 )
 
-G4_HEALTH = "health"  # the opt-in G4 scenario that scrolls the health table (bench_cli.SUPPLEMENTAL_SCENARIOS)
 PRESENT_POLL_S = 2.0
 PRESENT_POLL_STEP_S = 0.05
 # Flatpak receives these only through --env; the host `flatpak`/bwrap must never preload the shim.
@@ -217,7 +217,7 @@ def _driven_iteration(args, command_for: Callable[[dict[str, str]], list[str]], 
     if pacing is not None:
         env_i.update(pacing.env)
     require_no_instance()  # a CrossHook started since the last check would absorb this launch
-    health = metric == "G4" and scenario == G4_HEALTH
+    health = metric == "G4" and scenario in HEALTH_SCENARIOS
     library = metric == "G4" and scenario in LIBRARY_SCENARIOS
     # The health, library and console scenarios read the event stream (the page's readiness, the
     # console's reported bounds), so they are launched with events.

@@ -34,15 +34,17 @@ SCENARIOS = {"G4": ("library", "console", "settings"),
              "G9": ("resize",)}
 # Opt-in scenarios: selectable with --scenario, never part of a metric's default list, so the
 # canonical baselines keep their scenario sets.
-SUPPLEMENTAL_SCENARIOS = {"G4": ("health", "library_grid", "library_list", "console_fast"),
+SUPPLEMENTAL_SCENARIOS = {"G4": ("health", "library_grid", "library_list", "console_fast", "health_fast"),
                           "G5": ("health_table", "library_search", "library_gamepad"),
                           "G6": ("library_list", "library_gamepad", "console_fast")}
 # Opt-in scenarios that only the native UI (crosshook-ui) answers: they run against its production
 # shell instead of its stand-in bench view, so a Classic build never sends their markers.
 NATIVE_SCENARIOS = frozenset({"library_grid", "library_list", "library_search", "library_gamepad"})
 # Every scenario only the native UI can run: the production-shell ones above, plus `console_fast`, the
-# stand-in view's console at the native Library's wheel cadence (the app sees a plain `console` run).
-NATIVE_ONLY_SCENARIOS = NATIVE_SCENARIOS | {"console_fast"}
+# stand-in view's console at the native Library's wheel cadence (the app sees a plain `console` run), and
+# `health_fast`, the health table at that cadence (the app sees a plain `health_scroll` run). Classic and
+# Flatpak keep the 33 ms `console` and `health` baselines.
+NATIVE_ONLY_SCENARIOS = NATIVE_SCENARIOS | {"console_fast", "health_fast"}
 DEFAULT_TRIALS, MIN_TRIALS, MAX_TRIALS = 20, 2, 200
 
 
@@ -100,7 +102,8 @@ def arguments(argv: list[str] | None = None):
     parser.add_argument("--scenario", help="comma list of input scenarios for --collect presentation: "
                         "G4 library,console,settings (default all) plus the opt-in health (the 300-row health "
                         "table scroll) and the native-only library_grid and library_list (the production "
-                        "Library's grid or list); "
+                        "Library's grid or list), console_fast and health_fast (the console and health "
+                        "scrolls at the Library's 4 ms wheel cadence); "
                         "G5 search,toggle_favorite,toggle_optimization,dpad,route_switch (default all) "
                         "plus the opt-in health_table (route switch to the 300-row health table) and the "
                         "native-only library_search (typing into the production Library's search); "

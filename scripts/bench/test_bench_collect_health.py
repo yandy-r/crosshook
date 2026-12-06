@@ -99,6 +99,17 @@ class HealthCollectTests(unittest.TestCase):
             self.assertNotIn("CROSSHOOK_BENCH_LOG", env)  # the console replay never runs here
             self.assertNotIn("CROSSHOOK_BENCH_LOG_RATE", env)
 
+    def test_health_fast_launches_and_waits_like_health(self):
+        self.args.scenarios = {"G4": ["health_fast"]}
+        rows = self.rows()
+        self.assertEqual([(row["scenario"], row["status"]) for row in rows], [("health_fast", "captured")])
+        self.assertEqual([call["events"] for call in self.fake.kwargs], [True, True])
+        for _command, env, _exit in self.fake.calls:
+            self.assertEqual(env[bench_guard.ENV_SCENARIO], "health_scroll")  # the app sees a plain health run
+        self.assertEqual([drive["scenario"] for drive in self.drives], ["health_fast", "health_fast"])
+        self.assertEqual([call[2] for call in self.awaited],
+                         [self.root / f"present/G4/health_fast/iter-{number}" for number in (1, 2)])
+
     def test_the_before_prime_hook_waits_for_the_health_page_of_this_launch(self):
         self.rows()
         self.assertEqual(len(self.awaited), 2)
