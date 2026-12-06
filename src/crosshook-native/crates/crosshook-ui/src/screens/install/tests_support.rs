@@ -636,6 +636,29 @@ impl Opened<'_> {
 
     /// Simulates a keystroke (down and up through the keymap, as the window
     /// would) and lets the shell settle.
+    /// Tabs to the install review's candidate list (bounded).
+    pub(super) fn focus_review_candidates(&mut self) {
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            let focused = self.shell.read_with(self.cx, |shell, _| {
+                shell
+                    .focus()
+                    .zones()
+                    .focused()
+                    .map(|id| id.as_str().to_owned())
+            });
+            if focused
+                .as_deref()
+                .is_some_and(|id| id.ends_with(super::review_modal::CANDIDATES))
+            {
+                return;
+            }
+            seen.extend(focused);
+            self.key("tab");
+        }
+        panic!("the candidate list is not reached by Tab; walk {seen:?}");
+    }
+
     pub(super) fn key(&mut self, key: &str) {
         self.cx.simulate_keystrokes(key);
         self.cx.run_until_parked();

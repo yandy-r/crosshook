@@ -11,6 +11,9 @@
 //!   the owner-checked cancel/stop commands.
 //! - [`owned`] is the shared start/body/finish of an owner-bound run whose
 //!   completion is the child's exit code or signal (update, run-executable).
+//! - [`priority::run_in_background`] starts an installer below the UI's CPU
+//!   priority, so the prefix it leaves winding down cannot hold up the frames
+//!   the UI draws when it finishes.
 //! - Every prefix-touching job holds [`prefix_job_key`] and, after its child
 //!   was cancelled or stopped, runs [`sweep::sweep_after_cancel`] on the
 //!   prefix: Wine processes that left the job's process group are only
@@ -19,6 +22,7 @@
 pub(crate) mod child;
 pub(crate) mod owned;
 pub(crate) mod owner;
+pub(crate) mod priority;
 pub(crate) mod run;
 pub(crate) mod sweep;
 pub(crate) mod tee;

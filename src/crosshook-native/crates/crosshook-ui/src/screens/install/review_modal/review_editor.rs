@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crosshook_view_model::profile::editor::{
-    EditorIntent, EditorSection, OpenTarget, ProfileDraft, ProfileField,
+    EditorIntent, EditorSection, LoadState, OpenTarget, ProfileDraft, ProfileField,
 };
 use crosshook_widgets::focus::{FocusLayer, ModalZone};
 use crosshook_widgets::overlay::ModalCx;
@@ -36,10 +36,28 @@ pub(in crate::screens::install) struct ReviewEditor {
     last_draft: Option<ProfileDraft>,
     /// Whether the editor's draft differs from its seed.
     pub(super) dirty: bool,
+    /// Sections drawn so far: the first draw after the profile loads shows one, and each later
+    /// frame one more (see [`sections`]).
+    shown: usize,
+    /// Every draw's section count once loaded (tests).
+    #[cfg(test)]
+    drawn: Vec<usize>,
     _observe: Subscription,
 }
 
 impl ReviewEditor {
+    /// Draws the sections progressively again the next time the review opens:
+    /// a retained (edited) editor must not build the whole form in one frame.
+    pub(super) fn restart_sections(&mut self) {
+        self.shown = 0;
+    }
+
+    /// The section count of every draw since the profile loaded (tests).
+    #[cfg(all(test, feature = "test-support"))]
+    pub(in crate::screens::install) fn drawn(&self) -> Vec<usize> {
+        self.drawn.clone()
+    }
+
     /// The editor's seed and current draft, once loaded.
     pub(super) fn edits(&self, cx: &App) -> Option<(ProfileBase, ProfileDraft)> {
         let editor = self.view.read(cx).editor();
@@ -114,6 +132,9 @@ pub(super) fn ensure(
             view: view.clone(),
             last_draft: None,
             dirty: false,
+            shown: 0,
+            #[cfg(test)]
+            drawn: Vec::new(),
             _observe: observe,
         });
     }
@@ -124,17 +145,48 @@ pub(super) fn ensure(
 /// executable is mirrored into the editor first, so editor actions that read
 /// it (Steam Auto-populate) see the review's choice; the save writes the
 /// review's own value over it anyway.
+///
+/// The sections arrive one per frame once the profile loads (YAN-3237): their
+/// first draw shapes and rasterizes every label and builds every input, and
+/// all of it at once put the review's opening frames over budget on E1. The
+/// returned flag is true while sections are still to come; the environment
+/// table follows the last one.
 pub(super) fn sections(
+    state: &Rc<RefCell<Option<ReviewSession>>>,
     view: &Entity<ProfileEditorView>,
     executable: &str,
     mcx: &ModalCx,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
-) -> AnyElement {
-    focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| {
+) -> (AnyElement, bool) {
+    let (loaded, settled) = {
+        let editor = view.read(cx).editor();
+        let loaded = editor.base().is_some();
+        // A load that ended without a profile draws no sections; the
+        // environment table must not wait for them.
+        let settled =
+            loaded || matches!(editor.load_state(), LoadState::Ready | LoadState::Failed(_));
+        (loaded, settled)
+    };
+    let shown = {
+        let mut state = state.borrow_mut();
+        let editor = state.as_mut().and_then(|session| session.editor.as_mut());
+        match editor {
+            Some(editor) if loaded => {
+                // Two sections first: one alone would draw without its heading.
+                editor.shown = (editor.shown + 1).clamp(2, EditorSection::ALL.len() + 1);
+                #[cfg(test)]
+                editor.drawn.push(editor.shown);
+                editor.shown
+            }
+            Some(editor) => editor.shown,
+            None => EditorSection::ALL.len() + 1,
+        }
+    };
+    let drawn = &EditorSection::ALL[..shown.min(EditorSection::ALL.len())];
+    let element = focus.with_modal_scope(ModalZone::Overlay, mcx.layer, |focus| {
         view.update(cx, |view, cx| {
-            let loaded = view.editor().base().is_some();
             if loaded && view.editor().draft().identity.executable_path != executable {
                 view.send(
                     EditorIntent::SetText {
@@ -144,7 +196,12 @@ pub(super) fn sections(
                     cx,
                 );
             }
-            view.build_sections(EditorSection::ALL, &OWN_FIELDS, focus, window, cx)
+            view.build_sections(drawn, &OWN_FIELDS, focus, window, cx)
         })
-    })
+    });
+    let pending = (loaded || !settled) && shown <= EditorSection::ALL.len();
+    if loaded && pending {
+        window.request_animation_frame();
+    }
+    (element, pending)
 }

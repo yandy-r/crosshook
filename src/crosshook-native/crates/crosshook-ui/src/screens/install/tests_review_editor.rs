@@ -277,3 +277,72 @@ fn hiding_drops_an_unedited_editor_and_reseeds_it(cx: &mut TestAppContext) {
     });
     assert_eq!(game, "Renamed Game");
 }
+
+/// YAN-3237: the editor's sections arrive one per frame once the profile has
+/// loaded (two first, so the first one keeps its heading), and the review's
+/// environment table follows the last one, so the review never builds the
+/// whole form in one frame.
+#[gpui::test]
+fn the_editor_sections_arrive_one_per_frame(cx: &mut TestAppContext) {
+    use crosshook_view_model::profile::editor::EditorSection;
+    cx.update(crate::a11y_support::record);
+    let app = crate::testing::fixture_app().unwrap();
+    let mut o = open_with_editor(cx, &app);
+    o.fill();
+    o.start();
+    o.install.finish(0, Some(Ok(installed("game"))));
+    o.cx.run_until_parked();
+    o.cx.update(gpui_kit::test::TestWindowExt::render_frame);
+    o.cx.run_until_parked();
+    let drawn = o.screen.read_with(o.cx, |screen, _| {
+        screen.install.review.editor_sections_drawn()
+    });
+    let last = EditorSection::ALL.len() + 1;
+    let ramp: Vec<usize> = (2..=last).collect();
+    assert_eq!(
+        drawn[..ramp.len()],
+        ramp[..],
+        "one more section per draw: {drawn:?}"
+    );
+    assert!(drawn[ramp.len()..].iter().all(|n| *n == last), "{drawn:?}");
+    let add = format!("{}.add", super::review_modal::REVIEW_ENV_ID);
+    let env_drawn = o.cx.update(|_, cx| {
+        crosshook_widgets::a11y::snapshot::tree(cx)
+            .1
+            .iter()
+            .any(|(key, _)| *key == add)
+    });
+    assert!(env_drawn, "the environment table follows the last section");
+
+    // An edited editor is kept when the review hides; reopened, it draws its
+    // sections progressively again.
+    let editor = o.review_editor().unwrap();
+    editor.update(o.cx, |view, cx| {
+        view.send(
+            EditorIntent::SetText {
+                field: ProfileField::TrainerPath,
+                value: "/trainers/aurora.exe".to_owned(),
+            },
+            cx,
+        );
+    });
+    o.cx.run_until_parked();
+    o.key("escape");
+    o.confirm();
+    assert!(!o.review_open());
+    o.send_install(crosshook_view_model::install::InstallIntent::OpenReviewPressed);
+    o.cx.update(gpui_kit::test::TestWindowExt::render_frame);
+    o.cx.run_until_parked();
+    let reopened = o.screen.read_with(o.cx, |screen, _| {
+        screen.install.review.editor_sections_drawn()
+    });
+    let restart = reopened
+        .iter()
+        .rposition(|n| *n == 2)
+        .expect("the reopened review starts with two sections");
+    assert!(restart >= drawn.len(), "{reopened:?}");
+    assert!(
+        reopened[restart..].starts_with(&ramp[..ramp.len() - 1]),
+        "the reopened review ramps up again: {reopened:?}"
+    );
+}
