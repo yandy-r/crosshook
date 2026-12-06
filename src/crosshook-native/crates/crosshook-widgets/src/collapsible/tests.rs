@@ -268,3 +268,32 @@ fn a_toggle_shows_the_body_on_its_own_frame_and_asks_for_no_animation(cx: &mut T
     cx.run_until_parked();
     assert_eq!(requested, 0, "nothing animates, so no frame is asked for");
 }
+
+/// YAN-3231: AccessKit's AT-SPI adapter maps no expanded state, so a toggle is
+/// spoken through the window's announcer: "Advanced expanded", then
+/// "Advanced collapsed".
+#[gpui::test]
+fn a_toggle_is_announced_through_the_installed_announcer(cx: &mut TestAppContext) {
+    use crate::a11y::{install_expanded_announcer, Announcer};
+    use crate::overlay::Politeness;
+
+    let announcer = cx.update(|cx| {
+        let announcer = Announcer::new(cx);
+        install_expanded_announcer(&announcer, cx);
+        announcer
+    });
+    let (view, cx) = open_view(cx);
+    keys(cx, "tab tab");
+    assert_eq!(focus_on(&view, cx).as_deref(), Some(SECTION));
+    let spoken = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| announcer.current(Politeness::Polite, cx).map(|m| m.text))
+    };
+    keys(cx, "enter");
+    assert_eq!(spoken(cx).as_deref(), Some("Advanced expanded"));
+    keys(cx, "enter");
+    // The polite region shows one message at a time: the next waits its turn.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(10));
+    cx.run_until_parked();
+    assert_eq!(spoken(cx).as_deref(), Some("Advanced collapsed"));
+}

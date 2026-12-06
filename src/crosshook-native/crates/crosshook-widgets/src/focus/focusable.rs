@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::geometry::Rect;
-use super::item::{A11y, FocusId, FocusItem, ModalSection, Zone};
+use super::item::{A11y, FocusId, FocusItem, ModalSection, Role, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
 use crate::a11y::state::{describe, with_flags, NodeFlags};
 use crate::theme::{ColorToken, Theme};
@@ -292,7 +292,7 @@ impl Focusable {
         let ring = resolve_ring(self.ring, cx.try_global::<Theme>());
         let enabled = !self.disabled;
         let activates = enabled && owned;
-        let activate = self.on_activate;
+        let activate = announcing_toggles(self.on_activate, &self.a11y);
         let pointer_click = self.on_click;
         let step = self.on_step.filter(|_| activates);
         let context = match (self.a11y.role.activates_on_space(), step.is_some()) {
@@ -378,6 +378,22 @@ impl Focusable {
         );
         element.into_any_element()
     }
+}
+
+/// Wraps `activate` so a control that reports an expanded state speaks its new
+/// state once activated ([`crate::a11y::expanded`]). A combo box is left as is.
+fn announcing_toggles(activate: Option<ActivateFn>, a11y: &A11y) -> Option<ActivateFn> {
+    let (Some(activate), Some(expanded)) = (activate.clone(), a11y.state.expanded) else {
+        return activate;
+    };
+    if a11y.role == Role::ComboBox {
+        return Some(activate);
+    }
+    let label = a11y.label.clone();
+    Some(Rc::new(move |window: &mut Window, cx: &mut App| {
+        activate(window, cx);
+        crate::a11y::expanded::announce_toggle(&label, !expanded, cx);
+    }))
 }
 
 #[cfg(test)]
