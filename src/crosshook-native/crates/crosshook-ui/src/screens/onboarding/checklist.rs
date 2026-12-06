@@ -173,7 +173,9 @@ fn tool_row(
             focus,
             &help_suffix(tool.index),
             if open { "Hide" } else { "Install help" },
-            A11y::new(Role::Button, name).expanded(open),
+            A11y::new(Role::Button, name)
+                .expanded(open)
+                .names_its_state(),
             ButtonVariant::Ghost,
             true,
             move |window, cx| toggle(index, id.clone(), window, cx),

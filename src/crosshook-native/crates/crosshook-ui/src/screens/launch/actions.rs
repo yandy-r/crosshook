@@ -222,7 +222,7 @@ fn detail_section(
         Focusable::new(
             FocusId::from(detail::TOGGLE_ID),
             Zone::Content,
-            A11y::new(Role::Button, "Pipeline details"),
+            A11y::new(Role::Button, "Pipeline details").expanded(open),
             face,
         )
         .disabled(!enabled)

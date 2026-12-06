@@ -25,6 +25,9 @@ pub struct A11yState {
     pub position: Option<(usize, usize)>,
     /// A slider's or stepper's numeric value and bounds.
     pub range: Option<Range>,
+    /// The name itself says the expanded state ("Hide details"), so a toggle is not
+    /// announced on top of the name change ([`crate::a11y::expanded`]).
+    pub name_says_state: bool,
 }
 
 /// A numeric value within bounds, for a slider or stepper. Screen readers read it through the
@@ -53,6 +56,14 @@ impl A11y {
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.state.expanded = Some(expanded);
+        self
+    }
+
+    /// The name changes with the expanded state ("Install help" and "Hide install help"):
+    /// the name change already says it, so the toggle is not announced as well.
+    #[must_use]
+    pub fn names_its_state(mut self) -> Self {
+        self.state.name_says_state = true;
         self
     }
 

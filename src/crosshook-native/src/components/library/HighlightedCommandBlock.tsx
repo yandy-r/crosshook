@@ -60,7 +60,11 @@ function pushWordTokens(push: PushToken, words: string[], tone: TokenTone) {
 
 function pushArgumentTokens(push: PushToken, args: string[]) {
   for (const arg of args) {
-    push(sanitizeDisplayField(arg), isFlagToken(arg) ? 'flag' : 'value');
+    const shown = sanitizeDisplayField(arg);
+    if (!shown) {
+      continue;
+    }
+    push(shown, isFlagToken(arg) ? 'flag' : 'value');
     push(' ', 'comment');
   }
 }

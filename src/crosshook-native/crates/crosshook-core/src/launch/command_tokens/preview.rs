@@ -196,12 +196,16 @@ pub fn highlight_launch_preview(preview: &LaunchPreview) -> Vec<HighlightedSpan>
 /// values (and any other word) as [`CommandHighlightRole::Value`].
 fn push_argument_spans(spans: &mut Vec<HighlightedSpan>, arguments: &[&str]) {
     for argument in arguments {
+        let shown = sanitize_display_field(argument);
+        if shown.is_empty() {
+            continue;
+        }
         let role = if is_strict_preview_flag_token(argument) {
             CommandHighlightRole::Flag
         } else {
             CommandHighlightRole::Value
         };
-        push_span(spans, sanitize_display_field(argument), role);
+        push_span(spans, shown, role);
         push_span(spans, " ", CommandHighlightRole::Comment);
     }
 }

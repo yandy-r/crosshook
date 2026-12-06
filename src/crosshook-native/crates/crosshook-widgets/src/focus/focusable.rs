@@ -381,12 +381,13 @@ impl Focusable {
 }
 
 /// Wraps `activate` so a control that reports an expanded state speaks its new
-/// state once activated ([`crate::a11y::expanded`]). A combo box is left as is.
+/// state once activated ([`crate::a11y::expanded`]). A combo box, and a control whose name
+/// says its state, are left as they are.
 fn announcing_toggles(activate: Option<ActivateFn>, a11y: &A11y) -> Option<ActivateFn> {
     let (Some(activate), Some(expanded)) = (activate.clone(), a11y.state.expanded) else {
         return activate;
     };
-    if a11y.role == Role::ComboBox {
+    if a11y.role == Role::ComboBox || a11y.state.name_says_state {
         return Some(activate);
     }
     let label = a11y.label.clone();
@@ -473,5 +474,36 @@ mod ring_tests {
         let ring = cx.update(|cx| resolve_ring(None, cx.try_global::<Theme>()));
         assert_eq!(ring.color, high.color(ColorToken::AccentStrong));
         assert_ne!(ring.color, fallback.color);
+    }
+}
+
+#[cfg(test)]
+mod toggle_announcement_tests {
+    use std::rc::Rc;
+
+    use super::{announcing_toggles, ActivateFn};
+    use crate::focus::{A11y, Role};
+
+    fn wrapped(a11y: &A11y) -> bool {
+        let activate: ActivateFn = Rc::new(|_, _| {});
+        let result = announcing_toggles(Some(activate.clone()), a11y).expect("kept");
+        !Rc::ptr_eq(&result, &activate)
+    }
+
+    #[test]
+    fn only_disclosures_whose_name_keeps_still_announce_their_toggle() {
+        assert!(wrapped(
+            &A11y::new(Role::Button, "Pipeline details").expanded(false)
+        ));
+        assert!(!wrapped(&A11y::new(Role::Button, "Save")));
+        assert!(!wrapped(
+            &A11y::new(Role::ComboBox, "Proton").expanded(false)
+        ));
+        assert!(!wrapped(
+            &A11y::new(Role::Button, "Hide install help")
+                .expanded(true)
+                .names_its_state()
+        ));
+        assert!(announcing_toggles(None, &A11y::new(Role::Button, "x").expanded(true)).is_none());
     }
 }

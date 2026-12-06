@@ -6,8 +6,9 @@
 //! reads neither "expanded" nor "collapsed" and says nothing on a toggle. Until
 //! the adapter maps it, an activated control that reports an expanded state
 //! speaks "<name> expanded" or "<name> collapsed" through the window's
-//! [`Announcer`], politely. A combo box is left out: opening its list moves
-//! focus into the list, which the screen reader reads itself.
+//! [`Announcer`], politely. A combo box is left out (opening its list moves
+//! focus into the list, which the screen reader reads itself), and so is a
+//! control whose name changes with its state ([`crate::focus::A11y::names_its_state`]).
 //!
 //! The announcer is an app global the shell installs with
 //! [`install_expanded_announcer`]; without it nothing is spoken.
