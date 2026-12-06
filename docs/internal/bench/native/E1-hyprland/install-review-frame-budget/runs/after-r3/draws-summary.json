@@ -1,0 +1,12 @@
+{
+  "draws_total": 147,
+  "draws_in_flow": 147,
+  "frame_p50_ms": 5.013,
+  "frame_p95_ms": 7.358,
+  "frame_p99_ms": 8.401,
+  "frame_max_ms": 9.027,
+  "frames_over_16ms": 0,
+  "frames_over_8ms": 2,
+  "scene_max_ms": 7.765,
+  "submit_max_ms": 2.478
+}
