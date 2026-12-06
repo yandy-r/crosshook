@@ -250,6 +250,9 @@ jobs:
       - name: Flatpak glibc guard test
         run: scripts/tests/check-flatpak-glibc/test.sh
 
+      - name: Native Preview SDK build target test
+        run: scripts/tests/sdk-build-target/test.sh
+
       - name: Flatpak crosshook-native shim test
         run: scripts/tests/crosshook-native-shim/test.sh
 

@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/build-paths.sh
 source "$ROOT_DIR/scripts/lib/build-paths.sh"
+# shellcheck source=lib/sdk-build-target.sh
+source "$ROOT_DIR/scripts/lib/sdk-build-target.sh"
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'USAGE'
@@ -13,6 +15,9 @@ Usage: ./scripts/build-native-preview-binary.sh
 
 Build crosshook-ui and the crosshook CLI inside the GNOME SDK and copy them to
 DIST_DIR/crosshook-ui-gnome-sdk and DIST_DIR/crosshook-gnome-sdk.
+Each checkout builds into its own target directory under
+CARGO_TARGET_DIR/gnome-sdk/<branch>/<arch>/checkouts/<key>/, and the copy is
+refused unless Cargo's dep-info shows the binary was built from this checkout.
 Install the SDK and its rust-stable extension first (see packaging/flatpak/README.md).
 Honors DIST_DIR, CARGO_TARGET_DIR, CARGO_BUILD_JOBS, and TARGET_TRIPLE.
 USAGE
@@ -27,6 +32,7 @@ die() {
 (( $# == 0 )) || die "unknown argument: $1"
 command -v flatpak >/dev/null || die "Flatpak is required"
 command -v objdump >/dev/null || die "objdump (binutils) is required"
+command -v flock >/dev/null || die "flock (util-linux) is required"
 
 manifest="$ROOT_DIR/packaging/flatpak/dev.crosshook.CrossHook.yml"
 sdk_version="$(sed -nE "s/^runtime-version: ['\"]([0-9]+)['\"]$/\1/p" "$manifest")"
@@ -55,6 +61,17 @@ crosshook_build_paths_init
 sdk_cache="$CARGO_TARGET_DIR/gnome-sdk/$sdk_version/$arch"
 mkdir -p "$sdk_cache"
 sdk_cache="$(realpath "$sdk_cache")"
+# Each checkout gets its own target directory (the Cargo home stays shared), so
+# a build from another worktree cannot replace this checkout's binaries before
+# they are copied. The lock serializes concurrent runs from this checkout and
+# is held until the binaries are staged.
+checkout_key="$(crosshook_sdk_checkout_key "$ROOT_DIR")"
+checkout_cache="$sdk_cache/checkouts/$checkout_key"
+mkdir -p "$checkout_cache"
+printf '%s\n' "$ROOT_DIR" >"$checkout_cache/checkout-path"
+exec {build_lock}>"$checkout_cache/build.lock"
+flock "$build_lock"
+target_dir="$checkout_cache/target"
 
 jobs_env=()
 if [[ -n "${CARGO_BUILD_JOBS:-}" ]]; then
@@ -68,7 +85,7 @@ fi
 flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
   --filesystem="$ROOT_DIR:ro" --filesystem="$sdk_cache" \
   --env="CARGO_HOME=$sdk_cache/cargo-home" \
-  --env="CARGO_TARGET_DIR=$sdk_cache/target" \
+  --env="CARGO_TARGET_DIR=$target_dir" \
   --env=CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
   "${jobs_env[@]}" --command=bash "$sdk_ref" \
   -euc '
@@ -97,8 +114,13 @@ staged_cli=""
 trap 'rm -f -- "$staged_ui" "$staged_cli"' EXIT
 staged_ui="$(mktemp "$DIST_DIR/.crosshook-ui.XXXXXX")"
 staged_cli="$(mktemp "$DIST_DIR/.crosshook.XXXXXX")"
-install -m755 "$sdk_cache/target/$target_triple/release/crosshook-ui" "$staged_ui"
-install -m755 "$sdk_cache/target/$target_triple/release/crosshook" "$staged_cli"
+release_dir="$target_dir/$target_triple/release"
+install -m755 "$release_dir/crosshook-ui" "$staged_ui"
+install -m755 "$release_dir/crosshook" "$staged_cli"
+crosshook_sdk_check_provenance "$release_dir/crosshook-ui.d" "$ROOT_DIR" crosshook-ui \
+  || die "refusing to stage a Native Preview binary built from another checkout"
+crosshook_sdk_check_provenance "$release_dir/crosshook.d" "$ROOT_DIR" crosshook-cli \
+  || die "refusing to stage a CLI binary built from another checkout"
 "$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_ui" "$runtime_glibc"
 "$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_cli" "$runtime_glibc"
 mv -fT -- "$staged_ui" "$DIST_DIR/crosshook-ui-gnome-sdk"

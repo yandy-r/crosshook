@@ -355,7 +355,9 @@ chmod +x "{out}/crosshook-native"
         self.assertIn("cargo build --release -p crosshook-ui", commands)
         self.assertFalse((Path(self.env["DIST_DIR"]) / "crosshook-native").exists())
 
-    def test_sdk_preview_and_host_build_share_the_output_directory(self):
+    def stub_sdk_build(self):
+        """Fake the GNOME SDK build: write both binaries and Cargo dep-info
+        naming SDK_BUILT_FROM (default: the checkout being built)."""
         self.stub("pkg-config", "exit 0")
         self.stub("flatpak", '''
 case "$*" in
@@ -365,15 +367,25 @@ case "$*" in
     for arg; do
       case "$arg" in
         --env=CARGO_TARGET_DIR=*) sdk_target="${arg#--env=CARGO_TARGET_DIR=}" ;;
+        --filesystem=*:ro) root="${arg#--filesystem=}"; root="${root%:ro}" ;;
       esac
     done
-    mkdir -p "$sdk_target/x86_64-unknown-linux-gnu/release"
-    printf sdk > "$sdk_target/x86_64-unknown-linux-gnu/release/crosshook-ui"
-    printf cli > "$sdk_target/x86_64-unknown-linux-gnu/release/crosshook"
+    built_from="$(realpath "${SDK_BUILT_FROM:-$root}")"
+    release="$sdk_target/x86_64-unknown-linux-gnu/release"
+    mkdir -p "$release"
+    printf sdk > "$release/crosshook-ui"
+    printf cli > "$release/crosshook"
+    for pair in crosshook-ui:crosshook-ui crosshook:crosshook-cli; do
+      printf '%s: %s/src/crosshook-native/crates/%s/src/main.rs\\n' \\
+        "$release/${pair%%:*}" "$built_from" "${pair#*:}" > "$release/${pair%%:*}.d"
+    done
     ;;
   *) exit 1 ;;
 esac''')
         self.stub("objdump", "echo '*UND* (GLIBC_2.34)'")
+
+    def test_sdk_preview_and_host_build_share_the_output_directory(self):
+        self.stub_sdk_build()
         for script, args in (
             ("build-release-binary.sh", ("--only-native",)),
             ("build-native-preview-binary.sh", ()),
@@ -391,6 +403,18 @@ esac''')
         cli_binary = dist / "crosshook-gnome-sdk"
         self.assertEqual(cli_binary.read_text(), "cli")
         self.assertIn(f"install -Dm755 {cli_binary.name} /app/bin/crosshook\n", manifest)
+        self.assertEqual(sorted(p.name for p in dist.glob(".crosshook*")), [])
+
+    def test_sdk_preview_refuses_a_binary_built_from_another_checkout(self):
+        self.stub_sdk_build()
+        other = Path(self.env["DIST_DIR"]).parent / "other-worktree"
+        other.mkdir()
+        env = dict(self.env, SDK_BUILT_FROM=str(other))
+        result = self.run_script("build-native-preview-binary.sh", env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("built from another checkout", result.stderr)
+        dist = Path(self.env["DIST_DIR"])
+        self.assertFalse((dist / "crosshook-ui-gnome-sdk").exists())
         self.assertEqual(sorted(p.name for p in dist.glob(".crosshook*")), [])
 
     def test_missing_native_ui_library_stops_before_either_build(self):
