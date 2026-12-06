@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use gpui_kit::test::TestWindowExt;
+use tokio::sync::oneshot;
 
 use super::*;
 use crate::bridge::profile_history::{FieldChange, UnifiedDiff};
@@ -26,6 +27,8 @@ struct FakeHistory {
     comparisons: RefCell<Vec<(i64, Option<i64>, DiffMode)>>,
     marks: RefCell<Vec<i64>>,
     restores: RefCell<Vec<i64>>,
+    /// When set, restores wait for this gate before they finish.
+    restore_gate: RefCell<Option<oneshot::Receiver<()>>>,
     unavailable: bool,
 }
 
@@ -85,7 +88,13 @@ impl ProfileHistoryPort for FakeHistory {
 
     fn restore(&self, _: String, id: i64) -> LocalFuture<Result<(), ServiceError>> {
         self.restores.borrow_mut().push(id);
-        Box::pin(ready(Ok(())))
+        match self.restore_gate.borrow_mut().take() {
+            Some(gate) => Box::pin(async move {
+                let _ = gate.await;
+                Ok(())
+            }),
+            None => Box::pin(ready(Ok(()))),
+        }
     }
 }
 
@@ -262,6 +271,45 @@ fn restore_cancel_keeps_history_open_and_confirm_targets_the_selected_revision(
     sim.render(cx);
     press(&sim, &host, cx, &format!("{modal}.confirm"), "enter");
     assert_eq!(service.restores.borrow().as_slice(), [2]);
+}
+
+#[gpui::test]
+fn focus_stays_on_restore_while_and_after_the_restore_writes(cx: &mut TestAppContext) {
+    let (release, gate) = oneshot::channel();
+    let service = Rc::new(FakeHistory {
+        restore_gate: RefCell::new(Some(gate)),
+        ..Default::default()
+    });
+    let (sim, host, panel) = mount(cx, service.clone(), Rc::default());
+    let focused = |cx: &mut TestAppContext| {
+        host.read_with(cx, |h, _| {
+            h.focus.zones().focused().map(ToString::to_string)
+        })
+    };
+
+    press(&sim, &host, cx, "config-history.timeline", "enter");
+    press(&sim, &host, cx, "config-history.restore", "enter");
+    let cancel = focused(cx).unwrap();
+    let modal = cancel
+        .strip_suffix(".cancel")
+        .expect("Cancel is initially focused");
+    cx.executor()
+        .advance_clock(CONFIRM_ARM_DELAY + std::time::Duration::from_millis(1));
+    sim.render(cx);
+    press(&sim, &host, cx, &format!("{modal}.confirm"), "enter");
+    assert_eq!(service.restores.borrow().as_slice(), [2]);
+    assert!(panel.read_with(cx, |p, _| p.is_writing()));
+
+    // The write is still running: focus stays where the user confirmed from.
+    sim.render(cx);
+    sim.render(cx);
+    assert_eq!(focused(cx).as_deref(), Some("config-history.restore"));
+
+    release.send(()).unwrap();
+    cx.run_until_parked();
+    sim.render(cx);
+    assert!(!panel.read_with(cx, |p, _| p.is_writing()));
+    assert_eq!(focused(cx).as_deref(), Some("config-history.restore"));
 }
 
 #[gpui::test]

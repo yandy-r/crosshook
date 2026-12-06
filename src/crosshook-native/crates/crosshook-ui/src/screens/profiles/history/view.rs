@@ -173,6 +173,9 @@ impl HistoryPanel {
         );
         let copyable = matches!(&self.diff, Some(Ok(diff)) if !diff.unified.text.is_empty());
         let marked = matches!(&self.revisions, Some(Ok(rows)) if rows.iter().any(|row| row.id == revision && row.known_good));
+        // Mark and Restore stay enabled while a write runs: their handlers ignore
+        // presses until it ends, and disabling them would push focus off the
+        // control the user just confirmed from.
         let controls = [
             (
                 "unified",
@@ -202,7 +205,7 @@ impl HistoryPanel {
                 "mark",
                 "Mark known-good",
                 false,
-                !self.writing && !marked,
+                !marked,
                 ButtonVariant::Secondary,
                 HistoryPanel::mark,
             ),
@@ -210,7 +213,7 @@ impl HistoryPanel {
                 "restore",
                 "Restore…",
                 false,
-                !self.writing,
+                true,
                 ButtonVariant::Danger,
                 HistoryPanel::confirm_restore,
             ),

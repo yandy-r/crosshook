@@ -8,6 +8,8 @@
 mod assist;
 #[cfg(test)]
 mod assist_tests;
+#[cfg(test)]
+mod bench_focus_tests;
 mod chrome;
 #[cfg(test)]
 mod chrome_a11y_tests;
@@ -610,6 +612,19 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         let done = self.focus.focus(id, window, cx);
+        cx.notify();
+        done
+    }
+
+    /// Moves focus to the control `id` and scrolls it into view (the bench probes). False when
+    /// it is not drawn or not focusable.
+    pub(crate) fn reveal_control(
+        &mut self,
+        id: &FocusId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let done = self.focus.focus_and_reveal(id, window, cx);
         cx.notify();
         done
     }

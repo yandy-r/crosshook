@@ -145,6 +145,40 @@ fn a_failed_write_on_close_offers_retry_then_closes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_rolled_back_optimization_write_on_close_offers_retry_then_closes(cx: &mut TestAppContext) {
+    let (view, cx, fake) = open_with_options(cx);
+    enter_alpha(&view, cx);
+    walk_to_launch_options(&view, cx);
+    let optimizations = options(&view, cx).read_with(cx, |o, _| o.optimizations().clone());
+    // The toggle's write fails: the draft rolls back and only the chip's
+    // Retry still holds the edit, so the machine reports nothing to write.
+    fake.0.borrow_mut().fail = true;
+    optimizations.update(cx, |tab, cx| tab.toggle("hud", true, cx));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    settle(cx);
+    assert!(
+        fake.0.borrow().optimization_saves.is_empty(),
+        "the write failed"
+    );
+    request_close(cx);
+    assert!(
+        window_open(cx),
+        "the close asks instead of dropping the edit"
+    );
+    assert_eq!(depth(&view, cx), 1, "the close prompt");
+    press(&view, cx, "retry");
+    let saves = fake.0.borrow().optimization_saves.clone();
+    assert_eq!(
+        saves
+            .last()
+            .map(|(name, record)| (name.as_str(), record.enabled_option_ids.clone())),
+        Some(("alpha", vec!["hud".to_owned()]))
+    );
+    assert!(!window_open(cx));
+}
+
+#[gpui::test]
 fn a_failed_profile_editor_write_on_close_offers_retry_then_closes(cx: &mut TestAppContext) {
     use super::profile_navigation::{edit, open_editor};
 

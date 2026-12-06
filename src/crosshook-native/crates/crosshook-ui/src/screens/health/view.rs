@@ -191,8 +191,11 @@ pub(super) fn action(
         .when(disabled, |el| el.opacity(0.5))
         .child(label);
     let screen = screen.downgrade();
+    // Every action here is disabled only while its own work runs (Re-check All, Check All
+    // Versions, a row's Re-check): focus stays on it rather than jumping off the page.
     Focusable::new(id, Zone::Content, a11y, face)
         .disabled(disabled)
+        .keep_focus_while_disabled()
         .on_activate(move |window, cx| {
             _ = screen.update(cx, |screen, cx| on(screen, window, cx));
         })

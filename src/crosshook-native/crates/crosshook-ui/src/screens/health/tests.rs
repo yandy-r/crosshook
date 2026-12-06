@@ -22,6 +22,7 @@ use crate::platform::links::LinkOpenError;
 use crate::testing;
 
 mod a11y;
+mod busy_focus;
 mod offline;
 
 /// A batch the test answers by hand, so it can observe the page while one runs.
