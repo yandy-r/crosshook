@@ -46,11 +46,17 @@ fn opened(status: LauncherStatus) -> Script<LauncherExportModel> {
         .step(loaded(1, None, context(true, status)), [])
 }
 
+const SCRIPT_BODY: &str = "#!/usr/bin/env bash\n\nexit 0\n";
+const SCRIPT_PREVIEW: &str = "# Save this file to: /home/user/elden-ring-trainer.sh\n\
+    # Make executable: chmod +x /home/user/elden-ring-trainer.sh\n\n\
+    #!/usr/bin/env bash\n\nexit 0\n";
+
 fn preview() -> Preview {
     Preview {
         display_name: "Elden Ring - Trainer".into(),
         slug: "elden-ring".into(),
-        script: "#!/bin/bash\n".into(),
+        script: SCRIPT_PREVIEW.into(),
+        script_body: SCRIPT_BODY.into(),
         desktop_entry: "[Desktop Entry]\n".into(),
     }
 }
@@ -198,7 +204,7 @@ fn preview_copies_and_saves_each_file() {
             I::Copy(PreviewFile::Script),
             [E::Copy {
                 file: PreviewFile::Script,
-                text: "#!/bin/bash\n".into(),
+                text: SCRIPT_PREVIEW.into(),
             }],
         )
         .step(
@@ -238,6 +244,23 @@ fn preview_copies_and_saves_each_file() {
         // A cancelled dialog writes nothing.
         .step(I::SaveChosen(None), [])
         .assert_state(|vm| assert!(vm.busy().is_none()))
+        .step(
+            I::Save(PreviewFile::Script),
+            [E::ChooseSave {
+                file: PreviewFile::Script,
+                suggested_name: "elden-ring-trainer.sh".into(),
+            }],
+        )
+        .step(
+            I::SaveChosen(Some(("/out/trainer.sh".into(), false))),
+            [E::WriteFile {
+                file: PreviewFile::Script,
+                path: "/out/trainer.sh".into(),
+                contents: SCRIPT_BODY.into(),
+                replace: false,
+            }],
+        )
+        .step(I::Saved(Ok("/out/trainer.sh".into())), [])
         .step(I::ClosePreview, [])
         .assert_state(|vm| assert!(vm.preview().is_none()))
         .step(I::Copy(PreviewFile::Script), []);

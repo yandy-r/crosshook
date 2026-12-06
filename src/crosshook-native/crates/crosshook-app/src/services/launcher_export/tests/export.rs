@@ -163,6 +163,58 @@ async fn check_for_profile_reports_missing_profile_and_native_default() {
 }
 
 #[tokio::test]
+async fn launcher_named_after_the_game_can_be_detected_as_stale_and_reexported() {
+    let harness = Harness::new(Metadata::Enabled);
+    let mut profile = harness.save_profile("Game Name", "Different Trainer");
+    profile.steam.launcher.display_name.clear();
+    profile.launch.trainer_gamescope.enabled = true;
+    profile.launch.trainer_gamescope.output_width = Some(1280);
+    harness.profiles.save("Game Name", &profile).unwrap();
+
+    let launcher = harness
+        .service
+        .profile_launcher_for_export("Game Name".into(), None, String::new(), harness.home_str())
+        .await
+        .unwrap()
+        .unwrap();
+    let exported = harness.service.export(launcher.request).await.unwrap();
+    assert_eq!(exported.launcher_slug, "game-name");
+
+    let listed = harness
+        .service
+        .list(harness.home_str(), String::new())
+        .await;
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].is_stale);
+
+    profile.launch.trainer_gamescope.output_width = Some(1920);
+    harness.profiles.save("Game Name", &profile).unwrap();
+    let listed = harness
+        .service
+        .list(harness.home_str(), String::new())
+        .await;
+    assert_eq!(listed[0].launcher_slug, "game-name");
+    assert!(listed[0].is_stale);
+
+    let reexported = harness
+        .service
+        .reexport_by_slug(
+            exported.launcher_slug.clone(),
+            harness.home_str(),
+            String::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reexported.launcher_slug, exported.launcher_slug);
+    let listed = harness
+        .service
+        .list(harness.home_str(), String::new())
+        .await;
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].is_stale);
+}
+
+#[tokio::test]
 async fn delete_removes_watermarked_files_and_tombstones_metadata() {
     let harness = Harness::new(Metadata::Enabled);
     let request = harness.request("Delete Me");

@@ -18,10 +18,12 @@ mod preview;
 mod profile;
 mod settings;
 
+pub use crosshook_core::export::launcher::derive_launcher_name;
+pub use crosshook_core::profile::AUTOMATIC_LAUNCHER_SUFFIX;
 pub use paths::derive_target_home_path;
 pub use profile::{
-    build_profile_request, derive_launcher_name, export_method, profile_facts, request_can_export,
-    PreviewFile, ProfileLauncher, AUTOMATIC_LAUNCHER_SUFFIX,
+    build_profile_request, export_method, profile_facts, request_can_export, PreviewFile,
+    ProfileLauncher,
 };
 
 use crosshook_core::metadata::MetadataStore;

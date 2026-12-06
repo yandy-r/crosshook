@@ -1,5 +1,32 @@
-const TRAINER_SUFFIX: &str = " - Trainer";
+use crate::profile::{GameProfile, AUTOMATIC_LAUNCHER_SUFFIX};
+
 const FALLBACK_SLUG: &str = "crosshook-trainer";
+
+/// Default launcher name for export, staleness checks and re-export by slug.
+/// Matches Classic's export panel, including the Steam and generic fallbacks.
+pub fn derive_launcher_name(profile: &GameProfile) -> String {
+    let explicit = strip_trainer_suffix(&profile.steam.launcher.display_name);
+    if !explicit.is_empty() {
+        return explicit;
+    }
+    let game = profile.game.name.trim();
+    if !game.is_empty() {
+        return game.to_owned();
+    }
+    let file = profile
+        .trainer
+        .path
+        .trim()
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    // Classic drops a final `.ext` only if a character follows the dot.
+    let stem = match file.rfind('.') {
+        Some(dot) if dot + 1 < file.len() => &file[..dot],
+        _ => file,
+    };
+    trainer_fallback_name(stem, profile.steam.app_id.trim())
+}
 
 fn sanitize_display_name(value: String) -> String {
     value.replace(['\n', '\r', '\0'], " ")
@@ -16,25 +43,28 @@ pub(crate) fn resolve_display_name(
         let trainer_name = std::path::Path::new(trainer_path)
             .file_stem()
             .and_then(|value| value.to_str())
-            .unwrap_or_default()
-            .trim();
-
-        if !trainer_name.is_empty() {
-            strip_trainer_suffix(trainer_name)
-        } else if !steam_app_id.trim().is_empty() {
-            format!("steam-{steam_app_id}-trainer")
-        } else {
-            FALLBACK_SLUG.to_string()
-        }
+            .unwrap_or_default();
+        trainer_fallback_name(trainer_name, steam_app_id)
     };
 
     sanitize_display_name(raw)
 }
 
+fn trainer_fallback_name(trainer_stem: &str, steam_app_id: &str) -> String {
+    let stem = strip_trainer_suffix(trainer_stem);
+    if !stem.is_empty() {
+        stem
+    } else if !steam_app_id.trim().is_empty() {
+        format!("steam-{steam_app_id}-trainer")
+    } else {
+        FALLBACK_SLUG.to_owned()
+    }
+}
+
 pub(crate) fn strip_trainer_suffix(value: &str) -> String {
     let trimmed = value.trim();
     trimmed
-        .strip_suffix(TRAINER_SUFFIX)
+        .strip_suffix(AUTOMATIC_LAUNCHER_SUFFIX)
         .unwrap_or(trimmed)
         .trim_end()
         .to_string()

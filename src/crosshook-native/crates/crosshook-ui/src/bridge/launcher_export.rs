@@ -205,7 +205,9 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
                         exporting(profile_launcher_for_export(&app, paths, profile, name).await?)?;
                     let service = service(&app);
                     let info = service.check_exists(launcher.request.clone()).await?;
-                    let script = service.preview_script(launcher.request.clone()).await?;
+                    let script = service
+                        .preview_script_with_body(launcher.request.clone())
+                        .await?;
                     let desktop = service.preview_desktop(launcher.request).await?;
                     Ok((info.launcher_slug, script, desktop))
                 });
@@ -214,7 +216,8 @@ impl EffectRunner<LauncherExportModel> for AppLauncherExport {
                         |(slug, script, desktop_entry)| Preview {
                             display_name,
                             slug,
-                            script,
+                            script: script.with_placement(),
+                            script_body: script.body,
                             desktop_entry,
                         },
                     );

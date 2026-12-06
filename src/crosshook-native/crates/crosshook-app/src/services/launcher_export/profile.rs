@@ -18,14 +18,10 @@ use crosshook_core::profile::{resolve_launch_method, GameProfile, TrainerLoading
 use crosshook_core::settings::UmuPreference;
 
 use super::settings::{umu_preference_for_write, umu_preference_or_auto};
-use super::LauncherExportService;
+use super::{derive_launcher_name, LauncherExportService};
 use crate::services::export_target::{check_export_target, protected_roots, write_export};
 use crate::services::run_blocking;
 use crate::AppError;
-
-/// Suffix CrossHook appends to the launcher title (Classic
-/// `automaticLauncherSuffix`).
-pub const AUTOMATIC_LAUNCHER_SUFFIX: &str = " - Trainer";
 
 /// Which preview file to save.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,46 +64,6 @@ enum SettingsUse {
 
 fn trimmed(value: &str) -> &str {
     value.trim()
-}
-
-fn strip_suffix(value: &str) -> &str {
-    let value = value.trim();
-    value
-        .strip_suffix(AUTOMATIC_LAUNCHER_SUFFIX)
-        .map_or(value, str::trim_end)
-}
-
-/// Classic `deriveLauncherName`: the profile's launcher name without the
-/// automatic suffix, else the game name, the trainer file stem, a Steam
-/// placeholder, or `crosshook-trainer`.
-pub fn derive_launcher_name(profile: &GameProfile) -> String {
-    let explicit = strip_suffix(&profile.steam.launcher.display_name);
-    if !explicit.is_empty() {
-        return explicit.to_owned();
-    }
-    let game = trimmed(&profile.game.name);
-    if !game.is_empty() {
-        return game.to_owned();
-    }
-    let file = trimmed(&profile.trainer.path)
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default();
-    // Classic `.replace(/\.[^.]+$/, '')`: drop a final `.ext` with at
-    // least one character after the dot.
-    let stem = match file.rfind('.') {
-        Some(dot) if dot + 1 < file.len() => &file[..dot],
-        _ => file,
-    };
-    let stem = strip_suffix(stem.trim());
-    if !stem.is_empty() {
-        return stem.to_owned();
-    }
-    let app_id = trimmed(&profile.steam.app_id);
-    if !app_id.is_empty() {
-        return format!("steam-{app_id}-trainer");
-    }
-    "crosshook-trainer".to_owned()
 }
 
 /// The export method of `profile`, or `None` for native profiles (no

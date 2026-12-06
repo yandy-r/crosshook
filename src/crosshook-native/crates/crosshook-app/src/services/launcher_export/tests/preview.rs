@@ -8,12 +8,13 @@ async fn preview_script_adds_placement_header_and_writes_nothing() {
     let harness = Harness::new(Metadata::Enabled);
     let preview = harness
         .service
-        .preview_script(harness.request("Prev Script"))
+        .preview_script_with_body(harness.request("Prev Script"))
         .await
         .unwrap();
 
     let script_path = harness.script_path("prev-script");
-    assert!(preview.starts_with(&format!(
+    assert!(preview.body.starts_with("#!/usr/bin/env bash\n"));
+    assert!(preview.with_placement().starts_with(&format!(
         "# Save this file to: {0}\n# Make executable: chmod +x {0}\n\n",
         script_path.display()
     )));
