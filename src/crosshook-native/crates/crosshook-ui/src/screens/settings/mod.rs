@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use crosshook_view_model::settings::diagnostics::DiagnosticsModel;
-use crosshook_view_model::settings::launchers::LaunchersModel;
+use crosshook_view_model::settings::launchers::{LaunchersIntent, LaunchersModel};
 use crosshook_view_model::settings::prefix_storage::PrefixStorageModel;
 use crosshook_view_model::settings::runtime_services::RuntimeServices;
 use crosshook_view_model::settings::{PageEffect, PageIntent, SettingsPageModel, SettingsSection};
@@ -176,6 +176,8 @@ pub struct SettingsScreen {
     diagnostics_vm: DiagnosticsModel,
     diagnostics: Option<DiagnosticsHost>,
     launchers_vm: LaunchersModel,
+    /// The previous row order, used if a focused Delete button disappears.
+    launcher_row_order: Vec<String>,
     launchers: Option<Rc<dyn EffectRunner<LaunchersModel>>>,
     /// The delete confirmation and the notice already shown (by `seq`).
     launchers_confirm_shown: u64,
@@ -233,6 +235,7 @@ impl SettingsScreen {
             diagnostics_vm: DiagnosticsModel::new(),
             diagnostics: host.diagnostics,
             launchers_vm: LaunchersModel::new(),
+            launcher_row_order: Vec::new(),
             launchers: host.launchers,
             launchers_confirm_shown: 0,
             launchers_notice_shown: 0,
@@ -331,10 +334,15 @@ impl SettingsScreen {
         if self.vm.section() != section {
             self.dispatch(PageIntent::RestoreSection(section), cx);
         }
-        if section == SettingsSection::Advanced {
+        match section {
             // The shell retains this screen across routes. Lookups during a
             // launch can change the cache without a profile event.
-            self.reload_runtime_services(cx);
+            SettingsSection::Advanced => self.reload_runtime_services(cx),
+            // Exports from the profile editor can change the list while Settings is hidden.
+            SettingsSection::ManageLaunchers => {
+                self.launchers_send(LaunchersIntent::Open, cx);
+            }
+            _ => {}
         }
     }
 

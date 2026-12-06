@@ -24,8 +24,7 @@ use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
 use crate::theme::Theme;
 
-/// The paint priority of the toast region with no modal open: above every menu and popover
-/// (`1 + i`). With a modal open the region drops to `0`, under the modal band.
+/// The paint priority of the toast region when there is no modal, above menus and popovers.
 const TOAST_PRIORITY: usize = 900;
 
 /// The paint priority of the tooltip: above everything.
@@ -181,23 +180,37 @@ impl Overlays {
         }
 
         let top = layers.len().saturating_sub(1);
+        let top_modal = layers
+            .iter()
+            .rposition(|layer| matches!(layer.content, LayerContent::Modal { .. }));
+        let mut toast_region = render_toasts(
+            &toasts,
+            &self.toast_callbacks(),
+            top_modal.is_some(),
+            focus,
+            window,
+            cx,
+        );
         let mut children = Vec::with_capacity(layers.len() + 2);
         for (index, layer) in layers.iter().enumerate() {
-            let element = self.render_layer(layer, index == top, focus, window, cx);
+            let over_backdrop = if top_modal == Some(index) {
+                toast_region.take()
+            } else {
+                None
+            };
+            let element = self.render_layer(layer, index == top, over_backdrop, focus, window, cx);
             children.push(
                 deferred(element)
                     .with_priority(1 + index)
                     .into_any_element(),
             );
         }
-        if let Some(region) = render_toasts(&toasts, &self.toast_callbacks(), focus, window, cx) {
-            // While a modal is open the toasts sit under its backdrop: visible but inert, so they
-            // can neither take a click meant for the dialog nor cover its buttons.
-            let modal_open = layers
-                .iter()
-                .any(|layer| matches!(layer.content, LayerContent::Modal { .. }));
-            let priority = if modal_open { 0 } else { TOAST_PRIORITY };
-            children.push(deferred(region).with_priority(priority).into_any_element());
+        if let Some(region) = toast_region {
+            children.push(
+                deferred(region)
+                    .with_priority(TOAST_PRIORITY)
+                    .into_any_element(),
+            );
         }
         if let Some(anchor) = tooltip {
             let bubble = render_tooltip(anchor.rect, &anchor.text, anchor.placement, cx);
@@ -222,6 +235,7 @@ impl Overlays {
         &self,
         layer: &Layer,
         is_top: bool,
+        over_backdrop: Option<AnyElement>,
         focus: &mut FocusLayer,
         window: &mut Window,
         cx: &mut App,
@@ -245,7 +259,16 @@ impl Overlays {
                             host.dismiss_if_top(id, DismissReason::OutsideClick, cx)
                         });
                     });
-                render_modal(&ids, spec, content, on_backdrop, focus, window, cx)
+                render_modal(
+                    &ids,
+                    spec,
+                    content,
+                    on_backdrop,
+                    over_backdrop,
+                    focus,
+                    window,
+                    cx,
+                )
             }
             LayerContent::Popover {
                 label,

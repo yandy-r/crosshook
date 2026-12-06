@@ -235,11 +235,14 @@ fn dialog_role(role: DialogRole) -> Role {
 ///
 /// `on_backdrop` runs on a press on the backdrop; the host checks the modal's policy and closes it
 /// or does nothing. A press inside the surface never reaches it.
+/// `over_backdrop` may draw the toast region between the backdrop and the dialog surface.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_modal(
     ids: &ModalCx,
     spec: &ModalSpec,
     content: &ContentFn,
     on_backdrop: Rc<dyn Fn(&mut Window, &mut App)>,
+    over_backdrop: Option<AnyElement>,
     focus: &mut FocusLayer,
     window: &mut Window,
     cx: &mut App,
@@ -312,6 +315,7 @@ pub(crate) fn render_modal(
         .items_center()
         .justify_center()
         .child(backdrop)
+        .children(over_backdrop)
         .child(dialog)
         .into_any_element()
 }

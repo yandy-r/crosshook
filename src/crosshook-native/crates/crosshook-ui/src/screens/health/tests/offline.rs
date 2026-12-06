@@ -152,6 +152,51 @@ fn verify_copy_and_the_guide_go_through_the_service_and_adapters(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn verify_keeps_focus_while_hashing_and_after_the_result(cx: &mut TestAppContext) {
+    let (complete, pending) = oneshot::channel();
+    let o = open(
+        cx,
+        Backend {
+            pending_hash: Some(pending),
+            ..aurora_profile()
+        },
+    );
+    let prefix = open_dialog(&o, cx);
+    let verify = crosshook_widgets::focus::FocusId::from(format!("{prefix}{VERIFY}"));
+    cx.update_window(o.sim.window(), |_, window, cx| {
+        o.harness.update(cx, |h, cx| {
+            assert!(h.focus.focus_and_reveal(&verify, window, cx));
+        });
+    })
+    .unwrap();
+    o.sim.tap_key(cx, "enter");
+    o.sim.render(cx);
+    assert!(model(&o, cx, |vm| matches!(
+        vm.hash_check("Aurora Game"),
+        Some(None)
+    )));
+    assert!(
+        focused(&o, cx).contains(verify.as_str()),
+        "{}",
+        focused(&o, cx)
+    );
+    o.sim.tap_key(cx, "enter");
+    assert_eq!(o.backend.borrow().hashes, ["Aurora Game"]);
+    assert!(cx.read(|cx| o.clipboard.read_text(cx)).is_none());
+
+    complete.send(Err(cancelled())).unwrap();
+    cx.run_until_parked();
+    o.sim.render(cx);
+    assert!(
+        focused(&o, cx).contains(verify.as_str()),
+        "{}",
+        focused(&o, cx)
+    );
+    o.sim.tap_key(cx, "tab");
+    assert!(focused(&o, cx).contains(&format!("{prefix}{COPY}")));
+}
+
+#[gpui::test]
 fn the_offline_column_shows_the_merged_readiness_and_sorts(cx: &mut TestAppContext) {
     let o = open(cx, aurora_profile());
     o.harness.read_with(cx, |h, cx| {

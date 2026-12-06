@@ -5,6 +5,8 @@
 
 use std::future::ready;
 
+use tokio::sync::oneshot;
+
 use crosshook_view_model::version::{
     VersionCheck, VersionSnapshot, VersionStatus, METADATA_UNAVAILABLE,
 };
@@ -13,7 +15,7 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use super::*;
 use crate::bridge::{LocalFuture, StartupJob, VersionPort};
 use crate::input::gamepad::GamepadIntent;
-use crate::platform::clipboard::Clipboard;
+use crate::platform::clipboard::{Clipboard, MemoryClipboard};
 use crate::screens::hero::trainer_tab::TrainerVersion;
 use crate::screens::hero::HeroEvent;
 
@@ -25,6 +27,7 @@ struct VersionBackend {
     checks: Vec<String>,
     sets: Vec<(String, String)>,
     acks: Vec<String>,
+    pending_write: Option<oneshot::Receiver<Result<(), ServiceError>>>,
 }
 
 #[derive(Clone, Default)]
@@ -64,7 +67,7 @@ impl VersionPort for FakeVersion {
         backend.trainer_version = Some(version.clone());
         backend.stored = Some(VersionStatus::Untracked);
         backend.sets.push((name, version));
-        Box::pin(ready(Ok(())))
+        write_result(&mut backend)
     }
 
     fn acknowledge(&self, name: String) -> LocalFuture<Result<(), ServiceError>> {
@@ -77,8 +80,18 @@ impl VersionPort for FakeVersion {
         }
         backend.stored = Some(VersionStatus::Matched);
         backend.acks.push(name);
-        Box::pin(ready(Ok(())))
+        write_result(&mut backend)
     }
+}
+
+fn write_result(backend: &mut VersionBackend) -> LocalFuture<Result<(), ServiceError>> {
+    let pending = backend.pending_write.take();
+    Box::pin(async move {
+        match pending {
+            Some(pending) => pending.await.expect("complete the test write"),
+            None => Ok(()),
+        }
+    })
 }
 
 /// The hero shell with `fake` as its version port, opened on alpha's Trainer tab.
@@ -86,7 +99,7 @@ fn open_trainer<'a>(
     cx: &'a mut TestAppContext,
     fake: &FakeVersion,
 ) -> (Entity<Shell>, &'a mut VisualTestContext, Harness) {
-    open_trainer_with_clipboard(cx, fake, None)
+    open_trainer_with_clipboard(cx, fake, Some(Rc::new(MemoryClipboard::default())))
 }
 
 fn open_trainer_with_clipboard<'a>(
@@ -176,9 +189,22 @@ fn mark_as_verified_clears_the_mismatch_badge_without_a_restart(cx: &mut TestApp
         })
     });
 
+    let (complete, pending) = oneshot::channel();
+    fake.0.borrow_mut().pending_write = Some(pending);
     focus(&view, cx, "hero.trainer.version.acknowledge");
     cx.simulate_keystrokes("enter");
     settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("hero.trainer.version.acknowledge")
+    );
+    cx.simulate_keystrokes("enter");
+    complete.send(Ok(())).unwrap();
+    settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("hero.trainer.version.copy")
+    );
 
     assert_eq!(fake.0.borrow().acks, ["alpha"]);
     assert_eq!(*emitted.borrow(), ["alpha"], "the shell is told once");
@@ -219,9 +245,22 @@ fn the_manual_trainer_version_is_validated_then_stored(cx: &mut TestAppContext) 
             cx,
         );
     });
+    let (complete, pending) = oneshot::channel();
+    fake.0.borrow_mut().pending_write = Some(pending);
     focus(&view, cx, "hero.trainer.version.set");
     cx.simulate_keystrokes("enter");
     settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("hero.trainer.version.set")
+    );
+    cx.simulate_keystrokes("enter");
+    complete.send(Ok(())).unwrap();
+    settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("hero.trainer.version.input")
+    );
     assert_eq!(
         fake.0.borrow().sets,
         [("alpha".to_owned(), "v1.0.2".to_owned())]
@@ -233,6 +272,34 @@ fn the_manual_trainer_version_is_validated_then_stored(cx: &mut TestAppContext) 
     assert_eq!(notice, Some("Trainer version saved."));
     // The set re-read the snapshot.
     assert_eq!(fake.0.borrow().checks.len(), 2);
+}
+
+#[gpui::test]
+fn set_returns_to_copy_if_the_version_store_becomes_unavailable(cx: &mut TestAppContext) {
+    let fake = FakeVersion::default();
+    let (view, cx, _) = open_trainer(cx, &fake);
+    section(&view, cx).update(cx, |s, cx| {
+        s.send(
+            crosshook_view_model::version::VersionIntent::InputChanged("v1.0.2".into()),
+            cx,
+        );
+    });
+    let (complete, pending) = oneshot::channel();
+    fake.0.borrow_mut().pending_write = Some(pending);
+    focus(&view, cx, "hero.trainer.version.set");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    complete
+        .send(Err(ServiceError::new(
+            ServiceErrorKind::Unavailable,
+            "metadata database is unavailable",
+        )))
+        .unwrap();
+    settle(cx);
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("hero.trainer.version.copy")
+    );
 }
 
 #[gpui::test]

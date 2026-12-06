@@ -288,6 +288,22 @@ pub(super) fn version_section(
         }
     }
 
+    let acknowledge = fid("version.acknowledge");
+    let copy = fid("version.copy");
+    let current = focus.zones().focused();
+    let after_acknowledge = current == Some(&acknowledge) && !vm.shows_acknowledge();
+    let after_set = current == Some(&fid("version.set")) && !vm.setting() && !vm.can_submit();
+    if after_acknowledge || after_set {
+        let target = if can_copy && (after_acknowledge || disabled_reason.is_some()) {
+            Some(copy.clone())
+        } else {
+            disabled_reason.is_none().then(|| fid("version.input"))
+        };
+        if let Some(target) = target {
+            focus.request_focus_and_reveal(target);
+            window.defer(cx, |window, _| window.refresh());
+        }
+    }
     let mut actions = div().flex().flex_wrap().gap(theme.spacing(8.0));
     if vm.shows_acknowledge() {
         let weak = entity.downgrade();
@@ -298,7 +314,7 @@ pub(super) fn version_section(
         };
         let control = button(
             theme,
-            fid("version.acknowledge"),
+            acknowledge,
             label,
             Some(Icon::ShieldCheck),
             ButtonVariant::Primary,
@@ -308,6 +324,7 @@ pub(super) fn version_section(
             },
         )
         .disabled(vm.acknowledging())
+        .keep_focus_while_disabled()
         .description("Confirm the trainer still works with this game version.".into());
         actions = actions.child(control.build(focus, window, cx));
     }
@@ -315,7 +332,7 @@ pub(super) fn version_section(
         let weak = entity.downgrade();
         let copy = button(
             theme,
-            fid("version.copy"),
+            copy,
             "Copy details",
             None,
             ButtonVariant::Secondary,
@@ -404,6 +421,9 @@ fn set_version_field(
             },
         )
         .disabled(!vm.can_submit());
+        if vm.setting() {
+            control = control.keep_focus_while_disabled();
+        }
         if let Some(reason) = vm.disabled_reason() {
             control = control.description(reason.into());
         }

@@ -113,6 +113,7 @@ pub fn action_id(id: ToastId) -> FocusId {
 pub(crate) fn render_toasts(
     entries: &[ToastEntry],
     callbacks: &ToastCallbacks,
+    modal_open: bool,
     focus: &mut FocusLayer,
     window: &Window,
     cx: &mut App,
@@ -123,7 +124,7 @@ pub(crate) fn render_toasts(
     let theme = Theme::global(cx).clone();
     let cards: Vec<AnyElement> = entries
         .iter()
-        .map(|entry| render_card(&theme, entry, callbacks, focus, window, cx))
+        .map(|entry| render_card(&theme, entry, callbacks, modal_open, focus, window, cx))
         .collect();
     Some(
         div()
@@ -144,6 +145,7 @@ fn render_card(
     theme: &Theme,
     entry: &ToastEntry,
     callbacks: &ToastCallbacks,
+    modal_open: bool,
     focus: &mut FocusLayer,
     window: &Window,
     cx: &mut App,
@@ -177,7 +179,7 @@ fn render_card(
                 .items_center()
                 .justify_center()
                 .child(action.label.clone()),
-            true,
+            !modal_open,
         );
         Focusable::new(
             action_id(id),
@@ -186,6 +188,8 @@ fn render_card(
             label,
         )
         .layer(0)
+        // Toast actions can change pages or open dialogs. Keep them unavailable while a modal is open.
+        .disabled(modal_open)
         .on_activate(move |window, cx| on_action(id, &action_key, window, cx))
         .build(focus, window, cx)
     });

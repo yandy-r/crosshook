@@ -145,24 +145,24 @@ fn preview_content(
             window,
             cx,
         ),
-        dialogs::button(
+        dialogs::busy_button(
             mcx,
             focus,
             SAVE_SCRIPT,
             save_label(PreviewFile::Script, "Save Script…"),
             ButtonVariant::Secondary,
-            idle,
+            !idle,
             send(weak, LauncherExportIntent::Save(PreviewFile::Script)),
             window,
             cx,
         ),
-        dialogs::button(
+        dialogs::busy_button(
             mcx,
             focus,
             SAVE_DESKTOP,
             save_label(PreviewFile::DesktopEntry, "Save Desktop Entry…"),
             ButtonVariant::Secondary,
-            idle,
+            !idle,
             send(weak, LauncherExportIntent::Save(PreviewFile::DesktopEntry)),
             window,
             cx,

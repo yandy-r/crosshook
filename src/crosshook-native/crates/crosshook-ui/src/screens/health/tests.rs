@@ -39,6 +39,7 @@ struct Backend {
     catalog: TrainerCatalog,
     hashes: Vec<String>,
     hash: Option<Result<HashCheck, ServiceError>>,
+    pending_hash: Option<oneshot::Receiver<Result<HashCheck, ServiceError>>>,
     startup_versions: Option<StartupVersionScan>,
     startup_version_reads: usize,
 }
@@ -106,6 +107,9 @@ impl HealthPort for Fake {
     fn verify_hash(&self, name: String) -> LocalFuture<Result<HashCheck, ServiceError>> {
         let mut backend = self.0.borrow_mut();
         backend.hashes.push(name);
+        if let Some(pending) = backend.pending_hash.take() {
+            return Box::pin(async move { pending.await.unwrap_or_else(|_| Err(cancelled())) });
+        }
         let answer = backend.hash.clone().unwrap_or_else(|| Err(cancelled()));
         Box::pin(std::future::ready(answer))
     }
