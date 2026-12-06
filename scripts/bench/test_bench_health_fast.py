@@ -63,7 +63,8 @@ class GateTests(unittest.TestCase):
             self.gate("--variant", "C-gpui", fixtures=False)
 
     def test_classic_and_flatpak_are_refused(self):
-        for variant_args in (("--variant", "B"), ("--variant", "B", "--flatpak"), ("--variant", "A")):
+        for variant_args in (("--variant", "B"), ("--variant", "B", "--flatpak"), ("--variant", "A"),
+                             ("--variant", "C-gpui", "--flatpak")):
             with self.subTest(variant=variant_args):
                 with self.assertRaisesRegex(CaptureError, r"^NATIVE_ONLY: health_fast"):
                     self.gate(*variant_args)

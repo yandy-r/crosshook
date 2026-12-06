@@ -182,9 +182,11 @@ def _require_gates(args, driven: list[str]) -> None:
                            "crosshook-ui --binary (not --flatpak)")
     library = [name for metric in ("G4", "G5", "G6") if metric in driven
                for name in args.scenarios[metric] if name in NATIVE_ONLY_SCENARIOS]
-    if library and args.variant != "C-gpui":
+    if library and (args.variant != "C-gpui" or args.flatpak):
+        # The Flatpak ships Classic, so a native-only row from it would carry Classic numbers.
+        given = "--flatpak" if args.flatpak else f"--variant {args.variant}"
         raise CaptureError(f"NATIVE_ONLY: {','.join(library)} run the native UI's production shell; "
-                           f"use --variant C-gpui with a crosshook-ui --binary, not --variant {args.variant}")
+                           f"use --variant C-gpui with a crosshook-ui --binary, not {given}")
     if library and not args.fixtures:
         raise CaptureError(f"FIXTURES_REQUIRED: {','.join(library)} need the 500-profile fixtures")
 
