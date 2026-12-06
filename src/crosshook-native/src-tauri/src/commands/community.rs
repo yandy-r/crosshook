@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use crosshook_app::services::community::CatalogImportPreview;
 use crosshook_core::community::{
     CommunityProfileIndex, CommunityTapSubscription, CommunityTapSyncResult,
 };
@@ -59,6 +60,31 @@ pub async fn community_import_profile(
         .services()
         .community
         .import_profile(PathBuf::from(path))
+        .await)
+}
+
+#[tauri::command]
+pub async fn community_prepare_catalog_import(
+    path: String,
+    app: AppState<'_>,
+) -> IpcResult<CatalogImportPreview> {
+    ipc(app
+        .services()
+        .community
+        .prepare_catalog_import(PathBuf::from(path))
+        .await)
+}
+
+#[tauri::command]
+pub async fn community_import_catalog_revision(
+    path: String,
+    expected_revision: String,
+    app: AppState<'_>,
+) -> IpcResult<CommunityImportResult> {
+    ipc(app
+        .services()
+        .community
+        .import_profile_at_revision(PathBuf::from(path), expected_revision)
         .await)
 }
 

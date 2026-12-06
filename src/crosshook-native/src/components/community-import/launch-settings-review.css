@@ -1,0 +1,30 @@
+.crosshook-catalog-launch-review.crosshook-modal__surface {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, calc(var(--crosshook-modal-width) * 1.5));
+  height: auto;
+}
+
+.crosshook-catalog-launch-review .crosshook-modal__footer {
+  justify-content: flex-end;
+}
+
+.crosshook-launch-settings-review {
+  display: grid;
+  gap: var(--crosshook-modal-body-gap);
+  margin: 0;
+}
+
+.crosshook-launch-settings-review dt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.crosshook-launch-settings-review dd {
+  margin: 0;
+}
+
+.crosshook-launch-settings-review code {
+  font-family: var(--crosshook-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

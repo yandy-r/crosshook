@@ -12,6 +12,7 @@ use crate::jobs::{JobRegistry, TakeOnceResults};
 use crate::services::ProfileWriter;
 
 pub use catalog::CommunityCatalog;
+pub use import::CatalogImportPreview;
 pub use review_policy::reviewed_import_draft;
 pub use taps::CommunityTapSettings;
 pub use wizard::CommunityImportReview;

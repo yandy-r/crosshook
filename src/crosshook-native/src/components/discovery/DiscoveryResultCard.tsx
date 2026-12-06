@@ -113,7 +113,7 @@ function SourceRow({ source, gameLabel }: SourceRowProps) {
 
 interface DiscoveryResultCardProps {
   entry: CatalogEntry;
-  onImport: (entry: CatalogEntry) => void;
+  onImport: (entry: CatalogEntry, trigger: HTMLButtonElement) => void;
   importing: boolean;
 }
 
@@ -202,7 +202,12 @@ export function DiscoveryResultCard({ entry, onImport, importing }: DiscoveryRes
 
       {entry.manifestPath.length > 0 && (
         <div className="crosshook-discovery-card__actions">
-          <button type="button" className="crosshook-button" onClick={() => onImport(entry)} disabled={importing}>
+          <button
+            type="button"
+            className="crosshook-button"
+            onClick={(event) => onImport(entry, event.currentTarget)}
+            disabled={importing}
+          >
             {importing ? 'Importing…' : 'Import Profile'}
           </button>
         </div>

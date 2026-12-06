@@ -24,7 +24,7 @@ import type { Handler } from './types';
 
 // --- discovery ---
 
-const MOCK_CATALOG_PROFILE_ENTRIES: CatalogEntry[] = [
+export const MOCK_CATALOG_PROFILE_ENTRIES: CatalogEntry[] = [
   {
     id: 1,
     tapUrl: 'https://mock.example.invalid/tap/alpha',

@@ -20,6 +20,63 @@ fn imported(names: &[&str]) -> Option<AppEvent> {
 }
 
 #[tokio::test]
+async fn classic_catalog_preview_is_read_only_and_import_matches_the_preview() {
+    let mut harness = Harness::new();
+    let workspace = harness.subscribe_workspace(URL);
+    let file = workspace.join("example.json");
+    write_manifest(&file, "Example Game");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    manifest["profile"]["launch"]["custom_env_vars"] =
+        serde_json::json!({"EXAMPLE_SETTING": "proposed value"});
+    fs::write(&file, manifest.to_string()).unwrap();
+
+    let preview = harness
+        .service
+        .prepare_catalog_import(file.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.profile.launch.custom_env_vars["EXAMPLE_SETTING"],
+        "proposed value"
+    );
+    assert!(harness.profiles.list().unwrap().is_empty());
+    assert_eq!(harness.next_event().await, None);
+
+    manifest["profile"]["launch"]["custom_env_vars"]["EXAMPLE_SETTING"] =
+        serde_json::json!("updated value");
+    fs::write(&file, manifest.to_string()).unwrap();
+    let error = harness
+        .service
+        .import_profile_at_revision(file.clone(), preview.revision)
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), AppErrorKind::Conflict);
+    assert!(harness.profiles.list().unwrap().is_empty());
+    assert_eq!(harness.next_event().await, None);
+
+    let preview = harness
+        .service
+        .prepare_catalog_import(file.clone())
+        .await
+        .unwrap();
+    let result = harness
+        .service
+        .import_profile_at_revision(file, preview.revision)
+        .await
+        .unwrap();
+    let saved = harness.profiles.load(&result.profile_name).unwrap();
+    assert_eq!(
+        saved.launch.custom_env_vars,
+        preview.profile.launch.custom_env_vars
+    );
+    assert_eq!(
+        harness.next_event().await,
+        imported(&[&result.profile_name])
+    );
+}
+
+#[tokio::test]
 async fn prepare_import_accepts_json_outside_any_tap() {
     let mut harness = Harness::new();
     harness.subscribe_workspace(URL);

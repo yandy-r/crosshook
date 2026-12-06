@@ -5,12 +5,27 @@ import { useCommunityCatalog } from '../hooks/useCommunityCatalog';
 import { useExternalTrainerSearch } from '../hooks/useExternalTrainerSearch';
 import { useImportCommunityProfile } from '../hooks/useImportCommunityProfile';
 import type { CatalogEntry } from '../types/discovery';
+import { CatalogLaunchReviewDialog } from './community-import/CatalogLaunchReviewDialog';
+import { type LaunchSettingsEntry, launchSettingsReview } from './community-import/launch-settings';
 import { catalogEntryKey, DiscoveryCatalogSection } from './discovery/DiscoveryCatalogSection';
 import { ExternalResultsSection } from './ExternalResultsSection';
 import { DashboardPanelSection } from './layout/DashboardPanelSection';
 
 interface TrainerDiscoveryPanelProps {
   initialQuery?: string;
+}
+
+interface PendingCatalogImport {
+  entry: CatalogEntry;
+  revision: string;
+  settings: LaunchSettingsEntry[];
+  trigger: HTMLButtonElement;
+}
+
+function restoreImportFocus(trigger: HTMLButtonElement) {
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) trigger.focus({ preventScroll: true });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -68,11 +83,12 @@ function ConsentDialog({ error, onAccept, onCancel }: ConsentDialogProps) {
 // ---------------------------------------------------------------------------
 
 export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPanelProps) {
-  const { importCommunityProfile } = useImportCommunityProfile();
+  const { importCommunityProfile, prepareCatalogImport } = useImportCommunityProfile();
   const { settings, persistSettings } = usePreferencesContext();
   const [importingKey, setImportingKey] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<PendingCatalogImport | null>(null);
   const [pendingConsent, setPendingConsent] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
 
@@ -134,16 +150,13 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
   // update the notice/error or clear the importing state.
   const importRequestRef = useRef(0);
 
-  const handleImport = useCallback(
-    async (entry: CatalogEntry) => {
-      const request = ++importRequestRef.current;
+  const saveImport = useCallback(
+    async (entry: CatalogEntry, revision: string, request: number, trigger: HTMLButtonElement) => {
       const isCurrent = () => request === importRequestRef.current;
       setImportingKey(catalogEntryKey(entry));
-      setImportError(null);
-      setImportNotice(null);
 
       try {
-        const result = await importCommunityProfile(entry.manifestPath);
+        const result = await importCommunityProfile(entry.manifestPath, revision);
         if (isCurrent()) {
           setImportNotice(`Imported profile "${result.profile_name}" for ${entry.gameName ?? entry.relativePath}.`);
         }
@@ -154,11 +167,34 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
       } finally {
         if (isCurrent()) {
           setImportingKey(null);
+          restoreImportFocus(trigger);
         }
       }
     },
     [importCommunityProfile]
   );
+
+  async function handleImport(entry: CatalogEntry, trigger: HTMLButtonElement) {
+    const request = ++importRequestRef.current;
+    setImportError(null);
+    setImportNotice(null);
+    setImportingKey(catalogEntryKey(entry));
+    try {
+      const preview = await prepareCatalogImport(entry.manifestPath);
+      if (request !== importRequestRef.current) return;
+      const entries = launchSettingsReview(preview.profile, 'catalog');
+      if (entries.length) {
+        setImportingKey(null);
+        setPendingImport({ entry, revision: preview.revision, settings: entries, trigger });
+      } else {
+        await saveImport(entry, preview.revision, request, trigger);
+      }
+    } catch (error) {
+      if (request !== importRequestRef.current) return;
+      setImportError(formatInvokeError(error));
+      setImportingKey(null);
+    }
+  }
 
   return (
     <div className="crosshook-discovery-panel">
@@ -200,10 +236,30 @@ export function TrainerDiscoveryPanel({ initialQuery = '' }: TrainerDiscoveryPan
           <DiscoveryCatalogSection
             catalog={catalog}
             importingKey={importingKey}
-            onImport={(entry) => {
-              void handleImport(entry);
+            onImport={(entry, trigger) => {
+              void handleImport(entry, trigger);
             }}
           />
+
+          {pendingImport && (
+            <CatalogLaunchReviewDialog
+              entries={pendingImport.settings}
+              onCancel={() => {
+                const { trigger } = pendingImport;
+                setPendingImport(null);
+                restoreImportFocus(trigger);
+              }}
+              onConfirm={() => {
+                setPendingImport(null);
+                void saveImport(
+                  pendingImport.entry,
+                  pendingImport.revision,
+                  importRequestRef.current,
+                  pendingImport.trigger
+                );
+              }}
+            />
+          )}
 
           <DashboardPanelSection
             eyebrow="Online"

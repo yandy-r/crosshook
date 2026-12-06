@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommunityImportResult } from '@/hooks/useCommunityProfiles';
-import { makeCommunityImportResult } from '@/test/fixtures';
+import { makeCommunityImportResult, makeProfileDraft } from '@/test/fixtures';
 import { axe } from '@/test/setup';
 import type { CatalogPage } from '@/types/discovery';
 import { DEFAULT_APP_SETTINGS } from '@/types/settings';
@@ -104,6 +104,11 @@ const ELDEN_RING_ENTRY = {
   ],
 };
 
+function catalogImportPreview() {
+  const profile = makeProfileDraft();
+  return { profile: { ...profile, launch: { ...profile.launch, method: '' as const } }, revision: 'catalog-revision' };
+}
+
 describe('TrainerDiscoveryPanel', () => {
   beforeEach(() => {
     usePreferencesContextMock.mockReturnValue(buildPreferencesState());
@@ -115,8 +120,54 @@ describe('TrainerDiscoveryPanel', () => {
       search: vi.fn().mockResolvedValue(undefined),
     });
     useImportCommunityProfileMock.mockReturnValue({
+      prepareCatalogImport: vi.fn().mockResolvedValue(catalogImportPreview()),
       importCommunityProfile: vi.fn().mockResolvedValue(makeCommunityImportResult()),
     });
+  });
+
+  it.each(['Cancel', 'Escape', 'Confirm & Import'])('reviews proposed launch settings before %s', async (action) => {
+    usePreferencesContextMock.mockReturnValue(buildPreferencesState({ discovery_enabled: true }));
+    useCommunityCatalogMock.mockReturnValue(
+      buildCatalogReturn(buildCatalogPage({ entries: [ELDEN_RING_ENTRY], totalCount: 1, tapCount: 1 }))
+    );
+    const preview = catalogImportPreview();
+    preview.profile.launch.custom_env_vars = { EXAMPLE_SETTING: 'example value' };
+    preview.profile.launch.command_arguments = { enabled_argument_ids: [], custom_args: ['example argument'] };
+    const importCommunityProfile = vi.fn().mockResolvedValue(makeCommunityImportResult());
+    useImportCommunityProfileMock.mockReturnValue({
+      prepareCatalogImport: vi.fn().mockResolvedValue(preview),
+      importCommunityProfile,
+    });
+    const user = userEvent.setup();
+    const { baseElement } = render(<TrainerDiscoveryPanel />);
+
+    const trigger = screen.getByRole('button', { name: 'Import Profile' });
+    await user.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Review launch settings' });
+    expect(within(dialog).getByText('EXAMPLE_SETTING', { exact: false })).toBeInTheDocument();
+    expect(within(dialog).getByText('example value', { exact: false })).toBeInTheDocument();
+    expect(within(dialog).getByText('example argument', { exact: false })).toBeInTheDocument();
+    expect(importCommunityProfile).not.toHaveBeenCalled();
+    expect(await axe(baseElement)).toHaveNoViolations();
+
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    if (action === 'Escape') {
+      await user.keyboard('{Escape}');
+    } else if (action === 'Cancel') {
+      await user.keyboard('{Enter}');
+    } else {
+      await user.tab();
+      expect(within(dialog).getByRole('button', { name: action })).toHaveFocus();
+      await user.keyboard('{Enter}');
+    }
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    if (action === 'Confirm & Import') {
+      expect(importCommunityProfile).toHaveBeenCalledExactlyOnceWith(ELDEN_RING_ENTRY.manifestPath, preview.revision);
+    } else {
+      expect(importCommunityProfile).not.toHaveBeenCalled();
+    }
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   // (a) Shell chrome: DashboardPanelSection heading renders for the panel
@@ -177,7 +228,10 @@ describe('TrainerDiscoveryPanel', () => {
       buildCatalogReturn(buildCatalogPage({ entries: [ELDEN_RING_ENTRY], totalCount: 1, tapCount: 1 }))
     );
     const importCommunityProfile = vi.fn().mockRejectedValue(new Error('Import failed'));
-    useImportCommunityProfileMock.mockReturnValue({ importCommunityProfile });
+    useImportCommunityProfileMock.mockReturnValue({
+      prepareCatalogImport: vi.fn().mockResolvedValue(catalogImportPreview()),
+      importCommunityProfile,
+    });
 
     render(<TrainerDiscoveryPanel />);
 
@@ -186,10 +240,13 @@ describe('TrainerDiscoveryPanel', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
     });
-    expect(importCommunityProfile).toHaveBeenCalledWith('/tmp/tap/elden-ring/community-profile.json');
+    expect(importCommunityProfile).toHaveBeenCalledWith(
+      '/tmp/tap/elden-ring/community-profile.json',
+      'catalog-revision'
+    );
   });
 
-  it('names the profile the backend actually wrote in the import notice', async () => {
+  it('imports without an extra prompt when there are no proposed launch settings', async () => {
     usePreferencesContextMock.mockReturnValue(buildPreferencesState({ discovery_enabled: true }));
     useCommunityCatalogMock.mockReturnValue(
       buildCatalogReturn(buildCatalogPage({ entries: [ELDEN_RING_ENTRY], totalCount: 1, tapCount: 1 }))
@@ -197,13 +254,17 @@ describe('TrainerDiscoveryPanel', () => {
     const importCommunityProfile = vi
       .fn()
       .mockResolvedValue(makeCommunityImportResult({ profile_name: 'elden-ring-2' }));
-    useImportCommunityProfileMock.mockReturnValue({ importCommunityProfile });
+    useImportCommunityProfileMock.mockReturnValue({
+      prepareCatalogImport: vi.fn().mockResolvedValue(catalogImportPreview()),
+      importCommunityProfile,
+    });
 
     render(<TrainerDiscoveryPanel />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Import Profile' }));
 
     expect(await screen.findByText('Imported profile "elden-ring-2" for Elden Ring.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Review launch settings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -224,7 +285,10 @@ describe('TrainerDiscoveryPanel', () => {
     const importCommunityProfile = vi.fn((path: string) =>
       path === hadesEntry.manifestPath ? hadesGate.promise : eldenGate.promise
     );
-    useImportCommunityProfileMock.mockReturnValue({ importCommunityProfile });
+    useImportCommunityProfileMock.mockReturnValue({
+      prepareCatalogImport: vi.fn().mockResolvedValue(catalogImportPreview()),
+      importCommunityProfile,
+    });
 
     render(<TrainerDiscoveryPanel />);
     const [eldenButton, hadesButton] = screen.getAllByRole('button', { name: 'Import Profile' });
