@@ -54,6 +54,12 @@ fn keyboard_menu_opens_at_the_focused_card_on_a_tall_window(cx: &mut TestAppCont
         focus(&view, cx, container);
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
+        let selected = screen(&view, cx).read_with(cx, |s, _| s.vm.selected_index());
+        assert_eq!(
+            selected,
+            Some(index),
+            "{mode:?}: the cursor is on card {index}"
+        );
         let item = cx
             .debug_bounds(super::super::states::CURSOR_CARD)
             .unwrap_or_else(|| panic!("{mode:?}: card {index} is drawn"));
