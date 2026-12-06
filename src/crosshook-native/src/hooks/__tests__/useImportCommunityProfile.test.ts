@@ -1,43 +1,37 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeCommunityImportResult } from '@/test/fixtures';
+import { getStore } from '@/lib/mocks/store';
+import { configureMockHandlers, mockCallCommand } from '@/test/render';
 import { useImportCommunityProfile } from '../useImportCommunityProfile';
 
-const callCommandMock = vi.fn();
+const path = '/mock/taps/community-profiles/synthetic-quest/community.json';
 
-vi.mock('@/lib/ipc', () => ({
-  callCommand: (name: string, args?: unknown) => callCommandMock(name, args),
-}));
+vi.mock('@/lib/ipc', () => ({ callCommand: mockCallCommand }));
 
 describe('useImportCommunityProfile', () => {
   beforeEach(() => {
-    callCommandMock.mockReset();
+    configureMockHandlers();
   });
 
   it('uses the read-only catalog preview command before the caller decides to import', async () => {
-    const preview = { profile: makeCommunityImportResult().profile, revision: 'catalog-revision' };
-    const path = '/tmp/tap/elden-ring/community.json';
-    callCommandMock.mockResolvedValue(preview);
     const { result } = renderHook(() => useImportCommunityProfile());
 
-    await expect(result.current.prepareCatalogImport(path)).resolves.toBe(preview);
-    expect(callCommandMock).toHaveBeenCalledExactlyOnceWith('community_prepare_catalog_import', { path });
+    const preview = await result.current.prepareCatalogImport(path);
+    expect(preview.profile.launch.custom_env_vars).toEqual({ EXAMPLE_SETTING: 'example value' });
+    expect(getStore().profiles.size).toBe(0);
+    await expect(result.current.importCommunityProfile(path, 'stale-revision')).rejects.toThrow('profile changed');
+    expect(getStore().profiles.size).toBe(0);
   });
 
   it('resolves with the backend CommunityImportResult, including the name actually written', async () => {
-    const backendResult = makeCommunityImportResult({
-      profile_name: 'elden-ring-2',
-      profile_path: '/home/user/.config/crosshook/profiles/elden-ring-2.toml',
-    });
-    callCommandMock.mockResolvedValue(backendResult);
     const { result } = renderHook(() => useImportCommunityProfile());
 
-    await expect(
-      result.current.importCommunityProfile('/tmp/tap/elden-ring/community.json', 'catalog-revision')
-    ).resolves.toBe(backendResult);
-    expect(callCommandMock).toHaveBeenCalledWith('community_import_catalog_revision', {
-      path: '/tmp/tap/elden-ring/community.json',
-      expectedRevision: 'catalog-revision',
-    });
+    const preview = await result.current.prepareCatalogImport(path);
+    await result.current.importCommunityProfile(path, preview.revision);
+    const imported = await result.current.importCommunityProfile(path, preview.revision);
+
+    expect(imported.profile_name).toBe('synthetic-quest-2');
+    expect(imported.profile_path).toBe('/home/devuser/.config/crosshook/profiles/synthetic-quest-2.toml');
+    expect(getStore().profiles.get(imported.profile_name)).toEqual(preview.profile);
   });
 });
