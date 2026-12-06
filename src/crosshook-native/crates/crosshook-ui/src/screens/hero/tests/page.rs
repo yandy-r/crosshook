@@ -2,6 +2,7 @@
 //! tab, the Deck layout has no inspector, and no tab overflows the window sideways at the
 //! viewports Classic's smoke suite sweeps.
 
+use crosshook_view_model::library::LibraryIntent;
 use gpui::{point, Bounds, Pixels, ScrollDelta, ScrollEvent};
 
 use super::launch_options::open_with_options;
@@ -220,4 +221,103 @@ fn the_profiles_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
             &["hero.header", "hero.tabs", "profile-editor"],
         );
     }
+}
+
+/// Classic keeps the Library inspector beside Hero Detail and hides only the context rail
+/// (`contextRailVariants.ts`): the inspector is drawn at the narrow, desk and ultrawide widths
+/// and shows the open game (YAN-3229), while the context rail stays hidden even at 3440 px.
+#[gpui::test]
+fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    enter_alpha(&view, cx);
+    let probe = RegionProbe::default();
+    view.update(cx, |shell, _| shell.set_probe(probe.clone()));
+    for (width, height) in [
+        (1280.0, 800.0),
+        (1440.0, 900.0),
+        (1920.0, 1080.0),
+        (2560.0, 1440.0),
+        (3440.0, 1440.0),
+    ] {
+        cx.simulate_resize(size(px(width), px(height)));
+        probe.borrow_mut().clear();
+        settle(cx);
+        assert!(hero(&view, cx).read_with(cx, |s, _| s.view_model().is_open()));
+        let drawn = probe.borrow().keys().copied().collect::<Vec<_>>();
+        assert!(
+            drawn.contains(&"inspector"),
+            "[{width}x{height}] the inspector is drawn beside Hero Detail: {drawn:?}"
+        );
+        assert!(
+            !drawn.contains(&"context-rail"),
+            "[{width}x{height}] the context rail stays hidden in detail mode: {drawn:?}"
+        );
+    }
+    // The inspector is the Library's, on the open game: its actions are focusable.
+    focus(&view, cx, "library.inspector.launch");
+    let selected = view.read_with(cx, |shell, cx| {
+        shell.library().and_then(|library| {
+            library
+                .read(cx)
+                .view_model()
+                .selected()
+                .map(|c| c.name.clone())
+        })
+    });
+    let game = hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned));
+    assert_eq!(selected, game, "the inspector shows the open game");
+}
+
+/// History Back and Forward across two games keep the inspector on the open game: the Library
+/// selection follows the restored Hero (review of YAN-3229).
+#[gpui::test]
+fn history_keeps_the_inspector_on_the_restored_game(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
+    let library = view.read_with(cx, |shell, _| shell.library().cloned().expect("library"));
+    let selected = |cx: &mut VisualTestContext| {
+        library.read_with(cx, |screen, _| {
+            screen.view_model().selected().map(|card| card.name.clone())
+        })
+    };
+    let game = |cx: &mut VisualTestContext| {
+        hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned))
+    };
+    // Hero for alpha, the Library from the sidebar (a new history entry), then Hero for beta.
+    enter_alpha(&view, cx);
+    view.update_in(cx, |shell, window, cx| {
+        shell.navigate(Route::Library, window, cx);
+    });
+    settle(cx);
+    focus(&view, cx, "library.grid");
+    library.update(cx, |screen, cx| {
+        screen.send(LibraryIntent::Select(Some("beta".to_owned())), cx);
+    });
+    settle(cx);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("beta"));
+
+    // Back twice: the Library, then Hero for alpha.
+    view.update_in(cx, Shell::go_back);
+    settle(cx);
+    view.update_in(cx, Shell::go_back);
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("alpha"));
+    assert_eq!(
+        selected(cx),
+        game(cx),
+        "the inspector shows the restored game"
+    );
+
+    // Forward twice: Hero for beta again.
+    view.update_in(cx, Shell::go_forward);
+    settle(cx);
+    view.update_in(cx, Shell::go_forward);
+    settle(cx);
+    assert_eq!(game(cx).as_deref(), Some("beta"));
+    assert_eq!(
+        selected(cx),
+        game(cx),
+        "the inspector shows the restored game"
+    );
 }

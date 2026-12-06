@@ -8,6 +8,8 @@
 //!   and, when disabled, a disabled node. gpui adds the actions: `Click` for a control that
 //!   activates, `Focus` for one that takes focus, and the focusable adds `Increment` and
 //!   `Decrement` for a stepper.
+//! - **Toggles.** AccessKit's AT-SPI adapter maps no expanded state, so an activated control
+//!   that reports one speaks its new state through the installed announcer ([`expanded`]).
 //! - **Announcements.** One [`Announcer`] per window, with a polite and an assertive region, de-
 //!   duplication and rate limiting ([`live`]). Announcing never moves focus. The overlay host's
 //!   toasts and alerts speak through it (`Overlays::with_announcer`).
@@ -21,6 +23,7 @@
 mod announcer;
 #[cfg(any(test, feature = "test-support"))]
 pub mod audit;
+pub mod expanded;
 pub mod live;
 mod log;
 pub(crate) mod state;
@@ -33,6 +36,7 @@ pub mod snapshot;
 mod tests;
 
 pub use announcer::Announcer;
+pub use expanded::install_expanded_announcer;
 pub use live::{LiveConfig, LiveMessage, Outcome};
 #[cfg(any(test, feature = "gallery"))]
 pub(crate) use log::rect_from_bounds;

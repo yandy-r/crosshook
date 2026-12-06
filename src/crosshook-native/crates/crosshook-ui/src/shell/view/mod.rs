@@ -260,6 +260,8 @@ impl Shell {
         let prefs = host.limits.clamp(host.prefs);
         // Toasts and alerts are spoken through the window's live regions (M1-51).
         let announcer = Announcer::new(cx);
+        // Toggles of expandable controls are spoken too: AT-SPI maps no expanded state (YAN-3231).
+        crosshook_widgets::a11y::install_expanded_announcer(&announcer, cx);
         let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
         overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
         let onboarding = onboarding::Onboarding::create(&host);

@@ -111,7 +111,6 @@ pub(super) fn build(
         &SEARCH_ID.into(),
         SEARCH_LABEL,
         Some(search.read(cx).value().to_string()),
-        false,
         handle.contains_focused(window, cx),
         cx,
     );

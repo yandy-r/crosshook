@@ -130,12 +130,13 @@ pub(crate) fn record_element_with_flags<E: Element>(
 }
 
 /// Records the GPUI Kit input's node. Kit owns the real node; this projection lets the recorder
-/// catch a second entry emitted by our wrapper and checks the value and name Kit receives.
+/// catch a second entry emitted by our wrapper and checks the value and name Kit receives. Kit
+/// never marks its node disabled (it has no setter for it), so neither does the projection: a
+/// disabled field must not draw Kit's input at all.
 pub fn record_text_input(
     id: &FocusId,
     label: &str,
     value: Option<String>,
-    disabled: bool,
     focused: bool,
     cx: &App,
 ) {
@@ -151,9 +152,6 @@ pub fn record_text_input(
     node.set_label(label.to_owned());
     if let Some(value) = value {
         node.set_value(value);
-    }
-    if disabled {
-        node.set_disabled();
     }
     node.add_action(accesskit::Action::Focus);
     push(

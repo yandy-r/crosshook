@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::geometry::Rect;
-use super::item::{A11y, FocusId, FocusItem, ModalSection, Zone};
+use super::item::{A11y, FocusId, FocusItem, ModalSection, Role, Zone};
 use super::layer::{Activate, FocusLayer, StepDown, StepUp, ACTIVATE_CONTEXT, STEP_CONTEXT};
 use crate::a11y::state::{describe, with_flags, NodeFlags};
 use crate::theme::{ColorToken, Theme};
@@ -292,7 +292,7 @@ impl Focusable {
         let ring = resolve_ring(self.ring, cx.try_global::<Theme>());
         let enabled = !self.disabled;
         let activates = enabled && owned;
-        let activate = self.on_activate;
+        let activate = announcing_toggles(self.on_activate, &self.a11y);
         let pointer_click = self.on_click;
         let step = self.on_step.filter(|_| activates);
         let context = match (self.a11y.role.activates_on_space(), step.is_some()) {
@@ -380,6 +380,23 @@ impl Focusable {
     }
 }
 
+/// Wraps `activate` so a control that reports an expanded state speaks its new
+/// state once activated ([`crate::a11y::expanded`]). A combo box, and a control whose name
+/// says its state, are left as they are.
+fn announcing_toggles(activate: Option<ActivateFn>, a11y: &A11y) -> Option<ActivateFn> {
+    let (Some(activate), Some(expanded)) = (activate.clone(), a11y.state.expanded) else {
+        return activate;
+    };
+    if a11y.role == Role::ComboBox || a11y.state.name_says_state {
+        return Some(activate);
+    }
+    let label = a11y.label.clone();
+    Some(Rc::new(move |window: &mut Window, cx: &mut App| {
+        activate(window, cx);
+        crate::a11y::expanded::announce_toggle(&label, !expanded, cx);
+    }))
+}
+
 #[cfg(test)]
 mod ring_tests {
     use gpui::{px, Hsla, TestAppContext};
@@ -457,5 +474,36 @@ mod ring_tests {
         let ring = cx.update(|cx| resolve_ring(None, cx.try_global::<Theme>()));
         assert_eq!(ring.color, high.color(ColorToken::AccentStrong));
         assert_ne!(ring.color, fallback.color);
+    }
+}
+
+#[cfg(test)]
+mod toggle_announcement_tests {
+    use std::rc::Rc;
+
+    use super::{announcing_toggles, ActivateFn};
+    use crate::focus::{A11y, Role};
+
+    fn wrapped(a11y: &A11y) -> bool {
+        let activate: ActivateFn = Rc::new(|_, _| {});
+        let result = announcing_toggles(Some(activate.clone()), a11y).expect("kept");
+        !Rc::ptr_eq(&result, &activate)
+    }
+
+    #[test]
+    fn only_disclosures_whose_name_keeps_still_announce_their_toggle() {
+        assert!(wrapped(
+            &A11y::new(Role::Button, "Pipeline details").expanded(false)
+        ));
+        assert!(!wrapped(&A11y::new(Role::Button, "Save")));
+        assert!(!wrapped(
+            &A11y::new(Role::ComboBox, "Proton").expanded(false)
+        ));
+        assert!(!wrapped(
+            &A11y::new(Role::Button, "Hide install help")
+                .expanded(true)
+                .names_its_state()
+        ));
+        assert!(announcing_toggles(None, &A11y::new(Role::Button, "x").expanded(true)).is_none());
     }
 }

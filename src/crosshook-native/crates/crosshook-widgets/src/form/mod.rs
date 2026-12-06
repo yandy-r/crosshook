@@ -72,7 +72,7 @@ pub use secret_input::{SecretInput, SecretInputState};
 pub use select::{filter_options, type_ahead_match, Select, SelectOption, SelectState};
 pub use status::FieldStatus;
 pub use suggestions::Suggestions;
-pub use tabs::{Orientation, Tab, TabStrip};
+pub use tabs::{Orientation, Tab, TabScroll, TabStrip};
 pub use text_input::{TextInput, TextInputState};
 
 use gpui::{App, Entity, Focusable as _, Window};

@@ -71,7 +71,8 @@ describe('HighlightedCommandBlock', () => {
     const block = screen.getByLabelText('Launch command preview');
     expect(within(block).getByText('--flag')).toHaveClass('crosshook-hero-detail__command-token--flag');
     expect(within(block).queryByText('--', { exact: true })).toBeNull();
-    expect(within(block).queryByText('-=bad')).toBeNull();
+    // A game argument that is not a flag shows as a value, never as a flag.
+    expect(within(block).getByText('-=bad')).toHaveClass('crosshook-hero-detail__command-token--value');
   });
 
   it('shows ellipsis when effective_command flags exceed the display cap', () => {
@@ -80,7 +81,7 @@ describe('HighlightedCommandBlock', () => {
       <HighlightedCommandBlock
         preview={makePreview({
           wrappers: [],
-          effective_command: `/games/game.exe ${manyFlags}`,
+          effective_command: `/usr/bin/proton run /games/synthetic quest/game.exe ${manyFlags}`,
         })}
       />
     );
@@ -109,5 +110,51 @@ describe('HighlightedCommandBlock', () => {
     expect(mangohudTokens).toHaveLength(1);
     expect(gamescopeTokens[0]).toHaveClass('crosshook-hero-detail__command-token--binary');
     expect(within(block).queryByText('--', { exact: true })).toBeNull();
+  });
+
+  // YAN-3232: an active gamescope shows its flags with their values before the wrappers.
+  it('puts the gamescope invocation before the game and keeps argument values', () => {
+    const { container } = render(
+      <HighlightedCommandBlock
+        preview={makePreview({
+          environment: [],
+          wrappers: ['mangohud', 'gamemoderun'],
+          gamescope_active: true,
+          gamescope_decision: {
+            enabled: true,
+            allow_nested: false,
+            inside_gamescope_session: false,
+            active: true,
+            reason: '',
+            mangohud_folded_into_gamescope: true,
+          },
+          effective_command:
+            'gamescope -w 1920 -h 1080 -W 2560 -H 1440 -f --mangoapp -- gamemoderun /usr/bin/proton waitforexitandrun /games/synthetic quest/game.exe -dx11 -screen-width 1920',
+        })}
+      />
+    );
+
+    const line = container.querySelector('code')?.textContent?.split('\n')[1]?.trimEnd();
+    expect(line).toBe(
+      'gamescope -w 1920 -h 1080 -W 2560 -H 1440 -f --mangoapp -- gamemoderun /usr/bin/proton run /games/synthetic quest/game.exe -dx11 -screen-width 1920'
+    );
+  });
+
+  it('takes Steam arguments after the %command% placeholder', () => {
+    const { container } = render(
+      <HighlightedCommandBlock
+        preview={makePreview({
+          resolved_method: 'steam_applaunch',
+          environment: [],
+          wrappers: [],
+          proton_setup: null,
+          gamescope_active: true,
+          effective_command: 'DXVK_HUD=fps gamescope -w 1280 -f -- mangohud %command% -novid',
+        })}
+      />
+    );
+
+    const line = container.querySelector('code')?.textContent?.split('\n')[1]?.trimEnd();
+    expect(line).toBe('gamescope -w 1280 -f -- /games/synthetic quest/game.exe -novid');
   });
 });

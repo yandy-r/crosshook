@@ -184,7 +184,7 @@ fn pipeline_section(
         Focusable::new(
             format!("{FOCUS_PREFIX}pipeline.detail"),
             Zone::Content,
-            A11y::new(Role::Button, "Pipeline details"),
+            A11y::new(Role::Button, "Pipeline details").expanded(detail_open),
             face,
         )
         .disabled(!enabled)

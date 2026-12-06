@@ -23,6 +23,7 @@ mod secret_input;
 mod select;
 mod select_overlay;
 mod suggestions;
+mod tab_scroll;
 mod tabs;
 mod text_input;
 

@@ -277,10 +277,13 @@ impl Shell {
             (self.hero.clone(), destination.hero.clone(), card)
         {
             // Hero covers the list, but the list behind it keeps the
-            // filter this location was opened with.
+            // filter this location was opened with, and its selection is the
+            // restored game: the inspector beside Hero shows and acts on it
+            // (YAN-3229), as `open_hero` does.
             if let Some(library) = self.library.clone() {
                 library.update(cx, |screen, cx| {
                     screen.send(LibraryIntent::SetFilter(filter), cx);
+                    screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
                 });
             }
             let vm = hero.read(cx).view_model();

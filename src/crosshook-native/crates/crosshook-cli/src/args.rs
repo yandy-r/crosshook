@@ -165,7 +165,7 @@ pub enum DiagnosticsCommand {
 
 #[derive(Debug, Args)]
 pub struct DiagnosticsExportCommand {
-    /// Redact home directory paths in profile configs and settings
+    /// Redact home directory paths in profile configs, settings and logs
     #[arg(long)]
     pub redact_paths: bool,
 

@@ -53,6 +53,8 @@ mod page;
 mod profile_actions;
 #[cfg(feature = "test-support")]
 mod profile_navigation;
+#[cfg(feature = "test-support")]
+mod tab_scroll;
 mod version;
 
 const SNAPSHOT: &str = concat!(

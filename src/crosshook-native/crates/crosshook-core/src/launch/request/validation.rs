@@ -403,7 +403,7 @@ fn collect_steam_issues(request: &LaunchRequest, issues: &mut Vec<LaunchValidati
     }
 
     if request.network_isolation
-        && !request.launch_game_only
+        && launches_trainer(request)
         && !crate::launch::runtime_helpers::is_unshare_net_available()
     {
         issues.push(ValidationError::UnshareNetUnavailable.issue());
@@ -443,7 +443,7 @@ fn collect_proton_issues(request: &LaunchRequest, issues: &mut Vec<LaunchValidat
     }
 
     if request.network_isolation
-        && !request.launch_game_only
+        && launches_trainer(request)
         && !crate::launch::runtime_helpers::is_unshare_net_available()
     {
         issues.push(ValidationError::UnshareNetUnavailable.issue());
@@ -506,8 +506,21 @@ fn require_game_path_if_needed(
     Ok(())
 }
 
-fn require_trainer_paths_if_needed(request: &LaunchRequest) -> Result<(), ValidationError> {
+/// Whether `request` starts a trainer: a trainer-only request, or a request
+/// with neither phase flag (the whole launch, as Dry-run previews it) of a
+/// profile that has a trainer. A game-only request never does, and neither
+/// does the whole launch of a profile without a trainer (YAN-3233).
+fn launches_trainer(request: &LaunchRequest) -> bool {
     if request.launch_game_only {
+        return false;
+    }
+    request.launch_trainer_only
+        || !request.trainer_path.trim().is_empty()
+        || !request.trainer_host_path.trim().is_empty()
+}
+
+fn require_trainer_paths_if_needed(request: &LaunchRequest) -> Result<(), ValidationError> {
+    if !launches_trainer(request) {
         return Ok(());
     }
 
