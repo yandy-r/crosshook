@@ -18,10 +18,10 @@
 //! The root itself is trusted: it is canonicalized and opened by path once,
 //! when it is pinned.
 //!
-//! The candidate is first resolved by [`ensure_within_workspace`], which keeps
-//! its path semantics (absolute candidates, `..` rejection, in-root links) and
-//! hands the open a canonical, link-free relative path; both resolvers then
-//! agree on every unchanged tree.
+//! [`PinnedRoot::open_file`] resolves its candidate with
+//! [`ensure_within_workspace`] before opening the canonical, root-relative
+//! path. [`PinnedRoot::open_file_no_symlinks`] opens a root-relative path
+//! directly under the pinned handle and rejects symlinks during resolution.
 
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -122,6 +122,24 @@ impl PinnedRoot {
         self.open_file_with(candidate, Resolver::Openat2, |_| {})
     }
 
+    /// Opens a root-relative file without traversing symlinks.
+    ///
+    /// Use this when inspecting a specific entry, so a dangling symlink
+    /// returns a refusal instead of [`WorkspacePathError::NotFound`].
+    pub(crate) fn open_file_no_symlinks(
+        &self,
+        relative: &Path,
+    ) -> Result<File, WorkspacePathError> {
+        open_beneath(
+            &self.fd,
+            relative,
+            Resolver::Openat2,
+            ResolveFlag::RESOLVE_NO_SYMLINKS,
+        )
+        .map(File::from)
+        .map_err(map_errno)
+    }
+
     /// [`Self::open_file`] with an explicit resolver and a hook that runs
     /// between the path check and the open (tests swap directories there).
     pub(crate) fn open_file_with(
@@ -137,7 +155,8 @@ impl PinnedRoot {
             .map_err(|_| WorkspacePathError::OutsideWorkspace)?
             .to_path_buf();
         after_check(&resolved);
-        let fd = open_beneath(&self.fd, &relative, resolver).map_err(map_errno)?;
+        let fd =
+            open_beneath(&self.fd, &relative, resolver, ResolveFlag::empty()).map_err(map_errno)?;
         Ok(ContainedFile {
             path: resolved,
             file: File::from(fd),
@@ -165,7 +184,12 @@ fn map_errno(errno: Errno) -> WorkspacePathError {
 
 /// Opens `relative` (normal components only; empty means the root itself)
 /// beneath `root`.
-fn open_beneath(root: &OwnedFd, relative: &Path, resolver: Resolver) -> nix::Result<OwnedFd> {
+fn open_beneath(
+    root: &OwnedFd,
+    relative: &Path,
+    resolver: Resolver,
+    extra_resolve: ResolveFlag,
+) -> nix::Result<OwnedFd> {
     if relative
         .components()
         .any(|part| !matches!(part, Component::Normal(_)))
@@ -176,7 +200,7 @@ fn open_beneath(root: &OwnedFd, relative: &Path, resolver: Resolver) -> nix::Res
         return openat(root, ".", FILE_FLAGS, Mode::empty());
     }
     if resolver == Resolver::Openat2 && !OPENAT2_UNAVAILABLE.load(Ordering::Relaxed) {
-        let result = open_with_openat2(root, relative);
+        let result = open_with_openat2(root, relative, extra_resolve);
         match result
             .as_ref()
             .err()
@@ -214,10 +238,14 @@ fn fallback_for(errno: Errno) -> Fallback {
     }
 }
 
-fn open_with_openat2(root: &OwnedFd, relative: &Path) -> nix::Result<OwnedFd> {
+fn open_with_openat2(
+    root: &OwnedFd,
+    relative: &Path,
+    extra_resolve: ResolveFlag,
+) -> nix::Result<OwnedFd> {
     let how = OpenHow::new()
         .flags(FILE_FLAGS)
-        .resolve(ResolveFlag::RESOLVE_BENEATH | ResolveFlag::RESOLVE_NO_MAGICLINKS);
+        .resolve(ResolveFlag::RESOLVE_BENEATH | ResolveFlag::RESOLVE_NO_MAGICLINKS | extra_resolve);
     // EAGAIN: a concurrent rename raced a `..` step; retry a bounded number
     // of times, then report it.
     let mut attempts = 0;

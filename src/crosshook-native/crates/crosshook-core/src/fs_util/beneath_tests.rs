@@ -1,8 +1,9 @@
 //! Pinned-root reads: both resolvers, symlink handling and ancestor swaps.
 
-use super::{fallback_for, Fallback, PinnedRoot, Resolver};
+use super::{fallback_for, open_beneath, Fallback, PinnedRoot, Resolver};
 use crate::fs_util::WorkspacePathError;
 use nix::errno::Errno;
+use nix::fcntl::ResolveFlag;
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::symlink;
@@ -100,6 +101,25 @@ fn rejects_outward_symlink() {
     assert!(is_outside(
         pinned.open_file(Path::new("escape/b/target.json"))
     ));
+}
+
+#[test]
+fn strict_open_distinguishes_dangling_symlinks_from_missing_entries() {
+    let fx = fixture();
+    symlink("missing.json", fx.root.join("a/b/link.json")).unwrap();
+    let pinned = PinnedRoot::open(&fx.root).unwrap();
+    for resolver in RESOLVERS {
+        let open = |path: &str| {
+            open_beneath(
+                &pinned.fd,
+                Path::new(path),
+                resolver,
+                ResolveFlag::RESOLVE_NO_SYMLINKS,
+            )
+        };
+        assert_eq!(open("a/b/missing.json").unwrap_err(), Errno::ENOENT);
+        assert_eq!(open("a/b/link.json").unwrap_err(), Errno::ELOOP);
+    }
 }
 
 #[test]
