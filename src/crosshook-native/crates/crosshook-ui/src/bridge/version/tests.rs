@@ -71,6 +71,15 @@ fn set_then_acknowledge_round_trips_through_the_service() {
     let check = gpui::block_on(port.check(PROFILE.into())).expect("check");
     assert_eq!(check.status().badge(), VersionBadge::Mismatch);
 
+    // YAN-3259: a manual Set keeps the recorded build and pending change.
+    gpui::block_on(port.set_version(PROFILE.into(), "v1.3".into())).expect("set");
+    let check = gpui::block_on(port.check(PROFILE.into())).expect("check");
+    let snapshot = check.snapshot.as_ref().expect("snapshot");
+    assert_eq!(snapshot.trainer_version.as_deref(), Some("v1.3"));
+    assert_eq!(snapshot.steam_build_id.as_deref(), Some("2"));
+    assert_eq!(snapshot.status, VersionStatus::GameUpdated);
+    assert_eq!(check.status().badge(), VersionBadge::Mismatch);
+
     gpui::block_on(port.acknowledge(PROFILE.into())).expect("acknowledge");
     let check = gpui::block_on(port.check(PROFILE.into())).expect("check");
     assert_eq!(check.status(), VersionStatus::Matched);

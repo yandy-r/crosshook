@@ -43,13 +43,70 @@ pub fn upsert_version_snapshot(
         source,
     })?;
 
+    prune_and_commit(tx, profile_id)
+}
+
+/// Records a manually entered trainer version as a new snapshot row that
+/// copies every other field (app and build IDs, trainer hash, game version,
+/// status) from the profile's latest snapshot in one `INSERT ... SELECT`, so a
+/// snapshot written concurrently is never overwritten with older values. With
+/// no snapshot yet the row is `untracked` with an empty app ID.
+pub fn record_trainer_version(
+    conn: &Connection,
+    profile_id: &str,
+    trainer_version: &str,
+) -> Result<(), MetadataStoreError> {
+    let checked_at = Utc::now().to_rfc3339();
+
+    let tx = super::util::write_savepoint(conn).map_err(|source| MetadataStoreError::Database {
+        action: "start a trainer version transaction",
+        source,
+    })?;
+
+    tx.execute(
+        "INSERT INTO version_snapshots
+             (profile_id, steam_app_id, steam_build_id, trainer_version,
+              trainer_file_hash, human_game_ver, status, checked_at)
+         SELECT ?1, COALESCE(latest.steam_app_id, ''), latest.steam_build_id, ?2,
+                latest.trainer_file_hash, latest.human_game_ver,
+                COALESCE(latest.status, ?3), ?4
+         FROM (SELECT 1)
+         LEFT JOIN (
+             SELECT steam_app_id, steam_build_id, trainer_file_hash,
+                    human_game_ver, status
+             FROM version_snapshots
+             WHERE profile_id = ?1
+             ORDER BY checked_at DESC, id DESC
+             LIMIT 1
+         ) AS latest",
+        params![
+            profile_id,
+            trainer_version,
+            VersionCorrelationStatus::Untracked.as_str(),
+            checked_at,
+        ],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "insert a trainer version snapshot row",
+        source,
+    })?;
+
+    prune_and_commit(tx, profile_id)
+}
+
+/// Keeps the newest [`MAX_VERSION_SNAPSHOTS_PER_PROFILE`] rows for the profile
+/// and commits the write savepoint.
+fn prune_and_commit(
+    tx: super::util::WriteSavepoint<'_>,
+    profile_id: &str,
+) -> Result<(), MetadataStoreError> {
     tx.execute(
         "DELETE FROM version_snapshots
          WHERE profile_id = ?1
            AND id NOT IN (
                SELECT id FROM version_snapshots
                WHERE profile_id = ?1
-               ORDER BY checked_at DESC
+               ORDER BY checked_at DESC, id DESC
                LIMIT ?2
            )",
         params![profile_id, MAX_VERSION_SNAPSHOTS_PER_PROFILE as i64],
@@ -77,7 +134,7 @@ pub fn lookup_latest_version_snapshot(
                     trainer_file_hash, human_game_ver, status, checked_at
              FROM version_snapshots
              WHERE profile_id = ?1
-             ORDER BY checked_at DESC
+             ORDER BY checked_at DESC, id DESC
              LIMIT 1",
         )
         .map_err(|source| MetadataStoreError::Database {
@@ -157,7 +214,7 @@ pub fn acknowledge_version_change(
          WHERE id = (
              SELECT id FROM version_snapshots
              WHERE profile_id = ?1
-             ORDER BY checked_at DESC
+             ORDER BY checked_at DESC, id DESC
              LIMIT 1
          )",
         params![profile_id],

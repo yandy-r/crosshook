@@ -36,11 +36,17 @@ pub fn validate_trainer_version(raw: &str) -> Result<String, AppError> {
 impl VersionService {
     /// Records a manual trainer version hint for a named profile.
     ///
-    /// Upserts a new snapshot row with `status = "untracked"` and the version
-    /// string, trimmed and checked by [`validate_trainer_version`] first (a
-    /// `Validation { field: "version" }` error writes nothing). The
-    /// `steam_app_id` is preserved from the latest existing snapshot, or left
-    /// empty if no snapshot has been recorded yet.
+    /// Upserts a new snapshot row carrying the version string, trimmed and
+    /// checked by [`validate_trainer_version`] first (a
+    /// `Validation { field: "version" }` error writes nothing). Everything
+    /// else (Steam app and build IDs, trainer hash, game version, status) is
+    /// carried over from the latest snapshot, so a manual version never resets
+    /// version tracking. The copy is one atomic statement
+    /// ([`MetadataStore::record_trainer_version`]), so a launch snapshot written
+    /// at the same time is never replaced by older values. With no snapshot yet
+    /// the row is `"untracked"` with an empty app ID.
+    ///
+    /// [`MetadataStore::record_trainer_version`]: crosshook_core::metadata::MetadataStore::record_trainer_version
     pub async fn set_trainer_version(&self, name: String, version: String) -> Result<(), AppError> {
         let version = validate_trainer_version(&version)?;
         if !self.metadata.is_available() {
@@ -61,23 +67,8 @@ impl VersionService {
                     )
                 })?;
 
-            let steam_app_id = metadata
-                .lookup_latest_version_snapshot(&profile_id)
-                .ok()
-                .flatten()
-                .map(|row| row.steam_app_id)
-                .unwrap_or_default();
-
             metadata
-                .upsert_version_snapshot(
-                    &profile_id,
-                    &steam_app_id,
-                    None,
-                    Some(&version),
-                    None,
-                    None,
-                    "untracked",
-                )
+                .record_trainer_version(&profile_id, &version)
                 .map_err(|e| AppError::from_metadata_validation("version", e))
         })
         .await
