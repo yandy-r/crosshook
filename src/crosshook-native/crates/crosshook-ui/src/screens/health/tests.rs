@@ -23,6 +23,7 @@ use crate::testing;
 
 mod a11y;
 mod busy_focus;
+mod narrow;
 mod offline;
 
 /// A batch the test answers by hand, so it can observe the page while one runs.
@@ -216,6 +217,11 @@ struct Opened {
 }
 
 fn open(cx: &mut TestAppContext, backend: Backend) -> Opened {
+    open_at(cx, backend, (1400., 1600.))
+}
+
+/// [`open`] in a window `size` logical pixels big.
+fn open_at(cx: &mut TestAppContext, backend: Backend, size: (f32, f32)) -> Opened {
     let backend = Rc::new(RefCell::new(backend));
     let renders = Rc::new(RefCell::new(0));
     let port = Fake(backend.clone());
@@ -223,7 +229,7 @@ fn open(cx: &mut TestAppContext, backend: Backend) -> Opened {
     let clipboard = Rc::new(MemoryClipboard::default());
     let links = Rc::new(UrlLinks::default());
     let (host_clipboard, host_links) = (clipboard.clone(), links.clone());
-    let (sim, harness) = testing::open_at(cx, (1400., 1600.), move |window, cx| {
+    let (sim, harness) = testing::open_at(cx, size, move |window, cx| {
         let host = HealthHost {
             runner: Rc::new(HealthEffects::new(Rc::new(port))),
             events: Rc::new(|_| Task::ready(())),

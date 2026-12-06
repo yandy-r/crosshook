@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use super::list::{Layout, VirtualList, VirtualListState};
+use super::side::TableSide;
 use super::sort::{self, SortDirection, SortState};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::theme::styles::{text, TextRole};
@@ -121,6 +122,8 @@ fn sorted_order<T>(columns: &[Column<T>], rows: &[T], sort: Option<SortState>) -
 pub struct VirtualTableState<T> {
     inner: Rc<RefCell<TableInner<T>>>,
     list: VirtualListState,
+    /// The sideways scroll of a table given [`VirtualTable::min_width`].
+    side: TableSide,
 }
 
 impl<T> Clone for VirtualTableState<T> {
@@ -128,6 +131,7 @@ impl<T> Clone for VirtualTableState<T> {
         Self {
             inner: self.inner.clone(),
             list: self.list.clone(),
+            side: self.side.clone(),
         }
     }
 }
@@ -147,6 +151,7 @@ impl<T: 'static> VirtualTableState<T> {
         Self {
             inner: Rc::new(RefCell::new(inner)),
             list: VirtualListState::new(Layout::Rows { height: row_height }, count),
+            side: TableSide::default(),
         }
     }
 
@@ -221,6 +226,12 @@ impl<T: 'static> VirtualTableState<T> {
     pub fn list(&self) -> &VirtualListState {
         &self.list
     }
+
+    /// The sideways scroll of a table given [`VirtualTable::min_width`] (its offset and
+    /// extent).
+    pub fn side_scroll(&self) -> &gpui::ScrollHandle {
+        self.side.handle()
+    }
 }
 
 type RowFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -229,6 +240,8 @@ type SortFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// A table with a sticky header: the header sits outside the scrolled rows, so it stays put.
 /// Sortable column headers are buttons; activating one sorts by that column, then flips the
 /// direction. The rows are a [`VirtualList`]: one focus stop with a row cursor.
+///
+/// Header `i` has focus id and debug selector `<id>.sort.<i>` when sortable.
 pub struct VirtualTable<T> {
     id: FocusId,
     label: SharedString,
@@ -236,6 +249,7 @@ pub struct VirtualTable<T> {
     state: VirtualTableState<T>,
     on_activate: Option<RowFn>,
     on_sort: Option<SortFn>,
+    min_width: Option<Pixels>,
 }
 
 impl<T: 'static> VirtualTable<T> {
@@ -251,6 +265,7 @@ impl<T: 'static> VirtualTable<T> {
             state: state.clone(),
             on_activate: None,
             on_sort: None,
+            min_width: None,
         }
     }
 
@@ -273,6 +288,15 @@ impl<T: 'static> VirtualTable<T> {
         self
     }
 
+    /// Keeps the table at least `width` wide: in a narrower box, header and rows scroll
+    /// sideways together. A horizontal scroll over the table then moves only the table (never
+    /// its rows or the page around it), and a header the keyboard or D-pad moves to is scrolled
+    /// into view. The box has debug selector `<id>.side`.
+    pub fn min_width(mut self, width: Pixels) -> Self {
+        self.min_width = Some(width);
+        self
+    }
+
     pub fn build(self, focus: &mut FocusLayer, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = cx.try_global::<Theme>().cloned().unwrap_or_default();
         let (columns, sort_state) = {
@@ -284,6 +308,7 @@ impl<T: 'static> VirtualTable<T> {
         let border = theme.color(ColorToken::BorderMuted);
         let cell_padding = theme.spacing(8.0);
 
+        let mut focused_header = None;
         let mut header = div()
             .flex()
             .flex_none()
@@ -311,8 +336,16 @@ impl<T: 'static> VirtualTable<T> {
             let cell = if column.is_sortable() {
                 let state = self.state.clone();
                 let on_sort = self.on_sort.clone();
+                let id = format!("{}.sort.{index}", self.id.as_str());
+                if focus
+                    .handle(&FocusId::from(id.clone()), cx)
+                    .is_focused(window)
+                {
+                    focused_header = Some(index);
+                }
+                let cell = cell.debug_selector(|| id.clone());
                 Focusable::new(
-                    format!("{}.sort.{index}", self.id.as_str()),
+                    id,
                     self.zone,
                     A11y::new(Role::Button, format!("Sort by {}", column.title)),
                     cell,
@@ -384,7 +417,7 @@ impl<T: 'static> VirtualTable<T> {
             });
         }
         let body = list.build(focus, window, cx);
-        div()
+        let table = div()
             .id(gpui::ElementId::Name(
                 format!("{}.table", self.id.as_str()).into(),
             ))
@@ -394,7 +427,23 @@ impl<T: 'static> VirtualTable<T> {
             .flex_col()
             .size_full()
             .child(header)
-            .child(div().flex_1().min_h_0().child(body))
+            .child(div().flex_1().min_h_0().child(body));
+        let Some(min_width) = self.min_width else {
+            return table.into_any_element();
+        };
+        let side = &self.state.side;
+        let widths: Vec<ColumnWidth> = columns.iter().map(|column| column.width).collect();
+        // Fixed columns never shrink: a smaller min width (a small UI scale) would let them
+        // overflow a box gpui cannot scroll past.
+        let min_width = min_width.max(gpui::px(super::side::fixed_width(&widths)));
+        side.follow(focused_header, &widths, min_width);
+        let id = format!("{}.side", self.id.as_str());
+        side.scroll
+            .install(div().id(gpui::ElementId::Name(id.clone().into())))
+            .debug_selector(|| id)
+            .size_full()
+            .child(div().w_full().min_w(min_width).h_full().child(table))
+            .child(side.probe())
             .into_any_element()
     }
 }

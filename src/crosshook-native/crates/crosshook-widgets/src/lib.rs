@@ -26,6 +26,7 @@ pub mod parts;
 pub mod prompts;
 pub mod protondb;
 pub mod selectable;
+mod side_scroll;
 pub mod skeleton;
 pub mod split;
 pub mod text;
