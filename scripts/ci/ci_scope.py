@@ -25,7 +25,10 @@ def jobs_for_path(path):
         return None
     if Path(path).name in SHARED_FILES:
         return None
-    if path.startswith("docs/") or ("/" not in path and path.endswith(".md")):
+    # The view-model README is included in the crate's compiled doctests.
+    if path == NATIVE_ROOT + "crates/crosshook-view-model/README.md":
+        return RUST_JOBS
+    if path.startswith("docs/") or path.endswith(".md"):
         return set()
     if path.startswith("packaging/flatpak/"):
         return {"shell", "packaging"}

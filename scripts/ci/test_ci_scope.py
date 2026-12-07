@@ -14,6 +14,10 @@ class ScopeTests(unittest.TestCase):
             "docs/architecture/adr-0001.md": set(),
             "README.md": set(),
             "AGENTS.md": set(),
+            ".github/copilot-instructions.md": set(),
+            "packaging/flatpak/README.md": set(),
+            "src/crosshook-native/crates/crosshook-ui/README.md": set(),
+            "src/crosshook-native/crates/crosshook-view-model/README.md": {"rust", "test", "shell"},
             "packaging/flatpak/dev.crosshook.CrossHook.yml": {"shell", "packaging"},
             "src/crosshook-native/src/App.tsx": {"typescript", "shell", "smoke"},
             "src/crosshook-native/tests/smoke.spec.ts": {"typescript", "shell", "smoke"},
@@ -38,7 +42,7 @@ class ScopeTests(unittest.TestCase):
     def test_fail_open_for_path_selection(self):
         for path in [
             ".github/workflows/lint.yml", ".github/actions/build/action.yml",
-            "scripts/check.sh", "rust-toolchain.toml", "src/crosshook-native/Cargo.lock",
+            "scripts/check.sh", "scripts/bench/README-headless.md", "rust-toolchain.toml", "src/crosshook-native/Cargo.lock",
             "src/crosshook-native/crates/crosshook-core/Cargo.toml",
             "src/crosshook-native/package-lock.json", "lefthook.yml",
             "src/crosshook-native/deny.toml", "new-component/file.txt",

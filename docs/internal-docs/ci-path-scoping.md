@@ -9,6 +9,7 @@ and a deletion. A mismatch or an unreadable diff selects the full suite.
 
 ## Path matrix
 
+Shared paths and compilation inputs take precedence over Markdown scoping.
 Every run selects repository policy checks for agent-rule sync, schema-version
 drift, and secrets handling. The same job checks formatting for Markdown changed
 on the PR using the Prettier version in the frontend lockfile. A PR with multiple
@@ -16,11 +17,12 @@ types of changes runs the union of their jobs.
 
 | Changed paths                                                                                                     | Additional validation                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `docs/**` and root Markdown                                                                                       | None                                                                                                                     |
+| `docs/**` and Markdown outside shared script and workflow paths                                                   | None                                                                                                                     |
 | Classic React source, Playwright tests, and Classic-specific build/test configuration                             | TypeScript (Biome, TSC, Vitest), Playwright smoke, and shell/contract checks                                             |
 | Classic mock fixtures                                                                                             | Classic checks and fixture content lint                                                                                  |
 | Generated Classic IPC types                                                                                       | Classic checks and Rust lint, including the ts-rs regeneration check                                                     |
 | Tauri backend or CLI crate                                                                                        | Rust lint, Rust workspace tests, and shell/contract checks                                                               |
+| View-model README                                                                                                 | Rust lint, Rust workspace tests (including the README doctests), and shell/contract checks                               |
 | Core, app, view model, widgets, or native UI crates                                                               | Rust lint, Rust workspace tests, shell/contract checks, native headless benchmark, and all three native UI snapshot runs |
 | `packaging/flatpak/**`                                                                                            | Shell/contract checks and packaging/release-script validation                                                            |
 | CI workflows, local actions, scripts, runtime helpers, toolchain files, manifests, lockfiles, or unfamiliar paths | Full validation suite                                                                                                    |
