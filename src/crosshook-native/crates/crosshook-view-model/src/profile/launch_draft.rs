@@ -63,8 +63,9 @@ impl Default for LaunchDraftModel {
 pub enum LaunchDraftIntent {
     /// The host opened: load the bundled presets.
     Mount,
-    /// The bundled catalog answered. A failure leaves the catalog empty
-    /// (Classic's context falls back to `[]`).
+    /// The bundled catalog answered. A failure keeps the catalog already
+    /// held: empty on a fresh draft (Classic's context falls back to `[]`),
+    /// and a late failure never empties a catalog a later answer filled.
     BundledLoaded(Result<Vec<BundledPreset>, ServiceError>),
     /// A preset select value was picked.
     ChoosePreset(String),
@@ -165,7 +166,9 @@ impl ViewModel for LaunchDraftModel {
         match intent {
             LaunchDraftIntent::Mount => return vec![LaunchDraftEffect::LoadBundledPresets],
             LaunchDraftIntent::BundledLoaded(result) => {
-                self.bundled = result.unwrap_or_default();
+                if let Ok(bundled) = result {
+                    self.bundled = bundled;
+                }
             }
             LaunchDraftIntent::ChoosePreset(value) => self.choose(&value),
             LaunchDraftIntent::Env(edit) => {

@@ -161,6 +161,7 @@ pub(super) fn env_table_with(
         state,
         &env,
         zone,
+        false,
         move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
             weak.update(cx, |screen, cx| screen.env_rows_changed(rows, cx))
                 .ok();

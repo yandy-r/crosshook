@@ -287,3 +287,19 @@ fn a_catalog_answer_after_the_wizard_closed_is_ignored() {
         .step(catalog(), [])
         .assert_state(|w| assert!(w.launch().preset_menu().is_empty()));
 }
+
+#[test]
+fn a_late_catalog_failure_never_empties_a_listed_catalog() {
+    let _ = at_review()
+        .step(
+            I::Launch(LaunchDraftIntent::BundledLoaded(Err(ServiceError::new(
+                ServiceErrorKind::Unavailable,
+                "metadata store is unavailable",
+            )))),
+            [],
+        )
+        .assert_state(|w| {
+            assert_eq!(w.launch().preset_menu().flat_options().len(), 2);
+            assert!(!w.preset_locked());
+        });
+}

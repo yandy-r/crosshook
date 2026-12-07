@@ -63,12 +63,14 @@ pub(crate) fn preset_field(
 /// The custom environment variables table under Classic's precedence note, with Classic's
 /// per-row errors. `on_rows` gets the table's rows after each edit; the host turns them into
 /// its draft's intents against the rows it holds then ([`edit_intents`]), not the rows drawn.
+/// `disabled` locks every cell (the host is busy saving), so typing is never dropped.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn env_table(
     id: &str,
     state: &Entity<KeyValueTableState>,
     env: &EnvironmentDraft,
     zone: Zone,
+    disabled: bool,
     on_rows: impl Fn(Vec<KeyValueRow>, &mut Window, &mut App) + 'static,
     theme: &Theme,
     focus: &mut FocusLayer,
@@ -92,6 +94,7 @@ pub(crate) fn env_table(
             },
         )
         .zone(zone)
+        .disabled(disabled)
         .build(focus, window, cx);
     div()
         .flex()
