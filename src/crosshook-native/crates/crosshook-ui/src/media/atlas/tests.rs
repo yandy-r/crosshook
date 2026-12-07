@@ -32,6 +32,9 @@ fn the_model_matches_the_real_allocator() {
         (570, 760),
         (512, 683),
         (40, 53),
+        (31, 31),
+        (30, 60),
+        (60, 203),
         (80, 107),
         (100, 100),
         (1600, 400),
@@ -44,6 +47,23 @@ fn the_model_matches_the_real_allocator() {
             real_tiles_per_page(size),
             "{width}x{height}"
         );
+    }
+}
+
+#[test]
+fn the_model_matches_the_real_allocator_across_sizes() {
+    // Shelf heights round up and bucket counts change at thresholds of
+    // 1024 / max(width, shelf); sweep across them.
+    for aspect in [0.5_f32, 1.0, 4.0 / 3.0, 1.5] {
+        for width in (24..=640).step_by(7) {
+            let height = (width as f32 * aspect).round() as u32;
+            let size = TextureSize::new(width, height);
+            assert_eq!(
+                tiles_per_page(size),
+                real_tiles_per_page(size),
+                "{width}x{height}"
+            );
+        }
     }
 }
 

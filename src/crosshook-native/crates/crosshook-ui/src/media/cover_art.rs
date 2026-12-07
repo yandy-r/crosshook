@@ -77,9 +77,15 @@ impl CoverArt {
                 let _ = this.update(cx, |this, cx| this.finish(key, result, cx));
             })
         });
-        // Nothing on screen changes: evicted covers are off screen.
-        for cover in evicted {
-            cx.drop_image(cover.image, None);
+        // Views call this while drawing, when gpui has taken the window out of
+        // the app, so `drop_image` would miss its atlas. Deferred, it runs once
+        // the window is back. Nothing on screen changes: the covers are off it.
+        if !evicted.is_empty() {
+            cx.defer(move |cx| {
+                for cover in evicted {
+                    cx.drop_image(cover.image, None);
+                }
+            });
         }
     }
 

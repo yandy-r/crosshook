@@ -99,6 +99,22 @@ impl<K: Eq + Hash> AtlasSim<K> {
         }
     }
 
+    /// Drops every tile whose key `keep` rejects.
+    pub(crate) fn retain(&mut self, keep: impl Fn(&K) -> bool)
+    where
+        K: Clone,
+    {
+        let gone: Vec<K> = self
+            .tiles
+            .keys()
+            .filter(|key| !keep(key))
+            .cloned()
+            .collect();
+        for key in gone {
+            self.drop_tile(&key);
+        }
+    }
+
     /// Bytes of the pages alive.
     pub(crate) fn bytes(&self) -> usize {
         self.pages.iter().flatten().map(|page| page.bytes).sum()

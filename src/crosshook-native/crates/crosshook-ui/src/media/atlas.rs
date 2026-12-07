@@ -46,10 +46,10 @@ fn shelf_height(height: u32) -> u32 {
     height.div_ceil(alignment) * alignment
 }
 
-/// etagere's bucket count for a shelf holding `size` tiles in a column
-/// `column` pixels wide.
-fn buckets_per_shelf(column: u32, size: TextureSize) -> u32 {
-    match column / size.width().max(size.height()) {
+/// etagere's bucket count for a shelf `shelf` pixels tall, holding tiles
+/// `width` pixels wide, in a column `column` pixels wide.
+fn buckets_per_shelf(column: u32, width: u32, shelf: u32) -> u32 {
+    match column / width.max(shelf) {
         0..=4 => 1,
         5..=16 => 2,
         17..=32 => 4,
@@ -62,12 +62,16 @@ pub fn tiles_per_page(size: TextureSize) -> u32 {
     let (page_width, page_height) = page_of(size);
     let (width, height) = (size.width(), size.height());
     // Shelves are added while the remaining height fits the tile; the last
-    // one may be shorter than a full shelf.
-    let shelf = shelf_height(height).min(page_height);
-    let shelves = (page_height - height) / shelf + 1;
-    let buckets = buckets_per_shelf(page_width, size);
-    let per_bucket = (page_width / buckets) / width;
-    (shelves * buckets * per_bucket).max(1)
+    // one may be shorter than a full shelf, and so get another bucket count.
+    let mut available = page_height;
+    let mut tiles = 0;
+    while available >= height {
+        let shelf = shelf_height(height).min(available);
+        let buckets = buckets_per_shelf(page_width, width, shelf);
+        tiles += buckets * ((page_width / buckets) / width);
+        available -= shelf;
+    }
+    tiles.max(1)
 }
 
 /// Atlas bytes one tile of `size` holds: its page's bytes shared by the

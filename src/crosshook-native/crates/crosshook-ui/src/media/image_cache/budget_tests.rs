@@ -85,15 +85,9 @@ impl Scroll {
     fn forget(&mut self, evicted: Vec<Cover>) {
         // The store hands back covers, not keys: drop every atlas tile whose
         // key the store no longer caches.
-        if evicted.is_empty() {
-            return;
-        }
-        let gone: Vec<CoverKey> = (0..COVERS)
-            .map(|index| key(index, self.size))
-            .filter(|key| !self.store.contains(key))
-            .collect();
-        for key in gone {
-            self.atlas.drop_tile(&key);
+        if !evicted.is_empty() {
+            let store = &self.store;
+            self.atlas.retain(|key| store.contains(key));
         }
     }
 
@@ -174,4 +168,28 @@ fn a_window_larger_than_the_budget_keeps_every_wanted_cover() {
         scroll.store.state(&key(3 * COLUMNS, size)),
         CoverState::Loading
     ));
+}
+
+#[test]
+fn jumps_across_the_library_keep_the_atlas_bounded() {
+    // Seeded jumps (a scrollbar drag, search, a mode switch back) evict
+    // covers out of load order, which leaves partly used shelves behind.
+    let size = packed_size(238, 285, 4.0 / 3.0);
+    let budget = DEFAULT_TEXTURE_BUDGET;
+    let mut scroll = Scroll::new(size, budget);
+    let last = COVERS.div_ceil(COLUMNS) - ROWS_ON_SCREEN;
+    let mut seed: u64 = 0x2850_3131;
+    for _ in 0..300 {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        scroll.show((seed >> 33) as usize % (last + 1));
+    }
+    let limit = allowance(size, budget) + 2 * PAGE;
+    assert!(
+        scroll.peak <= limit,
+        "atlas peaked at {} MiB, over {} MiB",
+        scroll.peak >> 20,
+        limit >> 20
+    );
 }

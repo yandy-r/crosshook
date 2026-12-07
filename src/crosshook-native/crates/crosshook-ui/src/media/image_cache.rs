@@ -58,7 +58,8 @@ pub struct CoverStore<T> {
 }
 
 impl<T> CoverStore<T> {
-    /// An empty store holding at most `budget` decoded bytes.
+    /// An empty store holding at most `budget` atlas bytes, plus the covers
+    /// still wanted.
     pub fn new(budget: usize) -> Self {
         Self {
             textures: WeightedLru::new(budget),
