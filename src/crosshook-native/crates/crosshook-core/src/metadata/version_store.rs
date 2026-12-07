@@ -141,10 +141,11 @@ pub fn record_trainer_version(
 
 /// Records the snapshot of a finished launch. The launch knows the build and
 /// the trainer file hash, not the human versions (from Set Trainer Version or
-/// an import), so the row keeps the latest snapshot's `trainer_version` while
-/// its trainer file hash is the same (both absent counts as the same) and its
-/// `human_game_ver` while its build is the same (an empty build is absent).
-/// Otherwise they may be stale and are dropped. The carry happens in the same
+/// an import), so the row keeps the latest snapshot's `trainer_version` only
+/// when both rows have the same trainer file hash, and its `human_game_ver`
+/// only when both rows have the same Steam app ID and the same non-empty
+/// build. An absent hash or build proves nothing, so the versions may be
+/// stale and are dropped (SQL `=` is never true against `NULL`). The carry happens in the same
 /// `INSERT ... SELECT`, so a version set while the launch ran is never
 /// replaced by an older one.
 pub fn record_launch_snapshot(
@@ -169,16 +170,17 @@ pub fn record_launch_snapshot(
                  (profile_id, steam_app_id, steam_build_id, trainer_version,
                   trainer_file_hash, human_game_ver, status, checked_at)
              SELECT ?1, ?2, ?3,
-                    CASE WHEN latest.trainer_file_hash IS ?4
+                    CASE WHEN latest.trainer_file_hash = ?4
                          THEN latest.trainer_version END,
                     ?4,
-                    CASE WHEN NULLIF(latest.steam_build_id, '') IS ?3
+                    CASE WHEN latest.steam_app_id = ?2
+                              AND latest.steam_build_id = ?3
                          THEN latest.human_game_ver END,
                     ?5, ?6
              FROM (SELECT 1)
              LEFT JOIN (
-                 SELECT steam_build_id, trainer_version, trainer_file_hash,
-                        human_game_ver
+                 SELECT steam_app_id, steam_build_id, trainer_version,
+                        trainer_file_hash, human_game_ver
                  FROM version_snapshots
                  WHERE id = (",
             latest_snapshot_id!(),

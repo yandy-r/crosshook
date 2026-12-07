@@ -43,7 +43,7 @@ fn launch(store: &MetadataStore, build: Option<&str>, hash: Option<&str>) -> Ver
 }
 
 #[test]
-fn carries_versions_only_while_hash_and_build_are_unchanged() {
+fn carries_versions_only_while_hash_and_build_are_known_and_unchanged() {
     // (prior build, prior hash, launch build, launch hash, kept trainer, kept game)
     let cases: [(
         Option<&str>,
@@ -57,11 +57,11 @@ fn carries_versions_only_while_hash_and_build_are_unchanged() {
         (Some("b1"), Some("h1"), Some("b1"), Some("h2"), false, true),
         (Some("b1"), Some("h1"), Some("b2"), Some("h1"), true, false),
         (Some("b1"), Some("h1"), Some("b2"), Some("h2"), false, false),
-        // No trainer and no Steam build on either side: nothing changed.
-        (None, None, None, None, true, true),
-        // An empty build is the same as no build.
-        (Some(""), Some("h1"), None, Some("h1"), true, true),
-        (None, Some("h1"), Some(""), Some("h1"), true, true),
+        // No hash or build on either side proves nothing.
+        (None, None, None, None, false, false),
+        // An empty build is no build.
+        (Some(""), Some("h1"), None, Some("h1"), true, false),
+        (Some(""), Some("h1"), Some(""), Some("h1"), true, false),
         // Unreadable trainer now: the file may have changed.
         (Some("b1"), Some("h1"), Some("b1"), None, false, true),
     ];
@@ -89,6 +89,21 @@ fn carries_versions_only_while_hash_and_build_are_unchanged() {
         assert_eq!(row.status, "matched");
         assert_eq!(row.steam_app_id, "70");
     }
+}
+
+#[test]
+fn game_version_is_dropped_when_the_steam_app_changed() {
+    let store = store_with_profile();
+    seed_prior(&store, Some("b1"), Some("h1"));
+    store
+        .record_launch_snapshot(PROFILE, "80", Some("b1"), Some("h1"), "matched")
+        .unwrap();
+    let row = store
+        .lookup_latest_version_snapshot(PROFILE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.human_game_ver, None, "same build id, different game");
+    assert_eq!(row.trainer_version.as_deref(), Some("2.1"));
 }
 
 #[test]
