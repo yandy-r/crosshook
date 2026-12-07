@@ -34,6 +34,14 @@ To exercise the path matrix, checkout handling, and gate locally, run
 `python3 -B -m unittest discover -s scripts/ci -v` with Git and jq installed.
 Run `actionlint` to check workflow syntax and embedded shell.
 
+## Concurrency
+
+Lint and its dependency-policy workflow group runs by PR ref so each new PR
+revision cancels the superseded run. For every other event, including pushes to
+`main` and release tags, each uses the workflow run ID. This gives each push a
+separate concurrency group across the full suite. A shared group can replace an
+older pending run even with in-progress cancellation disabled.
+
 ## Workflow audit
 
 | Workflow                                                               | How it runs                                                                                                                                                       |
