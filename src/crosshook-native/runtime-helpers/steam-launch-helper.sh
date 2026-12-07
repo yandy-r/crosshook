@@ -11,8 +11,6 @@ trainer_host_path=""
 trainer_loading_mode="source_directory"
 log_file=""
 game_startup_delay_seconds="30"
-game_timeout_seconds="90"
-trainer_timeout_seconds="10"
 trainer_only="0"
 game_only="0"
 configured_working_directory=""
@@ -165,12 +163,8 @@ while (($# > 0)); do
       game_startup_delay_seconds="${2:-30}"
       shift 2
       ;;
-    --game-timeout-seconds)
-      game_timeout_seconds="${2:-90}"
-      shift 2
-      ;;
-    --trainer-timeout-seconds)
-      trainer_timeout_seconds="${2:-10}"
+    --game-timeout-seconds|--trainer-timeout-seconds)
+      # The Rust caller still supplies both legacy values.
       shift 2
       ;;
     --gamescope-enabled)

@@ -1,16 +1,10 @@
 name: Native UI snapshots
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: native-ui-snapshots-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   native-ui-snapshots:

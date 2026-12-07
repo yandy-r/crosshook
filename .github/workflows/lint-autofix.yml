@@ -3,8 +3,10 @@
 name: Lint autofix
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_call:
+    secrets:
+      AUTOFIX_APP_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
