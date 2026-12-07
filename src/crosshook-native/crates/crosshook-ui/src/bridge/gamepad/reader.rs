@@ -191,7 +191,11 @@ fn consume_requests(requests: &mut UnixStream) -> ScanRequest {
 
 fn send_inventory(tx: &mpsc::Sender<TimedEvent>, gilrs: &Gilrs) -> bool {
     let devices = gilrs.gamepads().map(|(id, pad)| {
-        let device = Device::classify(pad.vendor_id(), pad.product_id(), pad.os_name());
+        let device = Device::classify(
+            pad.vendor_id(),
+            pad.product_id(),
+            &[pad.os_name(), pad.name()],
+        );
         (GamepadDeviceId::from(usize::from(id)), device)
     });
     send(tx, PadEvent::Devices(devices.collect()), Instant::now())

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::{size, AssetSource, DevicePixels, SvgRenderer, SvgSize};
 
-use super::{Icon, IconAssets, PadButton, PadLayout, PATH_PREFIX};
+use super::{Icon, IconAssets, PadButton, PadGlyph, PadLayout, PATH_PREFIX};
 
 /// The parity map that names every icon (`docs/internal/native-parity/icon-map.md`).
 const ICON_MAP: &str = include_str!(concat!(
@@ -173,7 +173,7 @@ fn assets_serve_icons_and_fall_back() {
     let controller = assets.list("crosshook/icons/controller/").unwrap();
     assert_eq!(
         controller.len(),
-        PadLayout::ALL.len() * PadButton::ALL.len()
+        (PadLayout::ALL.len() - 1) * PadButton::ALL.len()
     );
     let all = assets.list("").unwrap();
     assert_eq!(all.len(), Icon::ALL.len() + 1);
@@ -188,7 +188,13 @@ fn every_controller_glyph_is_reachable_from_the_pad_table() {
     let mut glyphs = BTreeSet::new();
     for layout in PadLayout::ALL {
         for button in PadButton::ALL {
-            let icon = button.glyph(layout);
+            let icon = match button.glyph(layout) {
+                PadGlyph::Asset(icon) => icon,
+                PadGlyph::Position(position) => {
+                    assert_eq!((layout, position), (PadLayout::Generic, button));
+                    continue;
+                }
+            };
             assert!(
                 icon.path().starts_with("crosshook/icons/controller/"),
                 "{layout:?} {button:?} -> {icon:?}"

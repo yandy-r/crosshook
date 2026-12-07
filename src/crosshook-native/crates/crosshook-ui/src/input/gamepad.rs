@@ -24,7 +24,6 @@
 //!   its blocking wait so it exits. Nothing waits for it.
 
 mod dedupe;
-pub(crate) mod devices;
 mod state;
 
 #[cfg(test)]
@@ -38,14 +37,14 @@ pub use state::{PadState, Transition, ACTIVATE, HYSTERESIS, INITIAL_REPEAT, RELE
 use std::collections::HashMap;
 use std::time::Instant;
 
+use crosshook_view_model::navigation::controller::{ControllerLegend, LegendIntent, PadLayout};
+use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::Dir;
-use crosshook_widgets::icons::PadLayout;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Subscription, Task, Window};
 use tokio::sync::mpsc;
 
 use crate::bridge::gamepad::{ReaderControl, SpawnError, TimedEvent};
 use dedupe::Dedupe;
-use devices::DeviceClass;
 
 struct AutoEngaged;
 impl gpui::Global for AutoEngaged {}
@@ -129,6 +128,7 @@ pub struct Gamepad {
     /// These candidates never arm repeat timers until they own navigation.
     virtual_directions: HashMap<GamepadDeviceId, PadState>,
     dedupe: Dedupe,
+    legend: ControllerLegend,
     controller: Option<ReaderControl>,
     enabled: bool,
     /// Whether the window is active. Input is rejected while it is not, and losing it clears
@@ -187,6 +187,7 @@ impl Gamepad {
             state: PadState::new(),
             virtual_directions: HashMap::new(),
             dedupe: Dedupe::default(),
+            legend: ControllerLegend::default(),
             controller,
             enabled: true,
             window_active: true,
@@ -198,13 +199,7 @@ impl Gamepad {
     }
 
     pub(crate) fn layout(&self, fallback: PadLayout) -> PadLayout {
-        self.dedupe.active_device().map_or(fallback, |device| {
-            if device.class == DeviceClass::SteamVirtual && fallback == PadLayout::SteamDeck {
-                fallback
-            } else {
-                device.layout
-            }
-        })
+        self.legend.layout(fallback)
     }
 
     pub(crate) fn set_enabled(&mut self, enabled: bool) {
@@ -315,7 +310,7 @@ impl Gamepad {
             Transition::Move { direction, .. } => Some(GamepadIntent::Move(direction)),
             _ => button.and_then(PadControl::intent),
         };
-        let glyph_before = self.dedupe.active_device().map(|d| d.layout);
+        let device_before = self.dedupe.active_device();
         let decision = self.dedupe.input(
             device,
             action,
@@ -343,7 +338,8 @@ impl Gamepad {
                 }
             }
         }
-        if active_changed || glyph_before != self.dedupe.active_device().map(|d| d.layout) {
+        if active_changed || device_before != self.dedupe.active_device() {
+            self.refresh_legend();
             cx.notify();
         }
         if decision.track {
@@ -368,8 +364,15 @@ impl Gamepad {
         if active_before != self.dedupe.active() {
             self.clear();
         }
+        self.refresh_legend();
         cx.notify();
         self.publish_inventory();
+    }
+
+    fn refresh_legend(&mut self) {
+        self.legend.reduce(LegendIntent::ActiveDeviceChanged(
+            self.dedupe.active_device(),
+        ));
     }
 
     fn publish_inventory(&self) {
@@ -439,6 +442,7 @@ impl Gamepad {
         self.clear();
         self.virtual_directions.clear();
         self.dedupe.reset_activity();
+        self.refresh_legend();
     }
 
     /// Ends any hold and cancels the schedule. The generation bump makes a wake that is

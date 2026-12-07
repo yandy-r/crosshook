@@ -13,7 +13,7 @@ fn pad(id: Id) -> Device {
         XBOX => (0x045e, 0x0b13),
         _ => (0x054c, 0x0ce6),
     };
-    Device::classify(Some(vendor), Some(product), "")
+    Device::classify(Some(vendor), Some(product), &[])
 }
 
 fn setup(ids: &[Id]) -> Dedupe {

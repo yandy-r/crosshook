@@ -1,14 +1,29 @@
-//! Controller glyphs for the legend and gamepad navigation (M1-23): which [`Icon`] shows a
+//! Controller glyphs for the legend and gamepad navigation (M1-23): which [`PadGlyph`] shows a
 //! [`PadButton`] on each [`PadLayout`].
+
+use gpui::{AnyElement, Hsla, IntoElement as _, Pixels, Styled as _};
 
 use super::Icon;
 
-/// The physical controller family whose button art the legend shows.
+pub use crosshook_view_model::navigation::controller::PadLayout;
+
+/// A controller prompt rendered from a familiar icon or neutral button positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PadLayout {
-    Xbox,
-    PlayStation,
-    SteamDeck,
+pub enum PadGlyph {
+    /// One of the embedded family-specific icons.
+    Asset(Icon),
+    /// A button highlighted by its position on a generic pad.
+    Position(PadButton),
+}
+
+impl PadGlyph {
+    /// Draws a decorative glyph the same size as the other legend glyphs.
+    pub fn element(self, size: Pixels, ink: Hsla) -> AnyElement {
+        match self {
+            Self::Asset(icon) => icon.element().size(size).text_color(ink).into_any_element(),
+            Self::Position(button) => super::pad_positions::glyph(button, size, ink),
+        }
+    }
 }
 
 /// A navigation input, named by its role rather than its label (A on Xbox is Cross on
@@ -28,14 +43,6 @@ pub enum PadButton {
     Dpad,
 }
 
-impl PadLayout {
-    pub const ALL: [PadLayout; 3] = [
-        PadLayout::Xbox,
-        PadLayout::PlayStation,
-        PadLayout::SteamDeck,
-    ];
-}
-
 impl PadButton {
     pub const ALL: [PadButton; 8] = [
         PadButton::Confirm,
@@ -49,10 +56,10 @@ impl PadButton {
     ];
 
     /// The glyph for this button on `layout`.
-    pub const fn glyph(self, layout: PadLayout) -> Icon {
+    pub const fn glyph(self, layout: PadLayout) -> PadGlyph {
         use PadButton as B;
         use PadLayout as L;
-        match (layout, self) {
+        let icon = match (layout, self) {
             (L::Xbox, B::Confirm) => Icon::XboxA,
             (L::Xbox, B::Back) => Icon::XboxB,
             (L::Xbox, B::ContextMenu) => Icon::XboxY,
@@ -77,6 +84,8 @@ impl PadButton {
             (L::SteamDeck, B::LeftTrigger) => Icon::SteamDeckL2,
             (L::SteamDeck, B::RightTrigger) => Icon::SteamDeckR2,
             (L::SteamDeck, B::Dpad) => Icon::SteamDeckDpad,
-        }
+            (L::Generic, button) => return PadGlyph::Position(button),
+        };
+        PadGlyph::Asset(icon)
     }
 }

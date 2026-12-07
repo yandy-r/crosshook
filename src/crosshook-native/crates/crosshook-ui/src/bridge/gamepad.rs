@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gilrs::{Axis, Button, Error, EventType};
 
-use crate::input::gamepad::devices::Device;
+use crosshook_view_model::navigation::controller::{Device, DeviceClass};
 
 /// Name of the reader thread.
 pub const READER_THREAD: &str = "crosshook-gamepad";
@@ -250,7 +250,6 @@ thread_local! {
 }
 
 pub(crate) fn record_inventory(devices: impl Iterator<Item = (Device, bool, bool)>) {
-    use crate::input::gamepad::devices::DeviceClass;
     use crosshook_core::export::diagnostics::{GamepadClass, GamepadDiagnostic};
 
     let mut devices: Vec<_> = devices

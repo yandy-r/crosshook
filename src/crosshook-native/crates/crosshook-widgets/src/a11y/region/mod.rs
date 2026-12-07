@@ -6,6 +6,8 @@ use gpui::{App, Div, Role, SharedString, Stateful, StatefulInteractiveElement as
 pub enum Region {
     Alert,
     Status,
+    /// Static text, exposed to AT-SPI as the node's value.
+    Label,
 }
 
 impl Region {
@@ -28,11 +30,11 @@ impl Region {
         _parent: Option<&str>,
         _cx: &App,
     ) -> Stateful<Div> {
-        let role = match self {
-            Self::Alert => Role::Alert,
-            Self::Status => Role::Status,
+        let element = match self {
+            Self::Alert => element.role(Role::Alert).aria_label(name),
+            Self::Status => element.role(Role::Status).aria_label(name),
+            Self::Label => element.role(Role::Label).aria_value(name),
         };
-        let element = element.role(role).aria_label(name);
         #[cfg(any(test, feature = "test-support"))]
         {
             use gpui::Element as _;
