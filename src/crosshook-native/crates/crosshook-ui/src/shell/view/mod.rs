@@ -16,12 +16,14 @@ mod chrome_a11y_tests;
 mod close_guard;
 pub(crate) mod collections;
 mod community;
+mod construct;
 mod gamepad;
 #[cfg(test)]
 mod gamepad_tests;
 mod health;
 mod hero;
 mod hero_launch;
+mod host;
 mod host_tools;
 mod launch;
 mod nags;
@@ -32,6 +34,7 @@ mod nags_tests;
 mod navigation;
 mod notifications;
 mod onboarding;
+mod pages;
 mod palette;
 #[cfg(test)]
 mod palette_tests;
@@ -42,6 +45,7 @@ mod render;
 mod reveal;
 #[cfg(all(test, feature = "test-support"))]
 mod route_sweep_tests;
+mod sizing;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -52,96 +56,27 @@ use crosshook_view_model::navigation::prompts::PromptContext;
 use crosshook_view_model::settings::ControllerChoice;
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
-use crosshook_widgets::icons::PadLayout;
 use crosshook_widgets::overlay::Overlays;
-use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, WeakEntity,
-    Window,
-};
+use gpui::{Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, WeakEntity, Window};
 
-use super::history::{NavHistory, RouteState};
-use super::layout::{LayoutKey, LayoutLimits, LayoutPrefs, Regions, ShellLayout};
+use super::history::NavHistory;
+use super::layout::{LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
 use crate::bridge::ClassicTarget;
 use crate::screens::console::Console;
-use crate::screens::discover::{DiscoverHost, DiscoverScreen};
-use crate::screens::hero::{HeroHost, HeroScreen};
-use crate::screens::install::{InstallHost, InstallScreen};
+use crate::screens::discover::DiscoverScreen;
+use crate::screens::hero::HeroScreen;
+use crate::screens::install::InstallScreen;
 use crate::screens::launch::flow::LaunchFlow;
-use crate::screens::library::{LibraryHost, LibraryScreen};
-use crate::screens::nag_board::{NagBoard, NagBoardHost};
-use crate::screens::onboarding::OnboardingHost;
-use crate::screens::proton_manager::{ProtonManagerHost, ProtonManagerScreen};
-use crate::screens::settings::{SettingsHost, SettingsScreen};
+use crate::screens::library::LibraryScreen;
+use crate::screens::nag_board::NagBoard;
+use crate::screens::proton_manager::ProtonManagerScreen;
+use crate::screens::settings::SettingsScreen;
 
 use gamepad::GamepadLink;
 
-/// Persists a layout change (the bridge coalesces and writes it off the UI thread).
-pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
-/// Starts the Classic handoff at a page (or the Library); the callback gets a message to show if it fails.
-pub type OpenClassic =
-    Rc<dyn Fn(Option<ClassicTarget>, &mut App, Box<dyn FnOnce(String, &mut App)>)>;
-
-/// What the shell needs from outside the view.
-#[derive(Clone)]
-pub struct ShellHost {
-    /// The layout `settings.toml` held at startup.
-    pub prefs: LayoutPrefs,
-    pub limits: LayoutLimits,
-    pub persist: PersistLayout,
-    pub open_classic: OpenClassic,
-    /// One line about the running preview (renderer and adapter), shown by the console.
-    pub detail: SharedString,
-    /// The Library page's link to the app. `None` (tests of the shell alone) keeps the
-    /// unported placeholder on the Library route.
-    pub library: Option<LibraryHost>,
-    /// Hero Detail's link to the app. `None` keeps the Library's "not in the native preview"
-    /// toast for its detail actions (and needs `library`).
-    pub hero: Option<HeroHost>,
-    /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
-    /// keeps the Launch button's "not in the native preview" toast.
-    pub launch: Option<ShellLaunchHost>,
-    /// The Settings page's link to the app. `None` keeps the unported
-    /// placeholder on the Settings route.
-    pub settings: Option<SettingsHost>,
-    /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
-    /// unported placeholder on its route. The page is built on its first visit.
-    pub proton_manager: Option<ProtonManagerHost>,
-    /// The Community route's native connection to the tap service.
-    pub community: Option<Rc<crate::bridge::community::AppCommunity>>,
-    /// The Discover page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub discover: Option<DiscoverHost>,
-    /// The Host Tools page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub host_tools: Option<crate::screens::host_tools::HostToolsHost>,
-    /// The Health dashboard's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub health: Option<crate::screens::health::HealthHost>,
-    /// The Install & Run page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub install: Option<InstallHost>,
-    /// The onboarding wizard's link to the app: opens on a fresh install, from the Library's Add
-    /// game and from Settings > General. `None` (tests of the shell alone) leaves Add game
-    /// disabled and hides the Settings row.
-    pub onboarding: Option<OnboardingHost>,
-    /// Whether neither single-instance guard protects this process (the startup report's
-    /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
-    /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
-    pub instance_unguarded: bool,
-    /// The nag registry's link to the app (YAN-904). `None` (tests of the shell alone) shows
-    /// no nag or platform banner.
-    pub nags: Option<NagBoardHost>,
-    /// Collections for the sidebar (YAN-800). `None` hides user collections.
-    pub collections: Option<Rc<dyn crate::bridge::CollectionsPort>>,
-    /// The initial layout mode, shared with the theme. The application attaches the reader
-    /// after construction; tests can attach a synthetic input source.
-    pub controller_mode: bool,
-    /// Whose button glyphs the controller prompt legend shows (the Deck's on a Steam Deck).
-    pub pad_layout: PadLayout,
-}
-
 pub use assist::{LEGEND_HEIGHT, SKIP_LINK_ID, SKIP_LINK_LABEL};
+pub use host::{OpenClassic, PersistLayout, ShellHost};
 pub use launch::ShellLaunchHost;
 pub use onboarding::{NoticeClosed, StartupNotice, SETUP_ALREADY_RUNNING};
 
@@ -254,347 +189,6 @@ pub struct Shell {
 }
 
 impl Shell {
-    /// The shell on the home route with `host`'s layout (clamped to its limits).
-    ///
-    /// Every route's gamepad contract is registered before the first draw.
-    pub fn new(host: ShellHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let controller_mode = host.controller_mode;
-        let prefs = host.limits.clamp(host.prefs);
-        // Toasts and alerts are spoken through the window's live regions (M1-51).
-        let announcer = Announcer::new(cx);
-        // Toggles of expandable controls are spoken too: AT-SPI maps no expanded state (YAN-3231).
-        crosshook_widgets::a11y::install_expanded_announcer(&announcer, cx);
-        let overlays = Overlays::new(cx).with_announcer(announcer.clone(), cx);
-        overlays.attach(window, cx, |shell: &mut Shell| &mut shell.focus);
-        let onboarding = onboarding::Onboarding::create(&host);
-        let open_wizard = onboarding
-            .is_some()
-            .then(|| onboarding::open_wizard_fn(cx.weak_entity()));
-        let mut library_host = host.library.clone();
-        if let (Some(library), Some(open)) = (library_host.as_mut(), open_wizard.clone()) {
-            library.add_game = Some(open);
-        }
-        // Before Hero (its launch options read the gamescope session flag) and the
-        // Settings page (it resets the dismissed tips through the board).
-        let nags = nags::create(&host, &overlays, cx);
-        let hero = match (library_host.as_mut(), host.hero.clone()) {
-            (Some(library), Some(hero_host)) => {
-                let hero_host =
-                    hero_launch::wire_host(hero_host, &overlays, &announcer, nags.as_ref(), cx);
-                let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
-                screen.update(cx, |hero, cx| {
-                    hero.set_overlays(overlays.clone(), cx);
-                });
-                hero_launch::route_tabs(&screen, cx);
-                let factory = library.crud.clone();
-                cx.observe_in(&screen, window, move |shell, screen, window, cx| {
-                    shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
-                    cx.notify();
-                })
-                .detach();
-                cx.subscribe_in(&screen, window, Self::on_hero_event)
-                    .detach();
-                library.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
-                Some(screen)
-            }
-            _ => None,
-        };
-        let library = library_host.map(|library| {
-            let overlays = overlays.clone();
-            let speaker: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
-            let screen = cx.new(|cx| {
-                let mut screen = LibraryScreen::new(library, overlays, window, cx);
-                screen.set_announcer(speaker);
-                screen
-            });
-            // `observe_in`: a saved install profile opens its page from here,
-            // once the Library lists it, which needs the window.
-            cx.observe_in(&screen, window, |shell, screen, window, cx| {
-                shell.sync_hero_favorite(cx);
-                shell.open_pending_profile(window, cx);
-                let revision = screen.read(cx).collections_revision();
-                if revision != shell.library_collections_seen {
-                    shell.library_collections_seen = revision;
-                    shell.reload_collections(cx);
-                }
-                shell.rejoin_collection_members(cx);
-                cx.notify();
-            })
-            .detach();
-            screen
-        });
-        let settings = host.settings.clone().map(|mut settings_host| {
-            if open_wizard.is_some() {
-                settings_host.setup_wizard = open_wizard;
-            }
-            let shell = cx.weak_entity();
-            settings_host.on_section = Some(Rc::new(move |section, window, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.navigate_to_settings_section(section, window, cx);
-                    })
-                    .ok();
-            }));
-            let overlays = overlays.clone();
-            let nags = nags.clone();
-            cx.new(|cx| {
-                let screen = SettingsScreen::new(settings_host, overlays, window, cx);
-                match nags {
-                    Some(board) => screen.with_nags(board, cx),
-                    None => screen,
-                }
-            })
-        });
-        // The Install page reports its tab (a history push) and the profiles
-        // its review saves (opened once the Library lists them).
-        let mut install_host = host.install.clone();
-        if let Some(install) = install_host.as_mut() {
-            let shell = cx.weak_entity();
-            install.on_tab = Some(Rc::new(move |tab, window, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.navigate_to_install_tab(tab, window, cx);
-                    })
-                    .ok();
-            }));
-            if hero.is_some() {
-                let shell = cx.weak_entity();
-                let window_handle = window.window_handle();
-                install.on_saved = Some(Rc::new(move |name, cx| {
-                    let shell = shell.clone();
-                    window_handle
-                        .update(cx, |_, window, cx| {
-                            shell
-                                .update(cx, |shell, cx| {
-                                    shell.record_saved_profile(name, window, cx);
-                                })
-                                .ok();
-                        })
-                        .ok();
-                }));
-            }
-        }
-        // The board exists before the launch flows, which draw the launch area's banners from it.
-        let (console, launch) =
-            launch::create(&host, &overlays, &announcer, &hero, nags.as_ref(), cx);
-        let mut focus = FocusLayer::new(Route::HOME.key(), cx);
-        // Where focus lands on each route when its zone has no valid memory there: the route's
-        // declared default (memory → default → first item), registered before any route is drawn.
-        for route in Route::ALL {
-            let contract = route.info().gamepad;
-            focus.register_default(
-                route.key(),
-                contract.default_zone,
-                FocusId::from(contract.default_focus),
-            );
-        }
-        let mut host = host;
-        host.install = install_host;
-        let mut shell = Self {
-            focus,
-            overlays,
-            announcer,
-            history: NavHistory::new(RouteState::page(Route::HOME)),
-            host,
-            prefs,
-            palette: Default::default(),
-            notifications: Default::default(),
-            layout: None,
-            relayouts: 0,
-            drag: None,
-            drawn: None,
-            sidebar_scroll: ScrollHandle::new(),
-            page_scroll: ScrollHandle::new(),
-            instance_warning_dismissed: false,
-            handoff_error: None,
-            handoff_pending: false,
-            me: cx.entity().downgrade(),
-            switch_started: None,
-            probe: None,
-            library,
-            proton_manager: None,
-            community: None,
-            community_import: community::ImportFlow::default(),
-            community_export: None,
-            discover: None,
-            host_tools: None,
-            health: None,
-            install: None,
-            install_route_seen: false,
-            hero,
-            pending_focus: None,
-            pending_open: None,
-            console,
-            launch,
-            settings,
-            onboarding,
-            nags,
-            gamepad_on: controller_mode,
-            controller_choice: ControllerChoice::Auto,
-            gamepad: None,
-            legend: None,
-            collections: collections::State::new(window, cx),
-            library_collections_seen: 0,
-        };
-        shell.reload_collections(cx);
-        shell.start_first_run(window, cx);
-        if shell.hero.is_some() {
-            shell.install_close_guard(window, cx);
-        }
-        shell
-    }
-
-    /// The page drawn on the current route, when it is ported and its host was given.
-    pub(crate) fn library_page(&self) -> Option<&Entity<LibraryScreen>> {
-        (self.route() == Route::Library && self.route().info().ported)
-            .then_some(self.library.as_ref())
-            .flatten()
-    }
-
-    /// The Settings page on its route, when ported and hosted.
-    pub(crate) fn settings_page(&self) -> Option<&Entity<SettingsScreen>> {
-        (self.route() == Route::Settings && self.route().info().ported)
-            .then_some(self.settings.as_ref())
-            .flatten()
-    }
-
-    /// The Settings page (tests).
-    pub fn settings(&self) -> Option<&Entity<SettingsScreen>> {
-        self.settings.as_ref()
-    }
-
-    /// The Proton Manager page, when it is the current route and its host was given.
-    pub(crate) fn proton_manager_page(&self) -> Option<&Entity<ProtonManagerScreen>> {
-        (self.route() == Route::ProtonManager && self.route().info().ported)
-            .then_some(self.proton_manager.as_ref())
-            .flatten()
-    }
-
-    /// The Install & Run page, when it is the current route and its host was given.
-    pub(crate) fn install_page(&self) -> Option<&Entity<InstallScreen>> {
-        (self.route() == Route::Install && self.route().info().ported)
-            .then_some(self.install.as_ref())
-            .flatten()
-    }
-
-    /// The Discover page, when it is the current route and its host was given.
-    pub(crate) fn discover_page(&self) -> Option<&Entity<DiscoverScreen>> {
-        (self.route() == Route::Discover && self.route().info().ported)
-            .then_some(self.discover.as_ref())
-            .flatten()
-    }
-
-    /// The Discover page, once built (tests).
-    #[cfg(test)]
-    pub(crate) fn discover(&self) -> Option<&Entity<DiscoverScreen>> {
-        self.discover.as_ref()
-    }
-
-    /// Builds the Discover page the first time its route is shown.
-    fn ensure_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Discover || self.discover.is_some() {
-            return;
-        }
-        if let Some(host) = self.host.discover.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| DiscoverScreen::new(host, overlays, window, cx));
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Discover {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.discover = Some(screen);
-        }
-    }
-
-    /// Builds the Proton Manager page the first time its route is shown.
-    fn ensure_proton_manager(&mut self, cx: &mut Context<Self>) {
-        if self.route() != Route::ProtonManager || self.proton_manager.is_some() {
-            return;
-        }
-        if let Some(host) = self.host.proton_manager.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| ProtonManagerScreen::new(host, overlays, cx));
-            cx.observe(&screen, |_, _, cx| cx.notify()).detach();
-            self.proton_manager = Some(screen);
-        }
-    }
-
-    /// Builds the Install & Run page the first time its route is shown.
-    fn ensure_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Install || self.install_route_seen {
-            return;
-        }
-        let built_off_route = self.install.is_some();
-        if let Some(screen) = self.install_screen(window, cx) {
-            self.install_route_seen = true;
-            if built_off_route {
-                // Its Proton discovery ran when Community built it; refresh
-                // for the first visit of the page itself.
-                screen.update(cx, |screen, cx| {
-                    screen.reload_proton(crate::screens::install::Flow::Install, cx);
-                });
-            }
-        }
-    }
-
-    /// The Install & Run screen, built on first use: its route, or the
-    /// Community page's Lutris import, which drives the same Lutris flow
-    /// on the shared overlays (Classic opens it from Community).
-    pub(super) fn install_screen(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<Entity<InstallScreen>> {
-        if let Some(screen) = &self.install {
-            return Some(screen.clone());
-        }
-        let host = self.host.install.clone()?;
-        let overlays = self.overlays.clone();
-        let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
-        cx.observe(&screen, |shell, screen, cx| {
-            // Community draws the Lutris button and outcome from it too, and
-            // an open Lutris modal repaints on any route.
-            let lutris_active = screen.read(cx).lutris_model().stage()
-                != crosshook_view_model::install::LutrisImportStage::Idle;
-            if lutris_active || matches!(shell.route(), Route::Install | Route::Community) {
-                cx.notify();
-            }
-        })
-        .detach();
-        self.install = Some(screen.clone());
-        Some(screen)
-    }
-
-    /// Whether the current route draws its native page (a ported route whose host was given).
-    #[cfg(test)]
-    pub(crate) fn page_hosted(&self) -> bool {
-        match self.route() {
-            Route::Library => self.library_page().is_some(),
-            Route::ProtonManager => self.host.proton_manager.is_some(),
-            Route::Community => self.host.community.is_some(),
-            Route::Discover => self.host.discover.is_some(),
-            Route::HostTools => self.host.host_tools.is_some() && self.nags.is_some(),
-            Route::Health => self.host.health.is_some(),
-            Route::Settings => self.settings_page().is_some(),
-            Route::Install => self.host.install.is_some(),
-            _ => false,
-        }
-    }
-
-    /// The Proton Manager page, once built (tests).
-    #[cfg(test)]
-    pub(crate) fn proton_manager(&self) -> Option<&Entity<ProtonManagerScreen>> {
-        self.proton_manager.as_ref()
-    }
-
-    /// The Install & Run page, once built (tests).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn install(&self) -> Option<&Entity<InstallScreen>> {
-        self.install.as_ref()
-    }
-
     /// The currently shown polite message (route, launch and info-toast announcement tests).
     #[cfg(any(test, feature = "test-support"))]
     pub fn polite_announcement(&self, cx: &gpui::App) -> Option<String> {
@@ -682,23 +276,6 @@ impl Shell {
         self.probe = Some(probe);
     }
 
-    /// Rebuilds the layout structure if the window size crossed a threshold or the route or
-    /// collapse preference changed. Returns the structure for this frame.
-    fn ensure_layout(&mut self, viewport: (f32, f32)) -> ShellLayout {
-        let key = LayoutKey::from_viewport(viewport.0, viewport.1);
-        let route = self.route().info();
-        let next = ShellLayout::compute(key, route, self.prefs.sidebar_collapsed);
-        match self.layout {
-            Some(current) if current == next => current,
-            _ => {
-                self.relayouts += 1;
-                tracing::debug!(bucket = key.bucket.as_str(), ?next, "shell layout");
-                self.layout = Some(next);
-                next
-            }
-        }
-    }
-
     /// Focuses the route's declared default control (its gamepad contract), or the first
     /// control of the zone it is declared in.
     pub fn skip_to_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -715,53 +292,6 @@ impl Shell {
             }
         }
         cx.notify();
-    }
-
-    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
-        self.prefs.sidebar_collapsed = !self.prefs.sidebar_collapsed;
-        self.persist();
-        cx.notify();
-    }
-
-    /// Sets the inspector width (logical pixels, clamped). Persists when `commit`.
-    fn set_inspector_width(&mut self, width: i64, commit: bool, cx: &mut Context<Self>) {
-        let (min, max) = self.host.limits.inspector_width;
-        self.prefs.inspector_width = width.clamp(min.into(), max.into()) as u32;
-        if commit {
-            self.persist();
-        }
-        cx.notify();
-    }
-
-    /// Sets the console drawer height (logical pixels, clamped). Persists when `commit`.
-    fn set_drawer_height(&mut self, height: i64, commit: bool, cx: &mut Context<Self>) {
-        let (min, max) = self.host.limits.console_drawer_height;
-        self.prefs.console_drawer_height = height.clamp(min.into(), max.into()) as u32;
-        if commit {
-            self.persist();
-        }
-        cx.notify();
-    }
-
-    /// The inspector width or drawer height as drawn in the last frame, in logical pixels
-    /// (the stored preference before the first frame).
-    fn drawn_size(&self, kind: DragKind) -> u32 {
-        let stored = match kind {
-            DragKind::Inspector => self.prefs.inspector_width,
-            DragKind::Drawer => self.prefs.console_drawer_height,
-        };
-        let Some((regions, scale)) = self.drawn else {
-            return stored;
-        };
-        let drawn = match kind {
-            DragKind::Inspector => regions.inspector.map(|r| r.w),
-            DragKind::Drawer => Some(regions.console.h),
-        };
-        drawn.map_or(stored, |px| (px / scale).round() as u32)
-    }
-
-    fn persist(&self) {
-        (self.host.persist)(self.prefs);
     }
 
     /// The unguarded-instance warning shows: this process is unguarded and
