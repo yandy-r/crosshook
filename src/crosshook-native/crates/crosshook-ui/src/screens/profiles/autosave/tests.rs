@@ -8,6 +8,8 @@ use crosshook_view_model::ServiceErrorKind;
 
 use super::*;
 
+mod covered;
+
 type Driver = AutosaveDriver<ProfileDraft>;
 
 fn rev(draft: &ProfileDraft) -> RevisionHash {
