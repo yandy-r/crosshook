@@ -3,7 +3,50 @@ use super::models::{
 };
 use super::MetadataStoreError;
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+
+/// Newest-first order of version snapshots: insert order (`id`, an
+/// `AUTOINCREMENT` key), never `checked_at`, so a wall clock that goes
+/// backwards cannot change which row is the latest. Every reader, Set and the
+/// prune use this one ordering, so they always agree on the latest row.
+macro_rules! newest_first {
+    () => {
+        "ORDER BY id DESC"
+    };
+}
+
+/// The id of profile `?1`'s latest snapshot, in [`newest_first!`] order.
+macro_rules! latest_snapshot_id {
+    () => {
+        concat!(
+            "SELECT id FROM version_snapshots WHERE profile_id = ?1 ",
+            newest_first!(),
+            " LIMIT 1"
+        )
+    };
+}
+
+/// The [`VersionSnapshotRow`] columns, in the order [`snapshot_row`] reads them.
+macro_rules! snapshot_columns {
+    () => {
+        "id, profile_id, steam_app_id, steam_build_id, trainer_version,
+         trainer_file_hash, human_game_ver, status, checked_at"
+    };
+}
+
+fn snapshot_row(row: &Row<'_>) -> rusqlite::Result<VersionSnapshotRow> {
+    Ok(VersionSnapshotRow {
+        id: row.get(0)?,
+        profile_id: row.get(1)?,
+        steam_app_id: row.get(2)?,
+        steam_build_id: row.get(3)?,
+        trainer_version: row.get(4)?,
+        trainer_file_hash: row.get(5)?,
+        human_game_ver: row.get(6)?,
+        status: row.get(7)?,
+        checked_at: row.get(8)?,
+    })
+}
 
 pub fn upsert_version_snapshot(
     conn: &Connection,
@@ -64,21 +107,23 @@ pub fn record_trainer_version(
     })?;
 
     tx.execute(
-        "INSERT INTO version_snapshots
-             (profile_id, steam_app_id, steam_build_id, trainer_version,
-              trainer_file_hash, human_game_ver, status, checked_at)
-         SELECT ?1, COALESCE(latest.steam_app_id, ''), latest.steam_build_id, ?2,
-                latest.trainer_file_hash, latest.human_game_ver,
-                COALESCE(latest.status, ?3), ?4
-         FROM (SELECT 1)
-         LEFT JOIN (
-             SELECT steam_app_id, steam_build_id, trainer_file_hash,
-                    human_game_ver, status
-             FROM version_snapshots
-             WHERE profile_id = ?1
-             ORDER BY checked_at DESC, id DESC
-             LIMIT 1
-         ) AS latest",
+        concat!(
+            "INSERT INTO version_snapshots
+                 (profile_id, steam_app_id, steam_build_id, trainer_version,
+                  trainer_file_hash, human_game_ver, status, checked_at)
+             SELECT ?1, COALESCE(latest.steam_app_id, ''), latest.steam_build_id, ?2,
+                    latest.trainer_file_hash, latest.human_game_ver,
+                    COALESCE(latest.status, ?3), ?4
+             FROM (SELECT 1)
+             LEFT JOIN (
+                 SELECT steam_app_id, steam_build_id, trainer_file_hash,
+                        human_game_ver, status
+                 FROM version_snapshots
+                 WHERE id = (",
+            latest_snapshot_id!(),
+            ")
+             ) AS latest"
+        ),
         params![
             profile_id,
             trainer_version,
@@ -94,6 +139,71 @@ pub fn record_trainer_version(
     prune_and_commit(tx, profile_id)
 }
 
+/// Records the snapshot of a finished launch. The launch knows the build and
+/// the trainer file hash, not the human versions (from Set Trainer Version or
+/// an import), so the row keeps the latest snapshot's `trainer_version` only
+/// when both rows have the same trainer file hash, and its `human_game_ver`
+/// only when both rows have the same Steam app ID and the same non-empty
+/// build. An absent hash or build proves nothing, so the versions may be
+/// stale and are dropped (SQL `=` is never true against `NULL`). The carry happens in the same
+/// `INSERT ... SELECT`, so a version set while the launch ran is never
+/// replaced by an older one.
+pub fn record_launch_snapshot(
+    conn: &Connection,
+    profile_id: &str,
+    steam_app_id: &str,
+    steam_build_id: Option<&str>,
+    trainer_file_hash: Option<&str>,
+    status: &str,
+) -> Result<(), MetadataStoreError> {
+    let checked_at = Utc::now().to_rfc3339();
+    let steam_build_id = steam_build_id.filter(|id| !id.is_empty());
+
+    let tx = super::util::write_savepoint(conn).map_err(|source| MetadataStoreError::Database {
+        action: "start a launch snapshot transaction",
+        source,
+    })?;
+
+    tx.execute(
+        concat!(
+            "INSERT INTO version_snapshots
+                 (profile_id, steam_app_id, steam_build_id, trainer_version,
+                  trainer_file_hash, human_game_ver, status, checked_at)
+             SELECT ?1, ?2, ?3,
+                    CASE WHEN latest.trainer_file_hash = ?4
+                         THEN latest.trainer_version END,
+                    ?4,
+                    CASE WHEN latest.steam_app_id = ?2
+                              AND latest.steam_build_id = ?3
+                         THEN latest.human_game_ver END,
+                    ?5, ?6
+             FROM (SELECT 1)
+             LEFT JOIN (
+                 SELECT steam_app_id, steam_build_id, trainer_version,
+                        trainer_file_hash, human_game_ver
+                 FROM version_snapshots
+                 WHERE id = (",
+            latest_snapshot_id!(),
+            ")
+             ) AS latest"
+        ),
+        params![
+            profile_id,
+            steam_app_id,
+            steam_build_id,
+            trainer_file_hash,
+            status,
+            checked_at,
+        ],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "insert a launch snapshot row",
+        source,
+    })?;
+
+    prune_and_commit(tx, profile_id)
+}
+
 /// Keeps the newest [`MAX_VERSION_SNAPSHOTS_PER_PROFILE`] rows for the profile
 /// and commits the write savepoint.
 fn prune_and_commit(
@@ -101,14 +211,16 @@ fn prune_and_commit(
     profile_id: &str,
 ) -> Result<(), MetadataStoreError> {
     tx.execute(
-        "DELETE FROM version_snapshots
-         WHERE profile_id = ?1
-           AND id NOT IN (
-               SELECT id FROM version_snapshots
-               WHERE profile_id = ?1
-               ORDER BY checked_at DESC, id DESC
-               LIMIT ?2
-           )",
+        concat!(
+            "DELETE FROM version_snapshots
+             WHERE profile_id = ?1
+               AND id NOT IN (
+                   SELECT id FROM version_snapshots
+                   WHERE profile_id = ?1 ",
+            newest_first!(),
+            " LIMIT ?2
+               )"
+        ),
         params![profile_id, MAX_VERSION_SNAPSHOTS_PER_PROFILE as i64],
     )
     .map_err(|source| MetadataStoreError::Database {
@@ -129,68 +241,48 @@ pub fn lookup_latest_version_snapshot(
     profile_id: &str,
 ) -> Result<Option<VersionSnapshotRow>, MetadataStoreError> {
     let mut stmt = conn
-        .prepare(
-            "SELECT id, profile_id, steam_app_id, steam_build_id, trainer_version,
-                    trainer_file_hash, human_game_ver, status, checked_at
-             FROM version_snapshots
-             WHERE profile_id = ?1
-             ORDER BY checked_at DESC, id DESC
-             LIMIT 1",
-        )
+        .prepare(concat!(
+            "SELECT ",
+            snapshot_columns!(),
+            " FROM version_snapshots WHERE id = (",
+            latest_snapshot_id!(),
+            ")"
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare lookup latest version snapshot query",
             source,
         })?;
 
-    stmt.query_row(params![profile_id], |row| {
-        Ok(VersionSnapshotRow {
-            id: row.get(0)?,
-            profile_id: row.get(1)?,
-            steam_app_id: row.get(2)?,
-            steam_build_id: row.get(3)?,
-            trainer_version: row.get(4)?,
-            trainer_file_hash: row.get(5)?,
-            human_game_ver: row.get(6)?,
-            status: row.get(7)?,
-            checked_at: row.get(8)?,
+    stmt.query_row(params![profile_id], snapshot_row)
+        .optional()
+        .map_err(|source| MetadataStoreError::Database {
+            action: "lookup latest version snapshot by profile_id",
+            source,
         })
-    })
-    .optional()
-    .map_err(|source| MetadataStoreError::Database {
-        action: "lookup latest version snapshot by profile_id",
-        source,
-    })
 }
 
 pub fn load_version_snapshots_for_profiles(
     conn: &Connection,
 ) -> Result<Vec<VersionSnapshotRow>, MetadataStoreError> {
     let mut stmt = conn
-        .prepare(
-            "SELECT id, profile_id, steam_app_id, steam_build_id, trainer_version,
-                    trainer_file_hash, human_game_ver, status, checked_at
-             FROM version_snapshots
-             WHERE id IN (SELECT MAX(id) FROM version_snapshots GROUP BY profile_id)",
-        )
+        .prepare(concat!(
+            "SELECT ",
+            snapshot_columns!(),
+            " FROM (
+                 SELECT *, ROW_NUMBER() OVER (PARTITION BY profile_id ",
+            newest_first!(),
+            ") AS recency
+                 FROM version_snapshots
+             )
+             WHERE recency = 1"
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare load version snapshots for profiles query",
             source,
         })?;
 
     let rows = stmt
-        .query_map([], |row| {
-            Ok(VersionSnapshotRow {
-                id: row.get(0)?,
-                profile_id: row.get(1)?,
-                steam_app_id: row.get(2)?,
-                steam_build_id: row.get(3)?,
-                trainer_version: row.get(4)?,
-                trainer_file_hash: row.get(5)?,
-                human_game_ver: row.get(6)?,
-                status: row.get(7)?,
-                checked_at: row.get(8)?,
-            })
-        })
+        .query_map([], snapshot_row)
         .map_err(|source| MetadataStoreError::Database {
             action: "query version snapshots for profiles",
             source,
@@ -209,14 +301,11 @@ pub fn acknowledge_version_change(
     profile_id: &str,
 ) -> Result<(), MetadataStoreError> {
     conn.execute(
-        "UPDATE version_snapshots
-         SET status = 'matched'
-         WHERE id = (
-             SELECT id FROM version_snapshots
-             WHERE profile_id = ?1
-             ORDER BY checked_at DESC, id DESC
-             LIMIT 1
-         )",
+        concat!(
+            "UPDATE version_snapshots SET status = 'matched' WHERE id = (",
+            latest_snapshot_id!(),
+            ")"
+        ),
         params![profile_id],
     )
     .map_err(|source| MetadataStoreError::Database {

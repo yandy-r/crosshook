@@ -133,20 +133,16 @@ fn record_version_snapshot(
         return;
     }
 
-    if let Err(error) = metadata.upsert_version_snapshot(
+    // Keeps the manually set trainer and game versions while the trainer
+    // hash and build are unchanged, atomically with the insert.
+    if let Err(error) = metadata.record_launch_snapshot(
         &profile_id,
         steam_app_id.trim(),
-        if current_build_id.is_empty() {
-            None
-        } else {
-            Some(current_build_id)
-        },
-        None,
+        Some(current_build_id),
         trainer_file_hash.as_deref(),
-        None,
         status.as_str(),
     ) {
-        tracing::warn!(%error, "version snapshot upsert failed");
+        tracing::warn!(%error, "launch version snapshot write failed");
     }
 }
 

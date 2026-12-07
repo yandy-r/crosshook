@@ -15,6 +15,7 @@ mod queries;
 mod request_golden;
 mod sessions;
 mod snapshot;
+mod snapshot_manual_versions;
 mod start;
 mod steam_cascade;
 mod steam_trainer;

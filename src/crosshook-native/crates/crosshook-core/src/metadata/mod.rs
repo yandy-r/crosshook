@@ -89,6 +89,8 @@ mod test_support;
 #[cfg(test)]
 mod trainer_hash_tests;
 #[cfg(test)]
+mod version_launch_snapshot_tests;
+#[cfg(test)]
 mod version_store_tests;
 
 pub use community_index::{degraded_catalog_from_taps, degraded_catalog_from_workspaces};

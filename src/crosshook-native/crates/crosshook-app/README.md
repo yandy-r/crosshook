@@ -392,8 +392,10 @@ pre-spawn injection rows via `drain_ready()`.
 - **Finalizer order.** The session task runs teardown under a drop/panic
   guard (`SessionGuard`): build the diagnostic report (bounded 2 MiB
   `read_log_tail`, sanitized paths), record the history row, success effects
-  (version snapshot, then known-good tag) on a clean or indeterminate exit,
-  publish the diagnostic, the trainer injection wrap-up, `Exited`, then the
+  (version snapshot, then known-good tag) on a clean or indeterminate exit
+  (the snapshot keeps the prior row's manually set trainer version while the
+  trainer file hash is unchanged, and its game version while the Steam build
+  is unchanged), publish the diagnostic, the trainer injection wrap-up, `Exited`, then the
   linked-child cascade (game sessions), post-exit hooks (via `run_blocking`),
   deregistration and portal unregister. A panic still runs the remaining
   steps.
