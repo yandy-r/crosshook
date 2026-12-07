@@ -380,7 +380,7 @@ Baseline integrity: only the native-only scenarios (`NATIVE_ONLY_SCENARIOS`) scr
 - **Ring.** On the exit the app writes `BENCH_CONSOLE_RING <ns> <lines> <bytes> <appended>`: the lines and bytes the session's ring kept (its own accounting, text plus a fixed per-line cost, not process memory), and every line it took (kept plus evicted). A total other than 50,000 (a lost line), more than 10,000 kept lines, or none fails the capture.
 - **Gate.** `console_frame_ms` (p95 of the frame intervals, 50 ms software cap, the G8 replay's), `console_retained_mb` (the ring's bytes in MiB, at most 15 MB per session) and `console_retained_lines` (at most 10,000), plus the runner-class median check. The hardware target, p95 within one refresh interval, is read from `run-headless.sh --display host` on a real display.
 
-The existing G8 `replay_scroll` step, its stand-in view and its baseline are unchanged.
+The runner-class baseline took its first medians from the [hosted run of PR #1339](https://github.com/yandy-r/crosshook/actions/runs/47734663641): 43.5 ms median frame interval (p95 44.9 ms), 10,000 lines and 1.77 MiB kept. The existing G8 `replay_scroll` step, its stand-in view and its baseline are unchanged.
 
 ### G6 stall log
 
