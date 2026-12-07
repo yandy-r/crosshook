@@ -43,19 +43,27 @@ impl<K: Eq + Hash> AtlasSim<K> {
             return;
         }
         let request = size2(size.width() as i32, size.height() as i32);
-        let found = self.pages.iter_mut().enumerate().rev().find_map(|(index, page)| {
-            let page = page.as_mut()?;
-            let allocation = page.allocator.allocate(request)?;
-            page.live += 1;
-            Some((index, allocation.id))
-        });
+        let found = self
+            .pages
+            .iter_mut()
+            .enumerate()
+            .rev()
+            .find_map(|(index, page)| {
+                let page = page.as_mut()?;
+                let allocation = page.allocator.allocate(request)?;
+                page.live += 1;
+                Some((index, allocation.id))
+            });
         let tile = found.unwrap_or_else(|| {
             let (width, height) = (
                 size.width().max(ATLAS_PAGE_SIDE),
                 size.height().max(ATLAS_PAGE_SIDE),
             );
             let mut allocator = BucketedAtlasAllocator::new(size2(width as i32, height as i32));
-            let id = allocator.allocate(request).expect("a fresh page fits its tile").id;
+            let id = allocator
+                .allocate(request)
+                .expect("a fresh page fits its tile")
+                .id;
             let page = Page {
                 allocator,
                 bytes: width as usize * height as usize * 4,

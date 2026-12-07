@@ -116,11 +116,19 @@ fn covers_no_longer_wanted_are_evicted_least_recently_used_first() {
     harness.want(&["1", "2", "3"]);
     for id in ["1", "2", "3"] {
         assert!(
-            harness.store.finish(key(id), Ok(cover(100))).evicted.is_empty(),
+            harness
+                .store
+                .finish(key(id), Ok(cover(100)))
+                .evicted
+                .is_empty(),
             "wanted covers are never evicted"
         );
     }
-    assert_eq!(harness.store.texture_bytes(), 300, "over budget while wanted");
+    assert_eq!(
+        harness.store.texture_bytes(),
+        300,
+        "over budget while wanted"
+    );
     // Showing "1" again makes "2" the least recently used.
     assert!(matches!(
         harness.store.state(&key("1")),

@@ -54,14 +54,16 @@ impl Scroll {
 
     /// One frame with rows `first_row..` on screen.
     fn show(&mut self, first_row: usize) {
-        let visible = (first_row * COLUMNS).min(COVERS)
-            ..((first_row + ROWS_ON_SCREEN) * COLUMNS).min(COVERS);
+        let visible =
+            (first_row * COLUMNS).min(COVERS)..((first_row + ROWS_ON_SCREEN) * COLUMNS).min(COVERS);
         let wanted = with_prefetch(visible.clone(), COLUMNS, COVERS);
         let size = self.size;
         let mut started = Vec::new();
         let evicted = self
             .store
-            .want(wanted.map(|index| key(index, size)), |key| started.push(key.clone()));
+            .want(wanted.map(|index| key(index, size)), |key| {
+                started.push(key.clone());
+            });
         self.forget(evicted);
         for key in started {
             let finished = self.store.finish(key, Ok(cover(size)));
@@ -131,7 +133,9 @@ fn repeated_scrolls_keep_the_atlas_within_the_budget() {
         scroll.peak >> 20,
         limit >> 20
     );
-    assert!(scroll.store.texture_bytes() <= budget + (ROWS_ON_SCREEN + 2) * COLUMNS * footprint(size));
+    assert!(
+        scroll.store.texture_bytes() <= budget + (ROWS_ON_SCREEN + 2) * COLUMNS * footprint(size)
+    );
     // No growth from one scroll to the next.
     assert!(
         after_cycles.iter().all(|bytes| *bytes <= after_cycles[0]),
@@ -163,6 +167,11 @@ fn a_window_larger_than_the_budget_keeps_every_wanted_cover() {
     assert_eq!((started, evicted.len()), (0, 0));
     // Scrolled far away: the old covers go down to the budget at once.
     scroll.show(30);
-    assert!(scroll.store.texture_bytes() <= budget + (ROWS_ON_SCREEN + 2) * COLUMNS * footprint(size));
-    assert!(matches!(scroll.store.state(&key(3 * COLUMNS, size)), CoverState::Loading));
+    assert!(
+        scroll.store.texture_bytes() <= budget + (ROWS_ON_SCREEN + 2) * COLUMNS * footprint(size)
+    );
+    assert!(matches!(
+        scroll.store.state(&key(3 * COLUMNS, size)),
+        CoverState::Loading
+    ));
 }

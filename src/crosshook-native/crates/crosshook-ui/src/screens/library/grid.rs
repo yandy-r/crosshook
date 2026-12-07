@@ -21,9 +21,8 @@ pub const GRID_ID: &str = "library.grid";
 /// at scale 1 holds half the atlas memory of the 285x380 that 1.5x alone gives.
 pub(super) fn texture_size(theme: &Theme, scale_factor: f32) -> TextureSize {
     let card = f32::from(theme.length(LengthToken::LibraryCardWidth));
-    let device_width = |factor: f32| {
-        TextureSize::from_layout(card * factor, card * factor, scale_factor).width()
-    };
+    let device_width =
+        |factor: f32| TextureSize::from_layout(card * factor, card * factor, scale_factor).width();
     packed_size(device_width(1.25), device_width(1.5), CARD_ASPECT)
 }
 

@@ -12,7 +12,8 @@ use tokio::sync::watch;
 use crate::media::{lru::WeightedLru, Rgb};
 use crosshook_view_model::profile::backdrop::{relative_luminance, Rgb as ContrastRgb};
 
-/// A backdrop-specific budget, separate from M1-21's 96 MiB cover-texture cache.
+/// A backdrop-specific budget, separate from M1-21's cover-texture cache
+/// ([`crate::media::DEFAULT_TEXTURE_BUDGET`]).
 pub const DEFAULT_BACKDROP_CAPACITY: usize = 16 * 1024 * 1024;
 const PREBLUR_SIGMA: f32 = 6.0;
 

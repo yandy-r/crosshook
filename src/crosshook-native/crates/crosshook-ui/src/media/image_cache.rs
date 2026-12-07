@@ -128,9 +128,9 @@ impl<T> CoverStore<T> {
             Ok(cover) => {
                 let weight = atlas::footprint(key.size).max(cover.bytes);
                 let wanted = &self.wanted;
-                let evicted = self.textures.insert_keeping(key.clone(), cover, weight, |key| {
-                    wanted.contains(key)
-                });
+                let evicted = self
+                    .textures
+                    .insert_keeping(key.clone(), cover, weight, |key| wanted.contains(key));
                 // Heavier than the whole budget: it was not stored. Missing
                 // stops the view from reloading it on every pass.
                 if !self.textures.contains(&key) {

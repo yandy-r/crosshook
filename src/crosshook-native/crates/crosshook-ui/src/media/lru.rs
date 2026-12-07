@@ -111,10 +111,7 @@ impl<K: Eq + Hash + Clone, V> WeightedLru<K, V> {
             excess = excess.saturating_sub(self.slots[key].weight);
             victims.push(key.clone());
         }
-        victims
-            .iter()
-            .filter_map(|key| self.remove(key))
-            .collect()
+        victims.iter().filter_map(|key| self.remove(key)).collect()
     }
 
     /// Removes and returns the value under `key`.
@@ -210,7 +207,10 @@ mod tests {
         lru.insert("a", 'a', 40);
         lru.insert("b", 'b', 40);
         // "a" is the oldest but kept: "b" goes instead.
-        assert_eq!(lru.insert_keeping("c", 'c', 40, |key| *key == "a"), vec!['b']);
+        assert_eq!(
+            lru.insert_keeping("c", 'c', 40, |key| *key == "a"),
+            vec!['b']
+        );
         // Everything else kept: the map goes over its capacity.
         assert!(lru
             .insert_keeping("d", 'd', 40, |key| ["a", "c"].contains(key))
