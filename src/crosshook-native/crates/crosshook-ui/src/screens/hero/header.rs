@@ -18,7 +18,7 @@ use gpui::{
 };
 
 use super::{button, HeroContext, HeroEvent, HeroScreen};
-use crate::media::{CoverKey, CoverState, TextureSize};
+use crate::media::{cover_placeholder, CoverKey, CoverState, TextureSize};
 
 /// Focus ids of the header controls.
 pub const BACK_ID: &str = "hero.back";
@@ -222,7 +222,7 @@ pub(super) fn build(
                 c.state(&key)
             })
         });
-    let portrait = portrait(theme, cover, &name);
+    let portrait = portrait(theme, cover, &name, cx);
 
     let mut chips = Vec::new();
     if let Some(level) = health {
@@ -332,7 +332,7 @@ pub(super) fn method_id(method: crosshook_view_model::launch::LaunchMethod) -> &
 }
 
 /// The portrait: the cover, a loading surface, or the initials (decorative).
-fn portrait(theme: &Theme, cover: Option<CoverState>, name: &str) -> AnyElement {
+fn portrait(theme: &Theme, cover: Option<CoverState>, name: &str, cx: &App) -> AnyElement {
     let frame = div()
         .debug_selector(|| "hero.portrait".into())
         .flex_none()
@@ -349,7 +349,9 @@ fn portrait(theme: &Theme, cover: Option<CoverState>, name: &str) -> AnyElement 
                     .object_fit(ObjectFit::Cover),
             )
             .into_any_element(),
-        Some(CoverState::Loading) => frame.into_any_element(),
+        Some(CoverState::Loading) => frame
+            .child(cover_placeholder("hero.portrait.loading", theme, cx))
+            .into_any_element(),
         Some(CoverState::Missing) | None => frame
             .flex()
             .items_center()
@@ -359,5 +361,82 @@ fn portrait(theme: &Theme, cover: Option<CoverState>, name: &str) -> AnyElement 
             .font_weight(gpui::FontWeight::BOLD)
             .child(name.chars().take(2).collect::<String>().to_uppercase())
             .into_any_element(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{px, AppContext as _, Context, IntoElement, Render, TestAppContext};
+
+    use super::*;
+    use crosshook_widgets::theme::ThemeOptions;
+
+    struct Portrait {
+        reduced_motion: bool,
+        clipped: bool,
+        loading: bool,
+    }
+
+    impl Render for Portrait {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::new(ThemeOptions {
+                reduced_motion: self.reduced_motion,
+                ..ThemeOptions::default()
+            });
+            let cover = if self.loading {
+                CoverState::Loading
+            } else {
+                CoverState::Missing
+            };
+            div().relative().size(px(240.)).overflow_hidden().child(
+                div()
+                    .absolute()
+                    .top(px(if self.clipped { -180. } else { 0. }))
+                    .child(portrait(&theme, Some(cover), "Game", cx)),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn portrait_requests_frames_only_while_visible_loading_and_motion_is_allowed(
+        cx: &mut TestAppContext,
+    ) {
+        let window = cx.add_window(|_, _| Portrait {
+            reduced_motion: false,
+            clipped: false,
+            loading: true,
+        });
+
+        // Full motion, theme reduced, GPUI reduced, clipped, and missing art.
+        for (reduced_motion, reduce_gpui, clipped, loading, animates) in [
+            (false, false, false, true, true),
+            (true, false, false, true, false),
+            (false, true, false, true, false),
+            (false, false, true, true, false),
+            (false, false, false, false, false),
+        ] {
+            window
+                .update(cx, |view, _, cx| {
+                    view.reduced_motion = reduced_motion;
+                    view.clipped = clipped;
+                    view.loading = loading;
+                    cx.set_reduce_motion(reduce_gpui);
+                    cx.notify();
+                })
+                .unwrap();
+            let frames = cx
+                .update_window(window.into(), |_, window, cx| {
+                    window.simulate_next_frame(cx);
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.simulate_next_frame(cx)
+                })
+                .unwrap();
+            assert_eq!(
+                frames > 0,
+                animates,
+                "theme reduced={reduced_motion}, gpui reduced={reduce_gpui}, clipped={clipped}, loading={loading}",
+            );
+        }
     }
 }

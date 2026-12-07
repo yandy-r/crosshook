@@ -42,10 +42,10 @@
 //!
 //! | # | Classic site | Shape | Motion | Native owner |
 //! | --- | --- | --- | --- | --- |
-//! | 1 | `library/LibraryCard.tsx` cover (`.crosshook-library-card__image`) | block | `SkeletonShimmer` | `crosshook-ui` `media::placeholder` via `screens/library/card.rs` (M2-01, YAN-854): ported with its own reduced-motion-aware pulse; not yet on `Skeleton` |
-//! | 2 | `library/LibraryListRow.tsx` thumbnail | block | `SkeletonShimmer` | `media::placeholder` via `screens/library/list.rs` (M2-01, YAN-854): as row 1 |
+//! | 1 | `library/LibraryCard.tsx` cover (`.crosshook-library-card__image`) | block | `SkeletonShimmer` | `screens/library/card.rs` via `media::placeholder` (YAN-2710) |
+//! | 2 | `library/LibraryListRow.tsx` thumbnail | block | `SkeletonShimmer` | `screens/library/list.rs` shares the cover from row 1 (YAN-2710) |
 //! | 3 | `library/HeroDetailHeader.tsx` hero backdrop | block | `SkeletonShimmer` | Hero Detail (M2-03, YAN-872); backdrop art M1-46 (YAN-857) |
-//! | 4 | `library/HeroDetailHeader.tsx` portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` `portrait()` (M2-03, YAN-872): static loading surface; not yet on `Skeleton` |
+//! | 4 | `library/HeroDetailHeader.tsx` portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` via `media::placeholder` (YAN-2710) |
 //! | 5 | `UpdateGamePanel.tsx` hero art fallback | block | `SkeletonShimmer` | Install / Update port (M3) |
 //! | 6 | `health-dashboard/SummaryCards.tsx` card | card | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
 //! | 7 | `health-dashboard/SummaryCards.tsx` count | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |

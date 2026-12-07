@@ -5,18 +5,15 @@ use gpui::{
     Styled,
 };
 
-use crate::theme::{DurationToken, Theme};
+use crate::motion::{transition_animation, Transition};
+use crate::theme::Theme;
 
 /// The enter animation (`TransitionFast`, ease-out), or `None` when nothing should animate: under
 /// the theme's reduced motion or gpui's own `reduce_motion`. Callers draw the final state when it
 /// is `None`.
 pub(super) fn enter(theme: &Theme, cx: &App) -> Option<Animation> {
-    if !theme.animates() || cx.reduce_motion() {
-        return None;
-    }
-    Some(
-        Animation::new(theme.duration(DurationToken::TransitionFast)).with_easing(ease_out_quint()),
-    )
+    transition_animation(Transition::Fast, theme, cx)
+        .map(|animation| animation.with_easing(ease_out_quint()))
 }
 
 pub(super) fn enter_surface<E: IntoElement + Styled + 'static>(
@@ -39,7 +36,7 @@ pub(super) fn enter_surface<E: IntoElement + Styled + 'static>(
 mod tests {
     use gpui::TestAppContext;
 
-    use super::enter;
+    use super::{ease_out_quint, enter, Transition};
     use crate::theme::{Theme, ThemeOptions};
 
     fn theme(reduced_motion: bool) -> Theme {
@@ -68,9 +65,7 @@ mod tests {
         let animation = cx
             .update(|cx| enter(&theme, cx))
             .expect("motion is allowed");
-        assert_eq!(
-            animation.duration,
-            theme.duration(crate::theme::DurationToken::TransitionFast)
-        );
+        assert_eq!(animation.duration, Transition::Fast.duration(&theme));
+        assert_eq!((animation.easing)(0.5), ease_out_quint()(0.5));
     }
 }
