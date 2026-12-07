@@ -6,6 +6,7 @@
 //! stays in the dialog. The session outlives the modal ("Open Review"
 //! reopens it) until it is saved, replaced or discarded.
 
+mod candidates;
 mod review_content;
 #[cfg(all(test, feature = "test-support"))]
 pub(super) use review_content::REVIEW_ENV_ID;
@@ -20,11 +21,12 @@ use crosshook_view_model::install::review::candidate_label;
 use crosshook_view_model::install::{
     InstallField, InstallIntent, InstallReview, InstallReviewPayload, InstallReviewSource,
 };
-use crosshook_widgets::focus::{A11y, FocusLayer, Role, Zone};
+use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec};
+use crosshook_widgets::r#virtual::{Layout, VirtualListState};
 use crosshook_widgets::text::one_line;
-use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole, Tone};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole, Tone};
 use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, App, AppContext as _, Context, Entity,
@@ -46,6 +48,8 @@ pub const EXECUTABLE_FIELD: &str = "executable";
 pub const SAVE: &str = "save";
 /// Focus suffix of the Cancel button.
 pub const CANCEL: &str = "cancel";
+/// Focus suffix of the discovered-executable list.
+pub const CANDIDATES: &str = "candidates";
 /// Shown for a final executable that is still missing.
 const MISSING_EXECUTABLE: &str = "Select the final executable before saving the review draft.";
 /// Shown for a profile name that is still missing.
@@ -57,6 +61,8 @@ pub(super) struct ReviewSlot {
     /// The review's own widget over the launch draft's environment table.
     env_table: Entity<crosshook_widgets::form::KeyValueTableState>,
     executable_input: Entity<TextInputState>,
+    /// The discovered executables, culled to the rows in view (YAN-3237).
+    candidate_rows: VirtualListState,
     state: Rc<RefCell<Option<ReviewSession>>>,
     next_save: u64,
 }
@@ -118,9 +124,11 @@ impl ReviewSession {
 
     /// Hiding keeps an edited editor but drops an unedited one, so the next
     /// draw reseeds it from the live form instead of a stale snapshot.
+    /// An edited editor's sections are drawn progressively again on reopen.
     fn drop_clean_editor(&mut self) {
-        if self.editor.as_ref().is_some_and(|editor| !editor.dirty) {
-            self.editor = None;
+        match self.editor.as_mut() {
+            Some(editor) if editor.dirty => editor.restart_sections(),
+            _ => self.editor = None,
         }
     }
 
@@ -156,6 +164,12 @@ impl ReviewSlot {
             name_input: cx.new(|cx| TextInputState::new(window, cx)),
             env_table: cx.new(|cx| crosshook_widgets::form::KeyValueTableState::new(window, cx)),
             executable_input: cx.new(|cx| TextInputState::new(window, cx)),
+            candidate_rows: VirtualListState::new(
+                Layout::Rows {
+                    height: gpui::px(candidates::CANDIDATE_ROW_HEIGHT),
+                },
+                0,
+            ),
             state: Rc::default(),
             next_save: 0,
         }
@@ -191,6 +205,36 @@ impl ReviewSlot {
             .borrow()
             .as_ref()
             .and_then(|session| session.editor.as_ref().map(|editor| editor.view.clone()))
+    }
+
+    /// The open session's final executable (tests).
+    #[cfg(test)]
+    pub(crate) fn executable_path(&self) -> Option<String> {
+        self.state
+            .borrow()
+            .as_ref()
+            .map(|session| session.draft.executable_path().to_owned())
+    }
+
+    /// The embedded editor's section count in each draw since it loaded (tests).
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn editor_sections_drawn(&self) -> Vec<usize> {
+        self.state
+            .borrow()
+            .as_ref()
+            .and_then(|session| {
+                session
+                    .editor
+                    .as_ref()
+                    .map(review_editor::ReviewEditor::drawn)
+            })
+            .unwrap_or_default()
+    }
+
+    /// The candidate list's cursor (tests).
+    #[cfg(test)]
+    pub(crate) fn candidate_cursor(&self) -> Option<usize> {
+        self.candidate_rows.cursor()
     }
 
     /// Whether the review modal is shown (tests).
@@ -335,6 +379,17 @@ impl InstallScreen {
             };
             session.is_open = true;
             session.save_error = None;
+            // The candidate list opens on the selected candidate, never on a
+            // row a previous session left the cursor on.
+            let candidates = session.draft.candidates();
+            let selected = session.draft.selected_candidate().and_then(|selected| {
+                candidates
+                    .iter()
+                    .position(|candidate| candidate.index == selected.index)
+            });
+            slot.candidate_rows.set_count(candidates.len());
+            slot.candidate_rows.set_cursor(selected);
+            slot.candidate_rows.scroll_to(selected.unwrap_or(0));
             if session
                 .modal
                 .is_some_and(|id| self.overlays.is_open(id, cx))
@@ -366,6 +421,7 @@ impl InstallScreen {
         let env_table = slot.env_table.clone();
         let name_input = slot.name_input.clone();
         let executable_input = slot.executable_input.clone();
+        let candidate_rows = slot.candidate_rows.clone();
         let content_weak = cx.weak_entity();
         let modal = self.overlays.open_modal(
             spec,
@@ -379,6 +435,7 @@ impl InstallScreen {
                     &env_table,
                     &name_input,
                     &executable_input,
+                    &candidate_rows,
                     &content_weak,
                 )
             },

@@ -830,6 +830,16 @@ for prefix: …` for prefix deps); different prefixes run in parallel.
   code natively and `128 + signal` through `flatpak-spawn`. A check whose
   tool exited by itself is not swept, so a lingering wineserver can still
   save the registry.
+- **Installer priority (YAN-3237).** The install-game child starts at
+  niceness 10 (`process::priority::run_in_background`), and every process it
+  starts (Proton, wineserver, the prefix's services) inherits it. When the
+  installer exits, its prefix winds down just as the UI opens the install
+  review; at the normal priority the scheduler shared the UI thread's core
+  with those processes and the review's opening frames went over 16 ms on
+  E1. At niceness 10 they yield to the UI on a shared core and run at full
+  speed otherwise. Under Flatpak only the `flatpak-spawn` proxy is lowered:
+  the host side does not inherit it (YAN-3281). Update, run-executable and
+  prefix-dependency children keep the normal priority.
 - **Cancel ownership.** `cancel_update`, `cancel_run_executable` and
   `stop_run_executable` keep their no-argument IPC. A runtime-only owner slot
   (`JobOwner` from the injected webview label) is claimed at the start of

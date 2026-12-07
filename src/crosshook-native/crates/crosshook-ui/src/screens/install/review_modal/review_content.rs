@@ -1,5 +1,6 @@
 //! The install review modal's rendering (Classic `ProfileReviewModal`).
 
+use super::candidates::candidate_list;
 use super::*;
 use crosshook_widgets::a11y::Region;
 
@@ -13,6 +14,7 @@ pub(super) fn review_content(
     env_table: &Entity<crosshook_widgets::form::KeyValueTableState>,
     name_input: &Entity<TextInputState>,
     executable_input: &Entity<TextInputState>,
+    candidate_rows: &VirtualListState,
     weak: &WeakEntity<InstallScreen>,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
@@ -27,7 +29,7 @@ pub(super) fn review_content(
             name_error: session.name_error(),
             executable: session.draft.executable_path().to_owned(),
             working_directory: session.draft.working_directory().to_owned(),
-            candidates: session.draft.candidates().to_vec(),
+            candidates: Rc::new(session.draft.candidates().to_vec()),
             selected: session.draft.selected_candidate().map(|c| c.index),
             save_error: session.save_error.clone(),
             can_save: session.can_save(),
@@ -43,9 +45,11 @@ pub(super) fn review_content(
             .as_ref()
             .map(|session| session.draft.executable_path().to_owned())
             .unwrap_or_default();
-        let profile = review_editor::sections(&view, &executable, mcx, focus, window, cx);
-        // Classic's review also edits the custom environment variables.
-        let env = weak.upgrade().map(|screen| {
+        let (profile, pending) =
+            review_editor::sections(state, &view, &executable, mcx, focus, window, cx);
+        // Classic's review also edits the custom environment variables; they
+        // follow the editor's last section.
+        let env = (!pending).then(|| weak.upgrade()).flatten().map(|screen| {
             focus.with_modal_scope(
                 crosshook_widgets::focus::ModalZone::Overlay,
                 mcx.layer,
@@ -86,6 +90,7 @@ pub(super) fn review_content(
         state,
         name_input,
         executable_input,
+        candidate_rows,
         weak,
     )
 }
@@ -94,13 +99,13 @@ pub(super) fn review_content(
 pub(in crate::screens::install) const REVIEW_ENV_ID: &str = "install.review.env";
 
 /// What one frame of the modal shows, read from the session in one borrow.
-struct Shown {
+pub(super) struct Shown {
     name: String,
     name_error: Option<String>,
     executable: String,
     working_directory: String,
-    candidates: Vec<crosshook_view_model::install::InstallCandidate>,
-    selected: Option<usize>,
+    pub(super) candidates: Rc<Vec<crosshook_view_model::install::InstallCandidate>>,
+    pub(super) selected: Option<usize>,
     save_error: Option<String>,
     can_save: bool,
     saving: bool,
@@ -120,6 +125,7 @@ fn build_body(
     state: &Rc<RefCell<Option<ReviewSession>>>,
     name_input: &Entity<TextInputState>,
     executable_input: &Entity<TextInputState>,
+    candidate_rows: &VirtualListState,
     weak: &WeakEntity<InstallScreen>,
 ) -> AnyElement {
     let name_id = mcx.focus_id(NAME_FIELD).as_str().to_owned();
@@ -196,50 +202,19 @@ fn build_body(
         })
         .child(executable_field)
         .into_any_element();
-    let mut candidate_rows: Vec<AnyElement> = Vec::new();
-    for candidate in &shown.candidates {
-        let index = candidate.index;
-        let is_selected = shown.selected == Some(index);
-        let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
-            .apply(div().id("button-face"), !shown.saving)
-            .flex()
-            .flex_col()
-            .items_start()
-            .text_left()
-            .when(is_selected, |face| {
-                face.border_color(theme.color(ColorToken::Accent))
-            })
-            .child(candidate_label(candidate))
-            .child(
-                styles::text(theme, TextRole::Mono)
-                    .apply(div())
-                    .child(one_line(&candidate.path, 200)),
-            );
-        let candidate_state = state.clone();
-        let candidate_screen = weak.clone();
-        let row = mcx
-            .focusable(
-                &format!("candidate.{index}"),
-                A11y::new(Role::Button, candidate_label(candidate))
-                    .description(one_line(&candidate.path, 200)),
-                face,
-            )
-            .disabled(shown.saving)
-            .on_activate(move |_, cx| {
-                if let Some(session) = candidate_state.borrow_mut().as_mut() {
-                    session.edit_draft(|draft| {
-                        draft.select_candidate(index);
-                    });
-                }
-                candidate_screen
-                    .update(cx, |screen, cx| {
-                        screen.send_install(InstallIntent::SelectCandidate { index }, cx);
-                    })
-                    .ok();
-            })
-            .build(focus, window, cx);
-        candidate_rows.push(row);
-    }
+    let candidates = (!shown.candidates.is_empty()).then(|| {
+        candidate_list(
+            mcx,
+            focus,
+            window,
+            cx,
+            theme,
+            shown,
+            state,
+            candidate_rows,
+            weak,
+        )
+    });
     let description = if shown.executable.trim().is_empty() {
         "The review draft is still incomplete. Select the final executable before saving, and the \
          draft will stay open until you finish."
@@ -323,14 +298,17 @@ fn build_body(
         row(theme, "Working directory", &shown.working_directory),
         row(theme, "Installer log", &shown.log_path),
     ];
-    if !candidate_rows.is_empty() {
+    if let Some(candidates) = candidates {
         body.push(
             styles::text(theme, TextRole::Caption)
                 .apply(div())
-                .child("Discovered executables (the first one is recommended)")
+                .child(format!(
+                    "Discovered executables ({}; the first one is recommended)",
+                    shown.candidates.len()
+                ))
                 .into_any_element(),
         );
-        body.append(&mut candidate_rows);
+        body.push(candidates);
     }
     // The rest of the profile (Classic `ProfileFormSections`).
     body.extend(sections);

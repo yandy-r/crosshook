@@ -1,0 +1,11 @@
+run,binary,frames,frame_p50_ms,frame_p95_ms,frame_max_ms,frames_over_16ms,open_frames,open_max_ms,open_over_16ms,stalls_over_16ms
+before-r1,crosshook-ui-main,138,5.243,8.413,21.039,4,60,21.039,4,0
+before-r2,crosshook-ui-main,142,4.443,8.067,13.944,0,64,13.944,0,0
+before-r3,crosshook-ui-main,142,5.055,8.436,14.881,0,64,14.881,0,0
+before-r4,crosshook-ui-main,140,4.6,7.812,17.154,1,63,17.154,1,0
+before-r5,crosshook-ui-main,142,5.296,8.263,12.918,0,63,12.918,0,0
+after-r1,crosshook-ui-fix,144,5.014,7.025,7.635,0,68,7.512,0,0
+after-r2,crosshook-ui-fix,145,4.856,7.513,8.695,0,67,8.695,0,0
+after-r3,crosshook-ui-fix,147,5.013,7.375,9.027,0,69,9.027,0,0
+after-r4,crosshook-ui-fix,147,4.832,7.505,7.84,0,68,7.84,0,0
+after-r5,crosshook-ui-fix,144,4.77,7.316,9.022,0,66,9.022,0,0

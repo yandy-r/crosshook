@@ -18,6 +18,7 @@ use crate::jobs::{
 };
 use crate::services::process::child::{run_child, ChildError, ChildOutput, LogFile};
 use crate::services::process::owner::OwnerSlot;
+use crate::services::process::priority::run_in_background;
 use crate::services::process::run::start_run;
 use crate::services::process::sweep::{child_was_stopped, sweep_after_cancel};
 use crate::services::process::{
@@ -184,7 +185,7 @@ async fn run_installer(
 ) -> Outcome {
     let InstallJob {
         request,
-        command,
+        mut command,
         prefix_path,
         log,
         slot,
@@ -204,6 +205,8 @@ async fn run_installer(
     }
     let log_path = log.path.clone();
     let sink_ctx = ctx.clone();
+    // The installer's prefix must not compete with the UI's frames (YAN-3237).
+    run_in_background(&mut command);
     let exit = run_child(
         &ctx,
         command,
