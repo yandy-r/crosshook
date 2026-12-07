@@ -2,17 +2,20 @@
 
 use std::collections::HashMap;
 
+use crosshook_core::export::launcher::{
+    build_profile_request, derive_launcher_name, export_method,
+};
 use crosshook_core::export::{
     check_launcher_exists_for_request, check_launcher_for_profile, export_launchers,
     list_launchers, validate, LauncherInfo, SteamExternalLauncherExportRequest,
     SteamExternalLauncherExportResult,
 };
-use crosshook_core::profile::{resolve_launch_method, GameProfile, ProfileStore};
+use crosshook_core::profile::{GameProfile, ProfileStore};
 use crosshook_core::settings::{SettingsStore, UmuPreference};
 
 use super::export::{export_error, validation_error};
 use super::settings::{umu_preference_for_write, umu_preference_or_auto};
-use super::{derive_launcher_name, LauncherExportService};
+use super::LauncherExportService;
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
 
@@ -79,7 +82,7 @@ impl LauncherExportService {
             let profile = profiles.load(&profile_name)?;
             let request = build_export_request_for_profile(
                 &profile,
-                Some(&profile_name),
+                &profile_name,
                 &target_home_path,
                 &steam_client_install_path,
                 global_umu_preference,
@@ -108,53 +111,26 @@ impl LauncherExportService {
 
 fn build_export_request_for_profile(
     profile: &GameProfile,
-    profile_name: Option<&str>,
+    profile_name: &str,
     target_home_path: &str,
     steam_client_install_path: &str,
     global_umu_preference: UmuPreference,
 ) -> Result<SteamExternalLauncherExportRequest, AppError> {
-    let method = resolve_launch_method(profile).to_string();
-    if method == "native" {
-        return Err(AppError::new(
+    let method = export_method(profile).ok_or_else(|| {
+        AppError::new(
             AppErrorKind::Validation { field: "method" },
             "Profile launch method does not support launcher export",
-        ));
-    }
-
-    let (prefix_path, proton_path) = if method == "steam_applaunch" {
-        (
-            profile.steam.compatdata_path.clone(),
-            profile.steam.proton_path.clone(),
         )
-    } else {
-        (
-            profile.runtime.prefix_path.clone(),
-            profile.runtime.proton_path.clone(),
-        )
-    };
-
-    Ok(SteamExternalLauncherExportRequest {
+    })?;
+    Ok(build_profile_request(
+        profile,
+        profile_name,
         method,
-        launcher_name: derive_launcher_name(profile),
-        trainer_path: profile.trainer.path.clone(),
-        trainer_loading_mode: profile.trainer.loading_mode,
-        launcher_icon_path: profile.steam.launcher.icon_path.clone(),
-        prefix_path,
-        proton_path,
-        steam_app_id: profile.steam.app_id.clone(),
-        steam_client_install_path: steam_client_install_path.to_string(),
-        target_home_path: target_home_path.to_string(),
-        profile_name: profile_name.map(std::string::ToString::to_string),
-        runtime_steam_app_id: profile.runtime.steam_app_id.clone(),
-        umu_game_id: profile.runtime.umu_game_id.clone(),
-        umu_preference: profile
-            .runtime
-            .umu_preference
-            .unwrap_or(global_umu_preference),
-        network_isolation: profile.launch.network_isolation,
-        gamescope: profile.launch.resolved_trainer_gamescope(),
-        custom_env_vars: profile.launch.custom_env_vars.clone(),
-    })
+        &derive_launcher_name(profile),
+        steam_client_install_path,
+        target_home_path,
+        global_umu_preference,
+    ))
 }
 
 fn apply_stale_flags(launchers: &mut [LauncherInfo], stale_by_slug: &HashMap<String, bool>) {
@@ -191,10 +167,6 @@ fn stale_flags_by_profile_slug(
                 continue;
             }
         };
-
-        if resolve_launch_method(&profile) == "native" {
-            continue;
-        }
 
         let launcher_info = match check_launcher_for_profile(
             &profile,
@@ -244,7 +216,7 @@ fn find_profile_name_for_launcher_slug(
 
         let Ok(request) = build_export_request_for_profile(
             &profile,
-            Some(&profile_name),
+            &profile_name,
             target_home_path,
             steam_client_install_path,
             global_umu_preference,

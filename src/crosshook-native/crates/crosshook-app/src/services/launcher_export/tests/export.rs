@@ -215,6 +215,55 @@ async fn launcher_named_after_the_game_can_be_detected_as_stale_and_reexported()
 }
 
 #[tokio::test]
+async fn launcher_reexport_by_slug_matches_panel_for_padded_profile_fields() {
+    let harness = Harness::new(Metadata::Enabled);
+    for method in ["steam_applaunch", "proton_run"] {
+        let mut profile = harness.save_profile(method, method);
+        profile.launch.method = method.to_owned();
+        profile.trainer.path = format!(" {} ", profile.trainer.path);
+        profile.steam.compatdata_path = " /fake/steam-prefix ".to_owned();
+        profile.steam.proton_path = " /fake/steam-proton/proton ".to_owned();
+        profile.runtime.prefix_path = " /fake/runtime-prefix ".to_owned();
+        profile.runtime.proton_path = " /fake/runtime-proton/proton ".to_owned();
+        harness.profiles.save(method, &profile).unwrap();
+
+        let panel = harness
+            .service
+            .profile_launcher_for_export(method.into(), None, String::new(), harness.home_str())
+            .await
+            .unwrap()
+            .unwrap();
+        let exported = harness.service.export(panel.request).await.unwrap();
+        let script = fs::read(&exported.script_path).unwrap();
+        let desktop_entry = fs::read(&exported.desktop_entry_path).unwrap();
+        let listed = harness
+            .service
+            .list(harness.home_str(), String::new())
+            .await
+            .into_iter()
+            .find(|launcher| launcher.launcher_slug == exported.launcher_slug)
+            .unwrap();
+
+        let reexported = harness
+            .service
+            .reexport_by_slug(exported.launcher_slug, harness.home_str(), String::new())
+            .await
+            .unwrap();
+        assert_eq!(reexported.script_path, exported.script_path);
+        assert_eq!(reexported.desktop_entry_path, exported.desktop_entry_path);
+        assert!(
+            fs::read(&reexported.script_path).unwrap() == script,
+            "{method}: re-export changed the script bytes"
+        );
+        assert_eq!(
+            fs::read(&reexported.desktop_entry_path).unwrap(),
+            desktop_entry
+        );
+        assert!(!listed.is_stale, "{method}: panel export was marked stale");
+    }
+}
+
+#[tokio::test]
 async fn delete_removes_watermarked_files_and_tombstones_metadata() {
     let harness = Harness::new(Metadata::Enabled);
     let request = harness.request("Delete Me");

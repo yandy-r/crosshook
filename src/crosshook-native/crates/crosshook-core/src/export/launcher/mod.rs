@@ -2,6 +2,7 @@ mod content;
 mod names;
 mod paths;
 mod preview;
+mod profile;
 mod service;
 mod types;
 
@@ -11,6 +12,7 @@ pub use preview::{
     preview_desktop_entry_content, preview_trainer_script, preview_trainer_script_content,
     TrainerScriptPreview,
 };
+pub use profile::{build_profile_request, export_method};
 pub use service::export_launchers;
 pub use types::{
     validate, SteamExternalLauncherExportError, SteamExternalLauncherExportRequest,
