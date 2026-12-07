@@ -25,6 +25,8 @@ pub struct SecretInputState {
     revealed: bool,
     /// The placeholder last given to the input.
     placeholder: Option<SharedString>,
+    /// This frame's accessible description, spoken when the input takes focus.
+    description: Option<SharedString>,
     on_change: Option<ChangeFn>,
     /// Whether the input or the toggle had focus in the last frame.
     focused: bool,
@@ -41,6 +43,7 @@ impl SecretInputState {
             input,
             revealed: false,
             placeholder: None,
+            description: None,
             on_change: None,
             focused: false,
             known: Secret::default(),
@@ -113,8 +116,13 @@ impl SecretInputState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, InputEvent::Change) {
-            return;
+        match event {
+            InputEvent::Change => {}
+            InputEvent::Focus => {
+                crate::a11y::description::announce_focused(self.description.as_ref(), cx);
+                return;
+            }
+            _ => return,
         }
         let value = Secret::new(input.read(cx).value().to_string());
         self.known = value.clone();
@@ -149,6 +157,7 @@ pub struct SecretInput {
     value: Secret,
     label: SharedString,
     placeholder: Option<SharedString>,
+    description: Option<SharedString>,
     zone: Zone,
     disabled: bool,
     invalid: bool,
@@ -168,6 +177,7 @@ impl SecretInput {
             value: value.clone(),
             label: "API key".into(),
             placeholder: None,
+            description: None,
             zone: Zone::Content,
             disabled: false,
             invalid: false,
@@ -184,6 +194,13 @@ impl SecretInput {
     /// Text shown while the input is empty.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// An accessible description (Classic's `aria-describedby`), spoken politely when the
+    /// field takes focus (see [`crate::a11y`]'s field descriptions). Fixed text, never the value.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -219,6 +236,7 @@ impl SecretInput {
         let toggle_id = FocusId::from(format!("{}.reveal", self.id));
         let toggle_focused = layer.handle(&toggle_id, cx).is_focused(window);
         self.state.update(cx, |state, cx| {
+            state.description = self.description.clone();
             state.sync(
                 &self.value,
                 self.placeholder.as_ref(),

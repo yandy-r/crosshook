@@ -38,6 +38,8 @@ pub struct KeyValueTableState {
     rows: Vec<KeyValueRow>,
     /// The placeholders the inputs show (name, value).
     placeholders: [SharedString; 2],
+    /// This frame's accessible description of every cell, spoken when one takes focus.
+    pub(super) description: Option<SharedString>,
     on_change: Option<ChangeFn>,
     on_blur: Option<BlurFn>,
     pending_focus: Option<PendingFocus>,
@@ -49,6 +51,7 @@ impl KeyValueTableState {
             inputs: Vec::new(),
             rows: Vec::new(),
             placeholders: Default::default(),
+            description: None,
             on_change: None,
             on_blur: None,
             pending_focus: None,
@@ -174,6 +177,10 @@ impl KeyValueTableState {
             InputEvent::Change => {}
             InputEvent::Blur => {
                 self.blurred(input, window, cx);
+                return;
+            }
+            InputEvent::Focus => {
+                crate::a11y::description::announce_focused(self.description.as_ref(), cx);
                 return;
             }
             _ => return,

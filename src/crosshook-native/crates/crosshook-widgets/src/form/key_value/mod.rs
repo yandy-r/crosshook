@@ -71,6 +71,8 @@ pub struct KeyValueTable {
     value_label: Option<SharedString>,
     /// Fixed accessible name of every remove button, when the screen sets one.
     remove_label: Option<SharedString>,
+    /// Accessible description of every name and value input, when the screen sets one.
+    description: Option<SharedString>,
     zone: Zone,
     disabled: bool,
     /// The screen's own validation, one entry per row in order (rows past the end are valid).
@@ -97,12 +99,21 @@ impl KeyValueTable {
             key_label: None,
             value_label: None,
             remove_label: None,
+            description: None,
             zone: Zone::Content,
             disabled: false,
             cell_errors: None,
             on_change: None,
             on_blur: None,
         }
+    }
+
+    /// An accessible description of every name and value input (Classic's `aria-describedby`
+    /// pointing at the table's help), spoken politely when one takes focus (see
+    /// [`crate::a11y`]'s field descriptions). Fixed text, never a cell's value.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
     }
 
     /// The table's accessible name.
@@ -211,6 +222,7 @@ impl KeyValueTable {
         let on_blur = self.on_blur.clone();
         let placeholders = [self.key_placeholder.clone(), self.value_placeholder.clone()];
         self.state.update(cx, |state, cx| {
+            state.description = self.description.clone();
             state.sync(&self.rows, placeholders, on_change, on_blur, window, cx);
         });
         let rows: Vec<AnyElement> = self

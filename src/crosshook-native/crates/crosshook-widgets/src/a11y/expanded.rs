@@ -22,10 +22,16 @@ struct ExpandedAnnouncer(Announcer);
 
 impl Global for ExpandedAnnouncer {}
 
-/// Makes toggles of expandable controls speak through `announcer` (the main
-/// window's).
+/// Makes toggles of expandable controls, and the descriptions of text fields
+/// that take focus ([`super::description`]), speak through `announcer` (the
+/// main window's).
 pub fn install_expanded_announcer(announcer: &Announcer, cx: &mut App) {
     cx.set_global(ExpandedAnnouncer(announcer.clone()));
+}
+
+/// The installed announcer, if any.
+pub(crate) fn installed(cx: &App) -> Option<Announcer> {
+    cx.try_global::<ExpandedAnnouncer>().map(|g| g.0.clone())
 }
 
 /// What a toggle of `label` to `expanded` says.
@@ -37,7 +43,7 @@ pub(crate) fn message(label: &str, expanded: bool) -> String {
 /// Speaks that `label` is now `expanded` (or collapsed), if an announcer is
 /// installed.
 pub(crate) fn announce_toggle(label: &str, expanded: bool, cx: &mut App) {
-    let Some(announcer) = cx.try_global::<ExpandedAnnouncer>().map(|g| g.0.clone()) else {
+    let Some(announcer) = installed(cx) else {
         return;
     };
     announcer.polite(&message(label, expanded), cx);

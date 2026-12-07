@@ -50,7 +50,7 @@ use crate::screens::profiles::section_autosave::{
 mod conflict;
 mod edits;
 mod host;
-mod view;
+pub(crate) mod view;
 
 use crate::screens::env_rows::diff_intents;
 

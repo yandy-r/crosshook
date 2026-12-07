@@ -126,6 +126,8 @@ pub(crate) fn build(
                 .key_label("Key")
                 .value_label("Value")
                 .remove_label("Remove this environment variable row")
+                // Classic points each input at the help through `aria-describedby`.
+                .description(HELP)
                 .cell_errors(errors)
                 .on_change(on_change)
                 .on_blur(on_blur)
