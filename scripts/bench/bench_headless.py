@@ -32,12 +32,13 @@ RENDERERS = ("auto", "vulkan", "gl", "lavapipe", "llvmpipe-gl")
 # The app's renderer flag; `configure` sets it from --renderer before any launch.
 APP_ARGS = ["--renderer", "lavapipe"]
 TARGET = ROOT / "src/crosshook-native/target/release"
-# idle_pss_mb: the hosted baseline (243.05 MB) plus the gate's original ~11 % headroom
-# (240 / 215.83); raised from 240 when the Library grid began drawing cover art (YAN-3116).
+# idle_pss_mb: the hosted baseline (229.05 MB) plus the gate's original ~11 % headroom
+# (240 / 215.83); raised from 240 to 270 when the Library grid began drawing cover art (YAN-3116),
+# lowered to 254 when cover textures were packed for gpui's atlas (YAN-3131).
 # console_*: the production console fed 5,000 lines/s for 10 s (YAN-2718). The frame cap is the
 # software-rendered G8 cap; the ring must keep at most 10,000 lines and 15 MB per session.
 BUDGETS = {
-    "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 270,
+    "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 254,
     "idle_cpu_percent": 0.4, "idle_wakeups_per_s": 4.0,
     "replay_frame_ms": 50, "replay_growth_mb": 30,
     "console_frame_ms": 50, "console_retained_mb": 15, "console_retained_lines": 10_000,
