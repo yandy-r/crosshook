@@ -1,6 +1,7 @@
 //! Steam discovery and auto-populate foundations.
 
 pub mod app_id;
+pub mod app_manifest;
 pub mod auto_populate;
 mod client_path;
 pub mod diagnostics;
@@ -14,6 +15,7 @@ pub mod proton;
 pub mod vdf;
 
 pub use app_id::{validate_steam_app_id, SteamAppIdValidationError, MAX_STEAM_APP_ID_DIGITS};
+pub use app_manifest::{app_manifest_candidates, app_manifest_path, installed_app_manifests};
 pub use auto_populate::attempt_auto_populate;
 pub use client_path::{
     is_steam_compatdata_prefix, resolve_steam_client_install_path,

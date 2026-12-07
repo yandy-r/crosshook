@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crosshook_core::metadata::{
     compute_correlation_status, hash_trainer_file, VersionCorrelationStatus, VersionSnapshotRow,
 };
+use crosshook_core::steam::installed_app_manifests;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
 
@@ -49,15 +50,8 @@ pub(super) fn locate_manifest_for_app(app_id: &str, compatdata_path: &str) -> Op
         tracing::debug!(entry, "version manifest discovery diagnostic");
     }
 
-    for library in &libraries {
-        let candidate = library
-            .steamapps_path
-            .join(format!("appmanifest_{app_id}.acf"));
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    let first = installed_app_manifests(&libraries, app_id).next();
+    first
 }
 
 impl VersionService {

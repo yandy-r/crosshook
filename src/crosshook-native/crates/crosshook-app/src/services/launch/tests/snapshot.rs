@@ -279,3 +279,100 @@ async fn no_profile_name_is_noop() {
         .unwrap()
         .is_empty());
 }
+
+/// Profile-first, client-second libraries for the same app (as in
+/// `update_in_the_profile_library_skips_snapshot_but_still_tags_known_good`),
+/// with raw manifest bodies so lookup fall-through can be pinned (YAN-1680).
+fn ctx_with_profile_and_client_manifests(
+    harness: &Harness,
+    profile_manifest: &str,
+    client_state_flags: u32,
+) -> SessionContext {
+    let steam_root = harness.root.path().join("steam");
+    write_manifest(&steam_root, "12345", client_state_flags);
+    fs::create_dir_all(steam_root.join("config")).unwrap();
+    let library = harness.root.path().join("library");
+    fs::create_dir_all(library.join("steamapps")).unwrap();
+    fs::write(
+        library.join("steamapps/appmanifest_12345.acf"),
+        profile_manifest,
+    )
+    .unwrap();
+
+    let mut ctx = make_ctx(
+        harness,
+        Some(PROFILE.to_string()),
+        " 12345 ".to_string(),
+        steam_root.to_string_lossy().into_owned(),
+        None,
+    );
+    ctx.steam_compatdata_path = library
+        .join("steamapps/compatdata/12345")
+        .to_string_lossy()
+        .into_owned();
+    ctx
+}
+
+#[tokio::test]
+async fn malformed_profile_manifest_falls_through_to_the_client_library() {
+    let harness = Harness::new(Metadata::Enabled);
+    let profile_id = seed_profile(&harness.metadata, PROFILE);
+    let ctx = ctx_with_profile_and_client_manifests(
+        &harness,
+        "\"AppState\"\n{\n  \"appid\" \"12345\"\n  \"buildid\" \"abc\"\n}\n",
+        6,
+    );
+    record_success_effects(&ctx).await;
+
+    assert!(
+        harness
+            .metadata
+            .lookup_latest_version_snapshot(&profile_id)
+            .unwrap()
+            .is_none(),
+        "the client library's in-progress update is used, so the snapshot is skipped"
+    );
+}
+
+#[tokio::test]
+async fn parseable_profile_manifest_wins_over_the_client_library() {
+    let harness = Harness::new(Metadata::Enabled);
+    let profile_id = seed_profile(&harness.metadata, PROFILE);
+    let ctx = ctx_with_profile_and_client_manifests(
+        &harness,
+        "\"AppState\"\n{\n  \"appid\" \"12345\"\n  \"buildid\" \"777\"\n  \"StateFlags\" \"4\"\n}\n",
+        6,
+    );
+    record_success_effects(&ctx).await;
+
+    let snapshot = harness
+        .metadata
+        .lookup_latest_version_snapshot(&profile_id)
+        .unwrap()
+        .expect("the profile library's ready manifest records a snapshot");
+    assert_eq!(snapshot.steam_build_id.as_deref(), Some("777"));
+    assert_eq!(snapshot.steam_app_id, "12345");
+}
+
+#[tokio::test]
+async fn directory_named_like_the_profile_manifest_is_skipped() {
+    let harness = Harness::new(Metadata::Enabled);
+    let profile_id = seed_profile(&harness.metadata, PROFILE);
+    let ctx = ctx_with_profile_and_client_manifests(&harness, "", 6);
+    let profile_manifest = harness
+        .root
+        .path()
+        .join("library/steamapps/appmanifest_12345.acf");
+    fs::remove_file(&profile_manifest).unwrap();
+    fs::create_dir_all(&profile_manifest).unwrap();
+    record_success_effects(&ctx).await;
+
+    assert!(
+        harness
+            .metadata
+            .lookup_latest_version_snapshot(&profile_id)
+            .unwrap()
+            .is_none(),
+        "the client library's in-progress update is used, so the snapshot is skipped"
+    );
+}

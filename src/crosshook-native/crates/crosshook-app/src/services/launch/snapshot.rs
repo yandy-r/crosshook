@@ -15,6 +15,7 @@ use std::path::Path;
 use crosshook_core::metadata::{
     compute_correlation_status, hash_trainer_file, MetadataStore, VersionCorrelationStatus,
 };
+use crosshook_core::steam::installed_app_manifests;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
 
@@ -81,16 +82,9 @@ fn record_version_snapshot(
         let mut diag = Vec::new();
         let roots = steam_roots_for_profile(steam_compatdata_path, steam_client_path, &mut diag);
         let libraries = discover_steam_libraries(&roots, &mut diag);
-        libraries.iter().find_map(|lib| {
-            let path = lib
-                .steamapps_path
-                .join(format!("appmanifest_{}.acf", steam_app_id.trim()));
-            if path.is_file() {
-                parse_manifest_full(&path).ok()
-            } else {
-                None
-            }
-        })
+        let parsed = installed_app_manifests(&libraries, steam_app_id.trim())
+            .find_map(|path| parse_manifest_full(&path).ok());
+        parsed
     } else {
         None
     };
