@@ -110,6 +110,9 @@ impl RegistryVdfSource {
         for event in events {
             if event.mask.contains(AddWatchFlags::IN_IGNORED) {
                 self.watches.remove(&event.wd);
+            } else if event.mask.contains(AddWatchFlags::IN_Q_OVERFLOW) {
+                // Events were dropped: one of them may have been ours.
+                relevant = true;
             } else if event
                 .name
                 .as_deref()

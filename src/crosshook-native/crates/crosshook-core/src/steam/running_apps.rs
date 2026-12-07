@@ -108,16 +108,19 @@ pub fn read_running_app_ids(dir: &PinnedRoot) -> Result<BTreeSet<String>, Runnin
 /// The App IDs `content` (a `registry.vdf`) marks as running: every
 /// `apps/<id>` with `Running` set to `1`, plus a non-zero `RunningAppID`.
 /// Keys match case-insensitively; ids that are not 1 to
-/// [`MAX_STEAM_APP_ID_DIGITS`] ASCII digits (or are `0`) are skipped. A file
-/// without the Steam key yields an empty set.
+/// [`MAX_STEAM_APP_ID_DIGITS`] ASCII digits (or are `0`) are skipped.
 ///
 /// # Errors
-/// [`RunningAppsError::Malformed`] when `content` is not valid VDF.
+/// [`RunningAppsError::Malformed`] when `content` is not valid VDF or lacks
+/// the `Registry/HKCU/Software/Valve/Steam` key (an empty or partly written
+/// file).
 pub fn parse_running_app_ids(content: &str) -> Result<BTreeSet<String>, RunningAppsError> {
     let root = parse_vdf(content).map_err(|_| RunningAppsError::Malformed)?;
     let mut running = BTreeSet::new();
+    // Steam always writes this key; without it the file is empty or was
+    // read mid-rewrite, which must not read as "nothing runs".
     let Some(steam) = steam_key(&root) else {
-        return Ok(running);
+        return Err(RunningAppsError::Malformed);
     };
     if let Some(id) = steam.get_child("RunningAppID").and_then(node_app_id) {
         running.insert(id);

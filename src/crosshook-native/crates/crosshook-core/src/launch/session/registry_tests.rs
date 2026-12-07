@@ -366,3 +366,25 @@ fn register_and_link_to_parent_of_kind_rejects_illegal_pairings() {
         "trainer → trainer pairing must not be linked"
     );
 }
+
+#[test]
+fn register_if_no_session_of_kind_skips_a_profile_that_has_one() {
+    let registry = LaunchSessionRegistry::new();
+    let (first, _rx) = registry
+        .register_if_no_session_of_kind(SessionKind::Game, "p")
+        .expect("first game registers");
+    assert!(registry
+        .register_if_no_session_of_kind(SessionKind::Game, "p")
+        .is_none());
+    // Another kind or another profile still registers.
+    assert!(registry
+        .register_if_no_session_of_kind(SessionKind::Trainer, "p")
+        .is_some());
+    assert!(registry
+        .register_if_no_session_of_kind(SessionKind::Game, "q")
+        .is_some());
+    registry.deregister(first);
+    assert!(registry
+        .register_if_no_session_of_kind(SessionKind::Game, "p")
+        .is_some());
+}

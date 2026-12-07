@@ -19,7 +19,8 @@
 //! Scope and limits: games started from the Steam client (native or Flatpak
 //! Steam) whose App ID a profile uses (`steam.app_id`, else
 //! `runtime.steam_app_id`; several profiles: the alphabetically first). The
-//! profile mapping is read when a new App ID appears. Without a Steam
+//! profile mapping is read on a Steam write only while a running App ID is
+//! not tracked yet. Without a Steam
 //! directory or inotify the watch is off and CrossHook behaves as before.
 //! The state is runtime-only. Nothing is signalled or killed.
 //!
@@ -52,7 +53,6 @@ impl LaunchService {
         let mut sessions = ExternalSessions::new(self.registry.clone());
         let mut cancels: JoinSet<SessionId> = JoinSet::new();
         let reader = source.reader();
-        let mut last: Option<BTreeSet<String>> = None;
         loop {
             tokio::select! {
                 biased;
@@ -70,9 +70,6 @@ impl LaunchService {
                     let Ok(Some(running)) = run_blocking(move || Ok(read())).await else {
                         continue;
                     };
-                    if last.as_ref() == Some(&running) {
-                        continue;
-                    }
                     let profiles = self.profiles_for(&sessions, &running).await;
                     for (session_id, mut cancel) in sessions.apply(&running, &profiles) {
                         cancels.spawn(async move {
@@ -81,7 +78,6 @@ impl LaunchService {
                             session_id
                         });
                     }
-                    last = Some(running);
                 }
             }
         }

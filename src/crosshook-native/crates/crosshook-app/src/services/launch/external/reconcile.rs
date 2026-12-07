@@ -3,7 +3,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use crosshook_core::launch::{LaunchSessionRegistry, SessionId, SessionKind, TeardownReason};
+use crosshook_core::launch::{
+    session_profile_key_for_name, LaunchSessionRegistry, SessionId, SessionKind, TeardownReason,
+};
 use tokio::sync::broadcast;
 
 use super::super::finalizer::cascade_linked_children;
@@ -21,8 +23,9 @@ struct Tracked {
 ///   launched it, or another App ID of the watch covers it).
 /// - When Steam stops reporting it, the session is deregistered with no exit
 ///   status and its linked trainers get `LinkedSessionExit`.
-/// - A session cancelled through the registry (a user reset) is
-///   deregistered at once and its App ID is suppressed until Steam reports
+/// - A session cancelled through the registry (a user reset, which also
+///   signals the profile's trainers) is deregistered at once, without a
+///   cascade, and its App ID is suppressed until Steam reports
 ///   it stopped, so a game still running is not re-added right away.
 ///
 /// It never signals or kills anything.
@@ -42,7 +45,10 @@ impl ExternalSessions {
     }
 
     /// Running App IDs neither tracked nor suppressed: the ones a profile
-    /// lookup is needed for. Empty means no lookup.
+    /// lookup is needed for (they are re-checked on every read, so a game
+    /// whose CrossHook session ended, or whose profile appeared, while Steam
+    /// still runs it is picked up at Steam's next write). Empty means no
+    /// lookup.
     pub(super) fn untracked<'a>(&self, running: &'a BTreeSet<String>) -> Vec<&'a str> {
         running
             .iter()
@@ -77,14 +83,13 @@ impl ExternalSessions {
             let Some(profile) = profiles.get(app_id) else {
                 continue;
             };
-            if !self
+            let key = session_profile_key_for_name(Some(profile));
+            let Some((session_id, cancel)) = self
                 .registry
-                .sessions_for_profile(profile, Some(SessionKind::Game))
-                .is_empty()
-            {
+                .register_if_no_session_of_kind(SessionKind::Game, key)
+            else {
                 continue;
-            }
-            let (session_id, cancel) = self.registry.register(SessionKind::Game, profile.clone());
+            };
             tracing::info!(
                 %session_id,
                 "external game watch: Steam game started outside CrossHook"
@@ -111,7 +116,9 @@ impl ExternalSessions {
         };
         self.tracked.remove(&app_id);
         self.suppressed.insert(app_id);
-        self.end(session_id);
+        // The reset already signalled the profile's trainers directly; a
+        // cascade on top would signal them twice.
+        self.registry.deregister(session_id);
     }
 
     /// Ends every tracked session (the watch stopped).

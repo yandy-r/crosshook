@@ -328,3 +328,54 @@ async fn external_sessions_use_the_launch_session_changed_contract() {
     }
     assert!(payloads[1]["code"].is_null() && payloads[1]["signal"].is_null());
 }
+
+#[tokio::test]
+async fn game_still_running_after_crosshook_session_ends_is_picked_up() {
+    let harness = Harness::new(Metadata::Disabled);
+    save_profile(&harness, "elden", "1245620");
+    let (own, _cancel) = harness
+        .service
+        .registry()
+        .register(SessionKind::Game, "elden");
+    let mut steam = Steam::start(&harness);
+    steam.running(&["1245620"]).await;
+    harness.service.registry().deregister(own);
+    assert!(running_games(&harness).is_empty());
+
+    // Steam's next write, same running set: the game is tracked now.
+    steam.running(&["1245620"]).await;
+    assert_eq!(running_games(&harness), ["elden"]);
+    steam.close().await;
+}
+
+#[tokio::test]
+async fn reset_signals_a_linked_trainer_once() {
+    let harness = Harness::new(Metadata::Disabled);
+    save_profile(&harness, "elden", "1245620");
+    let mut rx = harness.events.subscribe();
+    let mut steam = Steam::start(&harness);
+    steam.running(&["1245620"]).await;
+    let (trainer, mut trainer_cancel, parent) = harness
+        .service
+        .registry()
+        .register_and_link_to_parent_of_kind(SessionKind::Trainer, "elden", SessionKind::Game);
+    assert!(parent.is_some());
+
+    assert_eq!(harness.service.reset_sessions("elden"), 2);
+    // Started (game), started (trainer), then the game's exit.
+    loop {
+        if let AppEvent::SessionExited { kind, .. } =
+            timeout(GUARD, rx.recv()).await.unwrap().unwrap()
+        {
+            assert_eq!(kind, SessionKind::Game);
+            break;
+        }
+    }
+    assert_eq!(
+        trainer_cancel.try_recv().unwrap(),
+        TeardownReason::UserRequest
+    );
+    assert!(trainer_cancel.try_recv().is_err(), "signalled once");
+    harness.service.registry().deregister(trainer);
+    steam.close().await;
+}

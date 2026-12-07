@@ -79,10 +79,13 @@ fn skips_invalid_app_ids() {
 }
 
 #[test]
-fn missing_steam_key_yields_empty_set() {
-    assert!(parse_running_app_ids(r#""Registry" { }"#)
-        .unwrap()
-        .is_empty());
+fn missing_steam_key_or_empty_file_is_malformed() {
+    for content in [r#""Registry" { }"#, "", "   "] {
+        assert!(matches!(
+            parse_running_app_ids(content),
+            Err(RunningAppsError::Malformed)
+        ));
+    }
 }
 
 #[test]

@@ -429,12 +429,16 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   `steam::read_running_app_ids` reads it beneath the handle (no symlinks,
   regular file, 8 MiB cap) and returns the App IDs with `apps/<id>/Running`
   `1` or a non-zero `RunningAppID`; an unreadable file leaves the state as
-  is. Each newly running App ID that a profile uses
-  (`profiles_by_steam_app_id`, read only when one appears) and whose profile
-  has no game session yet is registered as a game session for that profile;
-  when Steam clears it, the session is deregistered with no exit status and
-  its linked trainers get `LinkedSessionExit`. A reset ends an external
-  session at once (nothing is signalled) and suppresses its App ID until
+  is (as does a file without the Steam key, i.e. empty or mid-rewrite).
+  On each Steam write, every running App ID not yet tracked that a profile
+  uses (`profiles_by_steam_app_id`, read only while such an id runs) is
+  registered as a game session for that profile through
+  `register_if_no_session_of_kind` (one lock: skipped when the profile
+  already has a game session, e.g. CrossHook launched it); when Steam clears
+  it, the session is deregistered with no exit status and its linked
+  trainers get `LinkedSessionExit`. A reset ends an external session at once
+  (nothing is signalled; the reset itself signals the profile's trainers
+  once) and suppresses its App ID until
   Steam reports it stopped. No Steam directory: the watch logs once and stays
   off. Runtime-only; no settings, no metadata.
 - **Steam game watch.** A `steam_applaunch` game's child is the Steam helper,
