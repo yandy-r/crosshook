@@ -72,13 +72,11 @@ pub fn build_helper_command(
     merge_steam_helper_env_into(&mut env, request);
     merge_optimization_and_custom_into_map(&mut env, &directives.env, &BTreeMap::new());
     let trainer_gamescope = request.resolved_trainer_gamescope();
-    let trainer_gamescope_active =
-        trainer_gamescope.enabled && !should_skip_gamescope(&trainer_gamescope);
     let trainer_wrappers_had_mangohud = directives.wrappers.iter().any(|w| w.trim() == "mangohud");
     merge_mangohud_config_env_into_map(
         &mut env,
         request,
-        trainer_gamescope_active,
+        steam_helper_mangohud_read_cfg_gamescope(request),
         trainer_wrappers_had_mangohud,
     );
     let builtin_trainer_env_keys = collect_trainer_builtin_env_keys(&env, &request.custom_env_vars);
@@ -150,6 +148,21 @@ pub fn build_helper_command(
         &trainer_gamescope,
     ));
     Ok(command)
+}
+
+/// Whether the Steam helper's MangoHud config env treats gamescope as active,
+/// so `MANGOHUD_CONFIG=read_cfg` is set (with a `mangohud` wrapper).
+///
+/// Only the helper's own trainer leg runs under that env: Steam starts the
+/// game from its launch options, so a game-only run never sets it (YAN-3025).
+/// When the helper also starts the trainer, the trainer gamescope decides.
+/// The launch preview uses the same gate for `steam_applaunch`.
+pub(crate) fn steam_helper_mangohud_read_cfg_gamescope(request: &LaunchRequest) -> bool {
+    if request.launch_game_only {
+        return false;
+    }
+    let trainer_gamescope = request.resolved_trainer_gamescope();
+    trainer_gamescope.enabled && !should_skip_gamescope(&trainer_gamescope)
 }
 
 fn merge_steam_helper_env_into(map: &mut BTreeMap<String, String>, request: &LaunchRequest) {

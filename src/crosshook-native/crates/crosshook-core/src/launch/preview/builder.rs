@@ -19,7 +19,7 @@ use crate::launch::request::{
 use crate::launch::runtime_helpers::is_unshare_net_available;
 use crate::launch::script_runner::{
     auto_direct_proton_steam_app_id, force_no_umu_for_launch_request, should_use_umu,
-    steam_trainer_request,
+    steam_helper_mangohud_read_cfg_gamescope, steam_trainer_request,
 };
 
 /// Builds a complete launch preview from a launch request.
@@ -162,10 +162,17 @@ fn build_preview(
             }
             // Neither the trainer nor the native builder sets MangoHud config env.
             if !request.launch_trainer_only && resolved_method != ResolvedLaunchMethod::Native {
+                // The Steam helper keys `read_cfg` off its own gate (YAN-3025).
+                let read_cfg_gamescope = if resolved_method == ResolvedLaunchMethod::SteamApplaunch
+                {
+                    steam_helper_mangohud_read_cfg_gamescope(request)
+                } else {
+                    gamescope_active
+                };
                 inject_mangohud_config_preview_env(
                     &mut env,
                     request,
-                    gamescope_active,
+                    read_cfg_gamescope,
                     wrappers_had_mangohud,
                 );
             }

@@ -18,6 +18,7 @@ pub use proton_trainer::{
     build_proton_trainer_command, build_steam_trainer_command, steam_trainer_request,
 };
 pub use steam_helpers::build_helper_command;
+pub(crate) use steam_helpers::steam_helper_mangohud_read_cfg_gamescope;
 
 #[cfg(test)]
 pub(crate) use proton_game::build_proton_game_command_inner;
