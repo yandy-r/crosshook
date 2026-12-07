@@ -2,9 +2,9 @@
 //! (YAN-3041): both reach the review's saved profile, and Reset clears them
 //! (Classic `WizardPresetPicker`, `CustomEnvironmentVariablesSection`).
 
-use crosshook_view_model::install::launch_draft::{PRESET_HELP, PRESET_HELP_EMPTY};
 use crosshook_view_model::install::{InstallIntent, InstallStep};
 use crosshook_view_model::launch::options::{BundledPreset, EnvRowError};
+use crosshook_view_model::profile::launch_draft::{PRESET_HELP, PRESET_HELP_EMPTY};
 use crosshook_widgets::focus::FocusId;
 use gpui::TestAppContext;
 
@@ -237,7 +237,7 @@ fn a_launch_edit_during_save_supersedes_its_late_completion(cx: &mut TestAppCont
     // Change the preset while the save is in flight.
     o.screen.update(o.cx, |screen, cx| {
         screen.send_launch(
-            crosshook_view_model::install::launch_draft::InstallLaunchIntent::ChoosePreset(
+            crosshook_view_model::profile::launch_draft::LaunchDraftIntent::ChoosePreset(
                 "bundled/nvidia_perf".into(),
             ),
             cx,

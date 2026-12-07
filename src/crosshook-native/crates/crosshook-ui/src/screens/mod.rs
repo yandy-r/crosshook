@@ -16,6 +16,7 @@ pub mod hero;
 pub mod host_tools;
 pub mod install;
 pub mod launch;
+pub(crate) mod launch_draft_rows;
 pub mod library;
 pub mod nag_board;
 pub(crate) mod observe;

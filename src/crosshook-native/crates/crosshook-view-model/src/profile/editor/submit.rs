@@ -9,9 +9,12 @@ use super::reduce::{LoadState, ProfileEditor, SAVED_MESSAGE};
 use super::state::ProfileDraft;
 use crate::error::{ServiceError, ServiceErrorKind};
 use crate::form::{FormModel, SubmitId, SubmitState};
+use crate::profile::launch_draft::LaunchDraft;
 
 impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
-    pub(super) fn save(&mut self) -> Vec<EditorEffect<B>> {
+    /// Starts a save. `launch` is stamped onto a new profile only
+    /// ([`super::intents::EditorIntent::SaveWithLaunch`]).
+    pub(super) fn save(&mut self, launch: Option<LaunchDraft>) -> Vec<EditorEffect<B>> {
         let Some(opened) = self.opened.clone() else {
             return Vec::new();
         };
@@ -26,13 +29,15 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             return Vec::new();
         };
         let name = draft.identity.name.trim().to_owned();
+        let is_new = opened.name.is_none();
         vec![EditorEffect::Save {
             id,
             request: Box::new(SaveProfileRequest {
-                is_new: opened.name.is_none(),
+                is_new,
                 name,
                 base: opened.base,
                 draft,
+                launch: launch.filter(|_| is_new),
             }),
         }]
     }

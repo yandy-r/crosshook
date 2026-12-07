@@ -1,16 +1,18 @@
-//! The Install form's launch draft: the launch preset picker and the
-//! custom environment variables the install review saves with the
-//! profile.
+//! The launch draft of a profile that has not been saved yet: the launch
+//! preset picker and the custom environment variables, edited before the
+//! first save. Shared by the Install form (its review saves the profile) and
+//! the onboarding wizard's Review stage (its Save creates the profile).
 //!
-//! Parity oracle: React `InstallGamePanel.tsx` (`applyBundledPresetToDraft`,
-//! `applySavedPresetToDraft`), `wizard/WizardPresetPicker.tsx` and
-//! `CustomEnvironmentVariablesSection.tsx` (`idPrefix="install-env"`).
-//! Classic keeps these on its draft `GameProfile`; the native install form
-//! is a flat request, so this model holds the launch fields and the bridge
-//! stamps them onto the reviewed profile's `launch` section (the merge
-//! keeps the draft's launch, `mergeInstallGameResultIntoDraft`).
+//! Parity oracle: React `wizard/WizardPresetPicker.tsx`,
+//! `CustomEnvironmentVariablesSection.tsx`, `InstallGamePanel.tsx` and
+//! `OnboardingWizard.tsx` (`applyBundledPresetToDraft`,
+//! `applySavedPresetToDraft`). Classic keeps these on its draft
+//! `GameProfile`; the native forms do not hold a `GameProfile`, so this model
+//! holds the launch fields and the bridge stamps them onto the saved
+//! profile's `launch` section before the write.
 //!
-//! All state is runtime-only; it is written only by the review's save.
+//! All state is runtime-only; it is written only by the host's save, through
+//! `ProfileWriter`.
 
 use std::collections::BTreeMap;
 
@@ -29,9 +31,9 @@ pub const PRESET_HELP: &str = "Optional. Apply a built-in or saved launch optimi
 /// Help when no preset is listed.
 pub const PRESET_HELP_EMPTY: &str = "No launch optimization presets are available. You can configure presets later from the Launch page.";
 
-/// The launch fields the review stamps onto the saved profile.
+/// The launch fields the host's save stamps onto the new profile.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct InstallLaunch {
+pub struct LaunchDraft {
     /// `launch.active_preset` (empty: none).
     pub active_preset: String,
     /// `launch.optimizations.enabled_option_ids`.
@@ -42,57 +44,58 @@ pub struct InstallLaunch {
     pub custom_env_vars: EnvVarRecord,
 }
 
-/// The Install form's launch draft.
+/// The launch draft of an unsaved profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallLaunchModel {
+pub struct LaunchDraftModel {
     bundled: Vec<BundledPreset>,
-    launch: InstallLaunch,
+    launch: LaunchDraft,
     env: EnvironmentDraft,
 }
 
-impl Default for InstallLaunchModel {
+impl Default for LaunchDraftModel {
     fn default() -> Self {
         Self::new()
     }
 }
 
-/// Inputs of [`InstallLaunchModel`].
+/// Inputs of [`LaunchDraftModel`].
 #[derive(Debug, Clone, PartialEq)]
-pub enum InstallLaunchIntent {
-    /// The page mounted: load the bundled presets.
+pub enum LaunchDraftIntent {
+    /// The host opened: load the bundled presets.
     Mount,
-    /// The bundled catalog answered. A failure leaves the catalog empty
-    /// (Classic's context falls back to `[]`).
+    /// The bundled catalog answered. A failure keeps the catalog already
+    /// held: empty on a fresh draft (Classic's context falls back to `[]`),
+    /// and a late failure never empties a catalog a later answer filled.
     BundledLoaded(Result<Vec<BundledPreset>, ServiceError>),
     /// A preset select value was picked.
     ChoosePreset(String),
     /// An edit of the environment table.
     Env(EnvDraftIntent),
-    /// The install form was reset (Classic `createDefaultProfile`).
+    /// The host's form was reset (Classic `createDefaultProfile`).
     Reset,
 }
 
 /// What the model asks its host to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum InstallLaunchEffect {
+pub enum LaunchDraftEffect {
     /// Fetch the bundled optimization presets.
     LoadBundledPresets,
 }
 
-impl InstallLaunchModel {
+impl LaunchDraftModel {
     /// An empty draft with no catalog.
     #[must_use]
     pub fn new() -> Self {
         Self {
             bundled: Vec::new(),
-            launch: InstallLaunch::default(),
+            launch: LaunchDraft::default(),
             env: EnvironmentDraft::empty(),
         }
     }
 
-    /// The launch fields the review saves.
+    /// The launch fields the host's save writes.
     #[must_use]
-    pub fn launch(&self) -> &InstallLaunch {
+    pub fn launch(&self) -> &LaunchDraft {
         &self.launch
     }
 
@@ -155,25 +158,27 @@ impl InstallLaunchModel {
     }
 }
 
-impl ViewModel for InstallLaunchModel {
-    type Intent = InstallLaunchIntent;
-    type Effect = InstallLaunchEffect;
+impl ViewModel for LaunchDraftModel {
+    type Intent = LaunchDraftIntent;
+    type Effect = LaunchDraftEffect;
 
-    fn reduce(&mut self, intent: InstallLaunchIntent) -> Vec<InstallLaunchEffect> {
+    fn reduce(&mut self, intent: LaunchDraftIntent) -> Vec<LaunchDraftEffect> {
         match intent {
-            InstallLaunchIntent::Mount => return vec![InstallLaunchEffect::LoadBundledPresets],
-            InstallLaunchIntent::BundledLoaded(result) => {
-                self.bundled = result.unwrap_or_default();
+            LaunchDraftIntent::Mount => return vec![LaunchDraftEffect::LoadBundledPresets],
+            LaunchDraftIntent::BundledLoaded(result) => {
+                if let Ok(bundled) = result {
+                    self.bundled = bundled;
+                }
             }
-            InstallLaunchIntent::ChoosePreset(value) => self.choose(&value),
-            InstallLaunchIntent::Env(edit) => {
+            LaunchDraftIntent::ChoosePreset(value) => self.choose(&value),
+            LaunchDraftIntent::Env(edit) => {
                 for effect in self.env.reduce(edit) {
                     let EnvDraftEffect::UpdateRecord(record) = effect;
                     self.launch.custom_env_vars = record;
                 }
             }
-            InstallLaunchIntent::Reset => {
-                self.launch = InstallLaunch::default();
+            LaunchDraftIntent::Reset => {
+                self.launch = LaunchDraft::default();
                 self.env = EnvironmentDraft::empty();
             }
         }

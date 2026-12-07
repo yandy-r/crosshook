@@ -36,6 +36,14 @@
 //!   `NameEdited`. Classic cleared the profile error only on the next
 //!   operation; the editor's own refusals (a field error on another stage)
 //!   have no other way to leave the banner once the field is fixed.
+//! - The Review stage edits a launch draft before the first save (Classic's
+//!   create mode): the bundled preset picker and the custom environment
+//!   variables ([`crate::profile::launch_draft`]). The host sends
+//!   `Launch(Mount)` when it opens the wizard, which asks for the bundled
+//!   catalog ([`OnboardingEffect::LoadBundledPresets`]); the picker is locked
+//!   while a save or dismiss runs ([`OnboardingWizard::preset_locked`]). The
+//!   save reads [`OnboardingWizard::launch`] and stamps it on the new
+//!   profile; `Open` and `Abandon` reset it.
 //! - `GoToStage` jumps to any stage the method has (a required-field row, or
 //!   the editor asking to focus a field on another stage); `Abandon` resets
 //!   to closed when the host's modal closed by another path, without
@@ -65,7 +73,7 @@
 //! # Storage
 //!
 //! Everything here is runtime-only (stage, readiness result, banners, the
-//! saving flag). `dismiss_onboarding` writes `onboarding_completed` to
+//! saving flag, the launch draft until it is saved with the profile). `dismiss_onboarding` writes `onboarding_completed` to
 //! `settings.toml` and the profile goes through the profile writer; both are
 //! effects the bridge runs.
 
@@ -88,6 +96,9 @@ pub use types::{OnboardingEffect, OnboardingIntent, ReadinessView, RequestId, Sn
 pub use validation::{all_satisfied, first_missing, required_fields, RequiredField};
 
 use crate::launch::LaunchMethod;
+use crate::profile::launch_draft::{
+    LaunchDraft, LaunchDraftEffect, LaunchDraftIntent, LaunchDraftModel,
+};
 use crate::ViewModel;
 
 /// The Save button label while nothing is in flight (also the review stage's
@@ -139,6 +150,8 @@ pub struct OnboardingWizard {
     saving: bool,
     dismissing: bool,
     created: Option<String>,
+    /// The Review stage's preset and custom environment variables.
+    launch: LaunchDraftModel,
 }
 
 impl OnboardingWizard {
@@ -225,6 +238,39 @@ impl OnboardingWizard {
             error: self.check_error.as_deref(),
             last_checked: snapshot.and_then(|snapshot| snapshot.checked_at.as_deref()),
         }
+    }
+
+    /// The Review stage's launch draft: the preset menu, the environment
+    /// table and the launch fields the save stamps on the new profile.
+    pub fn launch(&self) -> &LaunchDraftModel {
+        &self.launch
+    }
+
+    /// Whether the preset picker is locked: no preset is listed, or a save
+    /// or dismiss is in flight (Classic disables it while busy or empty).
+    pub fn preset_locked(&self) -> bool {
+        self.is_busy() || self.launch.preset_menu().is_empty()
+    }
+
+    /// Whether the launch draft holds anything the opening did not put
+    /// there: a chosen preset or an environment row (blank or not). The host
+    /// counts it as typed-in for Skip Setup's confirmation.
+    pub fn has_launch_input(&self) -> bool {
+        *self.launch.launch() != LaunchDraft::default() || !self.launch.env().rows.is_empty()
+    }
+
+    fn reduce_launch(&mut self, intent: LaunchDraftIntent) -> Vec<OnboardingEffect> {
+        let before = self.launch.launch().clone();
+        let effects = self.launch.reduce(intent);
+        if *self.launch.launch() != before {
+            self.save_error = None;
+        }
+        effects
+            .into_iter()
+            .map(|effect| match effect {
+                LaunchDraftEffect::LoadBundledPresets => OnboardingEffect::LoadBundledPresets,
+            })
+            .collect()
     }
 
     /// A save or a dismiss (after a save, or from Skip) is in flight; the
@@ -382,6 +428,8 @@ impl OnboardingWizard {
                 self.dismissing = false;
                 vec![OnboardingEffect::Close { created }]
             }
+            I::Launch(intent @ LaunchDraftIntent::BundledLoaded(_)) => self.reduce_launch(intent),
+            I::Launch(intent) if !self.is_busy() => self.reduce_launch(intent),
             I::NameEdited => {
                 self.collision = None;
                 Vec::new()
@@ -399,6 +447,8 @@ impl OnboardingWizard {
 mod answers_tests;
 #[cfg(all(test, feature = "app"))]
 mod app_tests;
+#[cfg(test)]
+mod launch_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]

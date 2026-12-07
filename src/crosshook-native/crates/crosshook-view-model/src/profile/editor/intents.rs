@@ -25,6 +25,7 @@ use crate::form::SubmitId;
 use crate::launch::options::GamescopeRecord;
 use crate::launch::preview::CsvCoverage;
 use crate::launch::LaunchMethod;
+use crate::profile::launch_draft::LaunchDraft;
 
 /// Identifies one request so a late answer to an older one is ignored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -201,6 +202,12 @@ pub enum EditorIntent<B> {
     OpenSettings,
     /// Save was pressed.
     Save,
+    /// Save a new profile with a launch draft edited before its first save
+    /// (the onboarding wizard's preset and custom environment variables):
+    /// the bridge stamps `launch` onto the profile's launch section before
+    /// the write. A profile that was saved before saves as [`Self::Save`]
+    /// does, `launch` ignored: its launch section has its own section saves.
+    SaveWithLaunch(Box<LaunchDraft>),
     /// An autosave wrote `saved` (a snapshot of the draft) as `name` and
     /// re-read the profile as `loaded`. The editor adopts `loaded` as its
     /// base; it replaces the draft only when no edit happened since
@@ -237,6 +244,9 @@ pub struct SaveProfileRequest<B> {
     pub draft: ProfileDraft,
     /// Whether the profile has never been saved.
     pub is_new: bool,
+    /// Launch fields to stamp onto a new profile before the write
+    /// ([`EditorIntent::SaveWithLaunch`]); `None` for every other save.
+    pub launch: Option<LaunchDraft>,
 }
 
 /// Service calls the editor requests, in order.

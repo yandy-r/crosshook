@@ -4,6 +4,7 @@
 
 mod a11y;
 mod frame_budget;
+mod launch;
 mod lifecycle;
 mod nags;
 mod races;

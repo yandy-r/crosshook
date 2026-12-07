@@ -1,44 +1,32 @@
 //! The Install form's launch rows: the launch preset picker (Classic
 //! `WizardPresetPicker`) and the custom environment variables table
 //! (Classic `CustomEnvironmentVariablesSection`, `idPrefix="install-env"`).
-//! Both edit [`InstallLaunchModel`]; the review stamps its launch fields on
-//! the saved profile. The env table reuses the Launch page's table glue.
+//! Both edit [`LaunchDraftModel`]; the review stamps its launch fields on
+//! the saved profile. The rows are the shared [`launch_draft_rows`].
 
-use crosshook_view_model::install::launch_draft::{
-    InstallLaunchEffect, InstallLaunchIntent, InstallLaunchModel, PRESET_LABEL,
-    PRESET_SECTION_TITLE,
+use crosshook_view_model::profile::launch_draft::{
+    LaunchDraftEffect, LaunchDraftIntent, LaunchDraftModel, PRESET_SECTION_TITLE,
 };
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{FocusLayer, Zone};
-use crosshook_widgets::form::{
-    Field, KeyValueRow, KeyValueTable, KeyValueTableState, Select, SelectOption,
-};
-use crosshook_widgets::parts::text_line;
-use crosshook_widgets::theme::styles::TextRole;
+use crosshook_widgets::form::{KeyValueRow, KeyValueTableState};
 use crosshook_widgets::theme::Theme;
-use gpui::{
-    div, AnyElement, App, Context, Entity, IntoElement as _, ParentElement as _, Styled as _,
-    Window,
-};
+use gpui::{AnyElement, App, Context, Entity, Window};
 
 use super::render::section;
 use super::InstallScreen;
 use crate::bridge::call;
-use crate::screens::env_rows::{cell_errors, diff_intents, table_rows};
+pub(super) use crate::screens::launch_draft_rows::ENV_TITLE;
+use crate::screens::launch_draft_rows::{self, edit_intents};
 
 /// Focus id of the preset select.
 pub(super) const PRESET_ID: &str = "install.game.preset";
 /// Focus id of the env table (cells `…env.<row>.key|value|remove`, `…env.add`).
 pub(super) const ENV_ID: &str = "install.game.env";
-/// Classic's env section title.
-pub(super) const ENV_TITLE: &str = "Custom Environment Variables";
-/// Classic's precedence note above the table.
-const ENV_HELP: &str =
-    "Custom variables override built-in launch optimization variables when keys conflict.";
 
 impl InstallScreen {
     /// Reduces a launch-draft intent and runs its effects.
-    pub(super) fn send_launch(&mut self, intent: InstallLaunchIntent, cx: &mut Context<Self>) {
+    pub(super) fn send_launch(&mut self, intent: LaunchDraftIntent, cx: &mut Context<Self>) {
         let before = self.install.launch.launch().clone();
         let effects = self.install.launch.reduce(intent);
         if *self.install.launch.launch() != before {
@@ -48,10 +36,10 @@ impl InstallScreen {
         }
         for effect in effects {
             match effect {
-                InstallLaunchEffect::LoadBundledPresets => {
+                LaunchDraftEffect::LoadBundledPresets => {
                     let work = self.host.install.bundled_presets();
                     call(cx, work, |screen, result, cx| {
-                        screen.send_launch(InstallLaunchIntent::BundledLoaded(result), cx);
+                        screen.send_launch(LaunchDraftIntent::BundledLoaded(result), cx);
                     })
                     .detach();
                 }
@@ -61,14 +49,14 @@ impl InstallScreen {
     }
 
     /// The launch draft (tests and the review).
-    pub fn install_launch(&self) -> &InstallLaunchModel {
+    pub fn install_launch(&self) -> &LaunchDraftModel {
         &self.install.launch
     }
 
     fn env_rows_changed(&mut self, rows: Vec<KeyValueRow>, cx: &mut Context<Self>) {
-        let intents = diff_intents(&self.install.launch.env().rows, &rows);
+        let intents = edit_intents(self.install.launch.env(), &rows);
         for intent in intents {
-            self.send_launch(InstallLaunchIntent::Env(intent), cx);
+            self.send_launch(LaunchDraftIntent::Env(intent), cx);
         }
     }
 }
@@ -112,27 +100,23 @@ fn preset(
             screen.install.preset_select.clone(),
         )
     };
-    let options: Vec<SelectOption<String>> = menu
-        .flat_options()
-        .into_iter()
-        .map(|(value, label)| SelectOption::new(value, label))
-        .collect();
     let weak = screen.downgrade();
-    let select = Select::new(PRESET_ID, &state, options, menu.value.as_ref())
-        .label(PRESET_LABEL)
-        .disabled(menu.is_empty())
-        .on_change(move |value: &String, _, cx| {
-            let value = value.clone();
+    launch_draft_rows::preset_field(
+        PRESET_ID,
+        &state,
+        &menu,
+        help,
+        menu.is_empty(),
+        move |value, _, cx| {
             weak.update(cx, |screen, cx| {
-                screen.send_launch(InstallLaunchIntent::ChoosePreset(value), cx);
+                screen.send_launch(LaunchDraftIntent::ChoosePreset(value), cx);
             })
             .ok();
-        })
-        .build(focus, window, cx);
-    Field::new(PRESET_ID, PRESET_LABEL)
-        .help(help)
-        .child(select)
-        .into_any_element()
+        },
+        focus,
+        window,
+        cx,
+    )
 }
 
 /// The custom environment variables table with Classic's per-row errors.
@@ -170,32 +154,21 @@ pub(super) fn env_table_with(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (rows, errors) = {
-        let env = screen.read(cx).install.launch.env();
-        (env.rows.clone(), env.row_errors())
-    };
+    let env = screen.read(cx).install.launch.env().clone();
     let weak = screen.downgrade();
-    let table = KeyValueTable::new(id.to_owned(), state, &table_rows(&rows))
-        .label(ENV_TITLE)
-        .key_placeholder("DXVK_HUD")
-        .value_placeholder("1")
-        .key_label("Key")
-        .value_label("Value")
-        .remove_label("Remove this environment variable row")
-        .cell_errors(cell_errors(&rows, &errors))
-        .on_change(
-            move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
-                weak.update(cx, |screen, cx| screen.env_rows_changed(rows, cx))
-                    .ok();
-            },
-        )
-        .zone(zone)
-        .build(focus, window, cx);
-    div()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(6.0))
-        .child(text_line(theme, TextRole::Muted, ENV_HELP))
-        .child(table)
-        .into_any_element()
+    launch_draft_rows::env_table(
+        id,
+        state,
+        &env,
+        zone,
+        false,
+        move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
+            weak.update(cx, |screen, cx| screen.env_rows_changed(rows, cx))
+                .ok();
+        },
+        theme,
+        focus,
+        window,
+        cx,
+    )
 }

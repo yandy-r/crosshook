@@ -10,6 +10,7 @@ pub mod autosave;
 pub mod backdrop;
 pub mod editor;
 pub mod exchange;
+pub mod launch_draft;
 pub mod launcher_export;
 
 #[cfg(feature = "app")]

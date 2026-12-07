@@ -7,6 +7,7 @@ mod hints;
 mod persisted;
 mod rules;
 mod save;
+mod save_launch;
 
 use super::*;
 use crate::error::{ServiceError, ServiceErrorKind};

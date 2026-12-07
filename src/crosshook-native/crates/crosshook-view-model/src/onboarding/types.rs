@@ -3,6 +3,7 @@
 use super::readiness::ReadinessSnapshot;
 use super::seed::ProfileCreateSeed;
 use crate::launch::LaunchMethod;
+use crate::profile::launch_draft::LaunchDraftIntent;
 use crate::ServiceError;
 
 /// Identifies one readiness probe, or the cache read of one opening, so a
@@ -85,6 +86,12 @@ pub enum OnboardingIntent {
     Dismissed(Result<(), ServiceError>),
     /// The profile name changed; clears the duplicate-name banner.
     NameEdited,
+    /// An edit of the Review stage's launch draft (the preset picker and the
+    /// custom environment variables, Classic's create-mode draft edits), or
+    /// the bundled catalog's answer to [`OnboardingEffect::LoadBundledPresets`].
+    /// Edits are ignored while a save or a dismiss is in flight; a change
+    /// clears the save-error banner, which was about the draft as it was.
+    Launch(LaunchDraftIntent),
     /// The draft changed after a failed save: clears the save-error banner,
     /// which was about the draft as it was (the host sends it; the
     /// duplicate-name banner has its own [`Self::NameEdited`]).
@@ -112,6 +119,10 @@ pub enum OnboardingEffect {
         /// The trimmed profile name.
         name: String,
     },
+    /// List the bundled optimization presets for the Review stage's picker;
+    /// answered by [`OnboardingIntent::Launch`] with
+    /// [`LaunchDraftIntent::BundledLoaded`].
+    LoadBundledPresets,
     /// Mark onboarding done (`dismiss_onboarding`); answered by
     /// [`OnboardingIntent::Dismissed`].
     DismissOnboarding,

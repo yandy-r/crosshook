@@ -16,11 +16,11 @@ mod review_save;
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
 
-use crosshook_view_model::install::launch_draft::InstallLaunch;
 use crosshook_view_model::install::review::candidate_label;
 use crosshook_view_model::install::{
     InstallField, InstallIntent, InstallReview, InstallReviewPayload, InstallReviewSource,
 };
+use crosshook_view_model::profile::launch_draft::LaunchDraft;
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, TextInput, TextInputState};
 use crosshook_widgets::overlay::{DialogRole, DismissPolicy, ModalCx, ModalId, ModalSpec};
@@ -84,7 +84,7 @@ pub(super) struct ReviewSession {
     editor: Option<review_editor::ReviewEditor>,
     /// The launch draft when the session opened; a different one makes the
     /// review dirty (its environment table edits the launch draft).
-    launch_at_open: InstallLaunch,
+    launch_at_open: LaunchDraft,
     launch_dirty: bool,
 }
 
@@ -152,7 +152,7 @@ impl ReviewSession {
 impl ReviewSlot {
     /// A launch-draft edit (preset, environment rows) changes what the
     /// save writes: like any review edit, it supersedes a pending save.
-    pub(super) fn launch_edited(&self, launch: &InstallLaunch) {
+    pub(super) fn launch_edited(&self, launch: &LaunchDraft) {
         if let Some(session) = self.state.borrow_mut().as_mut() {
             session.launch_dirty = *launch != session.launch_at_open;
             session.edited();

@@ -25,6 +25,8 @@ pub(super) fn env(
     let show = wizard.clone();
     let reload = wizard.clone();
     let dismiss = wizard.clone();
+    let launch = wizard.clone();
+    let env_rows = wizard.clone();
     review::Env {
         overlays,
         clipboard: view.clipboard.clone(),
@@ -45,6 +47,12 @@ pub(super) fn env(
         }),
         dismiss: Rc::new(move |id, _, cx| {
             dismiss.update(cx, |wizard, cx| wizard.dismiss_reminder(id, cx));
+        }),
+        launch: Rc::new(move |intent, _, cx| {
+            launch.update(cx, |wizard, cx| wizard.send_launch(intent, cx));
+        }),
+        env_rows: Rc::new(move |rows, _, cx| {
+            env_rows.update(cx, |wizard, cx| wizard.env_rows_changed(rows, cx));
         }),
     }
 }

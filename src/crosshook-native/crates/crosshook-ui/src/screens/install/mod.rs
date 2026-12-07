@@ -56,12 +56,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crosshook_view_model::install::launch_draft::InstallLaunchIntent;
 use crosshook_view_model::install::{
     InstallField, InstallGameModel, InstallIntent, InstallTab, RunExecutableModel, RunField,
     RunIntent, UpdateGameModel, UpdateIntent,
 };
 use crosshook_view_model::profile::editor::{ProtonInstallOption, ProtonInstalls};
+use crosshook_view_model::profile::launch_draft::LaunchDraftIntent;
 use crosshook_view_model::ViewModel as _;
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::FocusLayer;
@@ -191,7 +191,7 @@ impl InstallScreen {
         };
         screen.send(RunIntent::Mount, cx);
         screen.reload_proton(Flow::Install, cx);
-        screen.send_launch(InstallLaunchIntent::Mount, cx);
+        screen.send_launch(LaunchDraftIntent::Mount, cx);
         screen
     }
 
@@ -320,7 +320,7 @@ impl InstallScreen {
             self.install.prefix_task = None;
             // Classic's reset rebuilds the draft profile: the preset and
             // the environment table go with it.
-            self.send_launch(InstallLaunchIntent::Reset, cx);
+            self.send_launch(LaunchDraftIntent::Reset, cx);
         }
         // A picker result reaches the review only when the pure model accepts
         // it (the latest request, a successful pick, and an editable form).

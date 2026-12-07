@@ -42,6 +42,7 @@ impl Render for View {
         let select = Select::new("runner", &self.state, self.options.clone(), value.as_ref())
             .label("Proton version")
             .placeholder("Pick one")
+            .description("The Proton build this game runs with.")
             .on_change(move |v, _, cx| {
                 *store.borrow_mut() = Some(*v);
                 changes.borrow_mut().push(*v);
@@ -83,6 +84,33 @@ fn changes(view: &Entity<View>, cx: &mut gpui::VisualTestContext) -> Vec<&'stati
 
 fn is_open(view: &Entity<View>, cx: &mut gpui::VisualTestContext) -> bool {
     view.read_with(cx, |v, cx| v.state.read(cx).is_open())
+}
+
+#[gpui::test]
+fn the_description_reaches_the_trigger_node(cx: &mut TestAppContext) {
+    use crate::a11y::snapshot::{tree, Recorder};
+
+    cx.update(|cx| cx.set_global(Recorder::default()));
+    let (view, cx) = open_view(cx, None);
+    redraw(&view, cx);
+    cx.update(|_, cx| {
+        let (update, keys) = tree(cx);
+        let (_, id) = keys
+            .iter()
+            .find(|(key, _)| key == "runner")
+            .expect("recorded");
+        let (_, node) = update
+            .nodes
+            .iter()
+            .find(|(key, _)| key == id)
+            .expect("node");
+        assert_eq!(node.role(), gpui::Role::ComboBox);
+        assert_eq!(node.label(), Some("Proton version"));
+        assert_eq!(
+            node.description(),
+            Some("The Proton build this game runs with.")
+        );
+    });
 }
 
 #[gpui::test]

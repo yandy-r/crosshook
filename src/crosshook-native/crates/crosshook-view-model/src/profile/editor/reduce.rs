@@ -257,7 +257,8 @@ impl<B: Clone + Debug + PartialEq> ViewModel for ProfileEditor<B> {
                 self.signal(EditorSignal::OpenSettings);
                 Vec::new()
             }
-            I::Save => self.save(),
+            I::Save => self.save(None),
+            I::SaveWithLaunch(launch) => self.save(Some(*launch)),
             I::SaveFinished { id, result } => self.save_finished(id, result),
             I::Persisted {
                 name,
