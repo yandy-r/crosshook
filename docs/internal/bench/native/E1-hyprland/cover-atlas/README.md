@@ -20,6 +20,19 @@ Medians of the runs ([`summary.md`](summary.md); every phase of every run is in 
 - **No growth slope:** the second scroll adds nothing in either build. Base was already bounded, at the budget times its packing loss; the PR's bound is the budget.
 - **YAN-3131 (idle):** after the routes, the lavapipe atlas holds 15.2 MB less (65.5 → 50.3) and PSS is 9.3 MB lower. The NVIDIA framebuffer is 16 MB lower.
 
+### Final build re-check
+
+Review found that covers trimmed in `want()` while a view draws were not dropped from the atlas (see [What changed](#what-changed-crosshook-uisrcmedia)). The fixed build (`f018ffc6`, see [Method](#method)) was re-measured: three lavapipe runs (two of them with four scroll cycles) and one NVIDIA run, labelled `final-*` in [`summary.md`](summary.md).
+
+| Run            | After routes | Scroll 1 | Scroll 2 | Scroll 3 | Scroll 4 |
+| -------------- | ------------ | -------- | -------- | -------- | -------- |
+| lavapipe r1    | 49.7         | 101.5    | 105.3    | –        | –        |
+| lavapipe r2    | 50.3         | 90.0     | 90.0     | 90.0     | 90.0     |
+| lavapipe r3    | 49.6         | 90.0     | 90.0     | 90.0     | 90.0     |
+| NVIDIA r1 (fb) | 143          | 207      | 207      | –        | –        |
+
+Values are the lavapipe atlas `memfd` and the NVIDIA framebuffer, in MB. The median matches the first PR build. Lavapipe r1 kept 11–15 MB more: which tiles share a shelf depends on load timing, and a shelf is reused only once all its tiles are freed ([What only gpui could fix](#what-only-gpui-could-fix)). Its PSS after scroll 2 was 55.5 MB over the idle value, 5 MB beyond the budget; the median run's was 39.8 MB. The NVIDIA framebuffer grew by 64 MB, as with the first PR build; its idle value moves by about 16 MB between runs.
+
 Scroll presentation intervals were the same (medians of all scroll cycles, p50 / p95 in ms): lavapipe 36.5 / 49.3 before and 36.3 / 48.7 after, RADV 36.4 / 50.8 and 35.5 / 50.7, NVIDIA 35.8 / 50.7 and 35.7 / 50.3. The uinput driver sends a notch every 40 ms, so input paces these; they show no added stall, and are not a G4 frame-time capture.
 
 ## Why the atlas grew
@@ -30,14 +43,14 @@ gpui-pre 0.3.14's `gpui_wgpu::WgpuAtlas` stores images on pages of at least 1024
 
 - **`atlas.rs`** models the page and shelf rules above: `footprint(size)` is a tile's share of its page. A unit test checks the model against etagere 0.2.15 itself, which `crosshook-ui` now has as a dev-dependency at the version gpui already uses.
 - **The cover cache weighs covers by their atlas footprint**, so its budget bounds the atlas, and the default budget is 48 MiB (144 grid covers).
-- **Covers still wanted are never evicted.** The visible range plus one prefetch row stays cached even when it is larger than the budget, so a large window cannot thrash. Covers that scroll out of the wanted range are evicted at the next `want`, down to the budget.
+- **Covers still wanted are never evicted.** The visible range plus one prefetch row stays cached even when it is larger than the budget, so a large window cannot thrash. Covers that scroll out of the wanted range are evicted at the next `want`, down to the budget. Views call `want` while drawing, when gpui has taken the window out of the app and `cx.drop_image(.., None)` cannot reach its atlas, so those drops are deferred with `cx.defer` (a gpui test checks `Window::has_image_atlas_entry`). The profile editor's backdrops have the same pre-existing problem: [YAN-3297](https://linear.app/itcn/issue/YAN-3297).
 - **Grid textures pack the atlas.** `packed_size` picks, between 1.25× and 1.5× the 190 px minimum card, the width that needs the least atlas per tile, and the widest among equals. That is 240×320 at scale 1 (12 per page, 341 KiB each, from 683 KiB at 285×380), 384×512 at 1.5 (4 per page, from 2), and 512×683 at 2 (2 per page, from 1).
 
 The cover pipeline is otherwise unchanged: loads, cancellation, placeholders, release of the CPU pixels after the first paint, the atlas-reset reload, and the `game_image_cache` rows. Nothing is persisted.
 
 ## What only gpui could fix
 
-A page stays alive while any tile on it is, and a shelf's free space is reused only when the whole shelf is free, so mixed sizes or a partly used page can still hold up to about one page per size class beyond the budget. Compacting the atlas or freeing tiles individually needs a gpui change; it is not needed at today's numbers, and is noted for the gpui bump (YAN-906).
+A page stays alive while any tile on it is, and a shelf's free space is reused only when the whole shelf is free. Evictions out of load order (a jump, or load timing) can therefore leave partly used shelves and pages: 11–15 MB in one of six PR runs, and up to 4 MiB in the seeded-jump test. Compacting the atlas or freeing tiles individually needs a gpui change; it is not needed at today's numbers, and is noted for the gpui bump (YAN-906).
 
 ## Art quality
 
@@ -46,7 +59,7 @@ Base and PR were captured side by side in a nested sway (`WLR_BACKENDS=wayland`)
 ## Method
 
 - **Host:** E1 (`g7`), Omarchy/Hyprland 0.57.2, kernel `7.3.6-11-omarchy`, Mesa 26.3.1 (RADV, RX 9070 XT), NVIDIA 620.73.04 (RTX 5070 Laptop). lavapipe is Mesa's `vulkan-swrast` 26.2.5 from the pacman cache, extracted into a private directory and selected with `VK_DRIVER_FILES`, with `__EGL_VENDOR_LIBRARY_FILENAMES` pointing at a missing file; it was not installed.
-- **Builds:** release `crosshook-ui`. Base: `main` at `d2390b7c` (sha256 `794ed65c…`). PR: `1d5b6a5d` (sha256 `f1e12667…`), the code in this PR.
+- **Builds:** release `crosshook-ui`. Base: `main` at `d2390b7c` (sha256 `794ed65c…`). PR: `1d5b6a5d` (sha256 `f1e12667…`), before the review fix. Final: `f018ffc6` (sha256 `c7f9d401…`), with it.
 - **Driver:** [`../idle-memory/tools/memrun.py`](../idle-memory/tools/memrun.py) with `--phases start,routes,scroll --scroll-cycles 2`: the production shell under the bench presentation shim in an isolated XDG tree, the window floating at 2688×1620 on HDMI-A-1, 20 s settles, each scroll 700 wheel notches down and 700 up at 40 ms through a uinput pointer. Base and PR runs alternated (lavapipe ×3, RADV ×2, NVIDIA ×1 each) under the exclusive bench lock, with no build running. `--scroll-cycles` and the Settings click position in `nav.json` are new in this PR (the sidebar moved since YAN-2795).
 - **Summary:** [`tools/summarize_atlas.py`](tools/summarize_atlas.py) `runs/*` writes [`summary.md`](summary.md).
 - Per-run samples and scroll presentation stats: [`runs/`](runs/). Raw `smaps` and screenshots are not committed.
@@ -61,7 +74,7 @@ python3 docs/internal/bench/native/E1-hyprland/cover-atlas/tools/summarize_atlas
 
 ## Regression test
 
-`media::image_cache::budget_tests` scrolls a 500-cover, 11-column grid down and up three times, applies every eviction to a model of gpui's atlas pages on the real etagere allocator, and checks that the atlas stays within the budget plus the wanted covers and one page, and does not grow from one scroll to the next. With the base weighting (decoded bytes), 285×380 covers and a 96 MiB budget, the same test fails: the atlas peaks at 160 MiB.
+`media::image_cache::budget_tests` scrolls a 500-cover, 11-column grid down and up three times, applies every eviction to a model of gpui's atlas pages on the real etagere allocator, and checks that the atlas stays within the budget plus the wanted covers and one page, and does not grow from one scroll to the next. A second test jumps 300 times between seeded random rows and checks the same bound plus two pages (it peaks at 52 MiB). With the base weighting (decoded bytes), 285×380 covers and a 96 MiB budget, the same test fails: the atlas peaks at 160 MiB.
 
 ## Limitations
 
