@@ -16,6 +16,7 @@ use crate::ViewModel;
 
 #[cfg(feature = "app")]
 mod app;
+mod deferred;
 mod dispatch;
 pub mod effects;
 pub mod events;
@@ -33,6 +34,7 @@ mod tests;
 
 #[cfg(feature = "app")]
 pub use app::external_changes_from_app_event;
+pub use deferred::uncovered_after_keep_mine;
 pub use effects::{AutosaveEffect, ConflictDetails, SaveRequest};
 pub use events::{
     AutosaveEvent, AutosaveIntent, ConflictResolution, ExternalChange, ProfileChangeKind,

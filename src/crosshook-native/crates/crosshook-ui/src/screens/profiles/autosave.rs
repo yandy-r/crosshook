@@ -27,9 +27,9 @@
 
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{
-    AutosaveEffect, AutosaveEvent, AutosaveInstant, AutosaveScope, AutosaveSection, AutosaveStatus,
-    ConflictDetails, ConflictResolution, ExternalChange, ProfileAutosave, ProfileChangeKind,
-    ReloadId, RevisionHash, SaveId,
+    uncovered_after_keep_mine, AutosaveEffect, AutosaveEvent, AutosaveInstant, AutosaveScope,
+    AutosaveSection, AutosaveStatus, ConflictDetails, ConflictResolution, ExternalChange,
+    ProfileAutosave, ProfileChangeKind, ReloadId, RevisionHash, SaveId,
 };
 use crosshook_view_model::profile::editor::ProfileDraft;
 use crosshook_view_model::ServiceError;
@@ -383,12 +383,23 @@ impl<B: Clone> AutosaveDriver<B> {
 
     /// Replays changes deferred behind a "Keep my changes" write once none
     /// runs.
-    fn replay_deferred(&mut self, now: AutosaveInstant) -> Vec<AutosaveEffect> {
+    /// `merged` names that write and the revision it left when it just
+    /// landed: the changes its merge already holds are skipped (YAN-2825).
+    fn replay_deferred(
+        &mut self,
+        merged: Option<(SaveId, &RevisionHash)>,
+        now: AutosaveInstant,
+    ) -> Vec<AutosaveEffect> {
         if self.in_flight.iter().any(|job| job.keep_mine) {
             return Vec::new();
         }
+        let deferred = std::mem::take(&mut self.deferred);
+        let deferred = match merged {
+            Some((id, revision)) => uncovered_after_keep_mine(deferred, id, Some(revision)),
+            None => deferred,
+        };
         let mut effects = Vec::new();
-        for change in std::mem::take(&mut self.deferred) {
+        for change in deferred {
             effects.extend(
                 self.machine
                     .apply(AutosaveEvent::ExternalChange(change), now),
@@ -433,15 +444,20 @@ impl<B: Clone> AutosaveDriver<B> {
         editor: EditorSnapshot<'_, B>,
         now: AutosaveInstant,
     ) -> (Option<(String, ProfileDraft)>, Step<B>) {
-        let written = self.take_in_flight(id).map(|job| (job.name, job.draft));
+        let job = self.take_in_flight(id);
+        let merged = job
+            .as_ref()
+            .is_some_and(|job| job.keep_mine)
+            .then_some((id, &revision));
         let mut effects = self.machine.apply(
             AutosaveEvent::SaveSucceeded {
                 id,
-                committed_rev: revision,
+                committed_rev: revision.clone(),
             },
             now,
         );
-        effects.extend(self.replay_deferred(now));
+        effects.extend(self.replay_deferred(merged, now));
+        let written = job.map(|job| (job.name, job.draft));
         (written, self.finish(effects, &editor))
     }
 
@@ -476,7 +492,7 @@ impl<B: Clone> AutosaveDriver<B> {
             },
             now,
         ));
-        effects.extend(self.replay_deferred(now));
+        effects.extend(self.replay_deferred(None, now));
         self.finish(effects, &editor)
     }
 
@@ -496,7 +512,7 @@ impl<B: Clone> AutosaveDriver<B> {
         let mut effects = self
             .machine
             .apply(AutosaveEvent::SaveFailed { id, error }, now);
-        effects.extend(self.replay_deferred(now));
+        effects.extend(self.replay_deferred(None, now));
         self.finish(effects, &editor)
     }
 

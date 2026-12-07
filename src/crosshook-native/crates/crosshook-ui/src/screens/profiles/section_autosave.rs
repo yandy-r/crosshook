@@ -34,8 +34,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crosshook_view_model::profile::autosave::{
-    AutosaveEffect, AutosaveEvent, AutosaveInstant, AutosavePolicy, AutosaveScope, AutosaveState,
-    AutosaveStatus, AutosaveTone, ExternalChange, ProfileAutosave, ReloadId, RevisionHash, SaveId,
+    uncovered_after_keep_mine, AutosaveEffect, AutosaveEvent, AutosaveInstant, AutosavePolicy,
+    AutosaveScope, AutosaveState, AutosaveStatus, AutosaveTone, ExternalChange, ProfileAutosave,
+    ReloadId, RevisionHash, SaveId,
 };
 use gpui::{App, Task};
 
@@ -221,11 +222,22 @@ impl SectionAutosave {
     }
 
     /// Replays bus changes deferred behind a "Keep my changes" write, once none runs.
-    fn replay_deferred(&mut self, now: AutosaveInstant) -> Vec<AutosaveEffect> {
+    /// `merged` names that write and the revision it left when it just landed: the
+    /// changes its merge already holds are skipped (YAN-2825).
+    fn replay_deferred(
+        &mut self,
+        merged: Option<(SaveId, &RevisionHash)>,
+        now: AutosaveInstant,
+    ) -> Vec<AutosaveEffect> {
         if self.in_flight.iter().any(|job| job.keep_mine) {
             return Vec::new();
         }
-        std::mem::take(&mut self.deferred)
+        let deferred = std::mem::take(&mut self.deferred);
+        let deferred = match merged {
+            Some((id, revision)) => uncovered_after_keep_mine(deferred, id, Some(revision)),
+            None => deferred,
+        };
+        deferred
             .into_iter()
             .flat_map(|change| {
                 self.machine

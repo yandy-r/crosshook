@@ -182,10 +182,10 @@ pub trait SectionAutosaveHost: Sized + 'static {
         adopt: impl FnOnce(&mut Self, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
-        if take_current_write(self, id).is_none() {
+        let Some(job) = take_current_write(self, id) else {
             cx.notify();
             return;
-        }
+        };
         adopt(self, cx);
         let effects = {
             let runner = self.autosave();
@@ -196,11 +196,12 @@ pub trait SectionAutosaveHost: Sized + 'static {
             let mut effects = runner.machine.apply(
                 AutosaveEvent::SaveSucceeded {
                     id,
-                    committed_rev: revision,
+                    committed_rev: revision.clone(),
                 },
                 now,
             );
-            effects.extend(runner.replay_deferred(now));
+            let merged = job.keep_mine.then_some((id, &revision));
+            effects.extend(runner.replay_deferred(merged, now));
             effects
         };
         run_effects(self, effects, cx);
@@ -250,7 +251,7 @@ pub trait SectionAutosaveHost: Sized + 'static {
                 },
                 now,
             ));
-            effects.extend(runner.replay_deferred(now));
+            effects.extend(runner.replay_deferred(None, now));
             effects
         };
         run_effects(self, effects, cx);
@@ -275,7 +276,7 @@ pub trait SectionAutosaveHost: Sized + 'static {
             let mut effects = runner
                 .machine
                 .apply(AutosaveEvent::SaveFailed { id, error }, now);
-            effects.extend(runner.replay_deferred(now));
+            effects.extend(runner.replay_deferred(None, now));
             effects
         };
         run_effects(self, effects, cx);

@@ -17,6 +17,8 @@ use gpui::{AppContext as _, Context, Entity, TestAppContext};
 use super::{SectionAutosave, SectionAutosaveHost, SectionSave};
 use crate::bridge::call;
 
+mod covered;
+
 const NAME: &str = "alpha";
 /// The Environment section's blur debounce (Classic's 400 ms).
 const DEBOUNCE: Duration = Duration::from_millis(400);
@@ -132,6 +134,14 @@ fn change(revision: &str) -> ExternalChange {
         reason: ProfileChangeKind::Saved,
         revision: Some(rev(revision)),
         origin_save_id: None,
+    }
+}
+
+/// The bus echo of write `id`, which left the file at `committed`.
+fn own_echo(id: SaveId) -> ExternalChange {
+    ExternalChange {
+        origin_save_id: Some(id),
+        ..change("committed")
     }
 }
 
@@ -371,6 +381,9 @@ fn an_outside_change_reloads_a_clean_section_and_waits_for_a_keep_mine_write(
     backend.borrow_mut().behaviour = Behaviour::Commit;
     host.update(cx, |host, cx| {
         host.section_resolve(true, cx);
+        // Delivered after the merge's own echo: it landed after the merge.
+        let id = host.backend.borrow().saves.last().expect("the merge").id;
+        host.section_external(own_echo(id), cx);
         host.section_external(change("later"), cx);
     });
     assert_eq!(read(&host, cx, |h| h.reloads.len()), 1, "held");
