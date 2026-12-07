@@ -51,12 +51,14 @@ export function LaunchDepGateModal({ depGate, profile, selectedName }: LaunchDep
   }
 
   if (repair?.required) {
+    const protonNotice = repairProtonNotice(repair);
     return (
       <div
         className="crosshook-modal-overlay"
         role="dialog"
         aria-modal="true"
         aria-labelledby="dep-gate-repair-title"
+        aria-describedby={protonNotice ? 'dep-gate-repair-proton' : undefined}
         aria-busy={depGate.depGateRepairing}
       >
         <div className="crosshook-modal crosshook-prefix-deps__confirm crosshook-panel">
@@ -66,7 +68,11 @@ export function LaunchDepGateModal({ depGate, profile, selectedName }: LaunchDep
             launch.
           </p>
           {repair.last_error ? <p className="crosshook-danger">Last repair attempt: {repair.last_error}</p> : null}
-          {repairProtonNotice(repair) ? <p>{repairProtonNotice(repair)}</p> : null}
+          {protonNotice ? (
+            <p id="dep-gate-repair-proton" role="status" aria-live="polite">
+              {protonNotice}
+            </p>
+          ) : null}
           {depGate.depGateRepairing ? (
             <p className="crosshook-muted" role="status" aria-live="polite">
               Repairing prefix...

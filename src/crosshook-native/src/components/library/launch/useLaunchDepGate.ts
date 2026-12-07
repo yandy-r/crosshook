@@ -158,80 +158,52 @@ export function useLaunchDepGate({
       if (!operation || !isOperationCurrent(operation)) return;
       clearPrefixDepListener();
 
-      const onCompletion = (payload: PrefixDepCompletePayload) => {
+      const onCompletion = async (payload: PrefixDepCompletePayload) => {
         if (unlistenPrefixDepRef.current !== unlisten) return;
         clearPrefixDepListener();
         const restoreState = payload.restore_state;
-        // `pending`: the restore never completed (spawn failure or the job
-        // ended without a result), so the prefix needs repair like `failed`.
+        let restoreFallback: PrefixVersionRepairStatus | undefined;
         if (restoreState === 'failed' || restoreState === 'pending') {
-          setDepGateInstalling(false);
-          setDepGateVerifying(false);
-          setDepGatePackages(null);
-          blockForKnownRepair(prefixPath, {
+          restoreFallback = {
             required: true,
             state: restoreState,
             last_error: payload.restore_error,
             in_progress: false,
             last_recovery: null,
-          });
+          };
+          // Keep the completion's block even if a retry supersedes this read.
+          knownRepairsRef.current.set(prefixPath, restoreFallback);
+        }
+
+        let repairStatus: PrefixVersionRepairStatus | undefined;
+        if (restoreFallback || restoreState === 'succeeded') {
+          setDepGateVerifying(true);
+          try {
+            repairStatus = await getPrefixVersionRepairStatus(profileName, prefixPath);
+          } catch (error) {
+            repairStatus = restoreFallback ?? verificationFailure(error);
+          }
+        }
+        if (!isOperationCurrent(operation)) return;
+
+        setDepGateInstalling(false);
+        setDepGateVerifying(false);
+        setDepGatePackages(null);
+        if (repairStatus && isPrefixBusy(repairStatus)) {
+          setDepGateRepair(repairStatus);
           return;
         }
-        if (restoreState === 'succeeded') {
-          setDepGateVerifying(true);
+        const requiredRepair = repairStatus?.required ? repairStatus : restoreFallback;
+        if (requiredRepair) {
+          blockForKnownRepair(prefixPath, requiredRepair);
+          return;
         }
-        void (async () => {
-          if (restoreState === 'succeeded') {
-            try {
-              const status = await getPrefixVersionRepairStatus(profileName, prefixPath);
-              if (!isOperationCurrent(operation)) return;
-              if (isPrefixBusy(status)) {
-                // Another job holds the prefix over a provisional repair row;
-                // show the busy state and let the user retry instead of
-                // offering a repair.
-                setDepGateInstalling(false);
-                setDepGateVerifying(false);
-                setDepGatePackages(null);
-                setDepGateRepair(status);
-                return;
-              }
-              if (status.required) {
-                setDepGateInstalling(false);
-                setDepGateVerifying(false);
-                setDepGatePackages(null);
-                blockForKnownRepair(prefixPath, status);
-                return;
-              }
-              clearKnownRepair(prefixPath);
-            } catch (error) {
-              if (!isOperationCurrent(operation)) return;
-              setDepGateInstalling(false);
-              setDepGateVerifying(false);
-              setDepGatePackages(null);
-              blockForKnownRepair(prefixPath, verificationFailure(error));
-              return;
-            }
-          }
+        if (restoreState === 'succeeded') clearKnownRepair(prefixPath);
 
-          if (!isOperationCurrent(operation)) return;
-          if (!payload.install_succeeded) {
-            setDepGateInstalling(false);
-            setDepGateVerifying(false);
-            setDepGatePackages(null);
-            setDepGatePendingAction(null);
-            activeOperationRef.current = null;
-            return;
-          }
-
-          const action = pendingActionRef.current;
-          if (!isOperationCurrent(operation)) return;
-          setDepGateInstalling(false);
-          setDepGateVerifying(false);
-          setDepGatePackages(null);
-          setDepGatePendingAction(null);
-          activeOperationRef.current = null;
-          launchPendingAction(action);
-        })();
+        const action = pendingActionRef.current;
+        setDepGatePendingAction(null);
+        activeOperationRef.current = null;
+        if (payload.install_succeeded) launchPendingAction(action);
       };
 
       let jobId: string | undefined;
@@ -247,7 +219,7 @@ export function useLaunchDepGate({
           return;
         }
         if (jobId === undefined) earlyCompletions.set(payload.job_id, payload);
-        else if (payload.job_id === jobId) onCompletion(payload);
+        else if (payload.job_id === jobId) void onCompletion(payload);
       });
       if (!isOperationCurrent(operation)) {
         unlisten();
@@ -262,7 +234,7 @@ export function useLaunchDepGate({
         }
         jobId = started.job_id;
         const earlyCompletion = earlyCompletions.get(jobId);
-        if (earlyCompletion) onCompletion(earlyCompletion);
+        if (earlyCompletion) void onCompletion(earlyCompletion);
       } catch (error) {
         if (unlistenPrefixDepRef.current === unlisten) clearPrefixDepListener();
         throw error;
