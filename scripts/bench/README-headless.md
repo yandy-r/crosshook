@@ -40,6 +40,13 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
   The software-rendered CI limit is 50 ms at p95. The calibration run measured 43.0 and 44.5 ms
   at p95, so the cap leaves about 12% headroom above the higher observation. The hardware G8
   goal remains one display interval at p95.
+- The console throughput step replays the same 50,000 lines at 5,000 lines/s (10 s) into the
+  production console through a launch session's `SessionFeed`, not the stand-in log view
+  ([details](../../docs/internal/bench/README.md#native-console-throughput-headless-gate)). It
+  reports `console_frame_ms` (p95, 50 ms software cap) from the replay's first line to the frame
+  that drew its last, and what the session's ring kept: `console_retained_mb` (at most 15 MB) and
+  `console_retained_lines` (at most 10,000; more fails the capture, and so does any of the 50,000
+  lines the console never took).
 - The runner checks absolute budgets and compares medians against the runner-class JSON when provided.
   A zero reference uses the absolute budget because a relative percentage is undefined.
   A failed attempt is retried once. `--verify-regressions` exercises a 50 ms startup delay and a

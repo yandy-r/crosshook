@@ -25,12 +25,20 @@
     "toggle_favorite_ms": 32.221434,
     "toggle_optimization_ms": 32.80293,
     "dpad_ms": 32.6222535,
-    "route_switch_ms": 30.948702
+    "route_switch_ms": 30.948702,
+    "console_frame_ms": 43.4905575,
+    "console_retained_mb": 1.7688093185424805,
+    "console_retained_lines": 10000
   },
   "idle_pss_mb_source": {
     "run": "https://github.com/yandy-r/crosshook/actions/runs/47464159819",
     "commit": "18f9439e690b4b86fcf3e3b3ec96d85169c6ef2c",
     "previous_median": 215.826171875,
     "reason": "Re-measured when the Library grid started drawing the fixture's cached portrait art (YAN-3116, PR #1170). The previous median came from a grid that requested uncached cover art and drew only placeholders. Larger median of both attempts (242.44, 243.05)."
+  },
+  "console_source": {
+    "run": "https://github.com/yandy-r/crosshook/actions/runs/47734663641",
+    "commit": "1534f545e6",
+    "reason": "Calibrated when the console_throughput step was added (YAN-2718, PR #1339): medians of the first hosted attempt, which passed (p95 44.89 ms against the 50 ms cap; 10,000 lines kept)."
   }
 }

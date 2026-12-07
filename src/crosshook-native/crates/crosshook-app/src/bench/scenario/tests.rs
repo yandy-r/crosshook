@@ -26,7 +26,8 @@ fn every_allowlisted_name_round_trips() {
             "library_search",
             "library_grid",
             "library_list",
-            "library_gamepad"
+            "library_gamepad",
+            "console_throughput"
         ]
     );
     for scenario in ALL {
@@ -105,11 +106,14 @@ fn public_scenario_serializes_its_name() {
 }
 
 #[test]
-fn only_replay_scroll_defers_the_replay() {
+fn only_the_go_started_replays_defer_the_replay() {
     for scenario in ALL {
         assert_eq!(
             scenario.defers_replay(),
-            scenario == Scenario::ReplayScroll,
+            matches!(
+                scenario,
+                Scenario::ReplayScroll | Scenario::ConsoleThroughput
+            ),
             "{}",
             scenario.name()
         );
@@ -121,6 +125,14 @@ fn replay_scroll_is_selected_through_the_env() {
     assert_eq!(
         parse_scenario(&env(Some("1"), Some("replay_scroll"))),
         Ok(Some(Scenario::ReplayScroll))
+    );
+}
+
+#[test]
+fn console_throughput_is_selected_through_the_env() {
+    assert_eq!(
+        parse_scenario(&env(Some("1"), Some("console_throughput"))),
+        Ok(Some(Scenario::ConsoleThroughput))
     );
 }
 

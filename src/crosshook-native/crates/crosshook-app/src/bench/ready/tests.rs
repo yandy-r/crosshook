@@ -63,7 +63,7 @@ fn started(scenario: Option<&str>) -> (tempfile::TempDir, Started) {
 }
 
 #[test]
-fn only_replay_scroll_defers_the_replay() {
+fn only_the_go_started_replays_defer_the_replay() {
     for (scenario, defers) in [
         (None, false),
         (Some("search"), false),
@@ -71,6 +71,7 @@ fn only_replay_scroll_defers_the_replay() {
         (Some("health_table"), false),
         (Some("health_scroll"), false),
         (Some("replay_scroll"), true),
+        (Some("console_throughput"), true),
         (Some("not_a_scenario"), false),
     ] {
         let (_dir, started) = started(scenario);

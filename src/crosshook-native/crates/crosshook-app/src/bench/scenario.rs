@@ -10,7 +10,7 @@ use super::util::claim;
 static SCENARIO_ERROR_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// Compiled-in scenario names, in the order the runner drives them.
-const ALL: [Scenario; 12] = [
+const ALL: [Scenario; 13] = [
     Scenario::Search,
     Scenario::ToggleFavorite,
     Scenario::ToggleOptimization,
@@ -23,6 +23,7 @@ const ALL: [Scenario; 12] = [
     Scenario::LibraryGrid,
     Scenario::LibraryList,
     Scenario::LibraryGamepad,
+    Scenario::ConsoleThroughput,
 ];
 
 /// The scenario the runner selected for this process.
@@ -50,6 +51,9 @@ pub(super) enum Scenario {
     LibraryList,
     /// Native only: controller D-pad moves between the production Library's cards.
     LibraryGamepad,
+    /// Native only, headless gate: the log replay fed to the production console through a
+    /// `SessionFeed` (5,000 lines/s for 10 s).
+    ConsoleThroughput,
 }
 
 impl Scenario {
@@ -68,13 +72,14 @@ impl Scenario {
             Self::LibraryGrid => "library_grid",
             Self::LibraryList => "library_list",
             Self::LibraryGamepad => "library_gamepad",
+            Self::ConsoleThroughput => "console_throughput",
         }
     }
 
     /// True when READY must not start the log replay: the runner starts it with a `GO`
     /// line on stdin once the frontend probe has called `bench_begin`.
     pub(super) fn defers_replay(self) -> bool {
-        matches!(self, Self::ReplayScroll)
+        matches!(self, Self::ReplayScroll | Self::ConsoleThroughput)
     }
 
     /// Exact match against the allowlist; no trimming, no case folding.

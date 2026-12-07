@@ -18,16 +18,14 @@ import time
 
 import bench_guard
 from bench_capture import process_tree
-from bench_collect import MIN_ITERATION_INTERVALS
 from bench_memory import read_proc_memory
-from bench_present import frame_intervals_ms, parse_dir, require_clock, toplevel_frames
+from bench_headless_replay import console_throughput, replay_window
+from bench_present import parse_dir, require_clock, toplevel_frames
 from bench_shim import build
 from checkpoint_samplers import IdleSampler, parse_adapter_log, process_memory_breakdown_mb
 
 SCENARIOS = ("search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch")
 READY = r"READY (\d+)"
-REPLAY_START = r"BENCH_REPLAY (\d+) start 50000"
-REPLAY_DONE = r"BENCH_REPLAY (\d+) done 50000"
 ROOT = Path(__file__).resolve().parents[2]
 DISPLAYS = ("headless", "host")
 RENDERERS = ("auto", "vulkan", "gl", "lavapipe", "llvmpipe-gl")
@@ -36,10 +34,13 @@ APP_ARGS = ["--renderer", "lavapipe"]
 TARGET = ROOT / "src/crosshook-native/target/release"
 # idle_pss_mb: the hosted baseline (243.05 MB) plus the gate's original ~11 % headroom
 # (240 / 215.83); raised from 240 when the Library grid began drawing cover art (YAN-3116).
+# console_*: the production console fed 5,000 lines/s for 10 s (YAN-2718). The frame cap is the
+# software-rendered G8 cap; the ring must keep at most 10,000 lines and 15 MB per session.
 BUDGETS = {
     "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 270,
     "idle_cpu_percent": 0.4, "idle_wakeups_per_s": 4.0,
     "replay_frame_ms": 50, "replay_growth_mb": 30,
+    "console_frame_ms": 50, "console_retained_mb": 15, "console_retained_lines": 10_000,
     **{f"{scenario}_ms": 100 if scenario == "route_switch" else 50 for scenario in SCENARIOS},
 }
 
@@ -373,17 +374,7 @@ def replay(args, root, shim, out):
         time.sleep(3)
         before = memory_median(run.proc.pid)
         run.send("GO")
-        (start,) = run.wait(REPLAY_START)
-        (end,) = run.wait(REPLAY_DONE)
-        (presented,) = run.wait(r"BENCH_PRESENT 2 (\d+)")
-        if presented < end:
-            raise RuntimeError("final console frame precedes replay completion")
-        frames = frame_intervals_ms(run.frames(), start, presented)
-        if len(frames) < MIN_ITERATION_INTERVALS:
-            raise RuntimeError(
-                f"CAPTURE_TOO_SHORT: replay_scroll: {len(frames)} frame intervals, "
-                f"need {MIN_ITERATION_INTERVALS}"
-            )
+        frames = replay_window(run, "replay_scroll")
         after = memory_median(run.proc.pid)
         return {"replay_frame_ms": frames, "replay_growth_mb": [max(0, after - before)]}
 
@@ -420,7 +411,7 @@ def compare(samples, baseline):
 def attempt(args, work, out, shim, fixture, baseline):
     work.mkdir()
     out.mkdir()
-    for key in ("warm", "idle", "interactions", "replay", *(f"cold-{i}" for i in range(args.runs))):
+    for key in ("warm", "idle", "interactions", "replay", "console", *(f"cold-{i}" for i in range(args.runs))):
         materialize(args.generator, fixture, work / key)
     # The G2 warm-up also initializes the shared compositor and session services.
     # G1 still launches against a fresh app cache on every sample.
@@ -433,6 +424,7 @@ def attempt(args, work, out, shim, fixture, baseline):
         **idle_samples,
         **interactions(args, work / "interactions", shim, out / "interactions"),
         **replay(args, work / "replay", shim, out / "replay"),
+        **console_throughput(app, args, work / "console", shim, out / "console"),
     }
     medians, failures = compare(values, baseline)
     return {"samples": values, "medians": medians, "failures": failures, "adapter": adapter}
