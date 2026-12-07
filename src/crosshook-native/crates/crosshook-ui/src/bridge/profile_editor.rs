@@ -19,6 +19,10 @@
 //!   that must never replace a profile (the onboarding wizard) is run by
 //!   [`ProfileEditorEffects::creating_runner`], which saves a new profile
 //!   through [`ProfileEditorPort::create`]: that refuses an existing name.
+//!   A new profile saved with a launch draft (`EditorIntent::SaveWithLaunch`,
+//!   the onboarding wizard's preset and custom environment variables) gets
+//!   it stamped on its launch section first (`launch_draft::stamp_launch_draft`,
+//!   shared with the install review).
 //! - **File chooser.** The shared [`FileChooser`] returns host-normalized
 //!   paths from the desktop portal, for existing fields and art imports. A
 //!   missing portal leaves typed-path editing available.
@@ -55,6 +59,7 @@ use crosshook_view_model::ServiceError;
 
 use super::call::LocalFuture;
 use super::effects::EffectRunner;
+use super::launch_draft::stamp_launch_draft;
 use super::FileChooser;
 use crate::platform::links::ExternalLinks;
 
@@ -332,7 +337,10 @@ impl<P: ProfileEditorPort> EffectRunner<ProfileEditorModel> for ProfileEditorEff
             }
             E::Save { id, request } => {
                 let request = *request;
-                let profile = apply_draft(&request.base.0, &request.draft);
+                let mut profile = apply_draft(&request.base.0, &request.draft);
+                if let Some(launch) = request.launch.as_ref().filter(|_| request.is_new) {
+                    stamp_launch_draft(&mut profile, launch);
+                }
                 let save = if request.is_new && self.refuse_overwrite {
                     self.port.create(request.name, profile)
                 } else {

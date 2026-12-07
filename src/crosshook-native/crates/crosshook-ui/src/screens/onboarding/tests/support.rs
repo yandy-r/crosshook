@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::future::ready;
 use std::rc::Rc;
 
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::launch::{preview::CsvCoverage, LaunchMethod};
 use crosshook_view_model::onboarding::OnboardingStage;
 use crosshook_view_model::onboarding::{
@@ -55,6 +56,8 @@ pub(super) struct PortFake {
     /// Holds the next `dismiss_onboarding` until [`Self::release_dismiss`].
     pub hold_dismiss: Cell<bool>,
     held_dismiss: RefCell<Vec<oneshot::Sender<()>>>,
+    /// The bundled catalog the Review stage's picker lists.
+    pub bundled: RefCell<Vec<BundledPreset>>,
 }
 
 impl PortFake {
@@ -109,6 +112,10 @@ impl OnboardingPort for Port {
             Ok(())
         })
     }
+
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        Box::pin(ready(Ok(self.0.bundled.borrow().clone())))
+    }
 }
 
 /// The editor's port: a blank new profile, the saves it was asked for, and a scripted save
@@ -127,6 +134,8 @@ pub(super) struct EditorFake {
     /// Fails the editor's open of the new profile (the production runner builds it in memory
     /// and cannot fail, so the test runner injects the failure).
     pub fail_create: RefCell<Option<ServiceError>>,
+    /// Every profile a save was asked to write, in order (failed ones included).
+    pub saved_profiles: RefCell<Vec<crate::bridge::ProfileEditorTestProfile>>,
 }
 
 /// The editor's runner, failing the new-profile load while [`EditorFake::fail_create`] is set.
@@ -227,8 +236,9 @@ impl ProfileEditorPort for EditorPort {
     fn save(
         &self,
         name: String,
-        _: crate::bridge::ProfileEditorTestProfile,
+        profile: crate::bridge::ProfileEditorTestProfile,
     ) -> LocalFuture<Result<(), ServiceError>> {
+        self.0.saved_profiles.borrow_mut().push(profile);
         let failure = self.0.fail_save.borrow().clone();
         if failure.is_none() {
             self.0.saves.borrow_mut().push(name.clone());

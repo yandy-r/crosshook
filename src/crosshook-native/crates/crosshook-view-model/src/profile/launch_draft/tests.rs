@@ -16,9 +16,9 @@ fn preset(id: &str, name: &str, ids: &[&str]) -> BundledPreset {
     }
 }
 
-fn loaded() -> InstallLaunchModel {
-    let mut model = InstallLaunchModel::new();
-    model.reduce(InstallLaunchIntent::BundledLoaded(Ok(vec![
+fn loaded() -> LaunchDraftModel {
+    let mut model = LaunchDraftModel::new();
+    model.reduce(LaunchDraftIntent::BundledLoaded(Ok(vec![
         preset(
             "nvidia_perf",
             "NVIDIA performance",
@@ -31,14 +31,14 @@ fn loaded() -> InstallLaunchModel {
 
 #[test]
 fn mount_loads_the_bundled_catalog_and_a_failure_leaves_it_empty() {
-    let mut model = InstallLaunchModel::new();
+    let mut model = LaunchDraftModel::new();
     assert_eq!(
-        model.reduce(InstallLaunchIntent::Mount),
-        vec![InstallLaunchEffect::LoadBundledPresets]
+        model.reduce(LaunchDraftIntent::Mount),
+        vec![LaunchDraftEffect::LoadBundledPresets]
     );
     assert!(model.preset_menu().is_empty());
     assert_eq!(model.preset_help(), PRESET_HELP_EMPTY);
-    model.reduce(InstallLaunchIntent::BundledLoaded(Err(ServiceError::new(
+    model.reduce(LaunchDraftIntent::BundledLoaded(Err(ServiceError::new(
         ServiceErrorKind::Io,
         "metadata unavailable",
     ))));
@@ -69,7 +69,7 @@ fn mount_loads_the_bundled_catalog_and_a_failure_leaves_it_empty() {
 #[test]
 fn choosing_a_built_in_preset_sets_ids_the_preset_entry_and_the_active_key() {
     let mut model = loaded();
-    model.reduce(InstallLaunchIntent::ChoosePreset(
+    model.reduce(LaunchDraftIntent::ChoosePreset(
         "bundled/nvidia_perf".into(),
     ));
     let launch = model.launch();
@@ -84,7 +84,7 @@ fn choosing_a_built_in_preset_sets_ids_the_preset_entry_and_the_active_key() {
     assert_eq!(menu.value.as_deref(), Some("bundled/nvidia_perf"));
     assert_eq!(menu.groups.len(), 1);
     // Switching presets replaces the ids and keeps both entries.
-    model.reduce(InstallLaunchIntent::ChoosePreset("bundled/amd_perf".into()));
+    model.reduce(LaunchDraftIntent::ChoosePreset("bundled/amd_perf".into()));
     assert_eq!(model.launch().enabled_option_ids, ["fsr"]);
     assert_eq!(model.launch().presets.len(), 2);
 }
@@ -93,38 +93,38 @@ fn choosing_a_built_in_preset_sets_ids_the_preset_entry_and_the_active_key() {
 fn a_saved_preset_switches_only_when_the_draft_has_it() {
     let mut model = loaded();
     // A fresh draft has no saved presets: picking one is a no-op.
-    model.reduce(InstallLaunchIntent::ChoosePreset("My tweaks".into()));
-    assert_eq!(model.launch(), &InstallLaunch::default());
+    model.reduce(LaunchDraftIntent::ChoosePreset("My tweaks".into()));
+    assert_eq!(model.launch(), &LaunchDraft::default());
     // A bundled key the catalog lost is treated as a saved name.
     model
         .launch
         .presets
         .insert("My tweaks".into(), vec!["dxvk_async".into()]);
-    model.reduce(InstallLaunchIntent::ChoosePreset("  My tweaks ".into()));
+    model.reduce(LaunchDraftIntent::ChoosePreset("  My tweaks ".into()));
     assert_eq!(model.launch().active_preset, "My tweaks");
     assert_eq!(model.launch().enabled_option_ids, ["dxvk_async"]);
     let menu = model.preset_menu();
     assert_eq!(menu.groups[1].label, "Saved");
     assert_eq!(menu.value.as_deref(), Some("My tweaks"));
-    model.reduce(InstallLaunchIntent::ChoosePreset("bundled/retired".into()));
+    model.reduce(LaunchDraftIntent::ChoosePreset("bundled/retired".into()));
     assert_eq!(model.launch().active_preset, "My tweaks");
-    model.reduce(InstallLaunchIntent::ChoosePreset("   ".into()));
+    model.reduce(LaunchDraftIntent::ChoosePreset("   ".into()));
     assert_eq!(model.launch().active_preset, "My tweaks");
 }
 
 #[test]
 fn only_a_valid_table_writes_the_custom_env_vars() {
-    let _ = Script::new(InstallLaunchModel::new())
-        .step(InstallLaunchIntent::Env(EnvDraftIntent::AddRow), [])
+    let _ = Script::new(LaunchDraftModel::new())
+        .step(LaunchDraftIntent::Env(EnvDraftIntent::AddRow), [])
         .step(
-            InstallLaunchIntent::Env(EnvDraftIntent::SetKey {
+            LaunchDraftIntent::Env(EnvDraftIntent::SetKey {
                 id: EnvRowId(0),
                 key: "DXVK_HUD".into(),
             }),
             [],
         )
         .step(
-            InstallLaunchIntent::Env(EnvDraftIntent::SetValue {
+            LaunchDraftIntent::Env(EnvDraftIntent::SetValue {
                 id: EnvRowId(0),
                 value: "1".into(),
             }),
@@ -142,7 +142,7 @@ fn only_a_valid_table_writes_the_custom_env_vars() {
         })
         // A reserved key makes the table invalid: the last valid record stays.
         .step(
-            InstallLaunchIntent::Env(EnvDraftIntent::SetKey {
+            LaunchDraftIntent::Env(EnvDraftIntent::SetKey {
                 id: EnvRowId(0),
                 key: "WINEPREFIX".into(),
             }),
@@ -160,7 +160,7 @@ fn only_a_valid_table_writes_the_custom_env_vars() {
             );
         })
         .step(
-            InstallLaunchIntent::Env(EnvDraftIntent::RemoveRow(EnvRowId(0))),
+            LaunchDraftIntent::Env(EnvDraftIntent::RemoveRow(EnvRowId(0))),
             [],
         )
         .assert_state(|model| assert!(model.launch().custom_env_vars.is_empty()));
@@ -169,12 +169,12 @@ fn only_a_valid_table_writes_the_custom_env_vars() {
 #[test]
 fn reset_clears_the_draft_but_keeps_the_catalog() {
     let mut model = loaded();
-    model.reduce(InstallLaunchIntent::ChoosePreset(
+    model.reduce(LaunchDraftIntent::ChoosePreset(
         "bundled/nvidia_perf".into(),
     ));
-    model.reduce(InstallLaunchIntent::Env(EnvDraftIntent::AddRow));
-    model.reduce(InstallLaunchIntent::Reset);
-    assert_eq!(model.launch(), &InstallLaunch::default());
+    model.reduce(LaunchDraftIntent::Env(EnvDraftIntent::AddRow));
+    model.reduce(LaunchDraftIntent::Reset);
+    assert_eq!(model.launch(), &LaunchDraft::default());
     assert!(model.env().rows.is_empty());
     assert!(!model.preset_menu().is_empty());
 }

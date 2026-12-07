@@ -132,6 +132,7 @@ pub struct Select<V> {
     zone: Zone,
     disabled: bool,
     invalid: bool,
+    description: Option<SharedString>,
     on_change: Option<ChangeFn<V>>,
 }
 
@@ -155,6 +156,7 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
             zone: Zone::Content,
             disabled: false,
             invalid: false,
+            description: None,
             on_change: None,
         }
     }
@@ -180,6 +182,13 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// An accessible description of the trigger (Classic's `aria-describedby` pointing at the
+    /// field's help). Fixed text, never the value.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -250,20 +259,24 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
             .capture_any_mouse_down(overlay::press_guard(&state));
         let (activate, click) = (ctl.clone(), ctl.clone());
         let (activate_in, click_in) = (overlays.clone(), overlays);
-        let focusable = Focusable::new(
+        let mut focusable = Focusable::new(
             self.id.clone(),
             self.zone,
             A11y::new(Role::ComboBox, self.label.to_string()),
             trigger,
-        )
-        .disabled(self.disabled)
-        .on_activate(move |window, cx| activate.activate(activate_in.as_ref(), window, cx))
-        .on_click(move |_, cx| click.click(click_in.as_ref(), cx))
-        .aria(move |el| {
-            el.aria_expanded(open)
-                .when_some(value, StatefulInteractiveElement::aria_value)
-        })
-        .build(layer, window, cx);
+        );
+        if let Some(description) = self.description {
+            focusable = focusable.description(description);
+        }
+        let focusable = focusable
+            .disabled(self.disabled)
+            .on_activate(move |window, cx| activate.activate(activate_in.as_ref(), window, cx))
+            .on_click(move |_, cx| click.click(click_in.as_ref(), cx))
+            .aria(move |el| {
+                el.aria_expanded(open)
+                    .when_some(value, StatefulInteractiveElement::aria_value)
+            })
+            .build(layer, window, cx);
 
         let list = inline_open.then(|| {
             let rows = self

@@ -1,4 +1,6 @@
-//! The Review & Save stage body (Classic `WizardReviewSummary.tsx`): the required fields with
+//! The Review & Save stage body (Classic `OnboardingReviewStageBody.tsx`): the launch preset
+//! picker and custom environment variables ([`super::launch`]), then (Classic
+//! `WizardReviewSummary.tsx`) the required fields with
 //! their Ready / Missing badges, the system checks (cached snapshot first, then the live probe),
 //! the host tools ([`super::checklist`]) and the umu and Steam Deck guidance
 //! ([`super::guidance`]).
@@ -63,6 +65,10 @@ pub(super) struct Env {
     pub show_field: Rc<dyn Fn(ProfileField, &mut Window, &mut App)>,
     /// Dismiss a reminder through the shared nag board.
     pub dismiss: Rc<dyn Fn(NagId, &mut Window, &mut App)>,
+    /// Send an edit of the launch draft (the preset picker).
+    pub launch: super::launch::LaunchFn,
+    /// The environment table's rows after an edit.
+    pub env_rows: super::launch::EnvRowsFn,
 }
 
 /// What the stage draws this frame: the required rows (cheap, from the draft) and the shared
@@ -74,6 +80,8 @@ pub(super) struct Data {
     pub expanded: Option<(usize, String)>,
     /// Which reminders the shared nag board has dismissed.
     pub dismissals: super::nags::Dismissals,
+    /// The preset picker and the custom environment variables.
+    pub launch: super::launch::Rows,
 }
 
 /// The theme colour of a badge tone.
@@ -116,6 +124,17 @@ pub(super) fn review(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let display = &*data.display;
+    // Classic's order: the preset picker and the environment variables, then the summary.
+    let launch = super::launch::sections(
+        &data.launch,
+        &env.launch,
+        &env.env_rows,
+        &theme,
+        mcx,
+        focus,
+        window,
+        cx,
+    );
     let required = required_fields(data, env, &theme, mcx, focus, window, cx);
     let checks = system_checks(display, env, &theme, mcx, focus, window, cx);
     let tools = checklist::tools_section(
@@ -163,6 +182,7 @@ pub(super) fn review(
         .flex()
         .flex_col()
         .gap(theme.spacing(16.0))
+        .child(launch)
         .child(required)
         .child(checks)
         .children(tools)

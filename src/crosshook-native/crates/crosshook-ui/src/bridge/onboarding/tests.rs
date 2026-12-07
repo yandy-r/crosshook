@@ -42,6 +42,7 @@ struct Fake {
     dismiss: RefCell<Option<Result<(), ServiceError>>>,
     probes: Cell<usize>,
     dismisses: Cell<usize>,
+    bundled: RefCell<Option<Result<Vec<BundledPreset>, ServiceError>>>,
 }
 
 impl OnboardingPort for Rc<Fake> {
@@ -61,6 +62,10 @@ impl OnboardingPort for Rc<Fake> {
     fn dismiss_onboarding(&self) -> LocalFuture<Result<(), ServiceError>> {
         self.dismisses.set(self.dismisses.get() + 1);
         let result = self.dismiss.borrow_mut().take().unwrap_or(Ok(()));
+        Box::pin(async move { result })
+    }
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        let result = self.bundled.borrow_mut().take().unwrap_or(Ok(Vec::new()));
         Box::pin(async move { result })
     }
 }
@@ -200,6 +205,35 @@ fn the_runner_drives_the_wizard_from_open_to_a_live_snapshot() {
     assert!(!view.is_running);
 }
 
+fn preset(id: &str) -> BundledPreset {
+    BundledPreset {
+        preset_id: id.into(),
+        display_name: id.into(),
+        vendor: "nvidia".into(),
+        mode: "performance".into(),
+        enabled_option_ids: vec!["nvapi".into()],
+    }
+}
+
+#[test]
+fn the_bundled_catalog_answers_as_a_launch_intent() {
+    let (fake, runner) = runner();
+    *fake.bundled.borrow_mut() = Some(Ok(vec![preset("nvidia_perf")]));
+    assert_eq!(
+        ready(runner.run(Effect::LoadBundledPresets)),
+        Some(Intent::Launch(LaunchDraftIntent::BundledLoaded(Ok(vec![
+            preset("nvidia_perf")
+        ]))))
+    );
+    *fake.bundled.borrow_mut() = Some(Err(unreadable()));
+    assert_eq!(
+        ready(runner.run(Effect::LoadBundledPresets)),
+        Some(Intent::Launch(LaunchDraftIntent::BundledLoaded(Err(
+            unreadable()
+        ))))
+    );
+}
+
 /// The screen handles these two; reaching the runner is a wiring mistake.
 #[cfg(debug_assertions)]
 #[test]
@@ -269,5 +303,14 @@ mod fixture {
         let fixture = fixture_app().expect("fixture app");
         let port = AppOnboarding::for_fixture(&fixture);
         assert_eq!(wait(port.cached_snapshot()).expect("read"), None);
+    }
+
+    #[test]
+    fn the_production_port_lists_the_seeded_bundled_presets() {
+        let fixture = fixture_app().expect("fixture app");
+        let port = AppOnboarding::for_fixture(&fixture);
+        let presets = wait(port.bundled_presets()).expect("list");
+        assert!(!presets.is_empty(), "migrations seed the bundled presets");
+        assert!(presets.iter().all(|p| !p.preset_id.trim().is_empty()));
     }
 }

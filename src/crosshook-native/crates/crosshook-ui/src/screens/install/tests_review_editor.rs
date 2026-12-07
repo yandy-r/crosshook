@@ -231,13 +231,13 @@ fn an_env_only_edit_dirties_the_review(cx: &mut TestAppContext) {
     assert!(!dirty(&o));
     o.screen.update(o.cx, |screen, cx| {
         screen.send_launch(
-            crosshook_view_model::install::launch_draft::InstallLaunchIntent::Env(
+            crosshook_view_model::profile::launch_draft::LaunchDraftIntent::Env(
                 crosshook_view_model::launch::options::EnvDraftIntent::AddRow,
             ),
             cx,
         );
         screen.send_launch(
-            crosshook_view_model::install::launch_draft::InstallLaunchIntent::Env(
+            crosshook_view_model::profile::launch_draft::LaunchDraftIntent::Env(
                 crosshook_view_model::launch::options::EnvDraftIntent::SetKey {
                     id: crosshook_view_model::launch::options::EnvRowId(0),
                     key: "PROTON_LOG".to_owned(),

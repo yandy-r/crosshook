@@ -1,6 +1,7 @@
 //! [`AppOnboarding`]: the production [`OnboardingPort`] over `crosshook-app`.
 
 use crosshook_app::bootstrap::BootstrappedApp;
+use crosshook_view_model::launch::options::BundledPreset;
 use crosshook_view_model::onboarding::ReadinessSnapshot;
 use crosshook_view_model::ServiceError;
 
@@ -65,5 +66,13 @@ impl OnboardingPort for AppOnboarding {
         let service = self.app.services().onboarding.clone();
         let work = run_on(&self.app, async move { service.dismiss_onboarding().await });
         Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn bundled_presets(&self) -> LocalFuture<Result<Vec<BundledPreset>, ServiceError>> {
+        let app = self.app.clone();
+        let work = run_on(&self.app, async move {
+            crate::bridge::launch_options::bundled_presets(&app).await
+        });
+        Box::pin(async move { work.await? })
     }
 }

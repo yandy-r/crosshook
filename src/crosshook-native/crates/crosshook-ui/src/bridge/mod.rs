@@ -51,6 +51,7 @@ mod install;
 mod keyed;
 mod last_used_profile;
 mod launch;
+mod launch_draft;
 pub mod launch_options;
 mod launcher_export;
 pub mod layout_prefs;

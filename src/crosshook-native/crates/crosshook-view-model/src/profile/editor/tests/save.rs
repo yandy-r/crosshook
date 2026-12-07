@@ -11,6 +11,7 @@ fn save_effect(id: u64, name: &str, draft: ProfileDraft, is_new: bool) -> Effect
             base: 7,
             draft,
             is_new,
+            launch: None,
         }),
     }
 }

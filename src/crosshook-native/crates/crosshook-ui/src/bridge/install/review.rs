@@ -6,15 +6,16 @@
 //! trims the name and normalizes the profile — never `ProfileStore`).
 
 use crosshook_core::install::InstallGameRequest;
-use crosshook_core::profile::{GameProfile, LaunchOptimizationsSection};
-use crosshook_view_model::install::launch_draft::InstallLaunch;
+use crosshook_core::profile::GameProfile;
 use crosshook_view_model::install::review::{
     apply_review_draft as write_draft, merge_install_game_result_into_draft as merge,
 };
 use crosshook_view_model::install::{InstallGameForm, ReviewDraft};
+use crosshook_view_model::profile::launch_draft::LaunchDraft;
 use crosshook_view_model::ServiceError;
 
 use super::super::call::LocalFuture;
+use super::super::launch_draft::stamp_launch_draft;
 use super::super::{AppProfileEditor, ProfileEditorPort, Session};
 
 /// The profile an installer generated ([`super::InstalledGame`]). Opaque to
@@ -59,7 +60,7 @@ impl GeneratedProfile {
 /// variables, Classic's draft `launch` section); the merge keeps it.
 pub fn review_base(
     form: &InstallGameForm,
-    launch: &InstallLaunch,
+    launch: &LaunchDraft,
     generated: &GeneratedProfile,
 ) -> ReviewProfile {
     let request = InstallGameRequest::from(form.clone());
@@ -69,29 +70,8 @@ pub fn review_base(
         generated.0.runtime.prefix_path.clone()
     };
     let mut current = request.reviewable_profile(std::path::Path::new(&prefix));
-    stamp_launch(&mut current, launch);
+    stamp_launch_draft(&mut current, launch);
     ReviewProfile(merge(&current, &generated.0))
-}
-
-/// Writes the launch draft onto `profile`'s launch section.
-fn stamp_launch(profile: &mut GameProfile, launch: &InstallLaunch) {
-    let section = &mut profile.launch;
-    section.active_preset = launch.active_preset.clone();
-    section.optimizations.enabled_option_ids = launch.enabled_option_ids.clone();
-    section.presets = launch
-        .presets
-        .iter()
-        .map(|(key, ids)| {
-            (
-                key.clone(),
-                LaunchOptimizationsSection {
-                    enabled_option_ids: ids.clone(),
-                    ..LaunchOptimizationsSection::default()
-                },
-            )
-        })
-        .collect();
-    section.custom_env_vars = launch.custom_env_vars.clone();
 }
 
 /// `base` with the review draft's final executable and working directory
@@ -152,7 +132,7 @@ mod tests {
             ..InstallGameForm::default()
         };
         form.custom_cover_art_path = "/art/cover.png".to_owned();
-        let base = review_base(&form, &InstallLaunch::default(), &generated);
+        let base = review_base(&form, &LaunchDraft::default(), &generated);
         // The install's executable and the user's identity and art.
         assert_eq!(base.0.game.executable_path, "/pfx/drive_c/Game/Game.exe");
         assert_eq!(base.0.game.name, "My Game");
@@ -180,7 +160,7 @@ mod tests {
             runner_method: "proton_run".to_owned(),
             ..InstallGameForm::default()
         };
-        let launch = InstallLaunch {
+        let launch = LaunchDraft {
             active_preset: "bundled/nvidia_perf".to_owned(),
             enabled_option_ids: vec!["nvapi".to_owned()],
             presets: [("bundled/nvidia_perf".to_owned(), vec!["nvapi".to_owned()])].into(),
@@ -210,7 +190,7 @@ mod tests {
             runner_method: "steam_applaunch".to_owned(),
             ..InstallGameForm::default()
         };
-        let base = review_base(&form, &InstallLaunch::default(), &generated);
+        let base = review_base(&form, &LaunchDraft::default(), &generated);
         assert_eq!(base.0.steam.compatdata_path, "/steam/compatdata/123");
         assert_eq!(base.0.steam.proton_path, "/steam/proton");
         assert_eq!(base.0.steam.app_id, "123");

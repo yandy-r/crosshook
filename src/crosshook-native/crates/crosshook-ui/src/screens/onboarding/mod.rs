@@ -8,7 +8,8 @@
 //! banners, the save flow); the draft being edited lives in a [`ProfileEditorView`] the wizard
 //! owns, opened on a new profile. The four editing stages draw the editor's own sections
 //! ([`ProfileEditorView::build_section`]), so they are not a second copy of the form; the
-//! review stage is [`review`] and [`checklist`]. Nothing is saved until Save Profile.
+//! review stage is [`review`], [`launch`] (the preset picker and custom environment variables,
+//! YAN-2816) and [`checklist`]. Nothing is saved until Save Profile.
 //!
 //! [`OnboardingWizardView::open`] opens one modal that re-reads this entity every frame (the gate
 //! modal's pattern). The shell opens it (`shell::view::onboarding`): once at start when
@@ -64,13 +65,16 @@ mod footer;
 mod frame;
 mod guidance;
 mod handoff;
+mod launch;
 mod modal;
 mod nags;
 mod review;
+mod save;
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
 
 pub use handoff::{OpenHostTools, OPEN_HOST_TOOLS, OPEN_HOST_TOOLS_LABEL};
+pub use launch::{ENV_ID as LAUNCH_ENV_ID, PRESET_ID as LAUNCH_PRESET_ID};
 
 use std::rc::Rc;
 
@@ -82,7 +86,8 @@ use crosshook_view_model::onboarding::{
 use crosshook_view_model::profile::editor::{
     LoadState, OpenTarget, ProfileDraft, ProfileField, ALL_FIELDS,
 };
-use crosshook_view_model::{ServiceError, ServiceErrorKind, ViewModel as _};
+use crosshook_view_model::profile::launch_draft::LaunchDraftIntent;
+use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::overlay::{ModalId, Overlays};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, ScrollHandle, Subscription, Window,
@@ -181,6 +186,8 @@ pub struct OnboardingWizardView {
     _nags: Option<Subscription>,
     /// The way to the Host Tools page, when the shell gave one ([`handoff`]).
     host_tools: Option<handoff::OpenHostTools>,
+    /// The Review stage's preset select and environment table states ([`launch`]).
+    launch_widgets: launch::WidgetStates,
     _editor: Subscription,
 }
 
@@ -189,6 +196,7 @@ impl OnboardingWizardView {
     pub fn new(host: OnboardingHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| ProfileEditorView::new(host.editor_runner, window, cx));
         let subscription = cx.observe(&editor, |wizard, _, cx| wizard.editor_changed(cx));
+        let launch_widgets = launch::WidgetStates::new(window, cx);
         Self {
             vm: OnboardingWizard::default(),
             runner: host.runner,
@@ -212,6 +220,7 @@ impl OnboardingWizardView {
             nags: None,
             _nags: None,
             host_tools: None,
+            launch_widgets,
             _editor: subscription,
         }
     }
@@ -258,6 +267,7 @@ impl OnboardingWizardView {
             editor.send(ProfileEditorIntent::RefreshContext, cx);
         });
         self.send(OnboardingIntent::Open { seed }, cx);
+        self.send_launch(LaunchDraftIntent::Mount, cx);
         true
     }
 
@@ -329,13 +339,15 @@ impl OnboardingWizardView {
         self.editor.read(cx).editor()
     }
 
-    /// Whether the draft holds anything the opening did not put there.
+    /// Whether the draft (or the Review stage's launch draft) holds anything the opening did
+    /// not put there.
     fn has_input(&self, cx: &App) -> bool {
         let model = self.model(cx);
-        match &self.baseline {
+        let typed = match &self.baseline {
             Some(baseline) => model.draft() != baseline,
             None => model.is_dirty(),
-        }
+        };
+        typed || self.vm.has_launch_input()
     }
 
     /// Redraws the modal, which the host's root draws: the wizard cannot rely on the host
@@ -374,18 +386,6 @@ impl OnboardingWizardView {
         self.repaint(cx);
     }
 
-    /// Drops the save-error banner once the draft is no longer the one the save failed on.
-    fn clear_stale_save_error(&mut self, cx: &mut Context<Self>) {
-        let edited = self
-            .error_draft
-            .as_ref()
-            .is_some_and(|failed| failed != self.model(cx).draft());
-        if edited {
-            self.error_draft = None;
-            self.send(OnboardingIntent::DraftEdited, cx);
-        }
-    }
-
     /// Once the editor holds the new blank profile: applies the seed through the editor's own
     /// edit intents, then records the result as the baseline for "typed anything".
     fn prepare_draft(&mut self, cx: &mut Context<Self>) {
@@ -418,37 +418,6 @@ impl OnboardingWizardView {
         // What the editor holds after the edits (it may derive fields from them), not what the
         // seed alone would give.
         self.baseline = Some(self.model(cx).draft().clone());
-    }
-
-    /// Asks the editor to save its draft; the outcome is reported by [`Self::settle_save`].
-    fn save_draft(&mut self, cx: &mut Context<Self>) {
-        self.save_pending = true;
-        self.error_draft = None;
-        self.editor
-            .update(cx, |editor, cx| editor.send(ProfileEditorIntent::Save, cx));
-        self.settle_save(cx);
-    }
-
-    /// Reports the editor's save to the view-model once it is no longer in flight, exactly once.
-    fn settle_save(&mut self, cx: &mut Context<Self>) {
-        if !self.save_pending {
-            return;
-        }
-        let model = self.model(cx);
-        if model.is_saving() {
-            return;
-        }
-        let result = match model.saved_name() {
-            Some(name) => Ok(name.to_owned()),
-            None => Err(ServiceError::new(
-                ServiceErrorKind::Internal,
-                save_error(model),
-            )),
-        };
-        let failed_draft = result.is_err().then(|| model.draft().clone());
-        self.save_pending = false;
-        self.error_draft = failed_draft;
-        self.send(OnboardingIntent::SaveFinished(result), cx);
     }
 
     /// Closes the modal and tells the opener. Calling it again, or after the modal closed some
@@ -486,22 +455,4 @@ impl OnboardingWizardView {
             });
         }
     }
-}
-
-/// Why the editor did not save: its form error, else the first field error as `Label: message`
-/// (the editor's messages are path-free). Empty when it gave none; the view-model then shows its
-/// own fixed text.
-fn save_error(model: &ProfileEditorModel) -> String {
-    if let Some(error) = model.form_error() {
-        return error.message.clone();
-    }
-    ALL_FIELDS
-        .iter()
-        .find_map(|field| {
-            model
-                .form()
-                .error(*field)
-                .map(|message| format!("{}: {message}", field.label()))
-        })
-        .unwrap_or_default()
 }

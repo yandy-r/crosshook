@@ -82,6 +82,7 @@ fn only_saved_profiles_with_a_game_name_ask_on_load() {
                 base: 7,
                 draft: saved.clone(),
                 is_new: true,
+                launch: None,
             }),
         }]
     );
