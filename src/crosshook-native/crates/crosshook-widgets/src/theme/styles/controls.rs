@@ -57,7 +57,7 @@ pub struct ButtonStyle {
 }
 
 impl ButtonStyle {
-    /// Styles the button face and applies its hover colours while `enabled`.
+    /// Styles the button face, with a hand cursor and hover colours while `enabled`.
     /// GPUI uses the element's ID to track pointer entry and exit across frames.
     pub fn apply<E: Styled + StatefulInteractiveElement>(&self, element: E, enabled: bool) -> E {
         let face = element
@@ -71,7 +71,7 @@ impl ButtonStyle {
             .text_size(self.text_size)
             .font_weight(self.weight);
         if enabled {
-            self.apply_hover(face)
+            self.apply_hover(face.cursor_pointer())
         } else {
             face
         }

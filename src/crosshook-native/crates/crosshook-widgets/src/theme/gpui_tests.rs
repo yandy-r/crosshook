@@ -1,13 +1,31 @@
-//! `#[gpui::test]` tests for the theme's window-size breakpoints: a plain root view calls
-//! [`Theme::sync_viewport`] from its `render`, as the shell's root view does. They need no
-//! gallery, so they run under a default `cargo test -p crosshook-widgets`.
+//! Headless GPUI tests for theme styles and window-size breakpoints. They need no gallery,
+//! so they run under a default `cargo test -p crosshook-widgets`.
 
 use gpui::{
-    div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, IntoElement, Render,
-    Styled as _, TestAppContext, Window, WindowBounds, WindowOptions,
+    div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, CursorStyle,
+    InteractiveElement as _, IntoElement, Render, Styled as _, TestAppContext, Window,
+    WindowBounds, WindowOptions,
 };
 
+use super::styles::{self, ButtonSize, ButtonVariant};
 use super::{Contrast, LengthToken, Theme, ThemeOptions};
+
+#[gpui::test]
+fn only_enabled_button_faces_use_the_hand_cursor() {
+    let theme = Theme::default();
+    for variant in ButtonVariant::ALL {
+        let style = styles::button(&theme, variant, ButtonSize::Regular);
+        let mut enabled = style.apply(div().id("enabled-button"), true);
+        let mut disabled = style.apply(div().id("disabled-button"), false);
+
+        assert_eq!(
+            enabled.style().mouse_cursor,
+            Some(CursorStyle::PointingHand),
+            "{variant:?} enabled"
+        );
+        assert_eq!(disabled.style().mouse_cursor, None, "{variant:?} disabled");
+    }
+}
 
 /// The smallest root view: it draws nothing, but keeps the theme current with its window.
 struct Page;
