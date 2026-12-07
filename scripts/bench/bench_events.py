@@ -35,7 +35,10 @@ G5_SCENARIOS = frozenset({"search", "toggle_favorite", "toggle_optimization", "d
                           "health_table", "library_search", "library_gamepad"})
 # G4 scenarios whose app reports readiness with BENCH_BEGIN (the native Library ones send only that).
 G4_BEGIN_SCENARIOS = frozenset({"health_scroll", "library_grid", "library_list"})
-SCENARIOS = G5_SCENARIOS | {"replay_scroll"} | G4_BEGIN_SCENARIOS
+# Native-only scenarios only the headless gate (bench_headless.py) drives: no hardware driver and no
+# Classic probe. `console_throughput` feeds the production console through a SessionFeed (YAN-2718).
+HEADLESS_SCENARIOS = frozenset({"console_throughput"})
+SCENARIOS = G5_SCENARIOS | {"replay_scroll"} | G4_BEGIN_SCENARIOS | HEADLESS_SCENARIOS
 REPLAY_PHASES = frozenset({"console_hidden", "follow_on", "follow_off"})
 HEALTH_PHASES = frozenset({"health_ready", "health_rows_too_few"})
 STATUS_PHASES = REPLAY_PHASES | HEALTH_PHASES

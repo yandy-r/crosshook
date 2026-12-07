@@ -1,6 +1,7 @@
-//! The benchmark-only Library and console on the native renderer, and the production-shell
-//! Library probe ([`library`]).
+//! The benchmark-only Library and console on the native renderer, the production console fed
+//! through a session feed ([`console`]), and the production-shell Library probe ([`library`]).
 
+mod console;
 pub(crate) mod health;
 pub(crate) mod library;
 
@@ -19,10 +20,15 @@ use gpui::{
     Window, WindowOptions,
 };
 
-use crate::bridge::bench::{self, Card, Command, Presentation, Update};
+use crate::bridge::bench::{self, console_feed, Card, Command, Presentation, Update};
 use crate::bridge::Session;
+use console::ProductionConsole;
 
 pub(crate) fn open(options: WindowOptions, session: &Session, cx: &mut App) -> anyhow::Result<()> {
+    // Before `start`, so the feed exists before READY can start the replay.
+    let feed = console_feed::active()
+        .then(console_feed::session_feed)
+        .transpose()?;
     let (presentation, mut updates) = bench::start(session)?;
     bench::clock_floor();
     let delay = bench::startup_delay();
@@ -73,7 +79,10 @@ pub(crate) fn open(options: WindowOptions, session: &Session, cx: &mut App) -> a
                 }
             })
             .detach();
-            let view = BenchView::new(presentation, scroll_replay, hardware, cx);
+            let view = BenchView::new(presentation, scroll_replay, hardware, feed.is_some(), cx);
+            if let (Some(feed), Some(production)) = (feed, &view.production) {
+                production.follow(feed, window, cx);
+            }
             if hardware.is_some() {
                 view.hardware_focus.focus(window, cx);
             }
@@ -120,6 +129,8 @@ struct BenchView {
     focus: FocusLayer,
     list: VirtualListState,
     console: Entity<Console>,
+    /// G8 `console_throughput`: the production console, shown instead of `console`.
+    production: Option<ProductionConsole>,
     cards: Rc<Vec<Card>>,
     visible: Rc<Vec<usize>>,
     presentation: Rc<Presentation>,
@@ -140,6 +151,7 @@ impl BenchView {
         presentation: Presentation,
         scroll_replay: bool,
         hardware: Option<&'static str>,
+        production: bool,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
@@ -153,6 +165,7 @@ impl BenchView {
                 0,
             ),
             console: cx.new(|cx| Console::new(scroll_replay, cx)),
+            production: production.then(|| ProductionConsole::new(cx)),
             cards: Rc::default(),
             visible: Rc::default(),
             presentation: Rc::new(presentation),
@@ -270,7 +283,10 @@ impl Render for BenchView {
         let text = theme.color(ColorToken::Text);
         self.focus.begin_frame(window, cx);
         let library = self.library(window, cx);
-        let console = self.console.clone();
+        let (console, console_h) = match &self.production {
+            Some(production) => (production.build(&mut self.focus, window, cx), px(320.)),
+            None => (self.console.clone().into_any_element(), px(220.)),
+        };
         let presentation = self.presentation.clone();
         let tag = self.tag;
         let hardware = self.hardware;
@@ -331,7 +347,7 @@ impl Render for BenchView {
                 div()
                     .relative()
                     .flex_none()
-                    .h(px(220.))
+                    .h(console_h)
                     .child(console)
                     .child(geometry),
             )

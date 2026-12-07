@@ -149,11 +149,13 @@ class NativeMeasurementsTests(unittest.TestCase):
                 patch("bench_headless.idle", return_value=({"idle_memory_mb": [None, None]}, adapter)),
                 patch("bench_headless.interactions", return_value={}),
                 patch("bench_headless.replay", return_value={}),
+                patch("bench_headless.console_throughput", return_value={}) as console,
                 patch("bench_headless.compare", return_value=({}, [])),
             ):
                 args = SimpleNamespace(generator=Path("generator"), runs=2)
                 result = bench_headless.attempt(args, work, out, Path("shim"), Path("fixture"), {})
         self.assertEqual(result["adapter"], adapter)
+        self.assertIs(console.call_args.args[0], bench_headless.app)
         self.assertEqual(result["samples"]["idle_memory_mb"], [None, None])
 
 

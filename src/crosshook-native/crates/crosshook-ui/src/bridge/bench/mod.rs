@@ -11,6 +11,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use super::Session;
 
+pub(crate) mod console_feed;
 pub(crate) mod stall_log;
 
 const READY_TAG: u64 = 1;
@@ -313,13 +314,23 @@ async fn ready(ns: u64, updates: &UnboundedSender<Update>) {
             bench::replay_log(plan, |event| send_line(event, updates)).await;
         }
         Ok(bench::ReadyAction::None) => {
-            if bench::active_scenario().is_some_and(|scenario| scenario.name == "replay_scroll") {
+            if let Some(scenario) = deferred_replay_scenario() {
                 if let Err(error) = bench::bench_begin() {
                     eprintln!("BENCH_ERROR: {error}");
                     return;
                 }
-                scenario_mark("replay_scroll", 0, "follow_on");
-                if let Some(plan) = bench::take_deferred_replay() {
+                scenario_mark(scenario, 0, "follow_on");
+                let Some(plan) = bench::take_deferred_replay() else {
+                    return;
+                };
+                if scenario == console_feed::CONSOLE_THROUGHPUT {
+                    bench::replay_after_go(plan, |event| {
+                        line_of(&event).is_some_and(console_feed::send_line)
+                    })
+                    .await;
+                    // The exit follows every line, so the UI tags the paint that drew the last.
+                    console_feed::finish();
+                } else {
                     bench::replay_after_go(plan, |event| send_line(event, updates)).await;
                     // Queue behind every line so the UI can tag the final console paint.
                     let _ = updates.send(Update::ReplayComplete);
@@ -336,13 +347,35 @@ async fn ready(ns: u64, updates: &UnboundedSender<Update>) {
     }
 }
 
+/// The active scenario whose replay the runner starts with its go line (G8).
+fn deferred_replay_scenario() -> Option<&'static str> {
+    bench::active_scenario()
+        .map(|scenario| scenario.name)
+        .filter(|name| matches!(*name, "replay_scroll" | console_feed::CONSOLE_THROUGHPUT))
+}
+
+/// The line a replayed `launch-log` event carries.
+fn line_of(event: &crosshook_app::ipc::WireEvent) -> Option<String> {
+    let payload = serde_json::from_str::<serde_json::Value>(&event.payload).ok()?;
+    payload["line"].as_str().map(str::to_owned)
+}
+
 fn send_line(event: crosshook_app::ipc::WireEvent, updates: &UnboundedSender<Update>) -> bool {
-    let Ok(payload) = serde_json::from_str::<serde_json::Value>(&event.payload) else {
-        return false;
-    };
-    payload["line"]
-        .as_str()
-        .is_some_and(|line| updates.send(Update::Line(line.to_owned())).is_ok())
+    line_of(&event).is_some_and(|line| updates.send(Update::Line(line)).is_ok())
+}
+
+/// `BENCH_CONSOLE_RING <ns> <lines> <bytes> <appended>`: what the console's ring kept after the
+/// replay, and every line it took (kept plus evicted), so the runner can tell no line was lost.
+pub(crate) fn console_ring(lines: usize, bytes: usize, appended: u64) {
+    eprintln!(
+        "BENCH_CONSOLE_RING {} {lines} {bytes} {appended}",
+        monotonic_ns()
+    );
+}
+
+/// The console no longer shows the bench session when its replay ended.
+pub(crate) fn console_ring_missing() {
+    eprintln!("BENCH_ERROR: the console dropped the bench session");
 }
 
 fn read_commands(updates: &UnboundedSender<Update>) {

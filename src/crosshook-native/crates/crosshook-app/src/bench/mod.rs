@@ -17,9 +17,10 @@
 //!   search field); G4 scenarios: `health_scroll` (the health page scroll), `library_grid` and
 //!   `library_list` (native only: the production Library's grid or list scroll); input
 //!   scenario `library_gamepad` (native only: controller D-pad moves between the production
-//!   Library's cards); G8 scenario:
-//!   `replay_scroll`, which defers the replay (anything else: `BENCH_ERROR:`, no scenario).
-//!   No scenario other than `replay_scroll` defers the replay
+//!   Library's cards); G8 scenarios:
+//!   `replay_scroll` and `console_throughput` (native only, headless gate: the replay fed to
+//!   the production console), which defer the replay (anything else: `BENCH_ERROR:`, no
+//!   scenario). No other scenario defers the replay
 //!
 //! READY marker: one `READY <CLOCK_MONOTONIC ns>` line on stderr, once per process.
 //!
@@ -34,8 +35,8 @@
 //!   `health_ready` (the live health table reached its minimum row count) or
 //!   `health_rows_too_few` (it did not) at seq 0.
 //! - [`bench_clock`]: `BENCH_CLOCK <ns> <seq> <t_perf_us>`, returns `ns` (`0` when off).
-//! - Deferred replay (`CROSSHOOK_BENCH_SCENARIO=replay_scroll`, with `_LOG`): READY does not
-//!   start the replay; it parks the plan. After a successful [`bench_begin`] the shell calls
+//! - Deferred replay (`CROSSHOOK_BENCH_SCENARIO=replay_scroll` or `console_throughput`, with
+//!   `_LOG`): READY does not start the replay; it parks the plan. After a successful [`bench_begin`] the shell calls
 //!   [`take_deferred_replay`] (once) and spawns [`replay_after_go`]. That waits up to
 //!   `GO_TIMEOUT_S` (120 s) for exactly `GO\n` on stdin, read on a plain thread with `poll(2)`
 //!   and only in this case, then replays at the configured rate, writing

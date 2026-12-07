@@ -232,7 +232,11 @@ Hero Detail's Launch button and its Launch options tab drive
 simulator tests (fake launch and dependency services). The throughput scenario
 (5,000 lines/s for 10 s, replayed frame by frame) is
 `screens::console::tests::a_log_flood_stays_within_the_ring_bound`; run it with
-`--nocapture` to print the frame times.
+`--nocapture` to print the frame times. The release build runs the same flood in
+the headless CI perf gate: the bench scenario `console_throughput` feeds the
+production console through a `SessionFeed` and gates its p95 frame time and the
+lines and bytes its ring keeps (`bench/console.rs`, `bridge/bench/console_feed.rs`;
+see `scripts/bench/README-headless.md`).
 
 ## Onboarding wizard (YAN-870, M3-07)
 

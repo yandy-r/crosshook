@@ -25,7 +25,10 @@
     "toggle_favorite_ms": 32.221434,
     "toggle_optimization_ms": 32.80293,
     "dpad_ms": 32.6222535,
-    "route_switch_ms": 30.948702
+    "route_switch_ms": 30.948702,
+    "console_frame_ms": 0,
+    "console_retained_mb": 0,
+    "console_retained_lines": 0
   },
   "idle_pss_mb_source": {
     "run": "https://github.com/yandy-r/crosshook/actions/runs/47464159819",

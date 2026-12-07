@@ -69,10 +69,12 @@ class TypeScriptAllowlistTests(unittest.TestCase):
         entries = MAP_KEY.findall(read(BENCH_TS / "benchScenarios.ts"))
         self.assertTrue(entries, "benchScenarios.ts: no SCENARIOS map entries found; update this test")
         g5 = {literal or constants[name] for literal, name in entries}
-        # The native-only Library scenarios run crosshook-ui's production shell; Classic has no probe.
+        # The native-only Library scenarios run crosshook-ui's production shell, and the headless-only
+        # ones run only in the native headless gate; Classic has no probe for either.
         self.assertEqual(g5, set(bench_events.G5_SCENARIOS) - bench_cli.NATIVE_SCENARIOS)
         extras = {constants["HEALTH_SCROLL_SCENARIO"], constants["REPLAY_SCENARIO"]}
-        self.assertEqual(g5 | extras, set(bench_events.SCENARIOS) - bench_cli.NATIVE_SCENARIOS)
+        native = bench_cli.NATIVE_SCENARIOS | bench_events.HEADLESS_SCENARIOS
+        self.assertEqual(g5 | extras, set(bench_events.SCENARIOS) - native)
 
     def test_the_health_row_threshold_and_wait_mirror_the_runner(self):
         text = read(BENCH_TS / "healthTable.ts")
@@ -114,6 +116,13 @@ class RunnerAllowlistTests(unittest.TestCase):
             self.assertIn(name, bench_events.G5_SCENARIOS)
         for name in bench_drivers.LIBRARY_SCENARIOS:
             self.assertIn(name, bench_events.G4_BEGIN_SCENARIOS)
+
+    def test_the_headless_only_scenarios_have_no_hardware_driver(self):
+        # They gate the native headless runner only; the hardware CLI and Classic never select them.
+        cli = {name for table in (bench_cli.SCENARIOS, bench_cli.SUPPLEMENTAL_SCENARIOS)
+               for names in table.values() for name in names}
+        self.assertFalse(bench_events.HEADLESS_SCENARIOS & (cli | set(bench_drivers.SCENARIOS)))
+        self.assertFalse(bench_events.HEADLESS_SCENARIOS & bench_events.G5_SCENARIOS)
 
     def test_the_native_scenarios_are_opt_in_supplementals(self):
         supplementals = {name for names in bench_cli.SUPPLEMENTAL_SCENARIOS.values() for name in names}
