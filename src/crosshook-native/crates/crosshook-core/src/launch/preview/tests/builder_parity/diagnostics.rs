@@ -216,15 +216,15 @@ fn cleared_variables_follow_the_trainer_builder() {
 fn steam_preview_mangohud_read_cfg_matches_the_steam_helper() {
     let (_tools, _search_path) = stub_tools();
     for mode in [Mode::Game, Mode::GameAndTrainer] {
-        for bits in 0..8u8 {
-            let (game_gamescope, trainer_gamescope, mangohud_config) =
-                (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+        for bits in 0..16u8 {
+            let (game_gamescope, trainer_gamescope, mangohud_config, optimizations) =
+                (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0, bits & 8 != 0);
             let case = Case {
                 runner: Runner::Steam,
                 mode,
                 gamescope: game_gamescope,
                 mangohud_config,
-                optimizations: true,
+                optimizations,
                 network_isolation: false,
                 flatpak: false,
             };
@@ -255,13 +255,15 @@ fn steam_preview_mangohud_read_cfg_matches_the_steam_helper() {
                 .find(|var| var.key == "MANGOHUD_CONFIG")
                 .map(|var| var.value.clone());
 
-            let label = format!("{mode:?} game={game_gamescope} trainer={trainer_gamescope} mangohud={mangohud_config}");
+            let label = format!("{mode:?} game={game_gamescope} trainer={trainer_gamescope} mangohud={mangohud_config} optimizations={optimizations}");
             assert_eq!(preview_value, helper_value, "{label}");
             // A disabled trainer override falls back to the game gamescope.
             let resolved_trainer_gamescope = trainer_gamescope || game_gamescope;
-            let expected =
-                (mode == Mode::GameAndTrainer && resolved_trainer_gamescope && mangohud_config)
-                    .then(|| "read_cfg".to_string());
+            let expected = (mode == Mode::GameAndTrainer
+                && resolved_trainer_gamescope
+                && mangohud_config
+                && optimizations)
+                .then(|| "read_cfg".to_string());
             assert_eq!(helper_value, expected, "{label}");
         }
     }
