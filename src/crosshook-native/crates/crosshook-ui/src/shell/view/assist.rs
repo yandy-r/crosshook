@@ -108,6 +108,7 @@ pub(super) fn legend_strip(
     layout: PadLayout,
     context: PromptContext,
     rect: Rect,
+    cx: &App,
 ) -> Div {
     div()
         .absolute()
@@ -124,7 +125,7 @@ pub(super) fn legend_strip(
                 .px(theme.spacing(16.0))
                 .py(theme.spacing(4.0))
                 .rounded(theme.scaled(999.0))
-                .child(prompts::legend(theme, layout, &prompt_legend(context))),
+                .child(prompts::legend(theme, layout, &prompt_legend(context), cx)),
         )
 }
 

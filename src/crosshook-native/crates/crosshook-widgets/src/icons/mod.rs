@@ -6,6 +6,7 @@
 //! - **Custom** SVGs: the filled heart and star (Lucide paths with a fill), the nine route
 //!   banner illustrations and the brand mark (`Art*`, exported from Classic).
 //! - **Kenney Input Prompts** (CC0) for Xbox, PlayStation and Steam Deck controller glyphs.
+//! - **Neutral positional glyphs** drawn with widget primitives for unknown controllers.
 //!
 //! Only icons a screen uses are embedded; `docs/internal/native-parity/icon-map.md` maps each
 //! one to its Classic origin, and a test keeps the map and the enum in step. Run
@@ -20,9 +21,10 @@ use gpui::{svg, AssetSource, SharedString, Styled as _, Svg};
 
 mod generated;
 mod pad;
+mod pad_positions;
 
 pub use generated::Icon;
-pub use pad::{PadButton, PadLayout};
+pub use pad::{PadButton, PadGlyph, PadLayout};
 
 /// Path prefix of every embedded icon; keeps them apart from GPUI Kit's `icons/…` paths.
 pub const PATH_PREFIX: &str = "crosshook/icons/";

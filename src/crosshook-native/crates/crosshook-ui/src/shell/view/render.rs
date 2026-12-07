@@ -326,6 +326,7 @@ impl Render for Shell {
                 self.controller_layout(cx),
                 context,
                 strip,
+                cx,
             ));
         }
         let root = root.bg(theme.color(ColorToken::Bg));

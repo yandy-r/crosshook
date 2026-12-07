@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::devices::{Device, DeviceClass, VALVE};
+use crosshook_view_model::navigation::controller::{Device, DeviceClass, VALVE};
+
 use super::{GamepadDeviceId as Id, GamepadIntent};
 
 /// Identical actions from distinct devices in this window coalesce. Matching button
@@ -40,13 +41,15 @@ impl Dedupe {
 
     pub fn active_device(&self) -> Option<Device> {
         let active = self.active()?;
-        self.mirrors
+        let device = self
+            .mirrors
             .iter()
             .filter(|(_, (virtual_pad, _))| *virtual_pad == active)
             .max_by_key(|(physical, (_, time))| (*time, physical.0))
             .and_then(|(physical, _)| self.devices.get(physical))
             .or_else(|| self.devices.get(&active))
-            .copied()
+            .copied();
+        Some(device.unwrap_or(Device::UNIDENTIFIED))
     }
 
     pub fn inventory(&mut self, devices: Vec<(Id, Device)>) {

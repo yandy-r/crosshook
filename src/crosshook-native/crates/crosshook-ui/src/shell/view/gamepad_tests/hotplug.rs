@@ -3,18 +3,93 @@
 use super::*;
 
 #[gpui::test]
+fn legend_follows_the_device_driving_navigation(cx: &mut TestAppContext) {
+    use crosshook_view_model::navigation::controller::{Device, PadLayout};
+
+    let (h, cx) = open(cx);
+    let xbox = Device::classify(Some(0x045e), Some(0x0b13), &[]);
+    let sony = Device::classify(Some(0x054c), Some(0x0ce6), &[]);
+    let deck = Device::classify(Some(0x28de), Some(0x1205), &[]);
+    let sony_id = GamepadDeviceId(2);
+    let deck_id = GamepadDeviceId(3);
+    let generic_id = GamepadDeviceId(4);
+    h.send(
+        PadEvent::Devices(vec![
+            (PAD, xbox),
+            (sony_id, sony),
+            (deck_id, deck),
+            (generic_id, Device::UNIDENTIFIED),
+        ]),
+        cx,
+    );
+    let layout = |cx: &mut VisualTestContext| h.view.read_with(cx, Shell::controller_layout);
+    let press = |device, cx: &mut VisualTestContext| {
+        h.send(
+            PadEvent::ButtonPressed {
+                device,
+                button: PadControl::RightTrigger,
+            },
+            cx,
+        );
+    };
+    press(PAD, cx);
+    assert_eq!(layout(cx), PadLayout::Xbox);
+    press(sony_id, cx);
+    assert_eq!(
+        layout(cx),
+        PadLayout::Xbox,
+        "the navigation owner still holds the lock"
+    );
+    advance(cx, 300);
+    h.send(
+        PadEvent::AxisChanged {
+            device: sony_id,
+            axis: PadAxis::LeftStickY,
+            value: 0.1,
+        },
+        cx,
+    );
+    assert_eq!(
+        layout(cx),
+        PadLayout::Xbox,
+        "stick drift does not take over"
+    );
+    press(sony_id, cx);
+    assert_eq!(layout(cx), PadLayout::PlayStation);
+    advance(cx, 300);
+    press(deck_id, cx);
+    assert_eq!(layout(cx), PadLayout::SteamDeck);
+    h.send(PadEvent::Disconnected { device: deck_id }, cx);
+    assert_eq!(layout(cx), PadLayout::Xbox, "return to the desktop default");
+    advance(cx, 41);
+    press(generic_id, cx);
+    assert_eq!(layout(cx), PadLayout::Generic);
+
+    h.view.update_in(cx, |shell, _, cx| {
+        shell.apply_controller_choice(
+            crosshook_view_model::settings::ControllerChoice::Off,
+            false,
+            cx,
+        );
+    });
+    press(sony_id, cx);
+    assert_eq!(layout(cx), PadLayout::Xbox);
+    assert!(!h.view.read_with(cx, |shell, _| shell.controller_mode()));
+}
+
+#[gpui::test]
 fn mirrored_input_moves_once_and_hotplug_preserves_focus_and_controller_mode(
     cx: &mut TestAppContext,
 ) {
-    use crate::input::gamepad::devices::Device;
+    use crosshook_view_model::navigation::controller::Device;
     use crosshook_widgets::icons::PadLayout;
 
     let (h, cx) = open(cx);
     let virtual_pad = GamepadDeviceId(2);
     let dualsense = GamepadDeviceId(3);
-    let deck = Device::classify(Some(0x28de), Some(0x1205), "Steam Deck");
-    let steam = Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad");
-    let sony = Device::classify(Some(0x054c), Some(0x0ce6), "DualSense");
+    let deck = Device::classify(Some(0x28de), Some(0x1205), &["Steam Deck"]);
+    let steam = Device::classify(Some(0x28de), Some(0x11ff), &["Steam Virtual Gamepad"]);
+    let sony = Device::classify(Some(0x054c), Some(0x0ce6), &["DualSense"]);
     let mode =
         |cx: &mut VisualTestContext| h.view.read_with(cx, |shell, _| shell.controller_mode());
     let tap = |device, button, cx: &mut VisualTestContext| {
@@ -126,15 +201,15 @@ fn a_virtual_press_that_arrives_first_keeps_repeating_after_mirror_detection(
 }
 
 fn steam_and_xbox(h: &Harness, cx: &mut VisualTestContext) -> GamepadDeviceId {
-    use crate::input::gamepad::devices::Device;
+    use crosshook_view_model::navigation::controller::Device;
 
     let virtual_pad = GamepadDeviceId(2);
     h.send(
         PadEvent::Devices(vec![
-            (PAD, Device::classify(Some(0x045e), Some(0x0b13), "Xbox")),
+            (PAD, Device::classify(Some(0x045e), Some(0x0b13), &["Xbox"])),
             (
                 virtual_pad,
-                Device::classify(Some(0x28de), Some(0x11ff), "Steam Virtual Gamepad"),
+                Device::classify(Some(0x28de), Some(0x11ff), &["Steam Virtual Gamepad"]),
             ),
         ]),
         cx,
