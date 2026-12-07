@@ -38,6 +38,27 @@ impl MetadataStore {
         })
     }
 
+    /// See [`version_store::record_launch_snapshot`].
+    pub fn record_launch_snapshot(
+        &self,
+        profile_id: &str,
+        steam_app_id: &str,
+        steam_build_id: Option<&str>,
+        trainer_file_hash: Option<&str>,
+        status: &str,
+    ) -> Result<(), MetadataStoreError> {
+        self.with_conn_mut("record a launch snapshot", |conn| {
+            version_store::record_launch_snapshot(
+                conn,
+                profile_id,
+                steam_app_id,
+                steam_build_id,
+                trainer_file_hash,
+                status,
+            )
+        })
+    }
+
     pub fn lookup_latest_version_snapshot(
         &self,
         profile_id: &str,

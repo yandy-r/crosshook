@@ -329,3 +329,136 @@ fn test_latest_snapshot_breaks_checked_at_ties_by_insert_order() {
     assert_eq!(row.steam_build_id.as_deref(), Some("2"));
     assert_eq!(row.status, "game_updated");
 }
+
+/// Inserts rows for `profile` in insert order with the given `checked_at`
+/// values, so a later row can carry an earlier timestamp (clock went back).
+fn insert_rows_with_checked_at(store: &MetadataStore, profile: &str, rows: &[(&str, &str)]) {
+    let conn = connection(store);
+    for (build, checked_at) in rows {
+        conn.execute(
+            "INSERT INTO version_snapshots
+                 (profile_id, steam_app_id, steam_build_id, status, checked_at)
+             VALUES (?1, '70', ?2, 'game_updated', ?3)",
+            params![profile, build, checked_at],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn every_reader_picks_the_last_inserted_row_when_the_clock_went_backwards() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    {
+        let conn = connection(&store);
+        insert_test_profile_row(&conn, "clock-profile");
+    }
+    // The newer row (build "new") was written after the clock was set back.
+    insert_rows_with_checked_at(
+        &store,
+        "clock-profile",
+        &[
+            ("old", "2030-01-01T00:00:00+00:00"),
+            ("new", "2024-01-01T00:00:00+00:00"),
+        ],
+    );
+
+    let latest = store
+        .lookup_latest_version_snapshot("clock-profile")
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest.steam_build_id.as_deref(), Some("new"));
+
+    let bulk = store.load_version_snapshots_for_profiles().unwrap();
+    assert_eq!(bulk.len(), 1);
+    assert_eq!(bulk[0].id, latest.id, "bulk and single readers agree");
+
+    store.acknowledge_version_change("clock-profile").unwrap();
+    let statuses: Vec<(String, String)> = {
+        let conn = connection(&store);
+        let mut stmt = conn
+            .prepare(
+                "SELECT steam_build_id, status FROM version_snapshots
+                 WHERE profile_id = 'clock-profile' ORDER BY id",
+            )
+            .unwrap();
+        stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    assert_eq!(
+        statuses,
+        vec![
+            ("old".to_string(), "game_updated".to_string()),
+            ("new".to_string(), "matched".to_string()),
+        ],
+        "acknowledge updates the last inserted row only"
+    );
+
+    store
+        .record_trainer_version("clock-profile", "2.0")
+        .unwrap();
+    let row = store
+        .lookup_latest_version_snapshot("clock-profile")
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.trainer_version.as_deref(), Some("2.0"));
+    assert_eq!(
+        row.steam_build_id.as_deref(),
+        Some("new"),
+        "Set copies the last inserted row"
+    );
+}
+
+#[test]
+fn prune_keeps_the_last_inserted_rows_when_the_clock_went_backwards() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    {
+        let conn = connection(&store);
+        insert_test_profile_row(&conn, "clock-prune");
+    }
+    // MAX rows stamped in the far future, as if the clock later went back.
+    let future: Vec<(String, String)> = (0..MAX_VERSION_SNAPSHOTS_PER_PROFILE)
+        .map(|i| {
+            (
+                format!("future-{i:02}"),
+                "2030-01-01T00:00:00+00:00".to_string(),
+            )
+        })
+        .collect();
+    let rows: Vec<(&str, &str)> = future
+        .iter()
+        .map(|(build, at)| (build.as_str(), at.as_str()))
+        .collect();
+    insert_rows_with_checked_at(&store, "clock-prune", &rows);
+
+    // Written now (earlier than the future stamps): it must survive the prune.
+    store
+        .upsert_version_snapshot(
+            "clock-prune",
+            "70",
+            Some("now"),
+            None,
+            None,
+            None,
+            "matched",
+        )
+        .unwrap();
+
+    let latest = store
+        .lookup_latest_version_snapshot("clock-prune")
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest.steam_build_id.as_deref(), Some("now"));
+
+    let conn = connection(&store);
+    let oldest_kept: String = conn
+        .query_row(
+            "SELECT steam_build_id FROM version_snapshots
+             WHERE profile_id = 'clock-prune' ORDER BY id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(oldest_kept, "future-01", "the first inserted row is pruned");
+}

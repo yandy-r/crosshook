@@ -21,9 +21,9 @@ use super::super::snapshot::record_success_effects;
 use super::super::types::SessionContext;
 use super::helpers::{Harness, Metadata};
 
-const PROFILE: &str = "snapshot-profile";
+pub(super) const PROFILE: &str = "snapshot-profile";
 
-fn seed_profile(metadata: &MetadataStore, name: &str) -> String {
+pub(super) fn seed_profile(metadata: &MetadataStore, name: &str) -> String {
     metadata
         .observe_profile_write(
             name,
@@ -51,7 +51,7 @@ fn seed_revision(metadata: &MetadataStore, profile_id: &str, name: &str, hash: &
         .unwrap()
 }
 
-fn make_ctx(
+pub(super) fn make_ctx(
     harness: &Harness,
     profile_name: Option<String>,
     steam_app_id: String,
@@ -85,7 +85,7 @@ fn make_ctx(
     }
 }
 
-fn write_manifest(steam_root: &std::path::Path, app_id: &str, state_flags: u32) {
+pub(super) fn write_manifest(steam_root: &std::path::Path, app_id: &str, state_flags: u32) {
     let steamapps = steam_root.join("steamapps");
     fs::create_dir_all(&steamapps).unwrap();
     fs::write(
@@ -170,8 +170,8 @@ async fn second_success_with_changed_trainer_hash_records_trainer_changed() {
     );
     record_success_effects(&ctx).await;
 
-    // `load_version_snapshots_for_profiles` picks MAX(id) per profile, so it
-    // is deterministic even when two rows share a `checked_at` second.
+    // Readers pick the latest row by insert order, so this is deterministic
+    // even when two rows share a `checked_at` second.
     let snapshots = harness
         .metadata
         .load_version_snapshots_for_profiles()
