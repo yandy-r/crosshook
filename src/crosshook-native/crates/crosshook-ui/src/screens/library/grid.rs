@@ -16,7 +16,8 @@ use crate::media::{packed_size, TextureSize};
 pub const GRID_ID: &str = "library.grid";
 
 /// The size grid covers are decoded at: 1.25x to 1.5x the minimum card, so cells stretched
-/// by the column fit stay sharp, and one key per card whatever the window width. Within that
+/// by the column fit stay sharp with four or more columns (narrower panes may upscale a
+/// little), and one key per card whatever the window width. Within that
 /// range it is the size that packs gpui's atlas pages best (YAN-2850): 240x320 device pixels
 /// at scale 1 holds half the atlas memory of the 285x380 that 1.5x alone gives.
 pub(super) fn texture_size(theme: &Theme, scale_factor: f32) -> TextureSize {

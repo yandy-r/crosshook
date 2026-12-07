@@ -9,7 +9,7 @@ The `native-headless` job in `.github/workflows/native-bench.yml` runs `scripts/
 | Before | 243.05 MB       | 270 MB |
 | After  | 229.05 MB       | 254 MB |
 
-**Why.** PR #1351 decodes Library grid covers at 240×320 instead of 285×380 device pixels, a size that fits 12 covers per 1024×1024 page of gpui's sprite atlas instead of 6, and bounds the cover cache by atlas footprint. The bench grid's idle atlas, which lavapipe keeps in process memory, is about half as large ([E1 evidence](E1-hyprland/cover-atlas/README.md)).
+**Why.** PR #1351 decodes Library grid covers at 240×320 instead of 285×380 device pixels, a size that fits 12 covers per 1024×1024 page of gpui's sprite atlas instead of 6, and bounds the cover cache by atlas footprint. Each cover holds half the atlas memory it did. On E1 the idle lavapipe atlas after visiting the routes fell from 65.5 to 50.3 MB, about 23 % ([E1 evidence](E1-hyprland/cover-atlas/README.md)).
 
 **How.** The new baseline is the gate's own measurement on the PR ([run 47746711327](https://github.com/yandy-r/crosshook/actions/runs/47746711327), commit `cfd03c55`): 229.05 MB in its one attempt. The budget keeps the original relative headroom: 229.05 × (240 / 215.83) = 254.7, rounded down to 254 MB. No other budget or baseline changed.
 

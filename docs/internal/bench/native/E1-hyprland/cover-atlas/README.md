@@ -17,7 +17,7 @@ Medians of the runs ([`summary.md`](summary.md); every phase of every run is in 
 
 - **YAN-2850 criterion 1 (lavapipe):** PSS after a full scroll rose by 38.8 MB over the idle value (253.7 → 292.5), inside the 48 MiB cover budget. Base rose by 162.4 MB with a 96 MB budget.
 - **YAN-2850 criterion 2 (NVIDIA):** the framebuffer grew by 64 MB during a scroll, against 128 MB before.
-- **No growth slope:** the second scroll adds nothing in either build. Base was already bounded, at the budget times its packing loss; the PR's bound is the budget.
+- **No growth slope:** the second scroll adds nothing in either build. Base was already bounded, at the budget times its packing loss. The PR's 48 MiB budget is an accounting limit, not a hard ceiling: the atlas exceeds it while the wanted covers alone are larger, and by a few MB when evictions leave partly used shelves (see the re-check below).
 - **YAN-3131 (idle):** after the routes, the lavapipe atlas holds 15.2 MB less (65.5 → 50.3) and PSS is 9.3 MB lower. The NVIDIA framebuffer is 16 MB lower.
 
 ### Final build re-check
@@ -43,7 +43,7 @@ gpui-pre 0.3.14's `gpui_wgpu::WgpuAtlas` stores images on pages of at least 1024
 
 - **`atlas.rs`** models the page and shelf rules above: `footprint(size)` is a tile's share of its page. A unit test checks the model against etagere 0.2.15 itself, which `crosshook-ui` now has as a dev-dependency at the version gpui already uses.
 - **The cover cache weighs covers by their atlas footprint**, so its budget bounds the atlas, and the default budget is 48 MiB (144 grid covers).
-- **Covers still wanted are never evicted.** The visible range plus one prefetch row stays cached even when it is larger than the budget, so a large window cannot thrash. Covers that scroll out of the wanted range are evicted at the next `want`, down to the budget. Views call `want` while drawing, when gpui has taken the window out of the app and `cx.drop_image(.., None)` cannot reach its atlas, so those drops are deferred with `cx.defer` (a gpui test checks `Window::has_image_atlas_entry`). The profile editor's backdrops have the same pre-existing problem: [YAN-3297](https://linear.app/itcn/issue/YAN-3297).
+- **Covers still wanted are never evicted.** The visible range plus one prefetch row stays cached even when it is larger than the budget, so a large window cannot thrash. Covers that scroll out of the wanted range are evicted at the next `want`, down to the budget, which counts footprints; partly used shelves can still hold a few MB more ([What only gpui could fix](#what-only-gpui-could-fix)). Views call `want` while drawing, when gpui has taken the window out of the app and `cx.drop_image(.., None)` cannot reach its atlas, so those drops are deferred with `cx.defer` (a gpui test checks `Window::has_image_atlas_entry`). The profile editor's backdrops have the same pre-existing problem: [YAN-3297](https://linear.app/itcn/issue/YAN-3297).
 - **Grid textures pack the atlas.** `packed_size` picks, between 1.25× and 1.5× the 190 px minimum card, the width that needs the least atlas per tile, and the widest among equals. That is 240×320 at scale 1 (12 per page, 341 KiB each, from 683 KiB at 285×380), 384×512 at 1.5 (4 per page, from 2), and 512×683 at 2 (2 per page, from 1).
 
 The cover pipeline is otherwise unchanged: loads, cancellation, placeholders, release of the CPU pixels after the first paint, the atlas-reset reload, and the `game_image_cache` rows. Nothing is persisted.
@@ -54,7 +54,7 @@ A page stays alive while any tile on it is, and a shelf's free space is reused o
 
 ## Art quality
 
-Base and PR were captured side by side in a nested sway (`WLR_BACKENDS=wayland`) at output scale 1 and 2, with the first 40 fixture rows pointing at real Steam `library_600x900.jpg` covers. The grid art is indistinguishable at both scales. At scale 1 a 240×320 texture still covers cells up to 1.26× the minimum card without upscaling; at scale 2, 512×683 covers 1.35×. List thumbnails are unchanged. The screenshots are not committed (third-party cover art).
+Base and PR were captured side by side in a nested sway (`WLR_BACKENDS=wayland`) at output scale 1 and 2, with the first 40 fixture rows pointing at real Steam `library_600x900.jpg` covers. The grid art is indistinguishable at both scales. At scale 1 a 240×320 texture covers cells up to 1.26× the 190 px minimum card without upscaling, and at scale 2 512×683 covers 1.35×. With four or more columns the column fit never stretches a cell that far. With three or fewer columns (a Library pane narrower than about 800 px) cells can be wider, and covers are upscaled where base's 285 px texture was not, by up to about 1.2× at two columns; at one column both builds upscale (up to 1.65×, from 1.39×). We accepted that for narrow windows rather than reload covers on every resize. List thumbnails are unchanged. The screenshots are not committed (third-party cover art).
 
 ## Method
 
