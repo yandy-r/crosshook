@@ -281,12 +281,16 @@ jobs:
       - name: Install shell tooling
         run: sudo apt-get update && sudo apt-get install -y ripgrep shellcheck
 
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: actionlint@1.7.7
-
       - name: Lint GitHub Actions workflows
-        run: actionlint
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          printf '%s  %s\n' '023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757' "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
 
       - name: Run ShellCheck
         run: shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh scripts/bench/*.sh scripts/tests/*/*.sh packaging/flatpak/*.sh src/crosshook-native/crates/crosshook-app/src/jobs/process/host_sweep/*.sh src/crosshook-native/runtime-helpers/*.sh
