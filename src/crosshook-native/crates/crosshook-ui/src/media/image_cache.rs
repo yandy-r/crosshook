@@ -11,15 +11,20 @@ use std::ops::Range;
 
 use gpui::ImageId;
 
+use super::atlas;
 use super::cover::{Cover, CoverFailure, CoverKey, FailureLogKey};
 use super::lru::WeightedLru;
 
-/// Default texture budget: decoded bytes, not entries (96 MB, about 180
-/// covers at 300x450 device pixels). It bounds the copies gpui keeps in its
-/// atlas (GPU memory, or system memory on a CPU renderer), which eviction
-/// releases. Views that paint with [`super::paint_cover`] free the CPU-side
-/// pixels after the first paint; until then a cover holds both.
-pub const DEFAULT_TEXTURE_BUDGET: usize = 96 * 1024 * 1024;
+/// Default texture budget, in atlas bytes (48 MiB, 144 Library grid covers
+/// at 240x320 device pixels). Each cover weighs what it holds in gpui's
+/// atlas ([`atlas::footprint`]: GPU memory, or system memory on a CPU
+/// renderer), which is more than its decoded pixels; eviction releases it.
+/// Covers still wanted (on screen or prefetched) are never evicted, so a
+/// window showing more than the budget keeps them all and drops the rest
+/// as soon as they scroll away (YAN-2850, YAN-3131). Views that paint with
+/// [`super::paint_cover`] free the CPU-side pixels after the first paint;
+/// until then a cover holds both.
+pub const DEFAULT_TEXTURE_BUDGET: usize = 48 * 1024 * 1024;
 
 /// What a tile shows for its key.
 #[derive(Debug, Clone)]
@@ -45,6 +50,8 @@ pub struct Finished {
 /// keys known to have no art.
 pub struct CoverStore<T> {
     textures: WeightedLru<CoverKey, Cover>,
+    /// The keys of the last [`Self::want`]: never evicted.
+    wanted: HashSet<CoverKey>,
     in_flight: HashMap<CoverKey, T>,
     missing: HashSet<CoverKey>,
     logged: HashSet<FailureLogKey>,
@@ -55,6 +62,7 @@ impl<T> CoverStore<T> {
     pub fn new(budget: usize) -> Self {
         Self {
             textures: WeightedLru::new(budget),
+            wanted: HashSet::new(),
             in_flight: HashMap::new(),
             missing: HashSet::new(),
             logged: HashSet::new(),
@@ -65,16 +73,20 @@ impl<T> CoverStore<T> {
     /// are dropped (cancelled), and `start` runs once for each wanted key that
     /// is neither cached, in flight nor known missing. Call it whenever the
     /// visible range changes; repeating it with the same keys starts nothing.
+    /// Covers no longer wanted are evicted until the cache fits its budget
+    /// again; they are returned, and their textures must leave the atlas.
     pub fn want(
         &mut self,
         wanted: impl IntoIterator<Item = CoverKey>,
         mut start: impl FnMut(&CoverKey) -> T,
-    ) {
+    ) -> Vec<Cover> {
         // Started in the caller's order (visible tiles first, then prefetch):
         // the bridge queues loads first come, first served.
         let wanted: Vec<CoverKey> = wanted.into_iter().collect();
-        let wanted_set: HashSet<&CoverKey> = wanted.iter().collect();
+        self.wanted = wanted.iter().cloned().collect();
+        let wanted_set = &self.wanted;
         self.in_flight.retain(|key, _| wanted_set.contains(key));
+        let evicted = self.textures.trim(|key| wanted_set.contains(key));
         for key in wanted {
             if self.textures.contains(&key)
                 || self.missing.contains(&key)
@@ -85,6 +97,7 @@ impl<T> CoverStore<T> {
             let handle = start(&key);
             self.in_flight.insert(key, handle);
         }
+        evicted
     }
 
     /// What `key` shows now. A cached cover becomes most recently used.
@@ -113,8 +126,11 @@ impl<T> CoverStore<T> {
         }
         match result {
             Ok(cover) => {
-                let bytes = cover.bytes;
-                let evicted = self.textures.insert(key.clone(), cover, bytes);
+                let weight = atlas::footprint(key.size).max(cover.bytes);
+                let wanted = &self.wanted;
+                let evicted = self.textures.insert_keeping(key.clone(), cover, weight, |key| {
+                    wanted.contains(key)
+                });
                 // Heavier than the whole budget: it was not stored. Missing
                 // stops the view from reloading it on every pass.
                 if !self.textures.contains(&key) {
@@ -143,8 +159,8 @@ impl<T> CoverStore<T> {
     }
 
     /// Frees the CPU-side pixels of `key`'s cached cover once it has been
-    /// painted (see [`Cover::release_pixels`]). Its weight is unchanged: the
-    /// budget then bounds the atlas copy. Returns whether pixels were freed.
+    /// painted (see [`Cover::release_pixels`]). Its weight, the atlas
+    /// footprint, is unchanged. Returns whether pixels were freed.
     /// Only the cover whose texture is `image` is released: a cover cached
     /// under `key` since that paint keeps its pixels until it is painted.
     pub fn release_pixels(&mut self, key: &CoverKey, image: ImageId) -> bool {
@@ -163,13 +179,20 @@ impl<T> CoverStore<T> {
     /// Cancels every request and empties the cache; returns the covers.
     pub fn clear(&mut self) -> Vec<Cover> {
         self.in_flight.clear();
+        self.wanted.clear();
         self.missing.clear();
         self.textures.drain()
     }
 
-    /// Decoded bytes cached.
+    /// Atlas bytes the cached covers hold (their summed weight).
     pub fn texture_bytes(&self) -> usize {
         self.textures.weight()
+    }
+
+    /// Whether `key` is cached, without changing its recency.
+    #[cfg(test)]
+    pub fn contains(&self, key: &CoverKey) -> bool {
+        self.textures.contains(key)
     }
 
     /// Requests in flight.
@@ -187,5 +210,7 @@ pub fn with_prefetch(visible: Range<usize>, columns: usize, len: usize) -> Range
     visible.start.saturating_sub(row).min(end)..end
 }
 
+#[cfg(test)]
+mod budget_tests;
 #[cfg(test)]
 mod tests;

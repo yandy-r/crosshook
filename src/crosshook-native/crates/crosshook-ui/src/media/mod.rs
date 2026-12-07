@@ -1,5 +1,5 @@
-//! Cover art for the native UI (M1-21): decoded textures in a byte-bounded
-//! LRU, a dominant colour per art, and the loading placeholder.
+//! Cover art for the native UI (M1-21): decoded textures in an LRU bounded
+//! by their gpui atlas footprint, a dominant colour per art, and the loading placeholder.
 //!
 //! Layering: nothing here calls `crosshook-app` or does I/O. The bridge's
 //! art loader (`bridge::AppCoverArt`, a [`CoverSource`]) resolves art through
@@ -10,6 +10,7 @@
 //! Storage boundary: runtime-only. Textures, the LRU and the colour cache
 //! live in memory; the on-disk art cache belongs to the art service.
 
+mod atlas;
 mod colour;
 mod cover;
 mod cover_art;
@@ -19,6 +20,7 @@ pub(crate) mod lru;
 mod paint;
 mod placeholder;
 
+pub use atlas::packed_size;
 pub use colour::Rgb;
 pub use cover::{ContentHash, Cover, CoverFailure, CoverKey, TextureSize, MAX_TEXTURE_SIDE};
 pub use cover_art::{CoverArt, CoverSource};

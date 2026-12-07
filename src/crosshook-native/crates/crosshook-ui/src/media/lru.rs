@@ -62,24 +62,28 @@ impl<K: Eq + Hash + Clone, V> WeightedLru<K, V> {
     /// `value` itself when it alone is heavier than the capacity (it is then
     /// not stored).
     pub fn insert(&mut self, key: K, value: V, weight: usize) -> Vec<V> {
+        self.insert_keeping(key, value, weight, |_| false)
+    }
+
+    /// [`Self::insert`], but entries whose key `keep` accepts are never
+    /// evicted: the map then stays over its capacity until [`Self::trim`]
+    /// finds them released. The inserted entry is kept too.
+    pub fn insert_keeping(
+        &mut self,
+        key: K,
+        value: V,
+        weight: usize,
+        keep: impl Fn(&K) -> bool,
+    ) -> Vec<V> {
         let mut gone: Vec<V> = self.remove(&key).into_iter().collect();
         if weight > self.capacity {
             gone.push(value);
             return gone;
         }
-        while self.weight + weight > self.capacity {
-            let Some((_, oldest)) = self.order.pop_first() else {
-                break;
-            };
-            if let Some(slot) = self.slots.remove(&oldest) {
-                self.weight -= slot.weight;
-                gone.push(slot.value);
-            }
-        }
         let tick = self.bump();
         self.order.insert(tick, key.clone());
         self.slots.insert(
-            key,
+            key.clone(),
             Slot {
                 value,
                 weight,
@@ -87,7 +91,30 @@ impl<K: Eq + Hash + Clone, V> WeightedLru<K, V> {
             },
         );
         self.weight += weight;
+        gone.extend(self.trim(|candidate| *candidate == key || keep(candidate)));
         gone
+    }
+
+    /// Evicts least recently used entries that `keep` does not accept until
+    /// the total fits the capacity, or only kept entries are left. Returns
+    /// the evicted values.
+    pub fn trim(&mut self, keep: impl Fn(&K) -> bool) -> Vec<V> {
+        let mut excess = self.weight.saturating_sub(self.capacity);
+        let mut victims = Vec::new();
+        for key in self.order.values() {
+            if excess == 0 {
+                break;
+            }
+            if keep(key) {
+                continue;
+            }
+            excess = excess.saturating_sub(self.slots[key].weight);
+            victims.push(key.clone());
+        }
+        victims
+            .iter()
+            .filter_map(|key| self.remove(key))
+            .collect()
     }
 
     /// Removes and returns the value under `key`.
@@ -175,6 +202,24 @@ mod tests {
         assert_eq!(lru.get(&"a"), Some(&2));
         assert_eq!(lru.remove(&"a"), Some(2));
         assert!(lru.is_empty() && lru.weight() == 0);
+    }
+
+    #[test]
+    fn kept_entries_are_never_evicted() {
+        let mut lru = WeightedLru::new(100);
+        lru.insert("a", 'a', 40);
+        lru.insert("b", 'b', 40);
+        // "a" is the oldest but kept: "b" goes instead.
+        assert_eq!(lru.insert_keeping("c", 'c', 40, |key| *key == "a"), vec!['b']);
+        // Everything else kept: the map goes over its capacity.
+        assert!(lru
+            .insert_keeping("d", 'd', 40, |key| ["a", "c"].contains(key))
+            .is_empty());
+        assert_eq!(lru.weight(), 120);
+        // Released again: the oldest unkept entries go first.
+        assert_eq!(lru.trim(|key| *key == "d"), vec!['a']);
+        assert_eq!(lru.weight(), 80);
+        assert!(lru.trim(|_| false).is_empty(), "within capacity");
     }
 
     #[test]

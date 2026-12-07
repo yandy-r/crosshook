@@ -40,7 +40,8 @@ pub struct CoverArt {
 }
 
 impl CoverArt {
-    /// A cache over `source` with the default 96 MB texture budget.
+    /// A cache over `source` with the default texture budget
+    /// ([`DEFAULT_TEXTURE_BUDGET`]).
     pub fn new(source: Rc<dyn CoverSource>, cx: &mut Context<Self>) -> Self {
         Self::with_budget(source, DEFAULT_TEXTURE_BUDGET, cx)
     }
@@ -61,12 +62,13 @@ impl CoverArt {
         }
     }
 
-    /// Makes `keys` the covers being loaded: starts the missing ones once and
-    /// cancels loads for keys no longer listed (tiles scrolled away).
+    /// Makes `keys` the covers being loaded: starts the missing ones once,
+    /// cancels loads for keys no longer listed (tiles scrolled away) and
+    /// evicts covers no longer listed while the cache is over its budget.
     pub fn want(&mut self, keys: impl IntoIterator<Item = CoverKey>, cx: &mut Context<Self>) {
         self.forget_lost_atlas(cx);
         let source = self.source.clone();
-        self.store.want(keys, |key| {
+        let evicted = self.store.want(keys, |key| {
             let load = source.load(key.clone());
             let key = key.clone();
             cx.spawn(async move |this, cx| {
@@ -75,6 +77,10 @@ impl CoverArt {
                 let _ = this.update(cx, |this, cx| this.finish(key, result, cx));
             })
         });
+        // Nothing on screen changes: evicted covers are off screen.
+        for cover in evicted {
+            cx.drop_image(cover.image, None);
+        }
     }
 
     /// What the tile for `key` shows; a cached cover becomes most recently
@@ -126,7 +132,7 @@ impl CoverArt {
         self.atlas_epoch = self.atlas_epoch.wrapping_add(1);
     }
 
-    /// Decoded bytes cached.
+    /// Atlas bytes the cached covers hold.
     pub fn texture_bytes(&self) -> usize {
         self.store.texture_bytes()
     }

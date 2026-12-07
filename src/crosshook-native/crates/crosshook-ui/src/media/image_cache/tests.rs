@@ -19,8 +19,10 @@ fn cover(bytes: usize) -> Cover {
     }
 }
 
+/// A 1x1 key: its atlas footprint (32 bytes) is below every test weight,
+/// so the decoded bytes are the LRU weight.
 fn key(app_id: &str) -> CoverKey {
-    CoverKey::new(app_id, TextureSize::new(10, 10)).expect("valid id")
+    CoverKey::new(app_id, TextureSize::new(1, 1)).expect("valid id")
 }
 
 /// An in-flight handle that counts live requests, like a gpui task whose drop
@@ -48,14 +50,14 @@ impl Harness {
         }
     }
 
-    fn want(&mut self, ids: &[&str]) {
+    fn want(&mut self, ids: &[&str]) -> Vec<Cover> {
         let live = &self.live;
         let started = &mut self.started;
         self.store.want(ids.iter().map(|id| key(id)), |key| {
             started.push(key.app_id.clone());
             live.set(live.get() + 1);
             Request(live.clone())
-        });
+        })
     }
 }
 
@@ -109,27 +111,26 @@ fn scrolling_away_cancels_the_request_and_drops_its_late_result() {
 }
 
 #[test]
-fn textures_are_evicted_by_bytes_least_recently_used_first() {
+fn covers_no_longer_wanted_are_evicted_least_recently_used_first() {
     let mut harness = Harness::new(250);
     harness.want(&["1", "2", "3"]);
-    assert!(harness
-        .store
-        .finish(key("1"), Ok(cover(100)))
-        .evicted
-        .is_empty());
-    assert!(harness
-        .store
-        .finish(key("2"), Ok(cover(100)))
-        .evicted
-        .is_empty());
+    for id in ["1", "2", "3"] {
+        assert!(
+            harness.store.finish(key(id), Ok(cover(100))).evicted.is_empty(),
+            "wanted covers are never evicted"
+        );
+    }
+    assert_eq!(harness.store.texture_bytes(), 300, "over budget while wanted");
     // Showing "1" again makes "2" the least recently used.
     assert!(matches!(
         harness.store.state(&key("1")),
         CoverState::Ready(_)
     ));
-    let finished = harness.store.finish(key("3"), Ok(cover(100)));
-    assert_eq!(finished.evicted.len(), 1);
-    assert_eq!(finished.evicted[0].bytes, 100);
+    // Scrolled on: "1" and "2" are no longer wanted, and only the least
+    // recently used of them goes, down to the budget.
+    let evicted = harness.want(&["3", "4"]);
+    assert_eq!(evicted.len(), 1);
+    assert_eq!(evicted[0].bytes, 100);
     assert_eq!(harness.store.texture_bytes(), 200);
     assert!(matches!(
         harness.store.state(&key("2")),
@@ -137,6 +138,18 @@ fn textures_are_evicted_by_bytes_least_recently_used_first() {
     ));
     assert!(matches!(
         harness.store.state(&key("1")),
+        CoverState::Ready(_)
+    ));
+
+    // A new cover evicts unwanted ones, not wanted ones.
+    let finished = harness.store.finish(key("4"), Ok(cover(100)));
+    assert_eq!(finished.evicted.len(), 1);
+    assert!(matches!(
+        harness.store.state(&key("1")),
+        CoverState::Loading
+    ));
+    assert!(matches!(
+        harness.store.state(&key("3")),
         CoverState::Ready(_)
     ));
 
