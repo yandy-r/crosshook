@@ -8,6 +8,7 @@ use super::super::super::*;
 use super::{request_for, stub_tools, Case, Executed, Mode, Runner};
 use crate::launch::script_runner::{build_helper_command, proton_path_dirname};
 use crate::launch::test_support::*;
+use crate::profile::GamescopeConfig;
 
 /// The variables `command` removes from the environment it inherits, sorted.
 fn removed_env(command: &tokio::process::Command) -> Vec<String> {
@@ -205,4 +206,63 @@ fn cleared_variables_follow_the_trainer_builder() {
     }
     request.launch_trainer_only = false;
     assert!(build_cleared_variables(&request, METHOD_PROTON_RUN, set, false).is_empty());
+}
+
+/// A Steam launch's `MANGOHUD_CONFIG=read_cfg` is what the Steam helper sets
+/// (YAN-3025): never for a game-only run (Steam starts the game from its
+/// launch options), and from the trainer gamescope when the helper also
+/// starts the trainer.
+#[test]
+fn steam_preview_mangohud_read_cfg_matches_the_steam_helper() {
+    let (_tools, _search_path) = stub_tools();
+    for mode in [Mode::Game, Mode::GameAndTrainer] {
+        for bits in 0..8u8 {
+            let (game_gamescope, trainer_gamescope, mangohud_config) =
+                (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+            let case = Case {
+                runner: Runner::Steam,
+                mode,
+                gamescope: game_gamescope,
+                mangohud_config,
+                optimizations: true,
+                network_isolation: false,
+                flatpak: false,
+            };
+            let work_dir = tempfile::tempdir().expect("work dir");
+            let (_fixture_dir, mut request) = request_for(case, work_dir.path());
+            request.trainer_gamescope = Some(GamescopeConfig {
+                enabled: trainer_gamescope,
+                allow_nested: true,
+                ..Default::default()
+            });
+            let log_dir = tempfile::tempdir().expect("log dir");
+            let helper = build_helper_command(
+                &request,
+                &log_dir.path().join("steam-launch-helper.sh"),
+                &log_dir.path().join("launch.log"),
+            )
+            .expect("helper");
+            let helper_value = helper
+                .as_std()
+                .get_envs()
+                .find(|(key, _)| *key == "MANGOHUD_CONFIG")
+                .and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()));
+
+            let preview = build_launch_preview(&request).expect("preview");
+            let env = preview.environment.as_ref().expect("environment");
+            let preview_value = env
+                .iter()
+                .find(|var| var.key == "MANGOHUD_CONFIG")
+                .map(|var| var.value.clone());
+
+            let label = format!("{mode:?} game={game_gamescope} trainer={trainer_gamescope} mangohud={mangohud_config}");
+            assert_eq!(preview_value, helper_value, "{label}");
+            // A disabled trainer override falls back to the game gamescope.
+            let resolved_trainer_gamescope = trainer_gamescope || game_gamescope;
+            let expected =
+                (mode == Mode::GameAndTrainer && resolved_trainer_gamescope && mangohud_config)
+                    .then(|| "read_cfg".to_string());
+            assert_eq!(helper_value, expected, "{label}");
+        }
+    }
 }
