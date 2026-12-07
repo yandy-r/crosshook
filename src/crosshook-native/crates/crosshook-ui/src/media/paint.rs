@@ -151,4 +151,48 @@ mod tests {
             );
         });
     }
+
+    #[gpui::test]
+    fn covers_trimmed_while_drawing_leave_the_atlas(cx: &mut TestAppContext) {
+        // Room for one 4x6 cover beyond the wanted ones.
+        let budget = crate::media::atlas::footprint(TextureSize::new(4, 6));
+        let art = cx.new(|cx| CoverArt::with_budget(Rc::new(Resident), budget, cx));
+        let first = CoverKey::new("440", TextureSize::new(4, 6)).expect("key");
+        let second = CoverKey::new("550", TextureSize::new(4, 6)).expect("key");
+        art.update(cx, |art, cx| art.want([first.clone(), second.clone()], cx));
+        cx.run_until_parked();
+        let cover = match art.update(cx, |art, _| art.state(&first)) {
+            CoverState::Ready(cover) => cover,
+            other => panic!("cover not ready: {other:?}"),
+        };
+        let image = cover.image.clone();
+        let window = cx.add_empty_window();
+        let (art_view, key_view) = (art.clone(), first.clone());
+        window.draw(point(px(0.), px(0.)), size(px(40.), px(60.)), |_, _| {
+            div()
+                .w(px(40.))
+                .h(px(60.))
+                .child(paint_cover(art_view, key_view, cover))
+        });
+        window.update(|window, _| assert!(window.has_image_atlas_entry(&image)));
+
+        // The Library asks for its covers while it draws, when gpui has taken
+        // the window out of the app: scrolling on trims `first`.
+        let art_view = art.clone();
+        window.draw(point(px(0.), px(0.)), size(px(40.), px(60.)), |_, cx| {
+            art_view.update(cx, |art, cx| art.want([second], cx));
+            div()
+        });
+        window.run_until_parked();
+        assert!(matches!(
+            art.update(window, |art, _| art.state(&first)),
+            CoverState::Loading
+        ));
+        window.update(|window, _| {
+            assert!(
+                !window.has_image_atlas_entry(&image),
+                "the trimmed cover left the atlas"
+            );
+        });
+    }
 }

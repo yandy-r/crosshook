@@ -10,7 +10,8 @@ screen claimed.
             [--phases start,routes,scroll,trim,kill] [--env K=V]... [--settle 20] [--wrap CMD]
 
 Phases: start (idle after launch), routes (click the eight other sidebar routes 3 s apart, back to
-Library), scroll (700 wheel notches down at 40 ms, then 700 up), trim (`malloc_trim(0)` through
+Library), scroll (700 wheel notches down at 40 ms, then 700 up; `--scroll-cycles N` repeats it and
+samples after each), trim (`malloc_trim(0)` through
 `sudo -n gdb`, with `malloc_info` before and after), kill (SIGKILL, for a heaptrack live-heap
 snapshot). Each phase settles, then writes a samples.jsonl row, a full smaps copy and a screenshot.
 `--wrap "heaptrack --record-only -o F"` runs the app under a wrapper. Window coordinates in
@@ -30,6 +31,8 @@ ap.add_argument("--lvp-icd", default=os.environ.get("LVP_ICD", ""))
 ap.add_argument("--phases", default="start,routes,scroll,trim")
 ap.add_argument("--env", action="append", default=[])
 ap.add_argument("--settle", type=float, default=20)
+ap.add_argument("--scroll-cycles", type=int, default=1,
+                help="full scrolls down and up; each is sampled (scroll, scroll2, ...) (YAN-2850)")
 ap.add_argument("--fixture", choices=("seed42", "empty"), default="seed42")
 ap.add_argument("--nav", default=str(HERE / "nav.json"))
 ap.add_argument("--args", default="")
@@ -180,25 +183,27 @@ with tempfile.TemporaryDirectory(prefix="crosshook-mem-") as d:
             shot("routes")
         if "scroll" in phases:
             x, y = nav["grid"]
-            hypr(f"hl.dsp.cursor.move({{ x = {ox + x}, y = {oy + y} }})")
-            scroll_start = time.monotonic_ns()
-            uin("wheel", "1", "700", "40")
-            uin("wheel", "-1", "700", "40")
-            scroll_end = time.monotonic_ns()
-            try:
-                frames = sorted(f.presented_ns for f in bh.toplevel_frames(bh.parse_dir(present))
-                                if scroll_start <= f.presented_ns <= scroll_end)
-                gaps = sorted((b - a) / 1e6 for a, b in zip(frames, frames[1:]))
-                if gaps:
-                    pct = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
-                    stats = {"frames": len(frames), "p50_ms": round(pct(0.5), 2), "p95_ms": round(pct(0.95), 2),
-                             "p99_ms": round(pct(0.99), 2), "max_ms": round(gaps[-1], 2)}
-                    (a.out / "scroll-frames.json").write_text(json.dumps(stats))
-                    print("scroll frames", stats, flush=True)
-            except Exception as error:  # the frame log is optional evidence
-                print("scroll frames unavailable:", error, flush=True)
-            rows.append(idle(proc.pid, "scroll", log, a.settle))
-            shot("scroll")
+            for cycle in range(1, a.scroll_cycles + 1):
+                label = "scroll" if cycle == 1 else f"scroll{cycle}"
+                hypr(f"hl.dsp.cursor.move({{ x = {ox + x}, y = {oy + y} }})")
+                scroll_start = time.monotonic_ns()
+                uin("wheel", "1", "700", "40")
+                uin("wheel", "-1", "700", "40")
+                scroll_end = time.monotonic_ns()
+                try:
+                    frames = sorted(f.presented_ns for f in bh.toplevel_frames(bh.parse_dir(present))
+                                    if scroll_start <= f.presented_ns <= scroll_end)
+                    gaps = sorted((b - a) / 1e6 for a, b in zip(frames, frames[1:]))
+                    if gaps:
+                        pct = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
+                        stats = {"frames": len(frames), "p50_ms": round(pct(0.5), 2), "p95_ms": round(pct(0.95), 2),
+                                 "p99_ms": round(pct(0.99), 2), "max_ms": round(gaps[-1], 2)}
+                        (a.out / f"{label}-frames.json").write_text(json.dumps(stats))
+                        print(label, "frames", stats, flush=True)
+                except Exception as error:  # the frame log is optional evidence
+                    print("scroll frames unavailable:", error, flush=True)
+                rows.append(idle(proc.pid, label, log, a.settle))
+                shot(label)
         if "trim" in phases:
             gdb(proc.pid, [f'call (int)malloc_info(0, (void*)fopen("{a.out}/malloc-info-before.xml", "w"))',
                            'call (int)fflush(0)', 'call (int)malloc_trim(0)',

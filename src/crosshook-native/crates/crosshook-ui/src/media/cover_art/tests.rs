@@ -59,8 +59,9 @@ impl ScriptedSource {
     }
 }
 
+/// A 1x1 key: its atlas footprint is below every test weight.
 fn key(app_id: &str) -> CoverKey {
-    CoverKey::new(app_id, TextureSize::new(4, 4)).expect("valid id")
+    CoverKey::new(app_id, TextureSize::new(1, 1)).expect("valid id")
 }
 
 fn cover(bytes: usize) -> Cover {
@@ -117,13 +118,19 @@ fn a_tile_scrolled_away_cancels_its_load(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn loads_fill_the_budget_and_evict_by_bytes(cx: &mut TestAppContext) {
+fn covers_scrolled_away_are_evicted_down_to_the_budget(cx: &mut TestAppContext) {
     let (art, source) = setup(cx, 250);
     want(&art, &["1", "2", "3"], cx);
     for id in ["1", "2", "3"] {
         source.answer(id, Ok(cover(100)));
         cx.run_until_parked();
     }
+    assert_eq!(
+        art.read_with(cx, |art, _| art.texture_bytes()),
+        300,
+        "wanted covers stay"
+    );
+    want(&art, &["2", "3"], cx);
     assert_eq!(art.read_with(cx, |art, _| art.texture_bytes()), 200);
     assert!(
         matches!(state(&art, "1", cx), CoverState::Loading),

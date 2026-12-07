@@ -1757,6 +1757,7 @@ dependencies = [
  "crosshook-core",
  "crosshook-view-model",
  "crosshook-widgets",
+ "etagere",
  "futures-util",
  "gilrs",
  "gpui-base",
