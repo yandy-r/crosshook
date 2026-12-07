@@ -12,6 +12,7 @@ pub mod manifest;
 mod models;
 mod paths;
 pub mod proton;
+pub mod running_apps;
 pub mod vdf;
 
 pub use app_id::{validate_steam_app_id, SteamAppIdValidationError, MAX_STEAM_APP_ID_DIGITS};
@@ -32,6 +33,10 @@ pub use models::{
     SteamGameMatch, SteamLibrary,
 };
 pub use proton::discover_compat_tools;
+pub use running_apps::{
+    parse_running_app_ids, read_running_app_ids, steam_registry_dirs, RunningAppsError,
+    STEAM_REGISTRY_FILE_NAME,
+};
 
 #[cfg(test)]
 mod symlinked_root_tests;

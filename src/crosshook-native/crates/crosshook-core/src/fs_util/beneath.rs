@@ -24,7 +24,7 @@
 //! directly under the pinned handle and rejects symlinks during resolution.
 
 use std::fs::File;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -161,6 +161,14 @@ impl PinnedRoot {
             path: resolved,
             file: File::from(fd),
         })
+    }
+}
+
+/// The held root descriptor (`O_PATH`), e.g. for an inotify watch through
+/// `/proc/self/fd/<fd>` that stays on the pinned directory.
+impl AsFd for PinnedRoot {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
     }
 }
 

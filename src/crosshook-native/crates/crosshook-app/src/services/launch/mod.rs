@@ -11,12 +11,14 @@
 //! helpers, `streaming` stdio tee, `snapshot` post-exit effects, `finalizer`
 //! drop-safe wrap-up, `queries` read-only commands, `sessions` running-session
 //! events and snapshot, `steam_watch` Steam game exit watch, `proton_watch`
-//! `proton_run` game exit watch, `prepare`/`run`
+//! `proton_run` game exit watch, `external` games started outside CrossHook
+//! (Steam `registry.vdf` inotify watch), `prepare`/`run`
 //! shared start path, `game`/`trainer` builder dispatch, `cli` the CLI's
 //! construction (log name and `--scripts-dir`).
 
 mod cli;
 mod diagnostics;
+mod external;
 mod finalizer;
 mod game;
 mod gamescope;
@@ -56,6 +58,7 @@ use sessions::session_observer;
 use steam_watch::{default_probe, ProcessProbe};
 
 pub use cli::CliLaunchOptions;
+pub(crate) use external::RegistryVdfSource;
 pub use gamescope::{gamescope_required, pid_capture_required};
 pub use sessions::{RunningSession, RunningSessions};
 pub(crate) use spawner::{ProcessSpawner, TokioSpawner};

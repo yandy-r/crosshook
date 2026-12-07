@@ -419,6 +419,28 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   registry key, `None` for anonymous launches. Tauri maps these to the
   `launch-session-changed` event (`{"kind":"resync"}` on a bus lag) and the
   `list_running_sessions` command.
+- **External game watch (YAN-1799).** Games started from the Steam client
+  (native or Flatpak Steam) appear as game sessions too, with no polling:
+  bootstrap (XDG stores only, never fixtures or the CLI) starts
+  `watch_external_games` on the app runtime, which sleeps on an inotify fd
+  for `~/.steam` and `~/.var/app/com.valvesoftware.Steam/.steam` (watched
+  through `/proc/self/fd` of held `PinnedRoot` handles) and wakes only when
+  Steam finishes writing or renames `registry.vdf`. Core's
+  `steam::read_running_app_ids` reads it beneath the handle (no symlinks,
+  regular file, 8 MiB cap) and returns the App IDs with `apps/<id>/Running`
+  `1` or a non-zero `RunningAppID`; an unreadable file leaves the state as
+  is (as does a file without the Steam key, i.e. empty or mid-rewrite).
+  On each Steam write, every running App ID not yet tracked that a profile
+  uses (`profiles_by_steam_app_id`, read only while such an id runs) is
+  registered as a game session for that profile through
+  `register_if_no_session_of_kind` (one lock: skipped when the profile
+  already has a game session, e.g. CrossHook launched it); when Steam clears
+  it, the session is deregistered with no exit status and its linked
+  trainers get `LinkedSessionExit`. A reset ends an external session at once
+  (nothing is signalled; the reset itself signals the profile's trainers
+  once) and suppresses its App ID until
+  Steam reports it stopped. No Steam directory: the watch logs once and stays
+  off. Runtime-only; no settings, no metadata.
 - **Steam game watch.** A `steam_applaunch` game's child is the Steam helper,
   which exits while the game keeps running. When the helper exits with code
   0, the finalizer hands its deregister step to a watch that waits up to

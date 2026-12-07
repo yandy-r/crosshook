@@ -94,6 +94,31 @@ impl LaunchSessionRegistry {
         (id, rx)
     }
 
+    /// Register a session unless `profile_key` already has one of `kind`,
+    /// checked and inserted under one lock so a concurrent register for the
+    /// same profile cannot slip in between. `None` when one exists.
+    pub fn register_if_no_session_of_kind(
+        &self,
+        kind: SessionKind,
+        profile_key: impl Into<String>,
+    ) -> Option<(SessionId, broadcast::Receiver<TeardownReason>)> {
+        let profile_key = profile_key.into();
+        let mut state = self.lock();
+        if state
+            .sessions
+            .values()
+            .any(|entry| entry.kind == kind && entry.profile_key == profile_key)
+        {
+            return None;
+        }
+        let (entry, rx) = SessionEntry::new(kind, profile_key);
+        let id = entry.id;
+        let info = entry.info();
+        state.sessions.insert(id, entry);
+        self.record(&mut state, |seq| SessionChange::Started { info, seq });
+        Some((id, rx))
+    }
+
     /// Remove a session without an exit status. Idempotent — see
     /// [`Self::deregister_with_exit`].
     pub fn deregister(&self, id: SessionId) {
