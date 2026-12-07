@@ -18,7 +18,7 @@ use super::actions::{ToggleFavoriteAtCursor, LIBRARY_CONTEXT};
 use super::card::{self, Tile};
 use super::toolbar::entry_button;
 use super::{grid, list, menu, AddGameFn, DetailTab, LibraryScreen, CARD_ASPECT, LIST_ROW_HEIGHT};
-use crate::media::{cover_placeholder, with_prefetch, PlaceholderMotion, TextureSize};
+use crate::media::{blank_cover, with_prefetch, TextureSize};
 use std::{cell::Cell, rc::Rc};
 
 /// Focus id of the Retry button (first-load error and reload banner).
@@ -357,15 +357,13 @@ fn want_covers(
     covers.update(cx, |covers, cx| covers.want(keys, cx));
 }
 
-/// Static placeholder tiles (or rows) while the first load runs (M1-44 animates them later).
+/// Static placeholder tiles (or rows) while the first Library load runs.
 fn placeholders(theme: &Theme, mode: LibraryViewMode) -> AnyElement {
-    let motion = PlaceholderMotion::Static;
-    let tiles = (0..PLACEHOLDER_TILES).map(|index| {
-        let id = gpui::ElementId::NamedInteger("library.placeholder".into(), index as u64);
+    let tiles = (0..PLACEHOLDER_TILES).map(|_| {
         let tile = div()
             .rounded(theme.length(LengthToken::RadiusMd))
             .overflow_hidden()
-            .child(cover_placeholder(id, motion, theme));
+            .child(blank_cover(theme));
         match mode {
             LibraryViewMode::Grid => {
                 let width = theme.length(LengthToken::LibraryCardWidth);

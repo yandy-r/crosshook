@@ -37,9 +37,17 @@ fn idle_frames(cx: &mut VisualTestContext) -> usize {
 /// The control: with motion allowed, the loading covers pulse and keep requesting frames, so
 /// the reduced-motion test below cannot pass by drawing nothing.
 #[gpui::test]
-fn loading_covers_request_animation_frames_when_motion_is_allowed(cx: &mut TestAppContext) {
-    let (_view, cx) = open_loading(cx);
-    assert!(idle_frames(cx) > 0, "the loading placeholders pulse");
+fn loading_covers_and_thumbnails_request_animation_frames_when_motion_is_allowed(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = open_loading(cx);
+    for mode in [LibraryViewMode::Grid, LibraryViewMode::List] {
+        send(&view, cx, LibraryIntent::SetViewMode(mode));
+        assert!(
+            idle_frames(cx) > 0,
+            "{mode:?}: the loading placeholders pulse"
+        );
+    }
 }
 
 /// Classic: smoke.spec.ts › reduced-motion smoke › library renders without console errors under
@@ -54,7 +62,14 @@ fn an_idle_library_requests_no_animation_frames_under_reduced_motion(cx: &mut Te
         ["alpha", "beta", "gamma"],
         "the Library renders its cards"
     );
-    assert_eq!(idle_frames(cx), 0, "no animation ticks while idle");
+    for mode in [LibraryViewMode::Grid, LibraryViewMode::List] {
+        send(&view, cx, LibraryIntent::SetViewMode(mode));
+        assert_eq!(
+            idle_frames(cx),
+            0,
+            "{mode:?}: no animation ticks while idle"
+        );
+    }
     // Stays idle: the clock moving on wakes nothing.
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(5));

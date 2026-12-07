@@ -14,7 +14,7 @@ use gpui::{
 use super::art::preview_dimensions;
 use super::{field_focus_id, ProfileEditorView, ID_PREFIX};
 use crate::bridge::ProfileEditorIntent as I;
-use crate::media::{cover_placeholder, CoverState, PlaceholderMotion};
+use crate::media::{blank_cover, cover_placeholder, CoverState};
 
 /// Classic's Game Art help text.
 const GAME_ART_HELP: &str =
@@ -77,11 +77,8 @@ impl ProfileEditorView {
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
-            Some(state) => {
-                let motion = PlaceholderMotion::for_state(&state, theme, cx);
-                cover_placeholder(id.clone(), motion, theme)
-            }
-            None => cover_placeholder(id.clone(), PlaceholderMotion::Static, theme),
+            Some(CoverState::Loading) => cover_placeholder(id.clone(), theme, cx),
+            Some(CoverState::Missing) | None => blank_cover(theme).into_any_element(),
         };
         let (width, height) = preview_dimensions(kind);
         div()

@@ -13,9 +13,7 @@ use gpui::{
 };
 
 use super::{DetailTab, LibraryScreen};
-use crate::media::{
-    cover_placeholder, paint_cover, CoverArt, CoverKey, CoverState, PlaceholderMotion, TextureSize,
-};
+use crate::media::{cover_placeholder, paint_cover, CoverArt, CoverKey, CoverState, TextureSize};
 
 /// The name a card shows: the trimmed game name, else the profile name (Classic
 /// `gameName || name`). Hero's title follows the same rule, so route announcements match it.
@@ -110,9 +108,7 @@ pub(super) fn cover(theme: &Theme, tile: &Tile, cx: &App, initials_size: f32) ->
         (Some(CoverState::Ready(cover)), Some(key)) => {
             paint_cover(tile.covers.clone(), key.clone(), cover.clone()).into_any_element()
         }
-        (Some(state @ CoverState::Loading), _) => {
-            cover_placeholder(id, PlaceholderMotion::for_state(state, theme, cx), theme)
-        }
+        (Some(CoverState::Loading), _) => cover_placeholder(id, theme, cx),
         _ => div()
             .size_full()
             .flex()

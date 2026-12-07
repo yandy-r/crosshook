@@ -25,4 +25,4 @@ pub use cover_art::{CoverArt, CoverSource};
 pub use decode::{decode_cover, ColourCache, DecodeError, MAX_ENCODED_BYTES};
 pub use image_cache::{with_prefetch, CoverState, DEFAULT_TEXTURE_BUDGET};
 pub use paint::paint_cover;
-pub use placeholder::{cover_placeholder, PlaceholderMotion};
+pub use placeholder::{blank_cover, cover_placeholder};
