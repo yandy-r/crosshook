@@ -23,6 +23,7 @@ use crate::bootstrap::stores::{Services, Stores};
 use crate::bootstrap::StartupJobKind;
 use crate::events::EventBus;
 use crate::jobs::{JobContext, JobSpec, Outcome};
+use crate::services::launch::RegistryVdfSource;
 use crate::services::startup_scans::{
     finish, finish_skipped_cancelled, finish_start_failed, mark_running,
 };
@@ -54,6 +55,26 @@ pub(crate) fn schedule(
     schedule_umu(app, startup.clone(), services, umu, events.clone());
     schedule_background_portal(app, startup, services, events);
     schedule_prefix_journal_recovery(app, stores, services, recovery);
+}
+
+/// Starts the external-game watch (YAN-1799) on the app runtime: games
+/// started from the Steam client show as running sessions. Ends at app
+/// shutdown. Without a home, a Steam directory or inotify it logs once and
+/// stays off (CrossHook then only knows the games it launched).
+pub(crate) fn schedule_external_game_watch(app: &App, services: &Services) {
+    let launch = services.launch.clone();
+    drop(app.spawn(async move {
+        let Some(home) =
+            crosshook_core::platform::base_dirs().map(|dirs| dirs.home_dir().to_path_buf())
+        else {
+            tracing::info!("external game watch off: no home directory");
+            return;
+        };
+        match RegistryVdfSource::open(&home) {
+            Ok(source) => launch.watch_external_games(source).await,
+            Err(error) => tracing::info!(%error, "external game watch off"),
+        }
+    }));
 }
 
 /// Schedules the `prefix-journal-recovery` job: retries `pending` prefix

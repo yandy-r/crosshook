@@ -194,6 +194,11 @@ impl App {
                 opts.umu_refresh,
                 opts.prefix_journal_recovery,
             );
+            // It reads the real home's Steam directories, so only with the
+            // real (XDG) stores, never with explicit test roots.
+            if matches!(opts.store_roots, StoreRoots::Xdg) {
+                scans::schedule_external_game_watch(boot.app(), boot.services());
+            }
         }
         let report = boot.startup_report();
         Ok((boot, report))

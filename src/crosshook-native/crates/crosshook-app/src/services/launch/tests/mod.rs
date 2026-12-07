@@ -4,6 +4,7 @@
 mod cascade;
 mod cli;
 mod diagnostics;
+mod external_watch;
 mod finalizer;
 mod gamescope;
 mod helpers;
