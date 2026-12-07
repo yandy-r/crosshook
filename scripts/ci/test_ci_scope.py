@@ -12,6 +12,7 @@ class ScopeTests(unittest.TestCase):
     def test_path_matrix(self):
         for path, expected in {
             "docs/architecture/adr-0001.md": set(),
+            "docs/internal/native-parity/icon-map.md": {"rust", "test", "shell"},
             "README.md": set(),
             "AGENTS.md": set(),
             ".github/copilot-instructions.md": set(),
@@ -38,6 +39,17 @@ class ScopeTests(unittest.TestCase):
         }.items():
             with self.subTest(path=path):
                 self.assertEqual(select_jobs([path]), expected)
+
+    def test_rust_owned_parity_fixtures_also_run_classic_unit_tests(self):
+        for path in (
+            "src/crosshook-native/crates/crosshook-core/tests/fixtures/profile_normalize/sample.json",
+            "src/crosshook-native/crates/crosshook-view-model/tests/fixtures/ts_parity/autosave.json",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    select_jobs([path]),
+                    {"rust", "test", "shell", "native_snapshots", "native_benchmark", "typescript"},
+                )
 
     def test_fail_open_for_path_selection(self):
         for path in [
