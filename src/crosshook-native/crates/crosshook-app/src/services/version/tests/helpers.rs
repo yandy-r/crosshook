@@ -85,4 +85,32 @@ impl Harness {
         )
         .unwrap();
     }
+
+    /// Adds a second Steam library (`<root>/<name>`) listed in the fixture
+    /// root's `libraryfolders.vdf`, so discovery returns `[steam_root, it]`.
+    pub(super) fn add_library(&self, name: &str) -> PathBuf {
+        let library = self._root.path().join(name);
+        fs::create_dir_all(library.join("steamapps")).unwrap();
+        fs::write(
+            self.steam_root.join("steamapps/libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\"\n{{\n  \"1\"\n  {{\n    \"path\" \"{}\"\n  }}\n}}\n",
+                library.to_string_lossy()
+            ),
+        )
+        .unwrap();
+        library
+    }
+
+    /// Writes raw `appmanifest_12345.acf` content into `library`'s `steamapps`.
+    pub(super) fn write_manifest_in(&self, library: &std::path::Path, content: &str) {
+        fs::write(library.join("steamapps/appmanifest_12345.acf"), content).unwrap();
+    }
+}
+
+/// A well-formed `appmanifest_12345.acf` body.
+pub(super) fn manifest_body(build_id: &str, state_flags: u32) -> String {
+    format!(
+        "\"AppState\"\n{{\n  \"appid\" \"12345\"\n  \"installdir\" \"MyGame\"\n  \"buildid\" \"{build_id}\"\n  \"StateFlags\" \"{state_flags}\"\n}}\n"
+    )
 }

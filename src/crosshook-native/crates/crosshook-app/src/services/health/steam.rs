@@ -88,3 +88,6 @@ pub(super) fn live_steam_build_ids_for_profiles(
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

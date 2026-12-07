@@ -7,6 +7,7 @@
 //! publishes the result through the app event bus.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use crosshook_core::metadata::{
     compute_correlation_status, hash_trainer_file, MetadataStore, VersionCorrelationStatus,
@@ -15,6 +16,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::steam::discovery::discover_steam_root_candidates;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
+use crosshook_core::steam::SteamLibrary;
 
 use super::report::VersionScanSummary;
 
@@ -67,12 +69,7 @@ pub(crate) fn run(
             let steam_roots = discover_steam_root_candidates("", &mut diagnostics);
             discover_steam_libraries(&steam_roots, &mut diagnostics)
         });
-        let manifest_path = libraries.iter().find_map(|lib| {
-            let path = lib.steamapps_path.join(format!("appmanifest_{app_id}.acf"));
-            path.exists().then_some(path)
-        });
-
-        let manifest_path = match manifest_path {
+        let manifest_path = match manifest_path_for_app(libraries, &app_id) {
             Some(path) => path,
             None => continue,
         };
@@ -144,3 +141,17 @@ pub(crate) fn run(
         mismatches,
     }
 }
+
+/// First `appmanifest_<app_id>.acf` path that exists in `libraries`, in
+/// discovery order. Unlike the other lookups it accepts any existing path,
+/// not only regular files; a non-file then fails to parse and the profile is
+/// skipped.
+fn manifest_path_for_app(libraries: &[SteamLibrary], app_id: &str) -> Option<PathBuf> {
+    libraries.iter().find_map(|lib| {
+        let path = lib.steamapps_path.join(format!("appmanifest_{app_id}.acf"));
+        path.exists().then_some(path)
+    })
+}
+
+#[cfg(test)]
+mod tests;
