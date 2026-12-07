@@ -2,23 +2,19 @@
 //! the default launcher name, the export request and the read-only facts the
 //! panel shows, plus the preview save.
 //!
-//! The request mirrors Classic `buildLauncherExportRequest` field by field
-//! (every text trimmed, the prefix and Proton paths picked by method), so a
-//! profile exports the same bytes as in Classic. One deliberate difference:
-//! the trainer gamescope is the resolved one
-//! (`LaunchSection::resolved_trainer_gamescope`), the configuration the
-//! stale check and re-export by slug already use; Classic sent the raw
-//! override, so a profile with only game gamescope exported a launcher that
-//! read as stale at once.
+//! The panel uses the same request builder as re-export by slug and freshness
+//! checks, with the resolved trainer gamescope and Classic's text trimming.
 
 use std::path::PathBuf;
 
+use crosshook_core::export::launcher::{
+    build_profile_request, derive_launcher_name, export_method,
+};
 use crosshook_core::export::SteamExternalLauncherExportRequest;
-use crosshook_core::profile::{resolve_launch_method, GameProfile, TrainerLoadingMode};
-use crosshook_core::settings::UmuPreference;
+use crosshook_core::profile::{GameProfile, TrainerLoadingMode};
 
 use super::settings::{umu_preference_for_write, umu_preference_or_auto};
-use super::{derive_launcher_name, LauncherExportService};
+use super::LauncherExportService;
 use crate::services::export_target::{check_export_target, protected_roots, write_export};
 use crate::services::run_blocking;
 use crate::AppError;
@@ -60,61 +56,6 @@ pub struct ProfileLauncher {
 enum SettingsUse {
     ReadOnly,
     Write,
-}
-
-fn trimmed(value: &str) -> &str {
-    value.trim()
-}
-
-/// The export method of `profile`, or `None` for native profiles (no
-/// launcher export, as in Classic).
-pub fn export_method(profile: &GameProfile) -> Option<&'static str> {
-    match resolve_launch_method(profile) {
-        "steam_applaunch" => Some("steam_applaunch"),
-        "proton_run" => Some("proton_run"),
-        _ => None,
-    }
-}
-
-/// Classic `buildLauncherExportRequest` for `method`.
-pub fn build_profile_request(
-    profile: &GameProfile,
-    profile_name: &str,
-    method: &'static str,
-    launcher_name: &str,
-    steam_client_install_path: &str,
-    target_home_path: &str,
-    global_umu_preference: UmuPreference,
-) -> SteamExternalLauncherExportRequest {
-    let steam = method == "steam_applaunch";
-    let (prefix, proton) = if steam {
-        (&profile.steam.compatdata_path, &profile.steam.proton_path)
-    } else {
-        (&profile.runtime.prefix_path, &profile.runtime.proton_path)
-    };
-    let profile_name = profile_name.trim();
-    SteamExternalLauncherExportRequest {
-        method: method.to_owned(),
-        launcher_name: launcher_name.trim().to_owned(),
-        trainer_path: trimmed(&profile.trainer.path).to_owned(),
-        trainer_loading_mode: profile.trainer.loading_mode,
-        launcher_icon_path: trimmed(&profile.steam.launcher.icon_path).to_owned(),
-        prefix_path: trimmed(prefix).to_owned(),
-        proton_path: trimmed(proton).to_owned(),
-        steam_app_id: trimmed(&profile.steam.app_id).to_owned(),
-        steam_client_install_path: steam_client_install_path.trim().to_owned(),
-        target_home_path: target_home_path.trim().to_owned(),
-        profile_name: (!profile_name.is_empty()).then(|| profile_name.to_owned()),
-        runtime_steam_app_id: trimmed(&profile.runtime.steam_app_id).to_owned(),
-        umu_game_id: trimmed(&profile.runtime.umu_game_id).to_owned(),
-        umu_preference: profile
-            .runtime
-            .umu_preference
-            .unwrap_or(global_umu_preference),
-        network_isolation: profile.launch.network_isolation,
-        gamescope: profile.launch.resolved_trainer_gamescope(),
-        custom_env_vars: profile.launch.custom_env_vars.clone(),
-    }
 }
 
 /// Classic `canExport` (without the in-flight check): trainer, prefix and

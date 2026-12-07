@@ -233,6 +233,12 @@ Read-only paths (`check_for_profile`, the stale flags of `list`, and
 preview through `profile_launcher_for_export`; a preview can be saved to a
 file) return the settings error and write nothing, so a launcher is never
 written with an umu mode the user did not choose.
+
+Profile-based export, re-export by slug and freshness checks share the core
+request builder. All three trim text fields the same way as the Classic
+export panel. A launcher generated with padded paths can appear stale until
+it is re-exported under the same slug.
+
 Rename keeps a launcher's umu and runtime fields: a profile rename removes
 the old launcher files, and re-exporting builds the request from the renamed
 profile.

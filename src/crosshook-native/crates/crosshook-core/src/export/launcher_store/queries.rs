@@ -4,10 +4,11 @@ use std::fs;
 use std::io;
 
 use crate::export::launcher::{
-    build_trainer_script_content, combine_host_unix_path, derive_launcher_name,
-    resolve_target_home_path, SteamExternalLauncherExportRequest,
+    build_profile_request, build_trainer_script_content, combine_host_unix_path,
+    derive_launcher_name, export_method, resolve_target_home_path,
+    SteamExternalLauncherExportRequest,
 };
-use crate::profile::{resolve_launch_method, GameProfile};
+use crate::profile::GameProfile;
 use crate::settings::UmuPreference;
 
 use super::fs_ops::{extract_display_name_from_desktop, is_regular_file_safe};
@@ -103,46 +104,19 @@ pub fn check_launcher_for_profile(
     steam_client_install_path: &str,
     global_umu_preference: UmuPreference,
 ) -> Result<LauncherInfo, LauncherStoreError> {
-    let resolved_method = resolve_launch_method(profile);
-
-    if resolved_method == "native" {
+    let Some(method) = export_method(profile) else {
         return Ok(LauncherInfo::default());
-    }
-
-    let launcher_name = derive_launcher_name(profile);
-    check_launcher_exists_for_request(
-        &launcher_name,
-        &SteamExternalLauncherExportRequest {
-            method: resolved_method.to_string(),
-            launcher_name: launcher_name.clone(),
-            trainer_path: profile.trainer.path.clone(),
-            trainer_loading_mode: profile.trainer.loading_mode,
-            launcher_icon_path: profile.steam.launcher.icon_path.clone(),
-            prefix_path: if resolved_method == "steam_applaunch" {
-                profile.steam.compatdata_path.clone()
-            } else {
-                profile.runtime.prefix_path.clone()
-            },
-            proton_path: if resolved_method == "steam_applaunch" {
-                profile.steam.proton_path.clone()
-            } else {
-                profile.runtime.proton_path.clone()
-            },
-            steam_app_id: profile.steam.app_id.clone(),
-            steam_client_install_path: steam_client_install_path.to_string(),
-            target_home_path: target_home_path.to_string(),
-            profile_name: None,
-            runtime_steam_app_id: profile.runtime.steam_app_id.clone(),
-            umu_game_id: profile.runtime.umu_game_id.clone(),
-            umu_preference: profile
-                .runtime
-                .umu_preference
-                .unwrap_or(global_umu_preference),
-            network_isolation: profile.launch.network_isolation,
-            gamescope: profile.launch.resolved_trainer_gamescope(),
-            custom_env_vars: profile.launch.custom_env_vars.clone(),
-        },
-    )
+    };
+    let request = build_profile_request(
+        profile,
+        "",
+        method,
+        &derive_launcher_name(profile),
+        steam_client_install_path,
+        target_home_path,
+        global_umu_preference,
+    );
+    check_launcher_exists_for_request(&request.launcher_name, &request)
 }
 
 /// Lists all launchers found in the launchers directory.
