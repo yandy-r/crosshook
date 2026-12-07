@@ -1,12 +1,20 @@
-//! Overlays bound to an owner element (YAN-3027): an open select's list box closes in the frame
-//! its select stops being drawn (a route change, a collapsed section, a dropped `SelectState`).
+//! Overlays bound to an owner element (YAN-3027): an open select's list box closes right after
+//! the first frame that does not draw its select (a route change, a collapsed section, a dropped
+//! `SelectState`).
 //!
-//! The owner marks itself drawn while it builds ([`Overlays::owner_drawn`]); the overlay layer's
-//! probe reads and clears the mark during prepaint ([`Overlays::owner_probe`]). gpui builds every
-//! element of a frame (also the views and overlay content laid out below the root) before it
-//! prepaints any, so a mark missing at prepaint means the owner was not built this frame. The
-//! check runs only when a frame draws: no timer, no polling. An owner inside a cached view
-//! (`AnyView::cached`) is not rebuilt in frames that reuse the view, so it must not own one.
+//! The owner marks itself drawn while it builds ([`Overlays::owner_drawn`]); a probe that
+//! [`Overlays::render`] adds to the root (its result must be the root's last child) reads and
+//! clears the mark during prepaint ([`Overlays::owner_probe`]). gpui builds the root's views and
+//! the overlay content before it prepaints the root, so a mark missing at prepaint means the owner
+//! was not built this frame. The check runs only when a frame draws: no timer, no polling.
+//!
+//! Two owners are not supported: one inside a cached view (`AnyView::cached`), which a frame that
+//! reuses the view does not rebuild, and one in a row of a lazily built list (`uniform_list`,
+//! `list`, so the virtual list, table and log view) inside a modal or popover, which is
+//! built while the deferred layer prepaints, after the probe.
+//!
+//! An orphaned overlay closes only once it is the topmost one, so a dialog opened above it is not
+//! closed with it; until then it stays under that dialog, inert.
 
 use gpui::{canvas, AnyElement, App, IntoElement as _, Styled as _, Window};
 
@@ -44,13 +52,16 @@ impl Overlays {
         });
     }
 
-    /// An invisible element whose prepaint closes `id`, after this frame, when it has an owner
-    /// that was not drawn this frame. Focus then returns as for any close.
+    /// An invisible element whose prepaint closes `id`, after this frame, when it is the topmost
+    /// overlay and has an owner that was not drawn this frame. Focus then returns as for any
+    /// close.
     pub(in crate::overlay) fn owner_probe(&self, id: OverlayId) -> AnyElement {
         let overlays = self.clone();
         canvas(
             move |_, window: &mut Window, cx: &mut App| {
-                if overlays.0.update(cx, |host, _| host.take_orphaned(id)) {
+                let orphaned = overlays.0.update(cx, |host, _| host.take_orphaned(id));
+                // Closing a lower overlay would close the ones above it too.
+                if orphaned && overlays.is_top(id, cx) {
                     // After this frame: the focus layer restores focus against the frame's
                     // registered controls.
                     window.defer(cx, move |_, cx| overlays.close(id, cx));

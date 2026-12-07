@@ -8,8 +8,9 @@
 //! field given a description speaks it politely through the window's [`super::Announcer`] each
 //! time it takes focus, after the screen reader reads the field itself, as a browser reads
 //! `aria-describedby`. This is the announcer [`super::install_expanded_announcer`] installs;
-//! without it nothing is spoken. The live regions drop a repeat of the message shown, so moving
-//! between cells that share a description speaks it once.
+//! without it nothing is spoken. The live regions drop a repeat of the same message within their
+//! de-duplication window ([`super::LiveConfig`]), so moving quickly between cells that share a
+//! description speaks it once.
 
 use gpui::{App, SharedString};
 

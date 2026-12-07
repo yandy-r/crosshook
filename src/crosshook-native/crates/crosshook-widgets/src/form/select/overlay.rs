@@ -81,11 +81,15 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
     Some((open, weak))
 }
 
-/// Marks an open overlay list's select drawn this frame (the overlays close a list whose select
-/// was not built in a frame). Forgets an overlay list that closed (a pick, Escape, B, Tab, a
-/// press outside, a replacing menu, its select not drawn), and closes an open one when the select is disabled, its options changed (a pick would
-/// then name the wrong option) or its selection changed (the list would show and announce the
-/// old one).
+/// Keeps the select's overlay list in step with this frame's props:
+///
+/// - marks the select drawn, so the overlays keep its open list (they close a list whose select
+///   was not built in a frame);
+/// - forgets a list that closed (a pick, Escape, B, Tab, a press outside, a replacing menu, its
+///   select not drawn);
+/// - closes an open list when the select is disabled, its options changed (a pick would then
+///   name the wrong option) or its selection changed (the list would show and announce the old
+///   one).
 pub(super) fn sync<V>(
     state: &Entity<SelectState>,
     overlays: Option<&Overlays>,

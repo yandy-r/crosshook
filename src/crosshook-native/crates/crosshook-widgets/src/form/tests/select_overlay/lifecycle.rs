@@ -1,6 +1,6 @@
 //! The overlay list against changes while it is open, and the inline fallback.
 
-use gpui::{AppContext as _, TestAppContext};
+use gpui::{AppContext as _, IntoElement as _, TestAppContext};
 
 use super::{changes, depth, focused_option, is_open, keys, open_view, protons, redraw_view};
 use crate::form::SelectOption;
@@ -95,7 +95,7 @@ fn assert_focus_reachable(
 }
 
 /// YAN-3027: a select that stops being drawn (a route change, a collapsed section) closes its
-/// open list in the same frame, leaving no overlay entry and no focus in the gone list.
+/// open list right after that frame, leaving no overlay entry and no focus in the gone list.
 #[gpui::test]
 fn a_select_that_stops_being_drawn_closes_its_list(cx: &mut TestAppContext) {
     let (view, cx) = open_view(cx, None);
@@ -139,4 +139,29 @@ fn a_drawn_select_keeps_its_list_open(cx: &mut TestAppContext) {
     }
     assert_eq!(depth(&view, cx), 1);
     assert!(is_open(&view, cx));
+}
+
+/// A dialog opened above an orphaned list stays open; the list closes once the dialog does.
+#[gpui::test]
+fn an_orphaned_list_under_a_dialog_waits_for_the_dialog(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(cx, None);
+    keys(cx, "tab enter");
+    assert_eq!(depth(&view, cx), 1);
+    let modal = view.update(cx, |v, cx| {
+        v.overlays
+            .open_modal(
+                crate::overlay::ModalSpec::new("Profile changed"),
+                |_, _, _, _| gpui::Empty.into_any_element(),
+                cx,
+            )
+            .expect("a modal")
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, _| v.hidden.set(true));
+    redraw_view(&view, cx);
+    assert_eq!(depth(&view, cx), 2, "the dialog above the list stays open");
+    view.update(cx, |v, cx| v.overlays.close(modal, cx));
+    redraw_view(&view, cx);
+    assert_eq!(depth(&view, cx), 0, "the list closes once on top");
+    assert_focus_reachable(&view, cx, &["next"]);
 }

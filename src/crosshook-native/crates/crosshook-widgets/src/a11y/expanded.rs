@@ -23,8 +23,8 @@ struct ExpandedAnnouncer(Announcer);
 impl Global for ExpandedAnnouncer {}
 
 /// Makes toggles of expandable controls, and the descriptions of text fields
-/// that take focus ([`super::description`]), speak through `announcer` (the
-/// main window's).
+/// that take focus (`TextInput::description` and friends), speak through
+/// `announcer` (the main window's).
 pub fn install_expanded_announcer(announcer: &Announcer, cx: &mut App) {
     cx.set_global(ExpandedAnnouncer(announcer.clone()));
 }

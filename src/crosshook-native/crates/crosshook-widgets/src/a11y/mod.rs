@@ -9,7 +9,7 @@
 //!   activates, `Focus` for one that takes focus, and the focusable adds `Increment` and
 //!   `Decrement` for a stepper.
 //! - **Field descriptions.** GPUI Kit's text input node takes no description, so a text field
-//!   given one speaks it through the installed announcer when it takes focus ([`description`]).
+//!   given one speaks it through the installed announcer when it takes focus (`description.rs`).
 //! - **Toggles.** AccessKit's AT-SPI adapter maps no expanded state, so an activated control
 //!   that reports one speaks its new state through the installed announcer ([`expanded`]).
 //! - **Announcements.** One [`Announcer`] per window, with a polite and an assertive region, de-

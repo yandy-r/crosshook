@@ -150,7 +150,7 @@ impl Overlays {
     /// The overlays to draw this frame, or `None` when nothing is open, showing or toasting.
     ///
     /// Call it from the root view's `render`, after the base UI is built, and add the result as
-    /// the last child of the root. It runs the content builders of the open overlays with `focus`
+    /// the last child of the root (an open select's list relies on it; see `host/owners.rs`). It runs the content builders of the open overlays with `focus`
     /// (so their controls register for this frame), syncs the toast pause and the keyboard
     /// tooltip with the focused control, and layers everything with `deferred`.
     pub fn render(
