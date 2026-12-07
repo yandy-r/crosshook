@@ -10,10 +10,6 @@ vi.mock('@/lib/ipc', () => ({
   callCommand: (name: string) => callCommandMock(name),
 }));
 
-vi.mock('@/lib/bench/benchProbe', () => ({
-  startBenchProbe: (name: string) => startBenchProbeMock(name),
-}));
-
 // Probe modules whose factory runs only when something imports them; each still returns the real module.
 vi.mock('@/lib/bench/healthTable', async (importOriginal) => {
   healthModuleLoaded('healthTable');
@@ -34,6 +30,9 @@ const benchReadyCalls = () => callCommandMock.mock.calls.filter(([name]) => name
 describe('useBenchReady', () => {
   beforeEach(() => {
     vi.resetModules();
+    vi.doMock('@/lib/bench/benchProbe', () => ({
+      startBenchProbe: (name: string) => startBenchProbeMock(name),
+    }));
     vi.useFakeTimers();
     callCommandMock.mockReset().mockResolvedValue(null);
     startBenchProbeMock.mockReset().mockResolvedValue(undefined);
@@ -196,10 +195,12 @@ describe('useBenchReady', () => {
     renderHook(() => useBenchReady(true));
     await act(async () => {
       vi.advanceTimersByTime(1000);
+      // Both health modules must finish loading before this test resets the IPC mock.
+      await vi.dynamicImportSettled();
     });
-    await vi.waitFor(() => expect(healthModuleLoaded).toHaveBeenCalledWith('healthTable'));
 
     expect(startBenchProbeMock).not.toHaveBeenCalled(); // the mocked probe is out of the way
+    expect(healthModuleLoaded).toHaveBeenCalledWith('healthTable');
     expect(healthModuleLoaded).toHaveBeenCalledWith('healthScrollProbe');
   });
 

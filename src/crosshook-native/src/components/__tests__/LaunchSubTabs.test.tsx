@@ -1,5 +1,5 @@
 import { TooltipProvider } from '@radix-ui/react-tooltip';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -219,18 +219,20 @@ describe('LaunchSubTabs', () => {
   });
 
   it('shows Command Arguments panel content when the Command Arguments tab is active', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
-    renderSubTabs(makeSubTabsProps({ launchMethod: 'proton_run' }), {
-      handlerOverrides: baseHandlerOverrides,
+    await act(async () => {
+      renderSubTabs(makeSubTabsProps({ launchMethod: 'proton_run' }), { handlerOverrides: baseHandlerOverrides });
     });
 
-    await user.click(screen.getByRole('tab', { name: 'Command Arguments' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Command Arguments' })).toBeInTheDocument();
+    const tab = screen.getByRole('tab', { name: 'Command Arguments', selected: false });
+    await act(async () => {
+      await user.click(tab);
     });
 
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    const panel = screen.getByRole('tabpanel', { name: 'Command Arguments' });
+    expect(within(panel).getByRole('heading', { name: 'Command Arguments' })).toBeVisible();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
