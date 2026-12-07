@@ -13,6 +13,7 @@ use crate::theme::Theme;
 
 mod autosave;
 mod combobox;
+mod description;
 mod field;
 mod form_flow;
 mod gallery;

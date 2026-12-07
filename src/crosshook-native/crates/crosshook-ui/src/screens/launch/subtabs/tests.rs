@@ -12,6 +12,7 @@ use super::{LaunchOptionsHost, LaunchProfile, LaunchSubTabs};
 
 mod command_args;
 pub(super) mod drawn;
+mod environment_a11y;
 pub(crate) mod fake;
 mod fake_gamescope;
 mod fake_mangohud;

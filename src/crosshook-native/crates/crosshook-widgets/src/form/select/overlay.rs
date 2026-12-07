@@ -71,6 +71,8 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
         },
         cx,
     )?;
+    // The list closes in the first frame that does not build the select (see `sync`).
+    overlays.bind_owner(id, cx);
     let open = Open {
         id,
         rows: rows(&ctl.options),
@@ -79,10 +81,15 @@ pub(super) fn open<V: Clone + PartialEq + 'static>(
     Some((open, weak))
 }
 
-/// Forgets an overlay list that closed (a pick, Escape, B, Tab, a press outside, a replacing
-/// menu), and closes an open one when the select is disabled, its options changed (a pick would
-/// then name the wrong option) or its selection changed (the list would show and announce the
-/// old one).
+/// Keeps the select's overlay list in step with this frame's props:
+///
+/// - marks the select drawn, so the overlays keep its open list (they close a list whose select
+///   was not built in a frame);
+/// - forgets a list that closed (a pick, Escape, B, Tab, a press outside, a replacing menu, its
+///   select not drawn);
+/// - closes an open list when the select is disabled, its options changed (a pick would then
+///   name the wrong option) or its selection changed (the list would show and announce the old
+///   one).
 pub(super) fn sync<V>(
     state: &Entity<SelectState>,
     overlays: Option<&Overlays>,
@@ -100,6 +107,7 @@ pub(super) fn sync<V>(
     match overlays {
         Some(overlays) if overlays.is_open(id, cx) => {
             if !stale {
+                overlays.owner_drawn(id, cx);
                 return;
             }
             // After this frame: the focus layer restores focus against the frame's controls,

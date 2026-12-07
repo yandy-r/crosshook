@@ -20,6 +20,8 @@ type EventFn = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct TextInputState {
     pub(in crate::form) input: Entity<InputState>,
     placeholder: Option<SharedString>,
+    /// This frame's accessible description, spoken when the input takes focus.
+    description: Option<SharedString>,
     on_change: Option<ChangeFn>,
     on_blur: Option<EventFn>,
     on_submit: Option<EventFn>,
@@ -35,6 +37,7 @@ impl TextInputState {
         Self {
             input,
             placeholder: None,
+            description: None,
             on_change: None,
             on_blur: None,
             on_submit: None,
@@ -85,7 +88,10 @@ impl TextInputState {
             InputEvent::Change => None,
             InputEvent::Blur => Some(self.on_blur.clone()),
             InputEvent::PressEnter { .. } => Some(self.on_submit.clone()),
-            InputEvent::Focus => return,
+            InputEvent::Focus => {
+                crate::a11y::description::announce_focused(self.description.as_ref(), cx);
+                return;
+            }
         };
         if let Some(callback) = event_callback {
             if let Some(callback) = callback {
@@ -115,6 +121,7 @@ pub struct TextInput {
     value: SharedString,
     label: SharedString,
     placeholder: Option<SharedString>,
+    description: Option<SharedString>,
     suggestions: Option<Suggestions>,
     zone: Zone,
     layer: u32,
@@ -138,6 +145,7 @@ impl TextInput {
             value: value.into(),
             label: SharedString::default(),
             placeholder: None,
+            description: None,
             suggestions: None,
             zone: Zone::Content,
             layer: 0,
@@ -158,6 +166,13 @@ impl TextInput {
     /// Text shown while the input is empty.
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// An accessible description (Classic's `aria-describedby`), spoken politely when the
+    /// field takes focus (see [`crate::a11y`]'s field descriptions). Fixed text, never the value.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -217,6 +232,7 @@ impl TextInput {
         let theme = super::theme(cx);
         let value = self.value.clone();
         self.state.update(cx, |state, cx| {
+            state.description = self.description.clone();
             state.sync(
                 &value,
                 self.placeholder.as_ref(),

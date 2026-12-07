@@ -26,6 +26,7 @@
 mod api;
 mod entries;
 mod notifications;
+mod owners;
 mod window;
 
 #[cfg(test)]
@@ -173,6 +174,9 @@ pub(crate) struct OverlayHost {
     on_toast_closed: Option<ToastClosedFn>,
     on_menu_closed: Option<DismissFn>,
     effects: VecDeque<Effect>,
+    /// The open overlays bound to an owner element, and whether the owner was drawn since the
+    /// last check (see `owners.rs`).
+    owners: HashMap<OverlayId, bool>,
     /// The modals with an `on_dismiss_request` call queued and not yet run, so a second Escape
     /// before it runs does not queue another.
     pending_dismiss_requests: HashSet<OverlayId>,
@@ -201,6 +205,7 @@ impl OverlayHost {
             on_toast_closed: None,
             on_menu_closed: None,
             effects: VecDeque::new(),
+            owners: HashMap::new(),
             pending_dismiss_requests: HashSet::new(),
             applied_depth: 0,
             toast_timer: None,
