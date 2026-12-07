@@ -10,21 +10,20 @@
 //! and is replayed, so a competing write still raises its conflict.
 
 use super::events::{ExternalChange, ProfileChangeKind};
-use super::state::{RevisionHash, SaveId};
+use super::state::SaveId;
 
 /// Returns the changes from `deferred` (in bus order, held while
-/// "Keep my changes" write `write` ran) that the machine must still see.
+/// "Keep my changes" write `write` ran) that the machine must still see, once
+/// that write landed. A write that failed or was refused covers nothing: its
+/// caller replays every change.
 ///
-/// - `committed` is the revision the write left, or `None` when it did not
-///   land (failed or refused): then nothing is covered and every change is
-///   returned.
+/// - Revisions never decide coverage: a change's revision is read when it is
+///   delivered, so it can already include a later write.
 /// - With the write's own echo in `deferred`, the content changes before it
 ///   are covered; the echo (the machine recognises it by
 ///   id) and everything after it are returned.
 /// - Without the echo, it is still on its way, so every change in `deferred`
 ///   came before it: its content changes are covered.
-/// - A change whose revision equals `committed` holds the merged file and is
-///   covered wherever it sits.
 ///
 /// Never covered: a resync (it may stand for changes after the merge), a
 /// broadcast without a profile name, a delete and a rename.
@@ -32,11 +31,7 @@ use super::state::{RevisionHash, SaveId};
 pub fn uncovered_after_keep_mine(
     deferred: Vec<ExternalChange>,
     write: SaveId,
-    committed: Option<&RevisionHash>,
 ) -> Vec<ExternalChange> {
-    let Some(committed) = committed else {
-        return deferred;
-    };
     let echo_at = deferred
         .iter()
         .position(|change| change.origin_save_id == Some(write));
@@ -46,9 +41,7 @@ pub fn uncovered_after_keep_mine(
         .filter(|(index, change)| {
             // Without the echo, it is still on its way: everything came before it.
             let before_merge = echo_at.is_none_or(|echo_at| *index < echo_at);
-            let holds_merge =
-                change.origin_save_id != Some(write) && change.revision.as_ref() == Some(committed);
-            !((before_merge || holds_merge) && is_content_change(change))
+            !(before_merge && is_content_change(change))
         })
         .map(|(_, change)| change)
         .collect()

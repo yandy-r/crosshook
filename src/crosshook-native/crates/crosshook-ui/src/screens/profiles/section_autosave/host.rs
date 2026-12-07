@@ -196,11 +196,11 @@ pub trait SectionAutosaveHost: Sized + 'static {
             let mut effects = runner.machine.apply(
                 AutosaveEvent::SaveSucceeded {
                     id,
-                    committed_rev: revision.clone(),
+                    committed_rev: revision,
                 },
                 now,
             );
-            let merged = job.keep_mine.then_some((id, &revision));
+            let merged = job.keep_mine.then_some(id);
             effects.extend(runner.replay_deferred(merged, now));
             effects
         };

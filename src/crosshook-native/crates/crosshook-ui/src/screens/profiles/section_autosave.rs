@@ -222,11 +222,11 @@ impl SectionAutosave {
     }
 
     /// Replays bus changes deferred behind a "Keep my changes" write, once none runs.
-    /// `merged` names that write and the revision it left when it just landed: the
-    /// changes its merge already holds are skipped (YAN-2825).
+    /// `merged` names that write when it just landed: the changes its merge
+    /// already holds are skipped (YAN-2825).
     fn replay_deferred(
         &mut self,
-        merged: Option<(SaveId, &RevisionHash)>,
+        merged: Option<SaveId>,
         now: AutosaveInstant,
     ) -> Vec<AutosaveEffect> {
         if self.in_flight.iter().any(|job| job.keep_mine) {
@@ -234,7 +234,7 @@ impl SectionAutosave {
         }
         let deferred = std::mem::take(&mut self.deferred);
         let deferred = match merged {
-            Some((id, revision)) => uncovered_after_keep_mine(deferred, id, Some(revision)),
+            Some(id) => uncovered_after_keep_mine(deferred, id),
             None => deferred,
         };
         deferred

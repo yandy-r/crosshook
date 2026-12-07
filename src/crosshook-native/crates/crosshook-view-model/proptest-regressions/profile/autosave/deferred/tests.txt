@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f9fbb548f633d583f904012cc7423e8544097fd39c4fb950f7b70f14fc823c8e # shrinks to before = [], after = [ExternalChange { profile_name: Some("Test Game"), reason: Saved, revision: Some(RevisionHash("r0")), origin_save_id: None }], with_echo = true

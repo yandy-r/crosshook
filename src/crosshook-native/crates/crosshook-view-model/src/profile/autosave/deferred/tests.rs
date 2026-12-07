@@ -61,7 +61,7 @@ fn changes_before_the_echo_are_covered_and_changes_after_it_are_not() {
         saved("later"),
     ];
     assert_eq!(
-        uncovered_after_keep_mine(deferred, WRITE, Some(&rev("merged"))),
+        uncovered_after_keep_mine(deferred, WRITE),
         vec![echo(WRITE, "merged"), saved("later")]
     );
 }
@@ -72,25 +72,16 @@ fn without_the_echo_every_held_content_change_came_before_the_merge() {
         saved("foreign-1"),
         change(ProfileChangeKind::PresetApplied, "foreign-2"),
     ];
-    assert!(uncovered_after_keep_mine(deferred, WRITE, Some(&rev("merged"))).is_empty());
+    assert!(uncovered_after_keep_mine(deferred, WRITE).is_empty());
 }
 
+/// A change after the echo is replayed even when its revision, read on
+/// delivery, equals the merged file: the section write re-reads outside the
+/// writer lock, so the merged revision can already include it.
 #[test]
-fn a_change_holding_the_merged_file_is_covered_after_the_echo_too() {
-    let deferred = vec![echo(WRITE, "merged"), saved("merged"), saved("other")];
-    assert_eq!(
-        uncovered_after_keep_mine(deferred, WRITE, Some(&rev("merged"))),
-        vec![echo(WRITE, "merged"), saved("other")]
-    );
-}
-
-#[test]
-fn a_write_that_did_not_land_covers_nothing() {
-    let deferred = vec![saved("foreign-1"), echo(WRITE, "merged")];
-    assert_eq!(
-        uncovered_after_keep_mine(deferred.clone(), WRITE, None),
-        deferred
-    );
+fn a_change_after_the_echo_is_replayed_even_with_the_merged_revision() {
+    let deferred = vec![echo(WRITE, "merged"), saved("merged")];
+    assert_eq!(uncovered_after_keep_mine(deferred.clone(), WRITE), deferred);
 }
 
 #[test]
@@ -112,10 +103,7 @@ fn deletes_renames_resyncs_and_broadcasts_are_never_covered() {
         ..change(ProfileChangeKind::Deleted, "gone")
     };
     let deferred = vec![deleted, renamed, resync(), broadcast];
-    assert_eq!(
-        uncovered_after_keep_mine(deferred.clone(), WRITE, Some(&rev("merged"))),
-        deferred
-    );
+    assert_eq!(uncovered_after_keep_mine(deferred.clone(), WRITE), deferred);
 }
 
 #[test]
@@ -123,7 +111,7 @@ fn another_writes_echo_does_not_mark_the_merge() {
     let other = SaveId::from_parts(9, 1);
     let deferred = vec![saved("foreign-1"), echo(other, "x"), saved("foreign-2")];
     // No echo of `WRITE`: all of it came before the merge's own event.
-    assert!(uncovered_after_keep_mine(deferred, WRITE, Some(&rev("merged"))).is_empty());
+    assert!(uncovered_after_keep_mine(deferred, WRITE).is_empty());
 }
 
 fn arb_change() -> impl Strategy<Value = ExternalChange> {
@@ -147,20 +135,19 @@ fn arb_change() -> impl Strategy<Value = ExternalChange> {
 
 proptest! {
     /// The result keeps bus order, keeps the echo and every change after it
-    /// that differs from the merged file, and drops only content changes.
+    /// and drops only content changes (all of them before the echo).
     #[test]
-    fn replay_is_an_ordered_subset_that_keeps_every_later_differing_change(
+    fn replay_is_an_ordered_subset_that_keeps_every_later_change(
         before in prop::collection::vec(arb_change(), 0..6),
         after in prop::collection::vec(arb_change(), 0..6),
         with_echo in any::<bool>(),
     ) {
-        let committed = rev("r0");
         let mut deferred = before.clone();
         if with_echo {
             deferred.push(echo(WRITE, "r0"));
             deferred.extend(after.iter().cloned());
         }
-        let kept = uncovered_after_keep_mine(deferred.clone(), WRITE, Some(&committed));
+        let kept = uncovered_after_keep_mine(deferred.clone(), WRITE);
 
         // An ordered subsequence of the input.
         let mut rest = deferred.iter();
@@ -182,13 +169,21 @@ proptest! {
         if with_echo {
             prop_assert!(kept.contains(&echo(WRITE, "r0")));
             for change in &after {
-                if change.revision.as_ref() != Some(&committed) {
-                    prop_assert!(kept.contains(change));
-                }
+                prop_assert!(kept.contains(change));
+            }
+        } else {
+            // No echo yet: every named content change came before the merge.
+            for change in &kept {
+                let content = change.profile_name.is_some()
+                    && matches!(
+                        change.reason,
+                        ProfileChangeKind::Saved
+                            | ProfileChangeKind::PresetApplied
+                            | ProfileChangeKind::RolledBack
+                    );
+                prop_assert!(!content);
             }
         }
-        // A write that did not land replays everything.
-        prop_assert_eq!(uncovered_after_keep_mine(deferred.clone(), WRITE, None), deferred);
     }
 }
 
@@ -243,7 +238,7 @@ fn replay(vm: &mut ProfileAutosave, changes: Vec<ExternalChange>) -> bool {
 fn a_covered_change_raises_no_second_conflict() {
     let (mut vm, id) = keep_mine_with_a_pending_edit();
     let deferred = vec![saved("foreign-2"), echo(id, "merged")];
-    let kept = uncovered_after_keep_mine(deferred, id, Some(&rev("merged")));
+    let kept = uncovered_after_keep_mine(deferred, id);
     assert!(!replay(&mut vm, kept), "the merge already holds foreign-2");
 }
 
@@ -261,7 +256,7 @@ fn the_unfiltered_replay_raised_the_spurious_conflict() {
 fn a_change_after_the_merge_still_conflicts() {
     let (mut vm, id) = keep_mine_with_a_pending_edit();
     let deferred = vec![saved("foreign-2"), echo(id, "merged"), saved("foreign-3")];
-    let kept = uncovered_after_keep_mine(deferred, id, Some(&rev("merged")));
+    let kept = uncovered_after_keep_mine(deferred, id);
     assert!(replay(&mut vm, kept), "foreign-3 landed after the merge");
 }
 
@@ -272,7 +267,7 @@ fn a_delete_before_the_merge_still_reaches_the_machine() {
         revision: None,
         ..change(ProfileChangeKind::Deleted, "gone")
     };
-    let kept = uncovered_after_keep_mine(vec![deleted.clone()], id, Some(&rev("merged")));
+    let kept = uncovered_after_keep_mine(vec![deleted.clone()], id);
     assert_eq!(kept, vec![deleted]);
     assert!(replay(&mut vm, kept), "delete recovery is unchanged");
 }
@@ -281,11 +276,7 @@ fn a_delete_before_the_merge_still_reaches_the_machine() {
 fn a_second_keep_mine_covers_its_own_earlier_changes_only() {
     let (mut vm, first) = keep_mine_with_a_pending_edit();
     // foreign-3 lands after the first merge: a conflict, resolved again.
-    let kept = uncovered_after_keep_mine(
-        vec![echo(first, "merged"), saved("foreign-3")],
-        first,
-        Some(&rev("merged")),
-    );
+    let kept = uncovered_after_keep_mine(vec![echo(first, "merged"), saved("foreign-3")], first);
     assert!(replay(&mut vm, kept));
     let effects = vm.apply(
         AutosaveEvent::ResolveConflict(ConflictResolution::KeepMine),
@@ -319,7 +310,6 @@ fn a_second_keep_mine_covers_its_own_earlier_changes_only() {
             saved("foreign-5"),
         ],
         second,
-        Some(&rev("merged-2")),
     );
     assert_eq!(kept, vec![echo(second, "merged-2"), saved("foreign-5")]);
     assert!(
