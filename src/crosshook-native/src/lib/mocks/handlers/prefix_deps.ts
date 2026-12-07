@@ -27,6 +27,20 @@ const MOCK_PREFIX_VERSION_REPAIR_STATUS: PrefixVersionRepairStatus = {
   dependency_tool: { tool: 'winetricks', from_settings: false, fallback: null, message: null },
 };
 
+const MOCK_RESTORE_ERROR = 'The Windows compatibility restore did not complete.';
+const prefixRestores = new Map<string, { installed: PrefixDependencyStatus[]; repairRequired: boolean }>();
+
+function installedPackages(packages: string[]): PrefixDependencyStatus[] {
+  const now = new Date().toISOString();
+  return packages.map((package_name) => ({
+    package_name,
+    state: 'installed',
+    checked_at: now,
+    installed_at: now,
+    last_error: null,
+  }));
+}
+
 const PREFIX_DEP_LINE_INTERVAL_MS = 300;
 const pendingPrefixDepTimers = new Set<number>();
 
@@ -39,19 +53,16 @@ function schedulePrefixDepTimeout(callback: () => void, delayMs: number): void {
 }
 
 export function registerPrefixDeps(map: Map<string, Handler>): void {
+  // Opt in to a successful install followed by a failed Windows-version restore.
+  const failRestore = new URLSearchParams(window.location.search).get('prefixRestore') === 'failed';
+
   map.set('detect_protontricks_binary', async (): Promise<BinaryDetectionResult> => {
     return structuredClone(MOCK_BINARY_DETECTION);
   });
 
   map.set('check_prefix_dependencies', async (args): Promise<PrefixDependencyStatus[]> => {
     const { packages } = args as { packages: string[] };
-    return (packages ?? []).map((pkg) => ({
-      package_name: pkg,
-      state: 'installed' as const,
-      checked_at: new Date().toISOString(),
-      installed_at: new Date().toISOString(),
-      last_error: null,
-    }));
+    return installedPackages(packages ?? []);
   });
 
   map.set('install_prefix_dependency', async (args): Promise<PrefixDepInstallStarted> => {
@@ -75,16 +86,21 @@ export function registerPrefixDeps(map: Map<string, Handler>): void {
     });
     schedulePrefixDepTimeout(
       () => {
+        if (failRestore) {
+          const existing = prefixRestores.get(prefixPath)?.installed ?? [];
+          const names = new Set([...existing.map(({ package_name }) => package_name), ...(packages ?? [])]);
+          prefixRestores.set(prefixPath, { installed: installedPackages([...names]), repairRequired: true });
+        }
         const payload: PrefixDepCompletePayload = {
           job_id: jobId,
           profile_name: profileName,
           prefix_path: prefixPath,
-          succeeded: true,
+          succeeded: !failRestore,
           exit_code: 0,
           install_succeeded: true,
           install_exit_code: 0,
-          restore_state: 'not_required',
-          restore_error: null,
+          restore_state: failRestore ? 'failed' : 'not_required',
+          restore_error: failRestore ? MOCK_RESTORE_ERROR : null,
         };
         emitMockEvent('prefix-dep-complete', payload);
       },
@@ -93,21 +109,33 @@ export function registerPrefixDeps(map: Map<string, Handler>): void {
     return { job_id: jobId };
   });
 
-  map.set('get_dependency_status', async (_args): Promise<PrefixDependencyStatus[]> => {
-    return [];
+  map.set('get_dependency_status', async (args): Promise<PrefixDependencyStatus[]> => {
+    const { prefixPath } = args as { prefixPath: string };
+    return structuredClone(prefixRestores.get(prefixPath)?.installed ?? []);
   });
 
-  map.set('get_prefix_version_repair_status', async (_args): Promise<PrefixVersionRepairStatus> => {
-    return structuredClone(MOCK_PREFIX_VERSION_REPAIR_STATUS);
+  map.set('get_prefix_version_repair_status', async (args): Promise<PrefixVersionRepairStatus> => {
+    const { prefixPath } = args as { prefixPath: string };
+    const status = structuredClone(MOCK_PREFIX_VERSION_REPAIR_STATUS);
+    if (prefixRestores.get(prefixPath)?.repairRequired) {
+      status.required = true;
+      status.state = 'failed';
+      status.last_error = MOCK_RESTORE_ERROR;
+      status.repair_proton = { source: 'requesting_profile', build_name: 'Synthetic Proton', sets_up_prefix: true };
+    }
+    return status;
   });
 
-  map.set('repair_prefix_windows_version', async (_args): Promise<PrefixVersionRepairStatus> => {
-    console.warn('[dev-mock] repair_prefix_windows_version: no repair required in browser mode');
+  map.set('repair_prefix_windows_version', async (args): Promise<PrefixVersionRepairStatus> => {
+    const { prefixPath } = args as { prefixPath: string };
+    const restore = prefixRestores.get(prefixPath);
+    if (restore) restore.repairRequired = false;
     return structuredClone(MOCK_PREFIX_VERSION_REPAIR_STATUS);
   });
 }
 
 export function resetPrefixDepsMockState(): void {
+  prefixRestores.clear();
   for (const timerId of pendingPrefixDepTimers) {
     window.clearTimeout(timerId);
   }
