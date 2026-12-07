@@ -353,3 +353,26 @@ async fn parseable_profile_manifest_wins_over_the_client_library() {
     assert_eq!(snapshot.steam_build_id.as_deref(), Some("777"));
     assert_eq!(snapshot.steam_app_id, "12345");
 }
+
+#[tokio::test]
+async fn directory_named_like_the_profile_manifest_is_skipped() {
+    let harness = Harness::new(Metadata::Enabled);
+    let profile_id = seed_profile(&harness.metadata, PROFILE);
+    let ctx = ctx_with_profile_and_client_manifests(&harness, "", 6);
+    let profile_manifest = harness
+        .root
+        .path()
+        .join("library/steamapps/appmanifest_12345.acf");
+    fs::remove_file(&profile_manifest).unwrap();
+    fs::create_dir_all(&profile_manifest).unwrap();
+    record_success_effects(&ctx).await;
+
+    assert!(
+        harness
+            .metadata
+            .lookup_latest_version_snapshot(&profile_id)
+            .unwrap()
+            .is_none(),
+        "the client library's in-progress update is used, so the snapshot is skipped"
+    );
+}

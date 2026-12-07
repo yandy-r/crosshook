@@ -76,6 +76,19 @@ fn falls_through_an_empty_build_id_to_the_next_library() {
 }
 
 #[test]
+fn an_empty_build_id_alone_is_none() {
+    let root = tempfile::tempdir().unwrap();
+    let only = library(&root, "a");
+    write_raw(
+        &only.steamapps_path,
+        "10",
+        "\"AppState\"\n{\n  \"appid\" \"10\"\n}\n",
+    );
+
+    assert_eq!(manifest_build_id_from_libraries(&[only], "10"), None);
+}
+
+#[test]
 fn skips_a_directory_named_like_the_manifest() {
     let root = tempfile::tempdir().unwrap();
     let first = library(&root, "a");

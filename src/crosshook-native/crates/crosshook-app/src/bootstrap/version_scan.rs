@@ -16,7 +16,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::steam::discovery::discover_steam_root_candidates;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
-use crosshook_core::steam::SteamLibrary;
+use crosshook_core::steam::{app_manifest_candidates, SteamLibrary};
 
 use super::report::VersionScanSummary;
 
@@ -147,10 +147,7 @@ pub(crate) fn run(
 /// not only regular files; a non-file then fails to parse and the profile is
 /// skipped.
 fn manifest_path_for_app(libraries: &[SteamLibrary], app_id: &str) -> Option<PathBuf> {
-    libraries.iter().find_map(|lib| {
-        let path = lib.steamapps_path.join(format!("appmanifest_{app_id}.acf"));
-        path.exists().then_some(path)
-    })
+    app_manifest_candidates(libraries, app_id).find(|path| path.exists())
 }
 
 #[cfg(test)]

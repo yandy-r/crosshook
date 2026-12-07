@@ -1,26 +1,19 @@
 use crosshook_core::profile::{GameProfile, ProfileStore};
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
-use crosshook_core::steam::{resolve_steam_client_install_paths, SteamLibrary};
+use crosshook_core::steam::{
+    installed_app_manifests, resolve_steam_client_install_paths, SteamLibrary,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::services::steam::{library_roots_for_profile, steam_roots_for_profile};
 
 fn manifest_build_id_from_libraries(libraries: &[SteamLibrary], app_id: &str) -> Option<String> {
-    for library in libraries {
-        let candidate = library
-            .steamapps_path
-            .join(format!("appmanifest_{app_id}.acf"));
-        if candidate.is_file() {
-            if let Ok(data) = parse_manifest_full(&candidate) {
-                if !data.build_id.is_empty() {
-                    return Some(data.build_id);
-                }
-            }
-        }
-    }
-    None
+    installed_app_manifests(libraries, app_id)
+        .filter_map(|path| parse_manifest_full(&path).ok())
+        .map(|data| data.build_id)
+        .find(|build_id| !build_id.is_empty())
 }
 
 /// Live Steam `buildid` from the installed app manifest for this profile's App ID.
