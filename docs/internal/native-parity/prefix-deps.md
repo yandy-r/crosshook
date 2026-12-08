@@ -82,7 +82,7 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 ## Snapshots
 
-No pixel baselines exist yet for this surface.
+`prefix-deps-repair` captures the failed Windows-version restore prompt on Hero Detail's Profiles tab at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_prefix_deps.rs`). The panel's buttons centre their labels, and the repair button keeps its content width (`prefix_deps::tests::layout`).
 
 | Scenario                     | Fixture state and viewport                        | Approved hash | CI evidence |
 | ---------------------------- | ------------------------------------------------- | ------------- | ----------- |
@@ -90,4 +90,4 @@ No pixel baselines exist yet for this surface.
 | Repair required banner       | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
 | Install running with log     | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
 
-- [ ] New baselines need the Ubuntu 24.04 bless host. Follow-up: [YAN-3038](https://linear.app/itcn/issue/YAN-3038).
+- [x] Pixel baselines approved from the CI reference runners ([YAN-3038](https://linear.app/itcn/issue/YAN-3038)).

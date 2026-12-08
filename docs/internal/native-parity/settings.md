@@ -120,7 +120,7 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 ## Snapshots
 
-No pixel baselines exist yet for the ported Settings page. The existing `settings.png` baseline is the behavior example screen (960x600), not this page.
+The ported page has pixel baselines for Storage Health, Diagnostic Export and Advanced (`settings-storage-health`, `settings-diagnostic-export`, `settings-advanced-umu`) at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_settings.rs`). The older `settings.png` baseline is the behavior example screen (960x600), not this page.
 
 | Scenario                                  | Fixture state and viewport                        | Approved hash | CI evidence |
 | ----------------------------------------- | ------------------------------------------------- | ------------- | ----------- |
@@ -129,4 +129,4 @@ No pixel baselines exist yet for the ported Settings page. The existing `setting
 | Storage Health after a scan, confirm open | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
 | Diagnostic Export after an export         | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
 
-- [ ] New baselines need the Ubuntu 24.04 bless host. Follow-up: [YAN-3038](https://linear.app/itcn/issue/YAN-3038).
+- [x] Pixel baselines approved from the CI reference runners ([YAN-3038](https://linear.app/itcn/issue/YAN-3038)).

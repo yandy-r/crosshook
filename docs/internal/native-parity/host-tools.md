@@ -55,8 +55,8 @@ Buttons carry their visible label as the accessible name; Guidance and Details t
 
 ## Snapshots
 
-| Scenario                                | Fixture state and viewport | Approved hash                                                                                    | CI evidence            |
-| --------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------- |
-| Host Tools route (placeholder replaced) | none yet                   | n/a — no new baseline committed from the headless server (baselines are blessed on Ubuntu 24.04) | PR CI headless UI runs |
+| Scenario                                | Fixture state and viewport           | Approved hash                                                                                   | CI evidence            |
+| --------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- | ---------------------- |
+| Host Tools route (placeholder replaced) | `nags-platform-banners-*` (YAN-3038) | Platform strip and nags over `tests/support/m3_nags.rs`, approved from the CI reference runners | PR CI headless UI runs |
 
 - [x] Review the current image and the diff for each changed baseline.

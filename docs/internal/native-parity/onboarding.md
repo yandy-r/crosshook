@@ -96,7 +96,7 @@ The wizard, with the profile editor that holds its draft, is built on its first 
 
 ## Snapshots
 
-None: the wizard has no pixel baseline yet.
+`onboarding-trainer` and `onboarding-review` capture the trainer stage and the readiness review at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_onboarding.rs`). The check, cross, info and warning marks are drawn from the embedded icon set, because the embedded fonts lack those characters. Long check messages wrap.
 
 ## Storage
 
