@@ -39,7 +39,7 @@ fn alpha_mask(renderer: &SvgRenderer, icon: Icon) -> Vec<u8> {
         .unwrap_or_else(|e| panic!("{icon:?} does not rasterize: {e}"));
     let bgra = image.as_bytes(0).expect("one frame");
     assert_eq!(bgra.len(), (CELL * CELL * 4) as usize, "{icon:?} size");
-    bgra.chunks_exact(4).map(|px| px[3]).collect()
+    bgra.as_chunks::<4>().0.iter().map(|px| px[3]).collect()
 }
 
 /// An 8×8 grid counting, per 4×4 cell, the pixels with at least 1/16 coverage (0–16, written as

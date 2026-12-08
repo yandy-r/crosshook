@@ -13,21 +13,23 @@ crosshook_sdk_checkout_key() {
   printf '%s' "$root" | sha256sum | cut -c1-16
 }
 
-# Succeed when Cargo's dep-info file DEP_INFO records that the binary was
-# compiled from CRATE's main.rs inside CHECKOUT_ROOT. Cargo rewrites the file
-# on every build of the binary, so a build from another checkout names its
-# own sources there instead.
+# Verify the dep-info names the staged workspace and that its main.rs resolves
+# to the source in the checkout that is staging the binary.
 crosshook_sdk_check_provenance() {
-  local dep_info="$1" checkout_root="$2" crate="$3" root main_rs
+  local dep_info="$1" checkout_root="$2" workspace_root="$3" crate="$4" root main_rs
   root="$(realpath -- "$checkout_root")" || return 1
+  main_rs="$workspace_root/src/crosshook-native/crates/$crate/src/main.rs"
+  if [[ "$(realpath -e -- "$main_rs")" != "$root/src/crosshook-native/crates/$crate/src/main.rs" ]]; then
+    printf 'Error: staged %s sources do not resolve to %s\n' "$crate" "$root" >&2
+    return 1
+  fi
   # Dep-info files escape spaces in paths with a backslash.
-  main_rs="$root/src/crosshook-native/crates/$crate/src/main.rs"
   main_rs="${main_rs// /\\ }"
   if [[ ! -f "$dep_info" ]]; then
     printf 'Error: missing Cargo dep-info %s\n' "$dep_info" >&2
     return 1
   fi
-  if ! grep -qF -- " $main_rs" "$dep_info"; then
+  if ! sed 's/$/ /' "$dep_info" | grep -F -- " $main_rs " >/dev/null; then
     printf 'Error: %s was not built from %s (see %s)\n' "$crate" "$root" "$dep_info" >&2
     return 1
   fi

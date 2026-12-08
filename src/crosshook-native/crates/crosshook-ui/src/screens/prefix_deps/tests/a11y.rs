@@ -1,7 +1,8 @@
 //! Keyboard and controller reach over every panel control, and the names a
 //! screen reader finds for them.
 
-use accesskit_consumer::{Node, Tree};
+use crate::gpui_test_node::Node;
+use accesskit_consumer::Tree;
 use crosshook_view_model::launch::{RepairPrompt, RepairStatus, RestoreState};
 use crosshook_widgets::a11y::snapshot;
 use gpui::accesskit::Role;

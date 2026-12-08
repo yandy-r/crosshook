@@ -57,7 +57,7 @@ struct Seen {
 }
 
 /// A node's accessible name as the AT-SPI adapter computes it: a label's name is its value.
-fn name(node: &accesskit_consumer::Node<'_>) -> Option<String> {
+fn name(node: &crate::gpui_test_node::Node<'_>) -> Option<String> {
     if node.label_comes_from_value() {
         node.value()
     } else {

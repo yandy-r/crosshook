@@ -7,7 +7,7 @@ in [`.github/workflows/deps.yml`](../../.github/workflows/deps.yml).
 
 ```bash
 cargo install --locked cargo-deny@0.20.2   # once
-cargo deny --manifest-path src/crosshook-native/Cargo.toml --locked check
+./scripts/check-rust-deps.sh               # host and GNOME SDK lockfiles
 ```
 
 ## What `cargo deny check` enforces
@@ -60,12 +60,14 @@ features enabled (YAN-2475, ADR-0002 § Negative). zbus 6 replaced `zvariant`
 
 ## MSRV
 
-`rust-version` in `[workspace.package]` is the MSRV and matches the toolchain
+`rust-version` in the host's `[workspace.package]` is the host MSRV and matches the toolchain
 pinned in [`rust-toolchain.toml`](../../rust-toolchain.toml). Bump them in one PR,
 together with every pinned `toolchain:` in `.github/workflows/` (`lint.yml`,
 `deps.yml`, `copilot-setup-steps.yml`). Workflows that ask for `stable` pick up
 `rust-toolchain.toml` instead. The MSRV must
-stay at or above the MSRV of the pinned UI toolkit revision.
+stay at or above the MSRV of the pinned UI toolkit revision. The temporary
+[GNOME SDK workspace](../../packaging/flatpak/README.md#rust-workspace) has its own
+MSRV and lockfile because it builds with the Flathub Rust extension.
 
 ## Adding a dependency
 
@@ -86,7 +88,8 @@ Before adding a crate, the PR description answers:
 ## UI toolkit pins
 
 gpui (`gpui-pre`) and GPUI Kit come from crates.io with exact `=` pins on every
-family member, declared once in `[workspace.dependencies]`.
+family member. Host pins are in `[workspace.dependencies]` and the GNOME SDK
+overrides only the toolkit, the matching AccessKit consumer and the MSRV.
 [ADR-0006](../architecture/adr-0006-native-ui-framework.md#pinned-versions-and-upgrade-policy)
 owns the pins and the upgrade policy:
 

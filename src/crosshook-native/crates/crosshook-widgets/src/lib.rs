@@ -36,3 +36,7 @@ pub mod r#virtual;
 
 #[cfg(test)]
 mod test_support;
+
+#[cfg(test)]
+#[path = "../../../gpui-test-node.rs"]
+mod gpui_test_node;

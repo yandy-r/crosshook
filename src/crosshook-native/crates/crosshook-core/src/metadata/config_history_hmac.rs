@@ -506,7 +506,7 @@ fn hex_decode_mac(hex: &str) -> Option<[u8; MAC_LEN]> {
         return None;
     }
     let mut out = [0_u8; MAC_LEN];
-    for (byte, pair) in out.iter_mut().zip(raw.chunks_exact(2)) {
+    for (byte, pair) in out.iter_mut().zip(raw.as_chunks::<2>().0) {
         let hi = (pair[0] as char).to_digit(16)?;
         let lo = (pair[1] as char).to_digit(16)?;
         *byte = (hi * 16 + lo) as u8;

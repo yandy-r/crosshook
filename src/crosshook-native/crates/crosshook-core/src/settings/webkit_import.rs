@@ -181,7 +181,9 @@ fn decode_view_mode(bytes: &[u8]) -> Option<LibraryViewMode> {
         return reject("invalid_value_length");
     }
     let code_units = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect::<Vec<_>>();
     let value = match String::from_utf16(&code_units) {

@@ -230,7 +230,7 @@ if (( RUN_DENY )); then
     echo "error: cargo-deny is required; install it with 'cargo install --locked cargo-deny@0.20.2'." >&2
     EXIT_CODE=1
   else
-    cargo deny --manifest-path "$NATIVE_DIR/Cargo.toml" --locked check || EXIT_CODE=1
+    "$ROOT_DIR/scripts/check-rust-deps.sh" || EXIT_CODE=1
   fi
 fi
 

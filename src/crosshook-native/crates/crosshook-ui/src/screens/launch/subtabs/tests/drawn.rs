@@ -1,7 +1,8 @@
 //! The drawn sub-tabs: the strip per launch method, the bodies, the chip and
 //! the accessibility tree (strip name, badge and button roles).
 
-use accesskit_consumer::{Node, Tree};
+use crate::gpui_test_node::Node;
+use accesskit_consumer::Tree;
 use crosshook_view_model::launch::options::{
     launch_autosave_status, LaunchSubTab, OfflineCheck, OfflineSeverity, TRAINER_HASH_MISMATCH,
     UNCACHED_NOTE,

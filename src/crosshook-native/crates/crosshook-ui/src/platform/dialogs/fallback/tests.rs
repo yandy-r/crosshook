@@ -11,8 +11,7 @@ use crosshook_widgets::focus::{bind_keys as bind_focus_keys, FocusLayer};
 use crosshook_widgets::overlay::{bind_keys as bind_overlay_keys, Announcer, Overlays, Politeness};
 use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, App, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, VisualTestContext, Window,
+    div, App, Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext, Window,
 };
 
 use super::super::{

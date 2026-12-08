@@ -1,6 +1,7 @@
 //! AccessKit-tree regressions for the Library's virtual grid and list.
 
-use accesskit_consumer::{common_filter, Node, Tree};
+use crate::gpui_test_node::Node;
+use accesskit_consumer::{common_filter, Tree};
 use crosshook_view_model::library::{LibraryIntent, LibraryViewMode};
 use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit, TestAppContext, VisualTestContext};

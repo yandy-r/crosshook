@@ -357,7 +357,7 @@ chmod +x "{out}/crosshook-native"
 
     def stub_sdk_build(self):
         """Fake the GNOME SDK build: write both binaries and Cargo dep-info
-        naming SDK_BUILT_FROM (default: the checkout being built)."""
+        naming SDK_BUILT_FROM (default: the staged workspace being built)."""
         self.stub("pkg-config", "exit 0")
         self.stub("flatpak", '''
 case "$*" in
@@ -367,10 +367,14 @@ case "$*" in
     for arg; do
       case "$arg" in
         --env=CARGO_TARGET_DIR=*) sdk_target="${arg#--env=CARGO_TARGET_DIR=}" ;;
-        --filesystem=*:ro) root="${arg#--filesystem=}"; root="${root%:ro}" ;;
       esac
     done
-    built_from="$(realpath "${SDK_BUILT_FROM:-$root}")"
+    workspace="${@: -2:1}"
+    grep -q 'rust-version = "1.98.1"' "$workspace/src/crosshook-native/Cargo.toml" || exit 1
+    grep -q 'version = "=0.3.14"' "$workspace/src/crosshook-native/Cargo.toml" || exit 1
+    checkout="$(realpath "$workspace/src/crosshook-native/crates/crosshook-ui/src/../../../../../")"
+    cmp "$checkout/packaging/flatpak/native/Cargo.lock" "$workspace/src/crosshook-native/Cargo.lock" || exit 1
+    built_from="$(realpath "${SDK_BUILT_FROM:-$workspace}")"
     release="$sdk_target/x86_64-unknown-linux-gnu/release"
     mkdir -p "$release"
     printf sdk > "$release/crosshook-ui"

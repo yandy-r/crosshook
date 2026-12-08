@@ -82,7 +82,7 @@ pub fn after_window_failure(session: &Session, error: &str) {
     let (reason, next) = prepare_retry(&plan, error);
     let app = session.app().clone();
     let watched_reason = reason.clone();
-    let attempt = session.handle().spawn(async move {
+    let attempt: tokio::task::JoinHandle<()> = session.handle().spawn(async move {
         shutdown_app(&app).await;
         drop(app);
         retry(&plan, next, &reason)

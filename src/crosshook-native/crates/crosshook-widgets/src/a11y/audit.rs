@@ -203,7 +203,8 @@ pub fn audit(update: &TreeUpdate, keys: &[(String, NodeId)], scope: Option<&str>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::accesskit::{Tree, TreeId};
+    use crate::a11y::TreeInfo;
+    use gpui::accesskit::TreeId;
 
     fn node(role: Role, label: Option<&str>, actions: &[Action]) -> Node {
         let mut node = Node::new(role);
@@ -231,7 +232,7 @@ mod tests {
         nodes.push((NodeId(0), root));
         let update = TreeUpdate {
             nodes,
-            tree: Some(Tree::new(NodeId(0))),
+            tree: Some(TreeInfo::new(NodeId(0))),
             tree_id: TreeId::ROOT,
             focus: NodeId(0),
         };

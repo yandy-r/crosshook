@@ -1,4 +1,4 @@
-// Vendored from zed-industries/zed crates/gpui_tokio at f126950f9d3b62666f97437ae5d4ccac2272c4db.
+// Vendored from zed-industries/zed crates/gpui_tokio at a36d4850f3c087bfef8a3552e2e15d72d97efdf4.
 // Copyright Zed Industries, Inc. Licensed under Apache-2.0; see ../LICENSE-APACHE and ../NOTICE.md.
 #![allow(dead_code)]
 

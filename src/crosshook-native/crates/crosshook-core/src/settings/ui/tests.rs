@@ -251,6 +251,26 @@ fn legacy_renderer_spellings_read_as_their_adr_0006_equivalents() {
 }
 
 #[test]
+fn loads_legacy_renderer_and_device_from_settings_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = crate::settings::SettingsStore::with_base_path(directory.path().to_path_buf());
+    for (alias, renderer) in [
+        ("wgpu", UiRenderer::Vulkan),
+        ("software", UiRenderer::Lavapipe),
+        ("tiny-skia", UiRenderer::LlvmpipeGl),
+    ] {
+        std::fs::write(
+            store.settings_path(),
+            format!("[ui]\nrenderer = \"{alias}\"\ngpu_device = \"0x2d18\"\n"),
+        )
+        .unwrap();
+        let settings = store.load().unwrap();
+        assert_eq!(settings.ui.renderer, renderer, "{alias}");
+        assert_eq!(settings.ui.gpu_device.as_deref(), Some("0x2d18"));
+    }
+}
+
+#[test]
 fn gpu_device_ids_normalize_to_lowercase_0x_form() {
     assert_eq!(normalize_gpu_device_id("0x2D18").as_deref(), Some("0x2d18"));
     assert_eq!(normalize_gpu_device_id("0X7550").as_deref(), Some("0x7550"));

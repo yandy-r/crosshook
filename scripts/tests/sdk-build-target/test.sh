@@ -15,6 +15,12 @@ fail() {
 
 make_checkout() {
   mkdir -p "$1/src/crosshook-native/crates/crosshook-ui/src"
+  touch "$1/src/crosshook-native/crates/crosshook-ui/src/main.rs"
+}
+
+make_workspace() {
+  mkdir -p "$1/src/crosshook-native/crates/crosshook-ui"
+  ln -s "$2/src/crosshook-native/crates/crosshook-ui/src" "$1/src/crosshook-native/crates/crosshook-ui/src"
 }
 
 # Cargo dep-info: "<binary>: <source> <source> ..." with spaces escaped.
@@ -26,8 +32,12 @@ write_dep_info() {
 
 checkout_a="$tmp_dir/worktree a"
 checkout_b="$tmp_dir/worktree-b"
+workspace_a="$tmp_dir/staged a"
+workspace_b="$tmp_dir/staged-b"
 make_checkout "$checkout_a"
 make_checkout "$checkout_b"
+make_workspace "$workspace_a" "$checkout_a"
+make_workspace "$workspace_b" "$checkout_b"
 
 # Keys are stable, path-canonical and distinct per checkout.
 key_a="$(crosshook_sdk_checkout_key "$checkout_a")"
@@ -37,23 +47,25 @@ key_a="$(crosshook_sdk_checkout_key "$checkout_a")"
 [[ "$(crosshook_sdk_checkout_key "$checkout_b")" != "$key_a" ]] || fail 'checkouts share a key'
 
 # Provenance accepts this checkout's build, including a path with a space.
-write_dep_info "$tmp_dir/a.d" "$checkout_a"
-crosshook_sdk_check_provenance "$tmp_dir/a.d" "$checkout_a" crosshook-ui \
+write_dep_info "$tmp_dir/a.d" "$workspace_a"
+crosshook_sdk_check_provenance "$tmp_dir/a.d" "$checkout_a" "$workspace_a" crosshook-ui \
   || fail 'rejected a binary built from its own checkout'
 
 # ...and rejects another checkout's build, a missing file and a prefix match.
-write_dep_info "$tmp_dir/b.d" "$checkout_b"
-if output="$(crosshook_sdk_check_provenance "$tmp_dir/b.d" "$checkout_a" crosshook-ui 2>&1)"; then
+write_dep_info "$tmp_dir/b.d" "$workspace_b"
+if output="$(crosshook_sdk_check_provenance "$tmp_dir/b.d" "$checkout_a" "$workspace_a" crosshook-ui 2>&1)"; then
   fail "accepted a binary built from another checkout"
 fi
 [[ "$output" == *'was not built from'* ]] || fail "unexpected error: $output"
-if crosshook_sdk_check_provenance "$tmp_dir/missing.d" "$checkout_a" crosshook-ui 2>/dev/null; then
+if crosshook_sdk_check_provenance "$tmp_dir/missing.d" "$checkout_a" "$workspace_a" crosshook-ui 2>/dev/null; then
   fail 'accepted a missing dep-info file'
 fi
-make_checkout "$tmp_dir/worktree"
-write_dep_info "$tmp_dir/prefix.d" "$checkout_b"
-if crosshook_sdk_check_provenance "$tmp_dir/prefix.d" "$tmp_dir/worktree" crosshook-ui 2>/dev/null; then
-  fail 'accepted a checkout whose path is only a prefix of the builder'
+if crosshook_sdk_check_provenance "$tmp_dir/b.d" "$checkout_a" "$workspace_b" crosshook-ui 2>/dev/null; then
+  fail 'accepted a workspace linked to the wrong source checkout'
+fi
+sed 's@main.rs @main.rs.old @' "$tmp_dir/a.d" >"$tmp_dir/prefix.d"
+if crosshook_sdk_check_provenance "$tmp_dir/prefix.d" "$checkout_a" "$workspace_a" crosshook-ui 2>/dev/null; then
+  fail 'accepted a source path that has only a prefix match'
 fi
 
 echo 'sdk-build-target tests passed'

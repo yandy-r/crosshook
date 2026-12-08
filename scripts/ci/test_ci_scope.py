@@ -12,14 +12,14 @@ class ScopeTests(unittest.TestCase):
     def test_path_matrix(self):
         for path, expected in {
             "docs/architecture/adr-0001.md": set(),
-            "docs/internal/native-parity/icon-map.md": {"rust", "test", "shell"},
+            "docs/internal/native-parity/icon-map.md": {"rust", "test", "shell", "flatpak_build"},
             "README.md": set(),
             "AGENTS.md": set(),
             ".github/copilot-instructions.md": set(),
             "packaging/flatpak/README.md": set(),
             "src/crosshook-native/crates/crosshook-ui/README.md": set(),
-            "src/crosshook-native/crates/crosshook-view-model/README.md": {"rust", "test", "shell"},
-            "packaging/flatpak/dev.crosshook.CrossHook.yml": {"shell", "packaging"},
+            "src/crosshook-native/crates/crosshook-view-model/README.md": {"rust", "test", "shell", "flatpak_build"},
+            "packaging/flatpak/dev.crosshook.CrossHook.yml": {"shell", "packaging", "flatpak_build"},
             "src/crosshook-native/src/App.tsx": {"typescript", "shell", "smoke"},
             "src/crosshook-native/tests/smoke.spec.ts": {"typescript", "shell", "smoke"},
             "src/crosshook-native/src/lib/mocks/data.ts": {
@@ -28,13 +28,13 @@ class ScopeTests(unittest.TestCase):
             "src/crosshook-native/src/types/generated/Profile.ts": {
                 "typescript", "shell", "smoke", "rust",
             },
-            "src/crosshook-native/src-tauri/src/lib.rs": {"rust", "test", "shell"},
-            "src/crosshook-native/crates/crosshook-cli/src/main.rs": {"rust", "test", "shell"},
+            "src/crosshook-native/src-tauri/src/lib.rs": {"rust", "test", "shell", "flatpak_build"},
+            "src/crosshook-native/crates/crosshook-cli/src/main.rs": {"rust", "test", "shell", "flatpak_build"},
             "src/crosshook-native/crates/crosshook-core/src/lib.rs": {
-                "rust", "test", "shell", "native_snapshots", "native_benchmark",
+                "rust", "test", "shell", "flatpak_build", "native_snapshots", "native_benchmark",
             },
             "src/crosshook-native/crates/crosshook-ui/src/lib.rs": {
-                "rust", "test", "shell", "native_snapshots", "native_benchmark",
+                "rust", "test", "shell", "flatpak_build", "native_snapshots", "native_benchmark",
             },
         }.items():
             with self.subTest(path=path):
@@ -48,7 +48,7 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(
                     select_jobs([path]),
-                    {"rust", "test", "shell", "native_snapshots", "native_benchmark", "typescript"},
+                    {"rust", "test", "shell", "flatpak_build", "native_snapshots", "native_benchmark", "typescript"},
                 )
 
     def test_fail_open_for_path_selection(self):
@@ -58,6 +58,7 @@ class ScopeTests(unittest.TestCase):
             "src/crosshook-native/crates/crosshook-core/Cargo.toml",
             "src/crosshook-native/package-lock.json", "lefthook.yml",
             "src/crosshook-native/deny.toml", "new-component/file.txt",
+            "packaging/flatpak/native/workspace.py",
             "src/crosshook-native/crates/new-crate/src/lib.rs",
         ]:
             with self.subTest(path=path):
@@ -71,7 +72,7 @@ class ScopeTests(unittest.TestCase):
                 "README.md", "src/crosshook-native/src/App.tsx",
                 "packaging/flatpak/dev.crosshook.CrossHook.yml",
             ]),
-            {"typescript", "shell", "smoke", "packaging"},
+            {"typescript", "shell", "smoke", "packaging", "flatpak_build"},
         )
 
     def test_non_pr_events_never_scope_jobs(self):

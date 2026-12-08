@@ -1,0 +1,48 @@
+name: Strict Flatpak build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build and validate bundle
+    # Ubuntu 24.04 ships Flatpak 1.14, which rejects the manifest's --device=input.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: src/crosshook-native/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Install Flatpak and Classic build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream build-essential curl desktop-file-utils file flatpak flatpak-builder imagemagick \
+            libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-bin librsvg2-dev patchelf
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub \
+            org.gnome.Platform//50 org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.rust-stable//25.08
+
+      - name: Build the Flatpak with strict validation
+        env:
+          CARGO_BUILD_JOBS: '4'
+          DIST_DIR: ${{ runner.temp }}/crosshook-dist
+          CARGO_TARGET_DIR: ${{ runner.temp }}/crosshook-target
+        run: |
+          ./scripts/build-flatpak.sh --rebuild --strict
+          stat --format='%n %s bytes' "$DIST_DIR"/CrossHook_amd64.flatpak

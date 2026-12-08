@@ -16,7 +16,7 @@
 #   - --push pushes the branch before the tag.
 #
 # Usage: scripts/tests/release-pipeline/run.sh
-# Needs git, git-cliff, python3 and appstreamcli. Run by .github/workflows/lint.yml and by the
+# Needs cargo, git, git-cliff, python3 and appstreamcli. Run by .github/workflows/lint.yml and by the
 # pre-commit hook (scripts/lint.sh runs everything when no category flag is given).
 set -euo pipefail
 
@@ -123,7 +123,7 @@ PY
 
 main() {
   local tool
-  for tool in git git-cliff python3 appstreamcli; do
+  for tool in cargo git git-cliff python3 appstreamcli; do
     command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required (see the file header)" >&2; exit 2; }
   done
   W="$(mktemp -d "${TMPDIR:-/tmp}/crosshook-release-pipeline.XXXXXX")"
@@ -140,7 +140,7 @@ main() {
     src/crosshook-native/crates/crosshook-widgets/Cargo.toml
     src/crosshook-native/src-tauri/Cargo.toml
   )
-  local literal manifest candidate out
+  local literal manifest candidate out crate
 
   git init -q --initial-branch=main "$REPO"
   git init -q --bare "$W/upstream.git"
@@ -151,26 +151,37 @@ main() {
   cd "$REPO"
 
   # The real scripts and configuration, with throwaway manifests and changelog.
-  mkdir -p scripts/lib scripts/tests/release-pipeline packaging/flatpak src/crosshook-native/crates
+  mkdir -p scripts/lib scripts/tests/release-pipeline packaging/flatpak/native src/crosshook-native/crates
   cp "$ROOT/.git-cliff.toml" .
   cp "$ROOT/scripts/"{prepare-release,render-release-notes,validate-release-notes,check-release-versions}.sh scripts/
   cp "$ROOT/scripts/appstream-releases.py" scripts/
   cp "$ROOT/scripts/lib/release-version.sh" scripts/lib/
   cp "$ROOT/$metainfo" "$metainfo"
+  cp "$ROOT/packaging/flatpak/native/workspace.py" packaging/flatpak/native/
   for manifest in "${manifests[@]}"; do
     mkdir -p "$(dirname "$manifest")"
+    if [[ "$manifest" == src/crosshook-native/Cargo.toml ]]; then
+      # Reuse the real workspace and toolkit declarations. The stub members
+      # need no dependencies or patched third-party packages.
+      sed '/^\[patch\.crates-io\]/,$d' "$ROOT/$manifest" >"$manifest"
+      sed -i '/^\[workspace.package\]/,+1 s/^version = .*/version = "0.6.1"/' "$manifest"
+      continue
+    fi
+    crate="$(basename "$(dirname "$manifest")")"
     literal=true
     [[ "$manifest" =~ /crates/crosshook-(app|view-model|ui|widgets)/Cargo\.toml$ ]] && literal=false
     {
-      if [[ "$manifest" == src/crosshook-native/Cargo.toml ]]; then
-        printf '[workspace]\nmembers = []\n\n[workspace.package]\nversion = "0.6.1"\n'
-      elif $literal; then
-        printf '[package]\nname = "scratch"\nversion = "0.6.1"\nedition = "2021"\n'
+      if $literal; then
+        printf '[package]\nname = "%s"\nversion = "0.6.1"\nedition = "2021"\n' "$crate"
       else
-        printf '[package]\nname = "scratch"\nversion.workspace = true\nedition = "2021"\n'
+        printf '[package]\nname = "%s"\nversion.workspace = true\nedition = "2021"\n' "$crate"
       fi
     } >"$manifest"
+    mkdir "$(dirname "$manifest")/src"
+    touch "$(dirname "$manifest")/src/lib.rs"
   done
+  cargo generate-lockfile --offline --manifest-path src/crosshook-native/Cargo.toml
+  cp src/crosshook-native/Cargo.lock packaging/flatpak/native/Cargo.lock
   {
     head -5 "$ROOT/CHANGELOG.md"
     printf '## [v0.6.1] - 2026-10-23\n\n### Features\n\n- **baseline:** Feature before the pre-releases\n\n'
@@ -202,15 +213,18 @@ main() {
   expect_ok "v0.7.0-alpha.1 is an annotated tag" git cat-file -t v0.7.0-alpha.1
   expect_same "v0.7.0-alpha.1 points at the release commit" "$(git rev-parse HEAD)" "$(git rev-parse "v0.7.0-alpha.1^{commit}")"
   expect_ok "CHANGELOG.md is untouched by the pre-release" git diff --quiet v0.6.1 HEAD -- CHANGELOG.md
-  expect_same "a pre-release commits the literal manifests and the metainfo only" \
+  expect_same "a pre-release commits the literal manifests, both locks and the metainfo" \
     "$(printf '%s\n' "$metainfo" src/crosshook-native/Cargo.toml src/crosshook-native/crates/crosshook-core/Cargo.toml \
-      src/crosshook-native/crates/crosshook-cli/Cargo.toml src/crosshook-native/src-tauri/Cargo.toml | sort | tr '\n' ' ' | sed 's/ $//')" \
+      src/crosshook-native/crates/crosshook-cli/Cargo.toml src/crosshook-native/src-tauri/Cargo.toml \
+      src/crosshook-native/Cargo.lock packaging/flatpak/native/Cargo.lock | sort | tr '\n' ' ' | sed 's/ $//')" \
     "$(git diff --name-only HEAD^ HEAD | sort | tr '\n' ' ' | sed 's/ $//')"
   expect_ok "the inherited manifests are untouched and still resolve to the version" \
     git diff --quiet v0.6.1 HEAD -- src/crosshook-native/crates/crosshook-app/Cargo.toml \
       src/crosshook-native/crates/crosshook-view-model/Cargo.toml src/crosshook-native/crates/crosshook-ui/Cargo.toml \
       src/crosshook-native/crates/crosshook-widgets/Cargo.toml
   expect_ok "the manifests declare 0.7.0-alpha.1" scripts/check-release-versions.sh v0.7.0-alpha.1
+  expect_ok "both lockfiles carry the prerelease versions" diff src/crosshook-native/Cargo.lock packaging/flatpak/native/Cargo.lock
+  expect_ok "the host lockfile resolves with --locked" cargo tree --manifest-path src/crosshook-native/Cargo.toml --locked
   expect_same "the alpha.1 notes cover the commits since v0.6.1 only" \
     "## [v0.7.0-alpha.1] - $(date -u +%F)|### Bug Fixes|- **launch:** Crash fix for the first alpha|### Features|- **ui:** Library shell for the first alpha" \
     "$(scripts/render-release-notes.sh v0.7.0-alpha.1 2>/dev/null | grep -vE '^$' | sed -E 's/ \(\[`[0-9a-f]+`\]\([^)]*\)\)//' | tr '\n' '|' | sed 's/|$//')"

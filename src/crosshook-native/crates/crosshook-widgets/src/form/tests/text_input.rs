@@ -86,7 +86,7 @@ fn field(cx: &mut TestAppContext) -> (Entity<View>, &mut VisualTestContext) {
 /// The recorded text entries: name, value and whether each is disabled.
 fn entries(cx: &mut VisualTestContext) -> Vec<(Option<String>, Option<String>, bool)> {
     fn collect(
-        node: accesskit_consumer::Node<'_>,
+        node: crate::gpui_test_node::Node<'_>,
         entries: &mut Vec<(Option<String>, Option<String>, bool)>,
     ) {
         if matches!(

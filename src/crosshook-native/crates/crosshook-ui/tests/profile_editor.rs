@@ -320,7 +320,7 @@ fn the_profile_sections_tab_list_has_an_accessible_name(cx: &mut TestAppContext)
     let (update, _) = cx.update(|cx| crosshook_widgets::a11y::snapshot::tree(cx));
     let tree = accesskit_consumer::Tree::new(update, true);
     let state = tree.state();
-    fn find(node: accesskit_consumer::Node<'_>) -> Option<accesskit_consumer::Node<'_>> {
+    fn find(node: gpui_test_node::Node<'_>) -> Option<gpui_test_node::Node<'_>> {
         if node.role() == gpui::accesskit::Role::TabList {
             return Some(node);
         }
@@ -697,3 +697,6 @@ fn creating_refuses_a_saved_name_and_never_replaces_it(cx: &mut TestAppContext) 
     let again = block_on_local(port.create("brand-new".to_owned(), GameProfile::default()));
     assert!(again.is_err(), "the new profile is protected too");
 }
+
+#[path = "../../../gpui-test-node.rs"]
+mod gpui_test_node;

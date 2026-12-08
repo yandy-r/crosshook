@@ -7,6 +7,9 @@
 use std::path::Path;
 use std::process::Command;
 
+#[path = "../../gpui-compat.rs"]
+mod gpui_compat;
+
 fn main() {
     println!("cargo:rerun-if-env-changed=CROSSHOOK_GIT_REV");
     let rev = std::env::var("CROSSHOOK_GIT_REV")
@@ -16,10 +19,8 @@ fn main() {
         .unwrap_or_else(|| "unknown".to_owned());
     println!("cargo:rustc-env=CROSSHOOK_GIT_REV={}", rev.trim());
 
-    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock");
-    println!("cargo:rerun-if-changed={}", lock.display());
-    let lock = std::fs::read_to_string(&lock).unwrap_or_default();
-    let version = |name| locked_version(&lock, name).unwrap_or("unknown");
+    let lock = gpui_compat::read_lockfile(env!("CARGO_MANIFEST_DIR"));
+    let version = |name| gpui_compat::locked_version(&lock, name).unwrap_or("unknown");
     println!(
         "cargo:rustc-env=CROSSHOOK_TOOLKIT=gpui-pre {}, gpui-kit {}",
         version("gpui-pre"),
@@ -45,11 +46,4 @@ fn git_rev() -> Option<String> {
         }
     }
     git(&["rev-parse", "--short=12", "HEAD"]).filter(|rev| !rev.is_empty())
-}
-
-/// The `version` of the `[[package]]` named `name` in a `Cargo.lock`.
-fn locked_version<'a>(lock: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("name = \"{name}\"\n");
-    let after = &lock[lock.find(&needle)? + needle.len()..];
-    after.strip_prefix("version = \"")?.split('"').next()
 }
