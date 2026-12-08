@@ -7,6 +7,7 @@
 //! UI thread and answers with [`Intent::Filtered`], which is dropped when a newer change has
 //! happened since (Classic's `useDeferredValue`).
 
+pub mod proton;
 mod select;
 
 use std::sync::Arc;
