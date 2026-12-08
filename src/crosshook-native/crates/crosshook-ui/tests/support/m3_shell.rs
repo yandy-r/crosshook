@@ -41,6 +41,7 @@ pub(super) fn base_host() -> ShellHost {
         host_tools: None,
         install: None,
         onboarding: None,
+        compatibility: None,
         instance_unguarded: false,
         nags: None,
         controller_mode: false,
