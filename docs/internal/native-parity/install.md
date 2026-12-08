@@ -126,10 +126,12 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 `install`, `install-update` and `install-run-executable` capture the three tabs with filled-in forms at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_install.rs`).
 
-| Scenario                       | Fixture state and viewport                        | Approved hash | CI evidence |
-| ------------------------------ | ------------------------------------------------- | ------------- | ----------- |
-| Install tab, empty form        | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
-| Install review open            | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
-| Update and Run executable tabs | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
+| Scenario                                                              | Fixture state and viewport                        | Approved hash                                                         | CI evidence              |
+| --------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------- | ------------------------ |
+| Install tab, Runtime step filled in (`install-*`)                     | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/install-*.sha256`                                    | PR #1361 run 47986636714 |
+| Update tab, profile loaded (`install-update-*`)                       | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/install-update-*.sha256`                             | PR #1361 run 47986636714 |
+| Run executable tab, preview and pipeline (`install-run-executable-*`) | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/install-run-executable-*.sha256`                     | PR #1361 run 47986636714 |
+| Install tab, empty form                                               | 1280x800 and 2560x1440, default and high contrast | not captured yet ([YAN-3362](https://linear.app/itcn/issue/YAN-3362)) | none                     |
+| Install review open                                                   | 1280x800 and 2560x1440, default and high contrast | not captured yet ([YAN-3362](https://linear.app/itcn/issue/YAN-3362)) | none                     |
 
 - [x] Pixel baselines approved from the CI reference runners ([YAN-3038](https://linear.app/itcn/issue/YAN-3038)).
