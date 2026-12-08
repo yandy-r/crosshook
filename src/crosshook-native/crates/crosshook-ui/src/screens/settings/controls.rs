@@ -8,7 +8,7 @@ use crosshook_view_model::settings::{PageIntent, SettingsEdit};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::form::{Field, FieldStatus, Select, SelectOption, TextInput};
 use crosshook_widgets::theme::styles::{self, ButtonSize, ButtonVariant, TextRole};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_widgets::theme::Theme;
 use gpui::{
     div, prelude::FluentBuilder as _, AnyElement, Context, InteractiveElement as _,
     IntoElement as _, ParentElement as _, SharedString, Styled as _, Window,
@@ -159,16 +159,11 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mark = if checked { "☑" } else { "☐" };
         let face = div()
             .flex()
             .items_center()
             .gap(theme.spacing(8.0))
-            .child(
-                div()
-                    .text_color(theme.color(ColorToken::AccentStrong))
-                    .child(mark),
-            )
+            .child(crosshook_widgets::form::check_mark(theme, checked))
             .child(label);
         let view = cx.weak_entity();
         let control = Focusable::new(

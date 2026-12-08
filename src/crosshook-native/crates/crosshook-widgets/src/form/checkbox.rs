@@ -87,28 +87,10 @@ impl Checkbox {
     fn face(&self, theme: &Theme) -> gpui::Div {
         let id = self.id.clone();
         let checked_id = self.id.clone();
-        let mark = div()
-            .debug_selector(move || format!("checkbox:{id}"))
-            .size(theme.scaled(18.0))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.scaled(4.0))
-            .border(theme.scaled(1.0))
-            .border_color(theme.color(ColorToken::Accent))
-            .when(self.checked, |mark| {
-                mark.child(
-                    div()
-                        .debug_selector(move || format!("checkbox-checked:{checked_id}"))
-                        .child(styles::icon(
-                            theme,
-                            Icon::Check,
-                            IconSize::Sm,
-                            ColorToken::Accent,
-                        )),
-                )
-            });
+        let mark = mark_box(theme, self.checked, move |check| {
+            check.debug_selector(move || format!("checkbox-checked:{checked_id}"))
+        })
+        .debug_selector(move || format!("checkbox:{id}"));
         div()
             .flex()
             .items_center()
@@ -157,4 +139,38 @@ impl Checkbox {
         let theme = super::theme(cx);
         self.focusable(&theme).build(layer, window, cx)
     }
+}
+
+/// The check box mark alone (a bordered box, with the check icon while
+/// `checked`), for a screen that draws its own labelled checkbox row. Drawn
+/// from the embedded icon set: the embedded fonts lack the ballot-box
+/// characters, which would fall back to a system font (YAN-3038).
+pub fn check_mark(theme: &Theme, checked: bool) -> gpui::Div {
+    mark_box(theme, checked, |check| check)
+}
+
+/// The mark; `decorate_check` styles the check icon's wrapper (the
+/// `Checkbox`'s debug selector).
+fn mark_box(
+    theme: &Theme,
+    checked: bool,
+    decorate_check: impl FnOnce(gpui::Div) -> gpui::Div,
+) -> gpui::Div {
+    div()
+        .size(theme.scaled(18.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(theme.scaled(4.0))
+        .border(theme.scaled(1.0))
+        .border_color(theme.color(ColorToken::Accent))
+        .when(checked, |mark| {
+            mark.child(decorate_check(div()).child(styles::icon(
+                theme,
+                Icon::Check,
+                IconSize::Sm,
+                ColorToken::Accent,
+            )))
+        })
 }

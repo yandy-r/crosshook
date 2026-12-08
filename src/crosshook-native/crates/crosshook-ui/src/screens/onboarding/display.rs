@@ -82,7 +82,6 @@ impl Command {
 /// One system check row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CheckLine {
-    pub glyph: &'static str,
     pub tone: BadgeTone,
     pub message: String,
     pub remediation: Option<String>,
@@ -90,9 +89,8 @@ pub(super) struct CheckLine {
 
 impl CheckLine {
     fn new(check: &ReadinessCheck) -> Self {
-        let (glyph, tone) = severity_badge(check.severity);
+        let (_, tone) = severity_badge(check.severity);
         Self {
-            glyph,
             tone,
             message: one_line(&check.message, MAX_LINE),
             remediation: check

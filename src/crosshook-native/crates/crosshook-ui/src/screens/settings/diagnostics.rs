@@ -15,7 +15,7 @@ use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crosshook_widgets::overlay::ToastSpec;
 use crosshook_widgets::theme::styles::{self, ButtonVariant, TextRole};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, Context, IntoElement as _, ParentElement as _, SharedString, Styled as _,
     Window,
@@ -227,11 +227,7 @@ impl SettingsScreen {
             .flex()
             .items_center()
             .gap(theme.spacing(8.0))
-            .child(
-                div()
-                    .text_color(theme.color(ColorToken::AccentStrong))
-                    .child(if checked { "☑" } else { "☐" }),
-            )
+            .child(crosshook_widgets::form::check_mark(theme, checked))
             .child(label);
         let view = cx.weak_entity();
         let control = Focusable::new(

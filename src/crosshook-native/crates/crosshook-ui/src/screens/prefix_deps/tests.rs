@@ -23,6 +23,7 @@ use crate::platform::clipboard::MemoryClipboard;
 
 mod a11y;
 mod errors;
+mod layout;
 mod repair_confirm;
 
 pub(super) const PACKAGE: &str = "vcrun2022";

@@ -59,7 +59,19 @@ env -u DISPLAY -u WAYLAND_DISPLAY cargo test --locked -p crosshook-ui --features
 
 Add scenarios to the [snapshot test](../../../src/crosshook-native/crates/crosshook-ui/tests/snapshots.rs). Use the same view and fixture as the behavior tests, a fixed viewport and deterministic input. Freeze any time-dependent values and register the embedded fonts. The test uses gpui's offscreen renderer with Mesa's lavapipe Vulkan driver. Install `mesa-vulkan-drivers` on Ubuntu, or point `CROSSHOOK_LAVAPIPE_ICD` at its ICD manifest. The reference environment is the Ubuntu 24.04 x86-64 runner.
 
-The core-loop screens have baselines at the Steam Deck (1280x800) and desk (1920x1080) widths, and at the ultrawide width of the context rail (3440x1440): the Library (`tests/support/library_rails.rs`), Hero Detail (`tests/support/hero_shell.rs`) and the profile editor over `testing::fixture_editor`. Nothing in them comes from a store or the host, so their pixels are stable. Text that the embedded fonts lack falls back to a system font and differs between machines, so keep such characters out of a snapshotted screen (the Launch options tab waits on YAN-2794 for that reason).
+The core-loop screens have baselines at the Steam Deck (1280x800) and desk (1920x1080) widths, and at the ultrawide width of the context rail (3440x1440): the Library (`tests/support/library_rails.rs`), Hero Detail (`tests/support/hero_shell.rs`) and the profile editor over `testing::fixture_editor`. Nothing in them comes from a store or the host, so their pixels are stable. Text that the embedded fonts lack falls back to a system font and differs between machines, so keep such characters out of a snapshotted screen: draw status marks and check boxes from the embedded icon set (`crosshook_widgets::form::check_mark` for a hand-built check box row) instead of characters such as ✓, ✗, ℹ, ☑ or ☐ (YAN-2794, YAN-3038).
+
+The M3 configure-and-operate surfaces (YAN-3038) have baselines at 1280x800 and 2560x1440, in standard and high contrast (the `-high-contrast` suffix):
+
+- Install & Run on each tab: `install`, `install-update`, `install-run-executable`.
+- The prefix dependency repair prompt on Hero Detail's Profiles tab: `prefix-deps-repair`.
+- Proton Manager: `proton-manager`.
+- Settings' Storage Health, Diagnostic Export and Advanced sections: `settings-storage-health`, `settings-diagnostic-export`, `settings-advanced-umu`.
+- The onboarding wizard's trainer and review stages: `onboarding-trainer`, `onboarding-review`.
+- Host Tools with the platform strip and nags: `nags-platform-banners`.
+- The high-contrast Launch options tab: `hero-launch-options-{1280x800,2560x1440}-high-contrast`.
+
+Each case opens the real shell over fake ports in `tests/support/m3_*.rs`; `m3_shell` holds the shared host. Settings > Advanced reads its umu and background data only from a live session, so its baseline shows the cards' Pending state; the Denied background state appears in the platform strip instead. The high-contrast worker applies the theme through `app::apply_theme`, the same path as the Accessibility setting. The workers pin `TZ=UTC` and `LC_ALL=C.UTF-8`, because Proton Manager and Settings format dates through them.
 
 ```sh
 cd src/crosshook-native
@@ -67,7 +79,7 @@ cargo test --locked -p crosshook-ui --features test-support
 CROSSHOOK_UPDATE_SNAPSHOTS=1 cargo test --locked -p crosshook-ui --features test-support --test snapshots
 ```
 
-Review the PNGs before committing. Each approved SHA-256 covers the little-endian width and height followed by the RGBA pixels. Commit both the PNG and its matching hash. The test saves current images and any pixel diffs under `target/ui-snapshots` by default. Set `CROSSHOOK_SNAPSHOT_ARTIFACTS` to use a different directory. Three fresh CI runners verify the approved hashes. The PR workflow also compares against images from the base commit and uploads the results. Magenta marks changed pixels in the diff.
+A case without an approved image is reported as unapproved, and the worker still renders every other case, so one CI run uploads every image. Bless only on the reference environment. When the local Mesa differs from the runner's, download the `native-ui-snapshots-*` artifacts of the PR's CI run and review each `<name>.actual.png`. Check that the three runs produced identical images. Copy each approved image to `tests/snapshots/<name>.png` and write its pixel hash to `tests/snapshots/<name>.sha256`. The artifacts hold no hash files: the worker prints `<name> <hash>` for every case in the CI log, and the hash can also be recomputed from the PNG with the formula below. Review the PNGs before committing. Each approved SHA-256 covers the little-endian width and height followed by the RGBA pixels. Commit both the PNG and its matching hash. The test saves current images and any pixel diffs under `target/ui-snapshots` by default. Set `CROSSHOOK_SNAPSHOT_ARTIFACTS` to use a different directory. Three fresh CI runners verify the approved hashes. The PR workflow also compares against images from the base commit and uploads the results. Magenta marks changed pixels in the diff.
 
 ## Storage
 

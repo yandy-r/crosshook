@@ -17,11 +17,12 @@ use crosshook_view_model::nags::NagId;
 use crosshook_view_model::onboarding::{RequiredField, RUN_CHECKS_HINT};
 use crosshook_view_model::profile::editor::ProfileField;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
+use crosshook_widgets::icons::Icon;
 use crosshook_widgets::overlay::{ModalCx, Overlays};
-use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRole};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_widgets::theme::styles::{self, ButtonVariant, IconSize, SurfaceKind, TextRole};
+use crosshook_widgets::theme::{ColorToken, TextSize, Theme};
 use gpui::{
-    div, AnyElement, App, Hsla, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    div, AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -85,14 +86,28 @@ pub(super) struct Data {
 }
 
 /// The theme colour of a badge tone.
-pub(super) fn tone_color(theme: &Theme, tone: crosshook_view_model::onboarding::BadgeTone) -> Hsla {
+/// The status mark of a badge tone, drawn from the embedded icon set: the
+/// embedded fonts lack Classic's text marks (check, crosses, info), which
+/// would fall back to a system font (YAN-2794, YAN-3038).
+pub(super) fn tone_mark(
+    theme: &Theme,
+    tone: crosshook_view_model::onboarding::BadgeTone,
+) -> AnyElement {
     use crosshook_view_model::onboarding::BadgeTone;
-    theme.color(match tone {
-        BadgeTone::Danger => ColorToken::Danger,
-        BadgeTone::Warning => ColorToken::Warning,
-        BadgeTone::Info => ColorToken::Info,
-        BadgeTone::Success => ColorToken::Success,
-    })
+    let (icon, color) = match tone {
+        BadgeTone::Danger => (Icon::X, ColorToken::Danger),
+        BadgeTone::Warning => (Icon::TriangleAlert, ColorToken::Warning),
+        BadgeTone::Info => (Icon::Info, ColorToken::Info),
+        BadgeTone::Success => (Icon::Check, ColorToken::Success),
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        // One body line tall (gpui's default line height), so the mark sits on the first line.
+        .h(theme.text_size(TextSize::Base) * 1.618)
+        .child(styles::icon(theme, icon, IconSize::Sm, color))
+        .into_any_element()
 }
 
 /// The "N more not shown" line under a capped list; `selector` is its debug selector.
@@ -203,13 +218,14 @@ fn required_fields(
 ) -> AnyElement {
     let total = data.fields.len();
     let rows = data.fields.iter().enumerate().map(|(index, field)| {
-        let glyph = div()
-            .text_color(theme.color(if field.satisfied {
-                ColorToken::Success
+        let glyph = tone_mark(
+            theme,
+            if field.satisfied {
+                crosshook_view_model::onboarding::BadgeTone::Success
             } else {
-                ColorToken::Danger
-            }))
-            .child(field.glyph());
+                crosshook_view_model::onboarding::BadgeTone::Danger
+            },
+        );
         let row = div()
             .flex()
             .flex_row()
@@ -367,7 +383,13 @@ fn system_checks(
 }
 
 fn check_row(check: &CheckLine, index: usize, theme: &Theme) -> AnyElement {
-    let mut text = div().flex().flex_col().child(check.message.clone());
+    // Shrinks below its content width, so long messages wrap in the modal.
+    let mut text = div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .child(check.message.clone());
     if let Some(remediation) = &check.remediation {
         text = text.child(dialogs::paragraph(theme, remediation.clone()));
     }
@@ -377,11 +399,7 @@ fn check_row(check: &CheckLine, index: usize, theme: &Theme) -> AnyElement {
         .flex_row()
         .items_start()
         .gap(theme.spacing(8.0))
-        .child(
-            div()
-                .text_color(tone_color(theme, check.tone))
-                .child(check.glyph),
-        )
+        .child(tone_mark(theme, check.tone))
         .child(text)
         .into_any_element()
 }

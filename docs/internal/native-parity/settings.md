@@ -120,13 +120,15 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 ## Snapshots
 
-No pixel baselines exist yet for the ported Settings page. The existing `settings.png` baseline is the behavior example screen (960x600), not this page.
+The ported page has pixel baselines for Storage Health, Diagnostic Export and Advanced (`settings-storage-health`, `settings-diagnostic-export`, `settings-advanced-umu`) at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_settings.rs`). The older `settings.png` baseline is the behavior example screen (960x600), not this page.
 
-| Scenario                                  | Fixture state and viewport                        | Approved hash | CI evidence |
-| ----------------------------------------- | ------------------------------------------------- | ------------- | ----------- |
-| General section                           | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
-| Appearance with the restart banner        | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
-| Storage Health after a scan, confirm open | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
-| Diagnostic Export after an export         | 1280x800 and 2560x1440, default and high contrast | none yet      | none yet    |
+| Scenario                                                                         | Fixture state and viewport                        | Approved hash                                                         | CI evidence              |
+| -------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------- | ------------------------ |
+| Storage Health after a scan, one target selected (`settings-storage-health-*`)   | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/settings-storage-health-*.sha256`                    | PR #1361 run 47986636714 |
+| Diagnostic Export after an export (`settings-diagnostic-export-*`)               | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/settings-diagnostic-export-*.sha256`                 | PR #1361 run 47986636714 |
+| Advanced, umu and background cards without a session (`settings-advanced-umu-*`) | 1280x800 and 2560x1440, default and high contrast | `tests/snapshots/settings-advanced-umu-*.sha256`                      | PR #1361 run 47986636714 |
+| General section                                                                  | 1280x800 and 2560x1440, default and high contrast | not captured yet ([YAN-3362](https://linear.app/itcn/issue/YAN-3362)) | none                     |
+| Appearance with the restart banner                                               | 1280x800 and 2560x1440, default and high contrast | not captured yet ([YAN-3362](https://linear.app/itcn/issue/YAN-3362)) | none                     |
+| Storage Health with the cleanup confirmation open                                | 1280x800 and 2560x1440, default and high contrast | not captured yet ([YAN-3362](https://linear.app/itcn/issue/YAN-3362)) | none                     |
 
-- [ ] New baselines need the Ubuntu 24.04 bless host. Follow-up: [YAN-3038](https://linear.app/itcn/issue/YAN-3038).
+- [x] Pixel baselines approved from the CI reference runners ([YAN-3038](https://linear.app/itcn/issue/YAN-3038)).
