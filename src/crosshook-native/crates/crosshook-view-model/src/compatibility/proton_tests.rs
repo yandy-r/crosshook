@@ -559,7 +559,14 @@ fn a_finished_install_stays_installed_until_the_list_is_read_again() {
             }),
             [E::LoadInstalls],
         )
-        .assert_state(|vm| assert!(vm.versions()[0].installed));
+        .assert_state(|vm| assert!(vm.versions()[0].installed))
+        // Uninstalled elsewhere before the reread: the refreshed list wins, outcome still shown.
+        .step(I::Service(M::InstallsLoaded(Ok(vec![]))), [])
+        .assert_state(|vm| {
+            assert!(!vm.versions()[0].installed);
+            assert_eq!(vm.outcomes().len(), 1);
+            assert!(vm.can_install());
+        });
 }
 
 #[test]

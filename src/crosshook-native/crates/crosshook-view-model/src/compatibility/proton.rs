@@ -124,6 +124,9 @@ pub struct ProtonVersionsViewModel {
     /// Why the install roots (`[0]`) or installed tools (`[1]`) could not be read; a later
     /// successful read clears its own entry.
     load_errors: [Option<String>; 2],
+    /// Releases that just finished installing, counted as installed only until the installed
+    /// list is next read successfully (that read is then authoritative).
+    just_installed: Vec<VersionKey>,
 }
 
 impl ViewModel for ProtonVersionsViewModel {
@@ -249,8 +252,25 @@ impl ProtonVersionsViewModel {
             }
             ProtonManagerIntent::InstallsLoaded(result) => {
                 self.load_errors[1] = result.as_ref().err().map(|e| e.message.clone());
+                if result.is_ok() {
+                    self.just_installed.clear();
+                }
                 self.manager
                     .reduce(ProtonManagerIntent::InstallsLoaded(result))
+            }
+            ProtonManagerIntent::Progress { op_id, progress } => {
+                let done = progress.phase == InstallPhase::Done;
+                let key = self
+                    .manager
+                    .active_installs()
+                    .iter()
+                    .find(|card| card.op_id == op_id && !card.phase().is_terminal())
+                    .map(|card| card.key.clone());
+                if let (true, Some(key)) = (done, key) {
+                    self.just_installed.push(key);
+                }
+                self.manager
+                    .reduce(ProtonManagerIntent::Progress { op_id, progress })
             }
             other => self.manager.reduce(other),
         }
@@ -377,19 +397,15 @@ impl ProtonVersionsViewModel {
             })
             .collect();
         let live = self.manager.active_installs();
-        // A finished install counts as installed until its card is dismissed, so the row never
-        // offers Install while the installed list is being read again.
-        let done = |key: &VersionKey| {
-            live.iter()
-                .any(|card| &card.key == key && card.phase() == InstallPhase::Done)
-        };
+        // A finished install counts as installed until the installed list is read again, so the
+        // row never offers Install in between; after that read the list alone decides.
         self.manager
             .catalog()
             .iter()
             .map(|version| VersionRow {
                 version,
                 installed: installed.contains(&comparable(&version.key.version))
-                    || done(&version.key),
+                    || self.just_installed.contains(&version.key),
                 installing: live
                     .iter()
                     .find(|card| card.key == version.key && !card.phase().is_terminal())
