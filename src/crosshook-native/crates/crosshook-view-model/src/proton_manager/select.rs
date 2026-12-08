@@ -131,6 +131,16 @@ pub struct InstalledRow {
 }
 
 impl ProtonManagerViewModel {
+    /// Every catalog row of the selected provider (or all providers), newest first.
+    pub fn catalog(&self) -> &[CatalogVersion] {
+        &self.catalog
+    }
+
+    /// Whether any install is starting or has a card that has not ended.
+    pub fn any_installing(&self) -> bool {
+        !self.starting.is_empty() || self.live_ops().next().is_some()
+    }
+
     /// Catalog rows not installed yet, newest first.
     pub fn available(&self) -> Vec<&CatalogVersion> {
         let installed: HashSet<VersionKey> =

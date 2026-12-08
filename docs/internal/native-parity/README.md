@@ -15,6 +15,7 @@ Each ported screen has a filled-in copy of the checklist, in this folder:
 - [Collections](collections.md): the sidebar section, the view modal with the launch-defaults editor, the assign popover, and TOML export and import review.
 - [Health](health.md): the profile health dashboard (cards, issue table with sort, filter and search, panels, version scan), offline readiness and the offline trainer dialog.
 - [Version tracking](version-tracking.md): the Hero Trainer tab's Version section (badge, snapshot, manual trainer version, Mark as verified) and the startup version scan on the Health dashboard.
+- [Compatibility](compatibility.md): the hub header, the Trainer reports tab, the Proton tab and its Proton versions panel.
 - Cross-cutting maps and checks: the [Classic test map](classic-test-map.md) (every jest-axe and Playwright test to its gpui test, YAN-797), [dialogs](dialog-map.md), [icons](icon-map.md), the [Orca checklist](a11y-orca.md) and the [alpha 2 screen-reader checkpoint](a11y-checkpoint-alpha2.md).
 
 ## Behavior tests

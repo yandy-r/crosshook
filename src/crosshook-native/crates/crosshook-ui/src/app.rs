@@ -11,6 +11,7 @@ use crate::bridge::{self, Session, Started};
 use crate::crash::{self, CrashNotice};
 use crate::crash_notice;
 use crate::platform::{kit_focus, kit_fonts, kit_theme, logging};
+use crate::screens::compatibility::CompatibilityHost;
 use crate::screens::nag_board::NagBoardHost;
 use crate::screens::onboarding::FirstRunFn;
 use crate::shell::{self, Shell, ShellHost};
@@ -311,6 +312,8 @@ fn describe_window(
 fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     let writer = session.layout_writer().clone();
     let handoff = session.clone();
+    // One Community service connection backs Browse and Compatibility.
+    let community = Rc::new(bridge::community::AppCommunity::new(session));
     let mut onboarding = bridge::onboarding_host(session, cx);
     onboarding.first_run = first_run_read(onboarding.first_run.take(), bridge::bench::enabled());
     ShellHost {
@@ -324,7 +327,12 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         }),
         detail: Default::default(),
         proton_manager: Some(bridge::proton_manager_host(session)),
-        community: Some(Rc::new(bridge::community::AppCommunity::new(session))),
+        community: Some(community.clone()),
+        compatibility: Some(CompatibilityHost {
+            reports: community,
+            events: Some(session.clone()),
+            proton: Some(bridge::proton_manager_host(session)),
+        }),
         discover: Some(bridge::discovery_host(session)),
         host_tools: Some(crate::screens::host_tools::HostToolsHost {
             port: Rc::new(bridge::host_tools::AppHostTools::new(session)),

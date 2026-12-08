@@ -163,6 +163,7 @@ mod tests {
             proton_manager: None,
             community: None,
             health: None,
+            compatibility: None,
             discover: None,
             host_tools: None,
             install: None,

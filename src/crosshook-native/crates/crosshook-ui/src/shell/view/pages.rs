@@ -142,12 +142,12 @@ impl Shell {
             Route::Library => self.library_page().is_some(),
             Route::ProtonManager => self.host.proton_manager.is_some(),
             Route::Community => self.host.community.is_some(),
+            Route::Compatibility => self.host.compatibility.is_some(),
             Route::Discover => self.host.discover.is_some(),
             Route::HostTools => self.host.host_tools.is_some() && self.nags.is_some(),
             Route::Health => self.host.health.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
-            _ => false,
         }
     }
 

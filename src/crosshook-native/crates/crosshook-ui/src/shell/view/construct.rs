@@ -180,6 +180,7 @@ impl Shell {
             community: None,
             community_import: community::ImportFlow::default(),
             community_export: None,
+            compatibility: None,
             discover: None,
             host_tools: None,
             health: None,

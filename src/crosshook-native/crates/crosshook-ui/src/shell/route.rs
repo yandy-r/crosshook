@@ -373,6 +373,12 @@ const DISCOVER: RouteInfo = RouteInfo {
     gamepad: DISCOVER_GAMEPAD,
 };
 
+/// Compatibility's entry point: the first tab.
+const COMPATIBILITY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
+    default_focus: "compatibility.tab.0",
+    ..UNPORTED
+};
+
 const COMPATIBILITY: RouteInfo = RouteInfo {
     id: "compatibility",
     nav_label: "Compatibility",
@@ -383,8 +389,8 @@ const COMPATIBILITY: RouteInfo = RouteInfo {
     summary: "Inspect trainer compatibility data and manage Proton installs.",
     art: Icon::ArtCompatibility,
     zones: NO_INSPECTOR,
-    ported: false,
-    gamepad: UNPORTED,
+    ported: true,
+    gamepad: COMPATIBILITY_GAMEPAD,
 };
 
 /// Settings' entry point: its first section's nav entry.

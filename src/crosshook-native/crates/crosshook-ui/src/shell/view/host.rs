@@ -50,6 +50,9 @@ pub struct ShellHost {
     pub proton_manager: Option<ProtonManagerHost>,
     /// The Community route's native connection to the tap service.
     pub community: Option<Rc<crate::bridge::community::AppCommunity>>,
+    /// The Compatibility page's link to the app. `None` (tests of the shell alone) keeps the
+    /// unported placeholder on its route. The page is built on its first visit.
+    pub compatibility: Option<crate::screens::compatibility::CompatibilityHost>,
     /// The Discover page's link to the app. `None` keeps the unported
     /// placeholder on its route. The page is built on its first visit.
     pub discover: Option<DiscoverHost>,

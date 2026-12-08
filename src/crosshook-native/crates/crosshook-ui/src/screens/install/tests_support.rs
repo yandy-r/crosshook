@@ -515,6 +515,7 @@ pub(super) fn shell_host(
         proton_manager: None,
         community: None,
         health: None,
+        compatibility: None,
         discover: None,
         host_tools: None,
         settings: None,

@@ -2,6 +2,7 @@
 
 mod catalog;
 mod export;
+mod reports;
 mod sync;
 mod wizard;
 
@@ -13,6 +14,7 @@ use super::session::run_on;
 use super::{LocalFuture, Session};
 
 pub use catalog::CatalogPort;
+pub use reports::ReportsPort;
 pub use sync::StartedSync;
 pub use wizard::PreparedImport;
 

@@ -44,6 +44,12 @@ impl FixtureApp {
         &self.app
     }
 
+    /// Runs `work` to completion on the fixture's runtime (a direct service call in a test).
+    #[cfg(test)]
+    pub(crate) fn block_on<F: std::future::Future>(&self, work: F) -> F::Output {
+        self.runtime.block_on(work)
+    }
+
     /// Returns the fixture root, including the synthetic launch log.
     pub fn root(&self) -> &Path {
         self.root.path()
