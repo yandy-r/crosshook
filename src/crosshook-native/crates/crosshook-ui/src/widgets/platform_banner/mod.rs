@@ -211,12 +211,26 @@ fn status_facts(status: PlatformStatus, theme: &Theme, cx: &App) -> Vec<AnyEleme
             cx,
         ));
     }
-    facts.push(background_protection::indicator(
-        PLATFORM_BACKGROUND_ID,
-        status.background,
-        theme,
-        cx,
-    ));
+    // The indicator shows only the state ("Denied"), so the strip names it,
+    // as the shell's notification row does.
+    facts.push(
+        div()
+            .flex()
+            .items_center()
+            .gap(theme.spacing(6.0))
+            .child(
+                styles::text(theme, TextRole::Caption)
+                    .apply(div())
+                    .child("Background protection:"),
+            )
+            .child(background_protection::indicator(
+                PLATFORM_BACKGROUND_ID,
+                status.background,
+                theme,
+                cx,
+            ))
+            .into_any_element(),
+    );
     facts
 }
 
