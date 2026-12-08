@@ -341,11 +341,7 @@ impl SettingsScreen {
                 .flex()
                 .items_center()
                 .gap(theme.spacing(8.0))
-                .child(
-                    div()
-                        .text_color(theme.color(ColorToken::AccentStrong))
-                        .child(if checked { "☑" } else { "☐" }),
-                )
+                .child(crosshook_widgets::form::check_mark(theme, checked))
                 .child(
                     styles::text(theme, TextRole::Mono)
                         .apply(div())

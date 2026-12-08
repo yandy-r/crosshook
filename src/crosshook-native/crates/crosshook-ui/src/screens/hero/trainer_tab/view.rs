@@ -13,7 +13,7 @@ use crosshook_widgets::form::{
     Field, Select, SelectOption, SelectState, TextInput, TextInputState,
 };
 use crosshook_widgets::theme::styles::{ButtonVariant, Tone};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_widgets::theme::Theme;
 use gpui::{
     div, AnyElement, App, Entity, IntoElement as _, ParentElement as _, Styled as _, Window,
 };
@@ -333,16 +333,11 @@ pub(super) fn toggle(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let mark = if checked { "☑" } else { "☐" };
     let face = div()
         .flex()
         .items_center()
         .gap(theme.spacing(8.0))
-        .child(
-            div()
-                .text_color(theme.color(ColorToken::AccentStrong))
-                .child(mark),
-        )
+        .child(crosshook_widgets::form::check_mark(theme, checked))
         .child(label.to_owned());
     Focusable::new(
         id,

@@ -59,7 +59,7 @@ mod text_input;
 pub(crate) mod tests;
 
 pub use autosave::{AutosaveChip, AutosaveStatus};
-pub use checkbox::Checkbox;
+pub use checkbox::{check_mark, Checkbox};
 pub use combobox::{Combobox, ComboboxState};
 pub use field::Field;
 pub use key_value::{

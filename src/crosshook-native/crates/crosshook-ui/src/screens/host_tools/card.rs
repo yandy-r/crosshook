@@ -13,15 +13,17 @@ use crosshook_view_model::host_tools::{
 };
 use crosshook_view_model::onboarding::{has_install_help, HostToolRow};
 use crosshook_widgets::focus::FocusLayer;
+use crosshook_widgets::icons::Icon;
 use crosshook_widgets::text::one_line;
-use crosshook_widgets::theme::styles::{self, ButtonVariant, SurfaceKind, TextRole, Tone};
-use crosshook_widgets::theme::{LengthToken, Theme};
+use crosshook_widgets::theme::styles::{
+    self, ButtonVariant, IconSize, SurfaceKind, TextRole, Tone,
+};
+use crosshook_widgets::theme::{ColorToken, LengthToken, Theme};
 use gpui::{
     div, AnyElement, App, Entity, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
-use super::hero::tone_color;
 use super::{HostToolsScreen, COMMAND_COPIED, PATH_COPIED};
 use crate::screens::discover::controls::{button, pill};
 
@@ -84,11 +86,7 @@ pub(super) fn build(
                 .flex()
                 .items_center()
                 .gap(theme.spacing(8.0))
-                .child(
-                    div()
-                        .text_color(tone_color(theme, status.tone()))
-                        .child(status.glyph()),
-                )
+                .child(status_mark(theme, status))
                 .child(
                     styles::text(theme, TextRole::Heading)
                         .apply(div())
@@ -366,4 +364,16 @@ fn details_section(
         );
     }
     section.into_any_element()
+}
+
+/// The header mark of a card status, drawn from the embedded icon set: the
+/// embedded fonts lack Classic's check and cross marks, which would fall back
+/// to a system font (YAN-2794, YAN-3038).
+fn status_mark(theme: &Theme, status: CardStatus) -> AnyElement {
+    let (icon, color) = match status {
+        CardStatus::Available => (Icon::Check, ColorToken::Success),
+        CardStatus::Missing => (Icon::X, ColorToken::Danger),
+        CardStatus::OptionalMissing => (Icon::TriangleAlert, ColorToken::Warning),
+    };
+    styles::icon(theme, icon, IconSize::Sm, color).into_any_element()
 }

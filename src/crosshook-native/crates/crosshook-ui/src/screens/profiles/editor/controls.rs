@@ -181,17 +181,12 @@ impl ProfileEditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mark = if checked { "☑" } else { "☐" };
         let face = div()
             .flex()
             .items_center()
             .when(disabled, |face| face.opacity(0.5))
             .gap(theme.spacing(8.0))
-            .child(
-                div()
-                    .text_color(theme.color(ColorToken::AccentStrong))
-                    .child(mark),
-            )
+            .child(crosshook_widgets::form::check_mark(theme, checked))
             .child(field.label());
         let view = cx.weak_entity();
         let control = Focusable::new(

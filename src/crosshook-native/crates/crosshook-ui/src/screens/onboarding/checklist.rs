@@ -25,7 +25,7 @@ use super::buttons::{action_row, command_line, Target};
 use super::display::{Group, Help, ReadinessDisplay, ToolLine};
 use super::guidance::DISMISS_REMINDER;
 use super::nags::Dismissals;
-use super::review::{more_line, tone_color, Env};
+use super::review::{more_line, tone_mark, Env};
 use crate::screens::profiles::dialogs;
 
 /// The focus suffix of the tool drawn at `index`: its Install help toggle.
@@ -143,11 +143,7 @@ fn tool_row(
                 .flex_row()
                 .items_center()
                 .gap(theme.spacing(8.0))
-                .child(
-                    div()
-                        .text_color(tone_color(theme, badge.tone()))
-                        .child(badge.glyph()),
-                )
+                .child(tone_mark(theme, badge.tone()))
                 .child(
                     styles::text(theme, TextRole::Body)
                         .apply(div())
