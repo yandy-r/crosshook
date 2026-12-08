@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use crosshook_ui::shell::{LayoutPrefs, Shell, ShellHost};
+use crosshook_ui::shell::{LayoutPrefs, Route, Shell, ShellHost};
 use gpui::{
     point, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, Entity, HeadlessAppContext,
     Window, WindowBounds, WindowOptions,
@@ -76,6 +76,18 @@ pub(super) fn open(
     })?;
     settle(cx, window)?;
     Ok((window, shell))
+}
+
+/// Fails unless the shell shows `route`, so a navigation that silently did
+/// nothing is not captured (and blessed) as the surface.
+pub(super) fn ensure_route(
+    cx: &mut HeadlessAppContext,
+    shell: &Entity<Shell>,
+    route: Route,
+) -> anyhow::Result<()> {
+    let shown = cx.update(|cx| shell.read(cx).route_state().route);
+    anyhow::ensure!(shown == route, "the shell shows {shown:?}, not {route:?}");
+    Ok(())
 }
 
 /// Drains pending work and draws a frame twice, so loads answered on the

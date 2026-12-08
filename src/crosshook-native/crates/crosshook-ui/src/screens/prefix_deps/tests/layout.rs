@@ -47,10 +47,11 @@ fn buttons_centre_their_labels_and_the_repair_button_keeps_its_width(cx: &mut Te
 
     assert_centred(cx, "prefix-deps.repair", "prefix-deps.repair.label");
     assert_centred(cx, "prefix-deps.refresh", "prefix-deps.refresh.label");
+    let panel = drawn(cx, "prefix-deps");
     let repair = drawn(cx, "prefix-deps.repair");
     let label = drawn(cx, "prefix-deps.repair.label");
     assert!(
-        repair.size.width < label.size.width * 2.0,
-        "the repair button {repair:?} hugs its label {label:?} instead of filling the panel"
+        repair.size.width < label.size.width * 2.0 && repair.size.width < panel.size.width / 2.0,
+        "the repair button {repair:?} hugs its label {label:?} instead of filling the panel {panel:?}"
     );
 }

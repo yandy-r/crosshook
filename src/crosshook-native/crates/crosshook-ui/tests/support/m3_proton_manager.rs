@@ -58,9 +58,10 @@ pub(super) fn open(
         runner: Rc::new(ProtonManagerEffects::new(FixedPort, feeds.clone())),
         feeds,
     });
-    let (window, _shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
+    let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
         shell.navigate(Route::ProtonManager, window, cx);
     })?;
+    m3_shell::ensure_route(cx, &shell, Route::ProtonManager)?;
     scroll_card(cx, window, viewport)?;
     m3_shell::settle(cx, window)?;
     Ok(window)

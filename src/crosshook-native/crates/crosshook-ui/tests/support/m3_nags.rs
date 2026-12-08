@@ -43,9 +43,10 @@ pub(super) fn open(
         clipboard: Rc::new(MemoryClipboard::default()),
         links,
     });
-    let (window, _) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
+    let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
         shell.navigate(Route::HostTools, window, cx);
     })?;
+    m3_shell::ensure_route(cx, &shell, Route::HostTools)?;
     m3_shell::settle(cx, window)?;
     Ok(window)
 }

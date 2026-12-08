@@ -48,6 +48,12 @@ pub(super) fn open(
     })?;
     let screen = cx.update(|cx| shell.read(cx).settings().cloned());
     let screen = screen.ok_or_else(|| anyhow::anyhow!("the Settings page is not built"))?;
+    m3_shell::ensure_route(cx, &shell, Route::Settings)?;
+    let shown = cx.update(|cx| screen.read(cx).view_model().section());
+    anyhow::ensure!(
+        shown == section,
+        "Settings shows {shown:?}, not {section:?}"
+    );
     match section {
         SettingsSection::StorageHealth => {
             cx.update(|cx| {

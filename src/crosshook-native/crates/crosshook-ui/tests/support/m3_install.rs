@@ -69,6 +69,9 @@ pub(super) fn open(
     let screen = cx
         .update(|cx| shell.read(cx).install().cloned())
         .ok_or_else(|| anyhow::anyhow!("the Install & Run page was not built"))?;
+    m3_shell::ensure_route(cx, &shell, crosshook_ui::shell::Route::Install)?;
+    let shown = cx.update(|cx| screen.read(cx).tab());
+    anyhow::ensure!(shown == tab, "Install & Run shows {shown:?}, not {tab:?}");
     match tab {
         InstallTab::Install => fill_install(cx, &screen),
         InstallTab::Update => fill_update(cx, &screen),
