@@ -478,3 +478,106 @@ fn a_failed_installed_list_read_is_reported() {
             assert!(vm.installed().is_empty());
         });
 }
+
+#[test]
+fn reload_reads_everything_again_once_mounted() {
+    let vm = loaded(
+        vec![],
+        vec![version("ge-proton", "GE-Proton10-3", "2026-03-01")],
+    );
+    let _ = Script::new(ProtonVersionsViewModel::default())
+        .step(I::Reload, [])
+        .into_inner();
+    let _ = Script::new(vm)
+        .step(I::Reload, [E::LoadProviders, E::LoadRoots, E::LoadInstalls])
+        .step(
+            I::Service(M::ProvidersLoaded(providers())),
+            [load("ge-proton", 2, false)],
+        );
+}
+
+#[test]
+fn a_failed_read_is_not_called_offline_and_a_later_success_clears_load_errors() {
+    let _ = Script::new(ProtonVersionsViewModel::default())
+        .step(I::Mount, mount_effects())
+        .step(
+            I::Service(M::ProvidersLoaded(providers())),
+            [load("ge-proton", 1, false)],
+        )
+        .step(
+            catalog(
+                1,
+                "ge-proton",
+                Err(error(ServiceErrorKind::Internal, "HTTP 503")),
+            ),
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.cache_line(), None))
+        .step(
+            I::Service(M::InstallsLoaded(Err(error(
+                ServiceErrorKind::Internal,
+                "busy",
+            )))),
+            [],
+        )
+        .assert_state(|vm| assert_eq!(vm.load_errors().count(), 1))
+        .step(I::Service(M::InstallsLoaded(Ok(vec![]))), [])
+        .assert_state(|vm| assert_eq!(vm.load_errors().count(), 0));
+}
+
+#[test]
+fn a_finished_install_stays_installed_until_the_list_is_read_again() {
+    let key = VersionKey::new("ge-proton", "GE-Proton10-3");
+    let vm = loaded(
+        vec![],
+        vec![version("ge-proton", "GE-Proton10-3", "2026-03-01")],
+    );
+    let _ = Script::new(vm)
+        .step(
+            I::Install(key.clone()),
+            [E::StartInstall {
+                key: key.clone(),
+                root: "/steam/ct".into(),
+            }],
+        )
+        .step(
+            I::Service(M::InstallStarted {
+                key,
+                result: Ok("op-1".into()),
+            }),
+            [],
+        )
+        .step(
+            I::Service(M::Progress {
+                op_id: "op-1".into(),
+                progress: InstallProgress {
+                    phase: InstallPhase::Done,
+                    bytes_done: 1,
+                    bytes_total: Some(1),
+                    message: None,
+                },
+            }),
+            [E::LoadInstalls],
+        )
+        .assert_state(|vm| assert!(vm.versions()[0].installed));
+}
+
+#[test]
+fn a_dismissed_refusal_does_not_come_back_on_an_ignored_install() {
+    let vm = loaded(
+        vec![],
+        vec![version("ge-proton", "GE-Proton10-3", "2026-03-01")],
+    );
+    let _ = Script::new(vm)
+        .step(
+            I::Service(M::InstallStarted {
+                key: VersionKey::new("ge-proton", "GE-Proton10-3"),
+                result: Err(error(ServiceErrorKind::Conflict, "busy")),
+            }),
+            [],
+        )
+        .step(I::DismissRefusal, [])
+        // Not in the catalog: the manager ignores it and raises nothing.
+        .step(I::Install(VersionKey::new("ge-proton", "missing")), [])
+        .assert_state(|vm| assert_eq!(vm.refusal(), None));
+}

@@ -172,7 +172,7 @@ fn show_proton(sim: &testing::Simulator, cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_tab_loads_on_first_show_and_keeps_its_state_across_switches(cx: &mut TestAppContext) {
-    let (sim, _, backend) = open_with(
+    let (sim, harness, backend) = open_with(
         cx,
         Backend {
             installed: vec![tool("GE-Proton10-2", false), tool("Proton 9.0", true)],
@@ -218,6 +218,23 @@ fn the_tab_loads_on_first_show_and_keeps_its_state_across_switches(cx: &mut Test
         "shown again, not reloaded"
     );
     assert!(sim.drawn(cx, "pill:Source: GE-Proton").is_some());
+
+    // Entering the route again picks up an install made elsewhere (the Proton Manager page).
+    backend
+        .borrow_mut()
+        .installed
+        .push(tool("GE-Proton10-3", false));
+    harness.update(cx, |harness, cx| {
+        harness
+            .screen
+            .update(cx, |screen, cx| screen.set_active(true, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(backend.borrow().catalog_loads.len(), 2);
+    assert!(sim.drawn(cx, "pill:3 installed").is_some());
+    assert!(sim
+        .drawn(cx, "version:GE-Proton10-3, 400 MB, Installed")
+        .is_some());
 }
 
 #[gpui::test]
@@ -374,8 +391,8 @@ fn the_tab_lists_the_same_installs_as_classic_for_the_fixture_steam_library(
         ("steamapps/common", "Proton 9.0"),
     ] {
         let tool = steam.path().join(dir).join(name);
-        std::fs::create_dir_all(&tool).unwrap();
-        std::fs::write(tool.join("proton"), b"#!/bin/sh\n").unwrap();
+        std::fs::create_dir_all(&tool).unwrap(); // allow: ui-layering fixture Steam library
+        std::fs::write(tool.join("proton"), b"#!/bin/sh\n").unwrap(); // allow: ui-layering fixture Steam library
     }
     // What Classic's `list_proton_installs` answers for this library (system roots included).
     let steam_service = fixture.app().services().steam.clone();

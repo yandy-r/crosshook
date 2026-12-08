@@ -101,6 +101,7 @@ impl CompatibilityScreen {
             bridge::app_events(&session, cx, |screen: &mut Self, event, cx| {
                 if event == UiEvent::Resync && screen.active {
                     screen.send(Intent::Resync, cx);
+                    screen.reload_proton(cx);
                 }
             })
         });
@@ -137,6 +138,20 @@ impl CompatibilityScreen {
         self.active = active;
         if active {
             self.load(cx);
+            self.reload_proton(cx);
+        }
+    }
+
+    /// Reads the Proton tab's installs, roots and catalog again, once it has been shown (an
+    /// install or uninstall on the Proton Manager page shows up here).
+    fn reload_proton(&mut self, cx: &mut Context<Self>) {
+        if let Some(proton) = &self.proton {
+            proton.update(cx, |panel, cx| {
+                panel.send(
+                    crosshook_view_model::compatibility::proton::ProtonVersionsIntent::Reload,
+                    cx,
+                );
+            });
         }
     }
 

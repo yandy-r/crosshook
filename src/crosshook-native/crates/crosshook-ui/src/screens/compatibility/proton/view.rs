@@ -59,7 +59,7 @@ pub(in crate::screens::compatibility) fn panel(
             theme,
             "compatibility.proton.target",
             &match target {
-                Some(display) => format!("Target: {display}"),
+                Some(display) => format!("Target: {}", one_line(&display, 240)),
                 None => "Target: no writable install root".into(),
             },
             Tone::Neutral,

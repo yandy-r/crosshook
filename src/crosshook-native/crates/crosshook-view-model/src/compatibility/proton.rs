@@ -81,6 +81,9 @@ pub enum ProtonVersionsIntent {
     Dismiss(String),
     /// Hide the refused-install message.
     DismissRefusal,
+    /// The route was entered again (or the app bus lagged): once mounted, read the providers,
+    /// install roots, installed tools and the catalog again, as Classic's remount does.
+    Reload,
     /// A service answer (or install progress), handled by the Proton Manager view-model.
     Service(ProtonManagerIntent),
 }
@@ -118,6 +121,9 @@ pub struct ProtonVersionsViewModel {
     default_root: String,
     catalog_error: Option<String>,
     refusal: Option<String>,
+    /// Why the install roots (`[0]`) or installed tools (`[1]`) could not be read; a later
+    /// successful read clears its own entry.
+    load_errors: [Option<String>; 2],
 }
 
 impl ViewModel for ProtonVersionsViewModel {
@@ -155,6 +161,13 @@ impl ViewModel for ProtonVersionsViewModel {
                 self.refusal = None;
                 Vec::new()
             }
+            ProtonVersionsIntent::Reload => {
+                if !self.mounted {
+                    return Vec::new();
+                }
+                self.catalog_error = None;
+                self.manager.reduce(ProtonManagerIntent::Reload)
+            }
             ProtonVersionsIntent::Service(intent) => self.service(intent),
         }
     }
@@ -186,8 +199,10 @@ impl ProtonVersionsViewModel {
             return Vec::new();
         }
         self.refusal = None;
+        let before = self.manager.banners().to_vec();
         let effects = self.manager.reduce(ProtonManagerIntent::Install(key));
-        if effects.is_empty() {
+        // Only a banner this call raised is shown (never one already dismissed).
+        if effects.is_empty() && self.manager.banners() != before.as_slice() {
             self.refusal = self.install_banner();
         }
         effects
@@ -226,6 +241,16 @@ impl ProtonVersionsViewModel {
                     self.refusal = self.install_banner();
                 }
                 effects
+            }
+            ProtonManagerIntent::RootsLoaded(result) => {
+                self.load_errors[0] = result.as_ref().err().map(|e| e.message.clone());
+                self.manager
+                    .reduce(ProtonManagerIntent::RootsLoaded(result))
+            }
+            ProtonManagerIntent::InstallsLoaded(result) => {
+                self.load_errors[1] = result.as_ref().err().map(|e| e.message.clone());
+                self.manager
+                    .reduce(ProtonManagerIntent::InstallsLoaded(result))
             }
             other => self.manager.reduce(other),
         }
@@ -272,7 +297,10 @@ impl ProtonVersionsViewModel {
 
     /// The cache line under the toggle, when there is one.
     pub fn cache_line(&self) -> Option<&'static str> {
-        if self.manager.offline() {
+        // A failed read is its own error line, not "offline" (the manager marks it offline).
+        if self.catalog_error.is_some() {
+            None
+        } else if self.manager.offline() {
             Some(OFFLINE_LINE)
         } else if self.manager.catalog_stale() {
             Some(STALE_LINE)
@@ -288,13 +316,7 @@ impl ProtonVersionsViewModel {
 
     /// Why the installed tools or install roots could not be read.
     pub fn load_errors(&self) -> impl Iterator<Item = &str> {
-        self.manager
-            .banners()
-            .iter()
-            .filter_map(|banner| match banner {
-                Banner::LoadFailed(message) => Some(message.as_str()),
-                _ => None,
-            })
+        self.load_errors.iter().flatten().map(String::as_str)
     }
 
     /// Why the last install did not start, until dismissed or the next install.
@@ -355,12 +377,19 @@ impl ProtonVersionsViewModel {
             })
             .collect();
         let live = self.manager.active_installs();
+        // A finished install counts as installed until its card is dismissed, so the row never
+        // offers Install while the installed list is being read again.
+        let done = |key: &VersionKey| {
+            live.iter()
+                .any(|card| &card.key == key && card.phase() == InstallPhase::Done)
+        };
         self.manager
             .catalog()
             .iter()
             .map(|version| VersionRow {
                 version,
-                installed: installed.contains(&comparable(&version.key.version)),
+                installed: installed.contains(&comparable(&version.key.version))
+                    || done(&version.key),
                 installing: live
                     .iter()
                     .find(|card| card.key == version.key && !card.phase().is_terminal())
