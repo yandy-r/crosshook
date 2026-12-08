@@ -121,7 +121,13 @@ pub(super) fn viewer(
                 "Filter community trainer reports by game, trainer, and platform while keeping \
                  loading, error, and empty states inline.",
             )
-            .action(pill(theme, "compatibility.count", &count, Tone::Neutral))
+            .action(pill(
+                theme,
+                "compatibility.count",
+                &count,
+                Tone::Neutral,
+                cx,
+            ))
             .build(theme),
         )
         .child(section(theme, filters))
@@ -189,12 +195,15 @@ fn results_body(
 ) -> AnyElement {
     let view = screen.read(cx);
     match view.model.results() {
-        Results::Loading => message(theme, status_line(theme, "compatibility.loading", LOADING)),
+        Results::Loading => message(
+            theme,
+            status_line(theme, "compatibility.loading", LOADING, cx),
+        ),
         Results::Failed(error) => {
             let error = one_line(error, 240);
-            message(theme, alert_line(theme, "compatibility.error", &error))
+            message(theme, alert_line(theme, "compatibility.error", &error, cx))
         }
-        Results::Empty => message(theme, status_line(theme, "compatibility.empty", EMPTY)),
+        Results::Empty => message(theme, status_line(theme, "compatibility.empty", EMPTY, cx)),
         Results::Cards => {
             let shown = view.model.shown().clone();
             let total = shown.len();
@@ -204,7 +213,7 @@ fn results_body(
                 "compatibility.cards",
                 "Trainer compatibility reports",
                 &state,
-                move |ctx, _, _| card(&shown, ctx, total, &render_theme),
+                move |ctx, _, cx| card(&shown, ctx, total, &render_theme, cx),
             )
             .build(focus, window, cx);
             div()
@@ -234,7 +243,7 @@ pub(super) fn rating_tone(rating: Rating) -> Tone {
     }
 }
 
-fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme) -> AnyElement {
+fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme, cx: &App) -> AnyElement {
     let Some(report) = shown.get(ctx.index) else {
         return div().into_any_element();
     };
@@ -276,14 +285,24 @@ fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme) -> AnyElem
         .chain([source.clone()])
         .collect::<Vec<_>>()
         .join(". ");
-    let tags = tags
-        .iter()
-        .enumerate()
-        .map(|(position, tag)| pill(theme, ("compatibility.tag", position), tag, Tone::Neutral));
-    let meta = meta
-        .iter()
-        .enumerate()
-        .map(|(position, text)| pill(theme, ("compatibility.meta", position), text, Tone::Neutral));
+    let tags = tags.iter().enumerate().map(|(position, tag)| {
+        pill(
+            theme,
+            ("compatibility.tag", position),
+            tag,
+            Tone::Neutral,
+            cx,
+        )
+    });
+    let meta = meta.iter().enumerate().map(|(position, text)| {
+        pill(
+            theme,
+            ("compatibility.meta", position),
+            text,
+            Tone::Neutral,
+            cx,
+        )
+    });
     let card = styles::surface(theme, SurfaceKind::Inset)
         .apply(div())
         .id(ElementId::NamedInteger(
@@ -326,6 +345,7 @@ fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme) -> AnyElem
                             "compatibility.rating",
                             rating.label(),
                             rating_tone(rating),
+                            cx,
                         ))
                         .children(tags),
                 ),

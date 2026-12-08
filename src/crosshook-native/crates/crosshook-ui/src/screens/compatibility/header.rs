@@ -92,7 +92,7 @@ impl Panel {
 }
 
 /// The hub: what the page is, the active tab and where the data comes from.
-pub(super) fn hub(theme: &Theme, tab: Tab, status: &str) -> AnyElement {
+pub(super) fn hub(theme: &Theme, tab: Tab, status: &str, cx: &App) -> AnyElement {
     let pills = div()
         .flex()
         .flex_wrap()
@@ -102,18 +102,21 @@ pub(super) fn hub(theme: &Theme, tab: Tab, status: &str) -> AnyElement {
             "compatibility.pill.status",
             status,
             Tone::Neutral,
+            cx,
         ))
         .child(pill(
             theme,
             "compatibility.pill.profiles",
             &format!("Profiles: {PROFILES_DIRECTORY}"),
             Tone::Neutral,
+            cx,
         ))
         .child(pill(
             theme,
             "compatibility.pill.tools",
             &format!("Compat tools: {COMPAT_TOOLS_DIRECTORY}"),
             Tone::Neutral,
+            cx,
         ));
     Panel::new(
         "compatibility.hub",
@@ -127,6 +130,7 @@ pub(super) fn hub(theme: &Theme, tab: Tab, status: &str) -> AnyElement {
         "compatibility.active",
         &format!("Active: {}", tab.label()),
         Tone::Neutral,
+        cx,
     ))
     .body(pills.into_any_element())
     .build(theme)

@@ -44,6 +44,9 @@ pub(super) const NOT_IN_CATALOG: &str =
 pub struct AppProtonManager {
     pub(super) app: BootstrappedApp,
     entries: Rc<RefCell<HashMap<VersionKey, ProtonUpAvailableVersion>>>,
+    /// The Steam client root installs are discovered from; `None` (production) lets the service
+    /// resolve it, as Classic's `list_proton_installs` without `steamClientInstallPath`.
+    steam_root: Option<String>,
 }
 
 impl AppProtonManager {
@@ -52,6 +55,7 @@ impl AppProtonManager {
         Self {
             app: session.app().clone(),
             entries: Rc::default(),
+            steam_root: None,
         }
     }
 
@@ -61,6 +65,20 @@ impl AppProtonManager {
         Self {
             app: fixture.app().clone(),
             entries: Rc::default(),
+            steam_root: None,
+        }
+    }
+
+    /// A port over a test fixture's app that discovers installs under the fixture Steam
+    /// library at `steam_root` (Classic's `steamClientInstallPath`).
+    #[cfg(feature = "test-support")]
+    pub fn for_fixture_steam(
+        fixture: &crate::bridge::fixture::FixtureApp,
+        steam_root: &std::path::Path,
+    ) -> Self {
+        Self {
+            steam_root: Some(steam_root.to_string_lossy().into_owned()),
+            ..Self::for_fixture(fixture)
         }
     }
 
@@ -100,8 +118,9 @@ impl ProtonManagerPort for AppProtonManager {
 
     fn installs(&self) -> LocalFuture<Result<Vec<InstalledTool>, ServiceError>> {
         let steam = self.app.services().steam.clone();
+        let steam_root = self.steam_root.clone();
         self.run(async move {
-            let installs = steam.list_proton_installs(None).await?;
+            let installs = steam.list_proton_installs(steam_root).await?;
             Ok(installs
                 .into_iter()
                 .map(|install| {

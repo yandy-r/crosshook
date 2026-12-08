@@ -33,6 +33,7 @@ fn the_compatibility_route_hosts_the_native_page_and_draws_its_default_focus(
         shell.host.compatibility = Some(CompatibilityHost {
             reports: Rc::new(Fixed),
             events: None,
+            proton: None,
         });
     });
     tests::navigate(&view, cx, Route::Compatibility);
@@ -81,6 +82,7 @@ fn entering_the_route_again_reads_the_reports_again(cx: &mut TestAppContext) {
         shell.host.compatibility = Some(CompatibilityHost {
             reports: Rc::new(port),
             events: None,
+            proton: None,
         });
     });
     tests::navigate(&view, cx, Route::Compatibility);

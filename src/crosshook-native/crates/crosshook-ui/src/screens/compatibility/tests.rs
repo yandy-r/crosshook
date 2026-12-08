@@ -15,19 +15,19 @@ use crate::testing;
 
 /// What the fake port answers.
 #[derive(Clone)]
-enum Answer {
+pub(super) enum Answer {
     Reports(Vec<Report>),
     Failure(&'static str),
     Never,
 }
 
-struct Fake {
+pub(super) struct Fake {
     answer: Answer,
     calls: Rc<Cell<u32>>,
 }
 
 impl Fake {
-    fn host(answer: Answer) -> (CompatibilityHost, Rc<Cell<u32>>) {
+    pub(super) fn host(answer: Answer) -> (CompatibilityHost, Rc<Cell<u32>>) {
         let calls = Rc::new(Cell::new(0));
         let host = CompatibilityHost {
             reports: Rc::new(Fake {
@@ -35,6 +35,7 @@ impl Fake {
                 calls: calls.clone(),
             }),
             events: None,
+            proton: None,
         };
         (host, calls)
     }
@@ -73,8 +74,8 @@ fn three() -> Vec<Report> {
     ]
 }
 
-struct Harness {
-    screen: Entity<CompatibilityScreen>,
+pub(super) struct Harness {
+    pub(super) screen: Entity<CompatibilityScreen>,
     focus: FocusLayer,
 }
 
@@ -88,7 +89,10 @@ impl Render for Harness {
     }
 }
 
-fn open(cx: &mut TestAppContext, host: CompatibilityHost) -> (testing::Simulator, Entity<Harness>) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+    host: CompatibilityHost,
+) -> (testing::Simulator, Entity<Harness>) {
     testing::open_at(cx, (1100., 1700.), |window, cx| {
         let screen = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
         cx.new(|cx| {
@@ -262,7 +266,7 @@ fn each_tab_keeps_its_state_while_the_other_shows(cx: &mut TestAppContext) {
     sim.click(cx, "compatibility.tab.1");
     assert!(sim.drawn(cx, "pill:Active: Proton").is_some());
     assert!(sim.try_find(cx, "compatibility.filter.game").is_none());
-    assert!(sim.try_find(cx, "compatibility.proton.pending").is_some());
+    assert!(sim.try_find(cx, "compatibility.proton.unlinked").is_some());
 
     sim.click(cx, "compatibility.tab.0");
     harness.read_with(cx, |harness, cx| {

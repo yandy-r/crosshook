@@ -11,7 +11,7 @@
 //! install ends, so nothing polls.
 
 mod available;
-mod controls;
+pub(crate) mod controls;
 mod header;
 mod installed;
 pub mod migration_review;

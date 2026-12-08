@@ -5,7 +5,7 @@ use crosshook_core::community::{CommunityProfileIndexEntry, CompatibilityRating}
 use crosshook_view_model::compatibility::{Loaded, Rating, Report};
 use crosshook_view_model::ServiceError;
 
-use super::{run_on, AppCommunity, LocalFuture};
+use super::{AppCommunity, LocalFuture};
 
 /// Report access used by the Compatibility page.
 pub trait ReportsPort: 'static {
@@ -16,8 +16,8 @@ pub trait ReportsPort: 'static {
 
 impl ReportsPort for AppCommunity {
     fn reports(&self) -> LocalFuture<Result<Loaded, ServiceError>> {
-        let app = self.0.clone();
-        let work = run_on(&self.0, async move {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
             let index = app.services().community.list_profiles().await?;
             let reports = index.entries.into_iter().map(report).collect();
             Ok::<_, ServiceError>(Loaded::new(reports))
@@ -252,6 +252,7 @@ mod tests {
                 let host = CompatibilityHost {
                     reports: Rc::new(Counting(reads)),
                     events: Some(session),
+                    proton: None,
                 };
                 let page = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
                 cx.new(|_| Root { page })

@@ -148,7 +148,6 @@ impl Shell {
             Route::Health => self.host.health.is_some(),
             Route::Settings => self.settings_page().is_some(),
             Route::Install => self.host.install.is_some(),
-            _ => false,
         }
     }
 

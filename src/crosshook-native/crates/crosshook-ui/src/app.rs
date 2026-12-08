@@ -331,6 +331,7 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         compatibility: Some(CompatibilityHost {
             reports: community,
             events: Some(session.clone()),
+            proton: Some(bridge::proton_manager_host(session)),
         }),
         discover: Some(bridge::discovery_host(session)),
         host_tools: Some(crate::screens::host_tools::HostToolsHost {
