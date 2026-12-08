@@ -178,15 +178,20 @@ retain gpui-pre **0.3.14** and Kit **0.11.0**. Both workspaces compile the same 
 The re-vendored `gpui_tokio` source and licence match both Zed revisions byte for byte.
 The accesskit consumer matches each toolkit's tree API. `gpui-pre-reqwest` stays at **0.12.15**.
 
-- [Zed #65960](https://github.com/zed-industries/zed/issues/65960) is open. Verify adapter selection and the no-adapter failure in the hardware matrix.
-- [Zed #50996](https://github.com/zed-industries/zed/issues/50996) is open. gpui-pre 0.3.15 uses texture-backed instance data on GL adapters without usable storage buffers. E3-sw covers the change.
-- [Zed #60578](https://github.com/zed-industries/zed/issues/60578) is open. XIM still has no confirmed reconnect fix in the host pin.
-- [Kit #3595](https://github.com/longbridge/gpui-kit/issues/3595) closed on November 27, 2026. Check dialog name and modality with Orca via [YAN-2672](https://linear.app/itcn/issue/YAN-2672).
+- [Zed #65960](https://github.com/zed-industries/zed/issues/65960) is open. On g7, both Flatpak builds exited with a renderer error when they exhausted the available adapters. [YAN-3364](https://linear.app/itcn/issue/YAN-3364) tracks the first-launch EGL panic with only a mismatched NVIDIA extension.
+- [Zed #50996](https://github.com/zed-industries/zed/issues/50996) is open. gpui-pre 0.3.15 uses texture-backed instance data for GL adapters without usable vertex-stage storage buffers. g7 never selected that path. Radeonsi and llvmpipe exposed the buffers, and NVIDIA EGL failed during display initialization. [YAN-3365](https://linear.app/itcn/issue/YAN-3365) tracks the recheck on an adapter with the limit.
+- [Zed #60578](https://github.com/zed-industries/zed/issues/60578) is open. The g7 pass did not exercise X11 IME reconnection.
+- [Kit #3595](https://github.com/longbridge/gpui-kit/issues/3595) closed on November 27, 2026. The g7 pass did not exercise dialog names or modality with Orca. [YAN-2672](https://linear.app/itcn/issue/YAN-2672) tracks that check.
 
 The loader variables and `ZED_DEVICE_ID` retain their meanings. Old TOML renderer
 spellings still load. Review the pins on January 4, 2027. [YAN-3354](https://linear.app/itcn/issue/YAN-3354)
 tracks reuniting the workspaces when the GNOME SDK ships Rust 1.100 or later.
-Record the desktop smoke, soak and benchmark evidence on [YAN-906](https://linear.app/itcn/issue/YAN-906).
+The [g7 report](https://github.com/yandy-r/crosshook/pull/1357#issuecomment-7507603916)
+records a passing 30.9-minute NVIDIA soak, desktop smoke and before/after benchmarks.
+The pooled warm-start p95 rose 5.5%, with a 0.1% improvement in the pooled median and a
+2.0% improvement in the per-round gate value. The orchestrator accepted the tail result
+as run-to-run noise. [YAN-3363](https://linear.app/itcn/issue/YAN-3363) tracks the
+shutdown panic observed in both Flatpak builds.
 
 ## Consequences
 
