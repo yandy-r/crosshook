@@ -157,6 +157,9 @@ pub fn panel(
     for (index, group) in model.groups.iter().enumerate() {
         let face = styles::button(theme, ButtonVariant::Secondary, ButtonSize::Compact)
             .apply(div().id((COPY_PREFIX, index)), true)
+            .flex()
+            .items_center()
+            .justify_center()
             .child("Copy");
         panel = panel.child(env_group(theme, group, copy(index, face)));
     }

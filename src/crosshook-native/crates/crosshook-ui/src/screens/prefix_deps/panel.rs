@@ -349,10 +349,20 @@ impl Panel<'_> {
         activate: impl Fn(&mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let label = one_line(label, 100);
+        let selector = format!("prefix-deps.{id}");
+        let label_selector = format!("{selector}.label");
         let face = styles::button(self.theme, ButtonVariant::Secondary, ButtonSize::Regular)
             .apply(div().id("button-face"), enabled)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |face| face.opacity(0.55))
-            .child(label.clone());
+            .debug_selector(move || selector)
+            .child(
+                div()
+                    .debug_selector(move || label_selector)
+                    .child(label.clone()),
+            );
         Focusable::new(
             format!("prefix-deps.{id}"),
             Zone::Content,

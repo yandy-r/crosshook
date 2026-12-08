@@ -63,7 +63,8 @@ impl Panel<'_> {
                     .child(self.caption("Restore the recorded Windows version before launching the game or trainer or installing more dependencies."))
                     .children(detail.map(|detail| self.caption(detail)))
                     .children(proton)
-                    .child(action),
+                    // A row, so the button keeps its content width in the column.
+                    .child(div().flex().child(action)),
             );
         }
 
