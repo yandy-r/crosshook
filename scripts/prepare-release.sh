@@ -15,6 +15,7 @@ PUSH=false
 VERSION_INPUT=""
 TEMP_CHANGELOG=""
 TEMP_NOTES=""
+TEMP_SDK_WORKSPACE=""
 BUMPED=false
 COMMITTED=false
 
@@ -26,7 +27,7 @@ Usage:
   ./scripts/prepare-release.sh --tag v5.2.0-alpha.1 [--push]
 
 This script:
-  1. Syncs the native workspace version in the 8 Cargo manifests (workspace and members)
+  1. Syncs the native workspace version in its manifests and both Cargo lockfiles
   2. Prepares the release notes:
      - vX.Y.Z: regenerates CHANGELOG.md with git-cliff and validates the new section
      - vX.Y.Z-alpha.N (a pre-release): renders the notes from the commits since the
@@ -86,13 +87,22 @@ set_native_workspace_version() {
     || die "not every native Cargo manifest declares $version (see above); the manifests were restored"
 }
 
+sync_native_lockfiles() {
+  cargo update --manifest-path "$NATIVE_WORKSPACE_MANIFEST" --workspace
+  TEMP_SDK_WORKSPACE="$(mktemp -d)"
+  python3 "$ROOT_DIR/packaging/flatpak/native/workspace.py" "$TEMP_SDK_WORKSPACE"
+  local sdk_manifest="$TEMP_SDK_WORKSPACE/$RELEASE_WORKSPACE_MANIFEST"
+  cargo update --manifest-path "$sdk_manifest" --workspace
+  cp "${sdk_manifest%/*}/Cargo.lock" "$SDK_LOCKFILE"
+}
+
 # A pre-release keeps CHANGELOG.md as it is: its commits are part of the next stable section.
 prepare_prerelease() {
   ./scripts/render-release-notes.sh "$TAG" > "$TEMP_NOTES"
   python3 "$APPSTREAM_RELEASES" add --metainfo "$METAINFO_PATH" --version "$VERSION" \
     --date "$(date -u +%F)" --type development --notes "$TEMP_NOTES"
   ./scripts/validate-release-notes.sh "$TAG"
-  git add "${NATIVE_CARGO_MANIFESTS[@]}" "$METAINFO_PATH"
+  git add "${NATIVE_VERSION_FILES[@]}" "$METAINFO_PATH"
 }
 
 prepare_stable_release() {
@@ -102,7 +112,7 @@ prepare_stable_release() {
     --date "$(date -u +%F)" --type stable --notes "$TEMP_NOTES"
   ./scripts/validate-release-notes.sh --changelog "$TEMP_CHANGELOG" "$TAG"
   mv "$TEMP_CHANGELOG" "$CHANGELOG_PATH"
-  git add CHANGELOG.md "${NATIVE_CARGO_MANIFESTS[@]}" "$METAINFO_PATH"
+  git add CHANGELOG.md "${NATIVE_VERSION_FILES[@]}" "$METAINFO_PATH"
 }
 
 while (($# > 0)); do
@@ -178,6 +188,8 @@ done
 
 mapfile -t NATIVE_CARGO_MANIFESTS < <(release_manifest_paths "$ROOT_DIR")
 NATIVE_WORKSPACE_MANIFEST="$ROOT_DIR/$RELEASE_WORKSPACE_MANIFEST"
+SDK_LOCKFILE="$ROOT_DIR/packaging/flatpak/native/Cargo.lock"
+NATIVE_VERSION_FILES=("${NATIVE_CARGO_MANIFESTS[@]}" "${NATIVE_WORKSPACE_MANIFEST%/*}/Cargo.lock" "$SDK_LOCKFILE")
 
 TEMP_CHANGELOG="$(mktemp "${TMPDIR:-/tmp}/crosshook-changelog.XXXXXX")"
 TEMP_NOTES="$(mktemp "${TMPDIR:-/tmp}/crosshook-release-notes.XXXXXX")"
@@ -186,13 +198,17 @@ TEMP_NOTES="$(mktemp "${TMPDIR:-/tmp}/crosshook-release-notes.XXXXXX")"
 # failed run leaves the tree clean for the next attempt.
 cleanup() {
   rm -f "$TEMP_CHANGELOG" "$TEMP_NOTES"
+  if [[ -n "$TEMP_SDK_WORKSPACE" ]]; then
+    rm -rf -- "$TEMP_SDK_WORKSPACE"
+  fi
   if [[ "$COMMITTED" == false && "$BUMPED" == true ]]; then
-    git restore --staged --worktree -- "$CHANGELOG_PATH" "$METAINFO_PATH" "${NATIVE_CARGO_MANIFESTS[@]}" >/dev/null 2>&1 || true
+    git restore --staged --worktree -- "$CHANGELOG_PATH" "$METAINFO_PATH" "${NATIVE_VERSION_FILES[@]}" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
 
 set_native_workspace_version "$VERSION"
+sync_native_lockfiles
 
 if [[ "$IS_PRERELEASE" == true ]]; then
   prepare_prerelease

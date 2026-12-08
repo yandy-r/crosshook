@@ -28,8 +28,8 @@ crosshook-view-model = { path = "../crosshook-view-model" }
 
 [dev-dependencies]
 # Reads the recorded accessibility tree as a screen reader does (`a11y::tests`). Already in the
-# graph through gpui's `accesskit_unix`; pinned to the version gpui's `accesskit` 0.24 uses.
-accesskit_consumer = "=0.38.0"
+# graph through gpui's `accesskit_unix`; pinned to match gpui's AccessKit types.
+accesskit_consumer.workspace = true
 # `tests/script_fallback_weight.rs` drives the script-fallback order of the vendored
 # cosmic-text gpui draws Linux text with (YAN-3085); both are already in the graph through gpui.
 cosmic-text = { version = "=0.19.0", default-features = false, features = ["std"] }

@@ -72,6 +72,11 @@ printf '%s\n' "$ROOT_DIR" >"$checkout_cache/checkout-path"
 exec {build_lock}>"$checkout_cache/build.lock"
 flock "$build_lock"
 target_dir="$checkout_cache/target"
+workspace_root="$checkout_cache/native-workspace"
+# The staged workspace is disposable and protected by the checkout build lock.
+rm -rf -- "$workspace_root"
+python3 "$ROOT_DIR/packaging/flatpak/native/workspace.py" "$workspace_root"
+git_rev="$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || true)"
 
 jobs_env=()
 if [[ -n "${CARGO_BUILD_JOBS:-}" ]]; then
@@ -84,8 +89,10 @@ fi
 # CLI is run once inside the SDK so a binary that cannot start fails the build.
 flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
   --filesystem="$ROOT_DIR:ro" --filesystem="$sdk_cache" \
+  --filesystem="$workspace_root:ro" \
   --env="CARGO_HOME=$sdk_cache/cargo-home" \
   --env="CARGO_TARGET_DIR=$target_dir" \
+  --env="CROSSHOOK_GIT_REV=${CROSSHOOK_GIT_REV:-$git_rev}" \
   --env=CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
   "${jobs_env[@]}" --command=bash "$sdk_ref" \
   -euc '
@@ -95,6 +102,7 @@ flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
       exit 1
     fi
     export PATH="$rust_bin:$PATH"
+    rustc --version
     cd "$1/src/crosshook-native"
     # GNOME 50 supports packed ELF relocations. Enable them on the x86_64
     # release target to reduce installed size without dropping unwind tables.
@@ -105,7 +113,7 @@ flatpak run "${sdk_scope[@]}" --arch="$arch" --share=network \
     cargo rustc --locked --release --package crosshook-ui --bin crosshook-ui --target "$2" -- "${link_args[@]}"
     cargo rustc --locked --release --package crosshook-cli --bin crosshook --target "$2" -- "${link_args[@]}"
     "$CARGO_TARGET_DIR/$2/release/crosshook" --version
-  ' bash "$ROOT_DIR" "$target_triple"
+  ' bash "$workspace_root" "$target_triple"
 
 # Stage both binaries before moving either into place, so a failed check
 # never leaves one fresh and one stale artifact in DIST_DIR.
@@ -117,9 +125,9 @@ staged_cli="$(mktemp "$DIST_DIR/.crosshook.XXXXXX")"
 release_dir="$target_dir/$target_triple/release"
 install -m755 "$release_dir/crosshook-ui" "$staged_ui"
 install -m755 "$release_dir/crosshook" "$staged_cli"
-crosshook_sdk_check_provenance "$release_dir/crosshook-ui.d" "$ROOT_DIR" crosshook-ui \
+crosshook_sdk_check_provenance "$release_dir/crosshook-ui.d" "$ROOT_DIR" "$workspace_root" crosshook-ui \
   || die "refusing to stage a Native Preview binary built from another checkout"
-crosshook_sdk_check_provenance "$release_dir/crosshook.d" "$ROOT_DIR" crosshook-cli \
+crosshook_sdk_check_provenance "$release_dir/crosshook.d" "$ROOT_DIR" "$workspace_root" crosshook-cli \
   || die "refusing to stage a CLI binary built from another checkout"
 "$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_ui" "$runtime_glibc"
 "$ROOT_DIR/scripts/check-flatpak-glibc.sh" "$staged_cli" "$runtime_glibc"
@@ -127,3 +135,4 @@ mv -fT -- "$staged_ui" "$DIST_DIR/crosshook-ui-gnome-sdk"
 mv -fT -- "$staged_cli" "$DIST_DIR/crosshook-gnome-sdk"
 printf 'Built Native Preview release binary at %s/crosshook-ui-gnome-sdk\n' "$DIST_DIR"
 printf 'Built CLI release binary at %s/crosshook-gnome-sdk\n' "$DIST_DIR"
+stat --format='%n %s bytes' "$DIST_DIR"/crosshook{,-ui}-gnome-sdk

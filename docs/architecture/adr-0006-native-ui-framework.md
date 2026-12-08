@@ -169,6 +169,25 @@ stack in the evidence:
   `zed-industries/zed` (crate `gpui`) at the matching commit, and to a fork of GPUI Kit under the project. Move to
   Zed's official crates.io `gpui` when it is current.
 
+### M3-14 pin update (YAN-906)
+
+The host uses Rust **1.100.0**, `gpui-pre =0.3.15` (zed@a36d485) and GPUI Kit **0.12.0**.
+Yandy approved these releases on December 7, 2026. The GNOME 50 SDK uses Flathub's
+`rust-stable//25.08` extension (Rust **1.98.1**), so its [separate lockfile and exact pins](../../packaging/flatpak/README.md#rust-workspace)
+retain gpui-pre **0.3.14** and Kit **0.11.0**. Both workspaces compile the same Rust source.
+The re-vendored `gpui_tokio` source and licence match both Zed revisions byte for byte.
+The accesskit consumer matches each toolkit's tree API. `gpui-pre-reqwest` stays at **0.12.15**.
+
+- [Zed #65960](https://github.com/zed-industries/zed/issues/65960) is open. Verify adapter selection and the no-adapter failure in the hardware matrix.
+- [Zed #50996](https://github.com/zed-industries/zed/issues/50996) is open. gpui-pre 0.3.15 uses texture-backed instance data on GL adapters without usable storage buffers. E3-sw covers the change.
+- [Zed #60578](https://github.com/zed-industries/zed/issues/60578) is open. XIM still has no confirmed reconnect fix in the host pin.
+- [Kit #3595](https://github.com/longbridge/gpui-kit/issues/3595) closed on November 27, 2026. Check dialog name and modality with Orca via [YAN-2672](https://linear.app/itcn/issue/YAN-2672).
+
+The loader variables and `ZED_DEVICE_ID` retain their meanings. Old TOML renderer
+spellings still load. Review the pins on January 4, 2027. [YAN-3354](https://linear.app/itcn/issue/YAN-3354)
+tracks reuniting the workspaces when the GNOME SDK ships Rust 1.100 or later.
+Record the desktop smoke, soak and benchmark evidence on [YAN-906](https://linear.app/itcn/issue/YAN-906).
+
 ## Consequences
 
 **Executor and core boundary.** gpui owns the main thread (foreground executor; smol workers). `crosshook-core` and

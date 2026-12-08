@@ -83,7 +83,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.95.0
+          toolchain: 1.100.0
           components: rustfmt, clippy
 
       - name: Cache Cargo registry and build artifacts
@@ -194,7 +194,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.95.0
+          toolchain: 1.100.0
 
       - name: Cache Cargo registry and build artifacts
         uses: actions/cache@v4
@@ -225,6 +225,9 @@ jobs:
         # behavior/pixel harness has its own controlled, repeated lavapipe lane
         # in native-ui-snapshots.yml via crosshook-ui/test-support.
         run: cargo test --manifest-path src/crosshook-native/Cargo.toml --workspace --locked --features gpui/test-support
+
+      - name: Build the host workspace
+        run: cargo build --manifest-path src/crosshook-native/Cargo.toml --workspace --locked
 
       - name: Run theme gallery tests (debug feature)
         # `crosshook-ui/gallery` turns the feature on for both crates in one build.
@@ -435,6 +438,10 @@ jobs:
       - name: AppStream release tool unit tests
         run: python3 -m unittest scripts/test_appstream_releases.py
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+
       - name: Release pipeline end-to-end test
         run: scripts/tests/release-pipeline/run.sh
 
@@ -449,6 +456,12 @@ jobs:
 
       - name: Flatpak crosshook-native shim test
         run: scripts/tests/crosshook-native-shim/test.sh
+
+  flatpak_build:
+    name: Strict Flatpak build
+    needs: changes
+    if: fromJSON(needs.changes.outputs.jobs).flatpak_build
+    uses: ./.github/workflows/flatpak-build.yml
 
   native_snapshots:
     name: Native UI snapshots
@@ -498,6 +511,7 @@ jobs:
       - bench_shim
       - smoke
       - packaging
+      - flatpak_build
       - native_snapshots
       - native_benchmark
       - cargo_deny

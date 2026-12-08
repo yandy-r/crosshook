@@ -91,3 +91,7 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../gpui-test-node.rs"]
+mod gpui_test_node;

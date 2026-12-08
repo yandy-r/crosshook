@@ -8,7 +8,7 @@ import sys
 
 NATIVE_ROOT = "src/crosshook-native/"
 FRONTEND_JOBS = {"typescript", "smoke", "shell"}
-RUST_JOBS = {"rust", "test", "shell"}
+RUST_JOBS = {"rust", "test", "shell", "flatpak_build"}
 NATIVE_JOBS = RUST_JOBS | {"native_snapshots", "native_benchmark"}
 NATIVE_CRATES = {"crosshook-app", "crosshook-core", "crosshook-ui", "crosshook-view-model", "crosshook-widgets"}
 ALL_JOBS = NATIVE_JOBS | FRONTEND_JOBS | {"bench_shim", "cargo_deny", "fixture_lint", "packaging"}
@@ -23,6 +23,8 @@ def jobs_for_path(path):
     """Return the jobs a known path needs, or None for a full run."""
     if path.startswith((".github/workflows/", ".github/actions/", "scripts/")):
         return None
+    if path.startswith("packaging/flatpak/native/"):
+        return None  # The SDK manifest and lockfile also require the dependency audit.
     if Path(path).name in SHARED_FILES:
         return None
     # Both Markdown files are included in compiled Rust tests.
@@ -34,7 +36,7 @@ def jobs_for_path(path):
     if path.startswith("docs/") or path.endswith(".md"):
         return set()
     if path.startswith("packaging/flatpak/"):
-        return {"shell", "packaging"}
+        return {"shell", "packaging", "flatpak_build"}
     if not path.startswith(NATIVE_ROOT):
         return None
 

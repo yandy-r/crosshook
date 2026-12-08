@@ -83,7 +83,7 @@ impl XattrReadLimits {
             return None;
         }
         self.in_flight
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
                 (running < self.max_in_flight).then_some(running + 1)
             })
             .ok()?;

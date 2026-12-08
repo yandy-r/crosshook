@@ -47,3 +47,8 @@ pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
 pub use region::Region;
 pub use state::{with_disabled, A11yState, Range};
+
+#[cfg(all(any(test, feature = "test-support"), crosshook_gpui_legacy))]
+use gpui::accesskit::Tree as TreeInfo;
+#[cfg(all(any(test, feature = "test-support"), not(crosshook_gpui_legacy)))]
+use gpui::accesskit::TreeInfo;

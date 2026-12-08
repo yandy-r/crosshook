@@ -159,7 +159,7 @@ fn the_description_reaches_the_tree_through_the_polite_region(cx: &mut TestAppCo
     let tree = accesskit_consumer::Tree::new(update, true);
     let mut nodes = Vec::new();
     fn walk(
-        node: accesskit_consumer::Node<'_>,
+        node: crate::gpui_test_node::Node<'_>,
         out: &mut Vec<(String, Option<String>, Vec<String>)>,
     ) {
         let children = node

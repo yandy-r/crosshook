@@ -130,6 +130,33 @@ To check another binary against your installed Platform:
   "$(flatpak run --command=getconf org.gnome.Platform//50 GNU_LIBC_VERSION)"
 ```
 
+### Rust workspace
+
+The GNOME SDK build uses Rust 1.98.1, gpui-pre 0.3.14 and GPUI Kit 0.11.0.
+The host workspace uses Rust 1.100.0, gpui-pre 0.3.15 and GPUI Kit 0.12.0.
+The [workspace staging helper](native/workspace.py) applies the SDK's pins
+and [lockfile](native/Cargo.lock) using symlinks to the checkout's source.
+It needs Python 3.11 or later. CI builds the host workspace and the strict
+Flatpak bundle, and `./scripts/check-rust-deps.sh` audits both lockfiles.
+
+When a dependency shared by the two workspaces changes, update both locks:
+
+```sh
+sdk_workspace=$(mktemp -d)
+python3 packaging/flatpak/native/workspace.py "$sdk_workspace"
+cargo update --manifest-path "$sdk_workspace/src/crosshook-native/Cargo.toml" -p "$crate" --precise "$version"
+cp "$sdk_workspace/src/crosshook-native/Cargo.lock" packaging/flatpak/native/Cargo.lock
+rm -rf -- "$sdk_workspace"
+./scripts/check-rust-deps.sh
+```
+
+`scripts/prepare-release.sh` updates both locks when it changes the CrossHook
+version. When Flathub ships Rust 1.100 or later for the supported SDK, build and
+verify the bundle with the host manifest and lockfile, then remove the staging
+helper, SDK lockfile and temporary `crosshook_gpui_legacy` branches. Remove the
+second lockfile from dependency checks and release prep. Keep the GNOME SDK
+build, glibc verification and strict CI packaging check.
+
 ### Controller access
 
 Flatpak 1.15.6 and later expose `/dev/input` through `--device=input`, subject

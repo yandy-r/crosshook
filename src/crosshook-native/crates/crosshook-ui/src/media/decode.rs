@@ -109,7 +109,7 @@ pub fn decode_cover(
     let mut texture = fill(&source, size).into_rgba8();
     drop(source);
     // gpui textures are BGRA.
-    for pixel in texture.chunks_exact_mut(4) {
+    for pixel in texture.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let bytes = texture.as_raw().len();

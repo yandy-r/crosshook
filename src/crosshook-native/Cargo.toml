@@ -13,23 +13,22 @@ resolver = "2"
 [workspace.package]
 version = "0.6.1"
 # MSRV; bumped together with rust-toolchain.toml (docs/internal-docs/dependency-policy.md).
-rust-version = "1.95"
+rust-version = "1.100"
 
-# Native UI toolkit: the ADR-0006 adoption pins (gpui-pre 0.3.14 = zed@f126950,
-# GPUI Kit 0.11.0). Every family member is pinned exactly because GPUI Kit only
-# asks for `^0.11` of its own sub-crates. Move them only with
-# `cargo update -p <crate> --precise <version>` in a dedicated bump PR
-# (docs/architecture/adr-0006-native-ui-framework.md § Upgrade policy).
+# Host UI toolkit pins (ADR-0006, YAN-906). The GNOME SDK build overrides
+# only the MSRV and toolkit pins in packaging/flatpak/native.
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["wayland", "x11", "font-kit"] }
-gpui_util = { package = "gpui-pre-util", version = "=0.3.14" }
-gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.14" }
-gpui-kit = "=0.11.0"
-gpui-base = "=0.11.0"
-gpui-component = "=0.11.0"
-gpui-component-macros = "=0.11.0"
-gpui-kit-assets = "=0.11.0"
+# Accessibility tree tests must use the same AccessKit types as GPUI.
+accesskit_consumer = "=0.39.2"
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["wayland", "x11", "font-kit"] }
+gpui_util = { package = "gpui-pre-util", version = "=0.3.15" }
+gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.15" }
+gpui-kit = "=0.12.0"
+gpui-base = "=0.12.0"
+gpui-component = "=0.12.0"
+gpui-component-macros = "=0.12.0"
+gpui-kit-assets = "=0.12.0"
 
 [workspace.lints.clippy]
 # Correctness (deny — these are bugs)

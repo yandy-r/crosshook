@@ -15,6 +15,7 @@ use gpui::{accesskit, App, Element, Global, InteractiveElement as _};
 use super::announcer::RegionNodes;
 use super::log::LogA11y;
 use super::state::NodeFlags;
+use super::TreeInfo;
 use crate::focus::FocusId;
 
 /// One recorded node and its synthetic children.
@@ -244,7 +245,7 @@ pub fn tree(cx: &App) -> (accesskit::TreeUpdate, Vec<(String, accesskit::NodeId)
     nodes.push((root_id, root));
     let update = accesskit::TreeUpdate {
         nodes,
-        tree: Some(accesskit::Tree::new(root_id)),
+        tree: Some(TreeInfo::new(root_id)),
         tree_id: accesskit::TreeId::ROOT,
         focus,
     };

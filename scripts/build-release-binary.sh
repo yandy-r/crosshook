@@ -172,7 +172,7 @@ if (( BUILD_NATIVE_UI )); then
   cd "$NATIVE_DIR"
   command -v cargo >/dev/null 2>&1 || die "cargo is required (https://rustup.rs)"
 
-  cargo build --release -p crosshook-ui --target "$TARGET_TRIPLE"
+  cargo build --release -p crosshook-ui --target "$TARGET_TRIPLE" --locked
   stage_binary "$CARGO_TARGET_DIR/$TARGET_TRIPLE/release/crosshook-ui" crosshook-ui
 fi
 

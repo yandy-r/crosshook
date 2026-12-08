@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::future::ready;
 
 use crosshook_view_model::hero::{InjectionLevel, InjectionRow, InjectionSource};
-use gpui::{AppContext as _, TestAppContext};
+use gpui::TestAppContext;
 
 use super::*;
 use crate::bridge::{trainer_test_load, InjectionSeverity, LocalFuture, TrainerSaveOutcome};

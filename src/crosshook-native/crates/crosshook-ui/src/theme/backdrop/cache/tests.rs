@@ -128,11 +128,11 @@ fn render_frames_become_rgba_on_the_worker() {
         ])
     });
     let mut rgba = bgra.clone();
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let mut expected = imageops::blur(&rgba, PREBLUR_SIGMA);
-    for pixel in expected.chunks_exact_mut(4) {
+    for pixel in expected.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let image = Arc::new(RenderImage::new([Frame::new(bgra)]));

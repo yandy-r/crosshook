@@ -67,7 +67,7 @@ gpui.workspace = true
 gpui_platform.workspace = true
 gpui_util.workspace = true # the vendored gpui_tokio uses `defer`
 gpui-kit.workspace = true
-# Listed only to hold the exact ADR-0006 pin: GPUI Kit asks for `^0.11` of these.
+# Listed only to hold the exact ADR-0006 pin: GPUI Kit allows compatible releases of these.
 gpui-base.workspace = true
 gpui-component.workspace = true
 gpui-component-macros.workspace = true
@@ -76,7 +76,7 @@ gpui-kit-assets.workspace = true
 [dev-dependencies]
 crosshook-view-model = { path = "../crosshook-view-model", features = ["testing"] }
 crosshook-widgets = { path = "../crosshook-widgets", features = ["test-support"] }
-accesskit_consumer = "=0.38.0"
+accesskit_consumer.workspace = true
 crosshook-app = { path = "../crosshook-app", features = ["test-seams"] }
 gpui = { workspace = true, features = ["test-support"] }
 # The `focus_kit` tests drive GPUI Kit widgets headless.

@@ -47,7 +47,7 @@ impl BackdropTexture {
         let bytes = image.as_raw().len();
         let (darkest, brightest) = contrast_extremes(&image);
         // gpui textures are BGRA; the cache's image operations use RGBA.
-        for pixel in image.chunks_exact_mut(4) {
+        for pixel in image.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
         Arc::new(Self {
@@ -304,7 +304,7 @@ impl BackdropCache {
     /// Takes worker-side LRU evictions for the view to `drop_image` on gpui's
     /// thread. No worker talks to the atlas directly.
     pub fn drain_retired(&self) -> Vec<Arc<BackdropTexture>> {
-        CacheInner::lock(&self.inner).retired.drain(..).collect()
+        std::mem::take(&mut CacheInner::lock(&self.inner).retired)
     }
 
     #[cfg(test)]
@@ -357,7 +357,7 @@ fn rgba_from_render(image: Arc<RenderImage>) -> Result<Arc<RgbaImage>, BackdropE
     if bytes.len() != width as usize * height as usize * 4 {
         return Err(BackdropError);
     }
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     RgbaImage::from_raw(width, height, bytes)

@@ -180,7 +180,7 @@ fn a_profile_switch_writes_pending_edits_to_the_outgoing_profile_only(cx: &mut T
     settle(cx);
     // Release every held write, including any queued behind the first.
     for _ in 0..4 {
-        let held: Vec<_> = fake.0.borrow_mut().held.drain(..).collect();
+        let held = std::mem::take(&mut fake.0.borrow_mut().held);
         for release in held {
             let _ = release.send(());
         }
