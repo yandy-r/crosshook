@@ -55,7 +55,9 @@ def stage(destination):
         inline = isinstance(workspace["dependencies"][key], dict)
         manifest = replace_version(manifest, key, version, inline=inline)
     (destination / NATIVE / "Cargo.toml").write_text(manifest)
-    shutil.copyfile(HERE / "Cargo.lock", destination / NATIVE / "Cargo.lock")
+    # Preserve the lockfile timestamp so recreating the workspace alone does
+    # not invalidate the build scripts that read it.
+    shutil.copy2(HERE / "Cargo.lock", destination / NATIVE / "Cargo.lock")
     for name in ("deny.toml", "gpui-compat.rs", "gpui-test-node.rs"):
         (destination / NATIVE / name).symlink_to(ROOT / NATIVE / name)
 

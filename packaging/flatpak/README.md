@@ -109,7 +109,7 @@ every tracked desktop entry, including the launcher export fixtures.
 
 ## Build and run Native Preview
 
-Install the Platform and SDK for the manifest's GNOME branch and the Rust extension for its Freedesktop base. GNOME 50 uses the `25.08` extension. The build also requires host `objdump` (binutils).
+Install the Platform and SDK for the manifest's GNOME branch and the Rust extension for its Freedesktop base. GNOME 50 uses the `25.08` extension. Use Flatpak 1.16 or later for the manifest's input-device permission and flatpak-builder 1.4.8 or later for the bundled CLI check. The build also requires host `objdump` (binutils).
 
 ```sh
 flatpak install --user flathub org.gnome.Platform//50 org.gnome.Sdk//50 \

@@ -9,7 +9,8 @@ permissions:
 jobs:
   bundle:
     name: Build and validate bundle
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 ships Flatpak 1.14, which rejects the manifest's --device=input.
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
