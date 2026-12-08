@@ -16,7 +16,7 @@ mod header;
 pub mod proton;
 mod trainer;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests;
 
 use std::rc::Rc;

@@ -12,7 +12,7 @@ mod available;
 mod installed;
 mod view;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests;
 
 use std::rc::Rc;
