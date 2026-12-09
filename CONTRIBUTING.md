@@ -119,6 +119,24 @@ The script installs [Lefthook](https://lefthook.dev/install/) if missing (e.g. v
 Verify hooks are installed: `./scripts/setup-dev-hooks.sh --check` (exits non-zero with install
 instructions if missing).
 
+### opencode MCP servers (optional)
+
+[`opencode.json`](opencode.json) configures two MCP servers for [opencode](https://opencode.ai):
+GitHub's official [`github-mcp-server`](https://github.com/github/github-mcp-server) (run with
+Docker) and [`@playwright/mcp`](https://www.npmjs.com/package/@playwright/mcp) (run with `npx`).
+Both are pinned; bump the pins by hand.
+
+The GitHub server reads a token from the `GITHUB_PERSONAL_ACCESS_TOKEN` environment variable,
+which nothing in the repository sets. Provide it in the shell that starts opencode, for example
+from the GitHub CLI:
+
+```bash
+GITHUB_PERSONAL_ACCESS_TOKEN="$(gh auth token)" opencode
+```
+
+Never write a token into `opencode.json` or any committed file. opencode keeps its local state in
+`.opencode/`, which is git-ignored.
+
 ### Running Tests
 
 ```bash

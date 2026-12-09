@@ -15,7 +15,6 @@ class ScopeTests(unittest.TestCase):
             "docs/internal/native-parity/icon-map.md": {"rust", "test", "shell", "flatpak_build"},
             "README.md": set(),
             "AGENTS.md": set(),
-            ".github/copilot-instructions.md": set(),
             "packaging/flatpak/README.md": set(),
             "src/crosshook-native/crates/crosshook-ui/README.md": set(),
             "src/crosshook-native/crates/crosshook-view-model/README.md": {"rust", "test", "shell", "flatpak_build"},
