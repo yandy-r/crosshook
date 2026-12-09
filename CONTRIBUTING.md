@@ -134,8 +134,8 @@ from the GitHub CLI:
 GITHUB_PERSONAL_ACCESS_TOKEN="$(gh auth token)" opencode
 ```
 
-Never write a token into `opencode.json` or any committed file. opencode keeps its local state in
-`.opencode/`, which is git-ignored.
+Never write a token into `opencode.json` or any committed file. A local `.opencode/` directory
+(per-project opencode agents, commands and plugins) is git-ignored.
 
 ### Running Tests
 
