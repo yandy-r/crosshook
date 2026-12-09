@@ -63,7 +63,7 @@ features enabled (YAN-2475, ADR-0002 § Negative). zbus 6 replaced `zvariant`
 `rust-version` in the host's `[workspace.package]` is the host MSRV and matches the toolchain
 pinned in [`rust-toolchain.toml`](../../rust-toolchain.toml). Bump them in one PR,
 together with every pinned `toolchain:` in `.github/workflows/` (`lint.yml`,
-`deps.yml`, `copilot-setup-steps.yml`). Workflows that ask for `stable` pick up
+`deps.yml`). Workflows that ask for `stable` pick up
 `rust-toolchain.toml` instead. The MSRV must
 stay at or above the MSRV of the pinned UI toolkit revision. The temporary
 [GNOME SDK workspace](../../packaging/flatpak/README.md#rust-workspace) has its own

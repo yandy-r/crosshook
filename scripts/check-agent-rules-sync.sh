@@ -6,8 +6,8 @@
 #   1. The block between `<!-- agent-rules:sync:begin` and
 #      `<!-- agent-rules:sync:end -->` appears exactly once in CLAUDE.md and in
 #      AGENTS.md, and both copies are identical.
-#   2. The pointer files (.cursorrules, .github/copilot-instructions.md,
-#      .ai/rules/project.md) exist and link to CLAUDE.md.
+#   2. The pointer files (.cursorrules, .ai/rules/project.md) exist and link to
+#      CLAUDE.md.
 #   3. The "Crate map and layering" table in CLAUDE.md lists exactly the
 #      workspace members of src/crosshook-native/Cargo.toml, each as
 #      `<package name>` (`<member path>`) in the first column.
@@ -20,7 +20,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BEGIN_MARK='<!-- agent-rules:sync:begin'
 END_MARK='<!-- agent-rules:sync:end -->'
-POINTER_FILES=(.cursorrules .github/copilot-instructions.md .ai/rules/project.md)
+POINTER_FILES=(.cursorrules .ai/rules/project.md)
 
 usage() {
   cat <<'EOF'
@@ -29,8 +29,8 @@ Usage: ./scripts/check-agent-rules-sync.sh [OPTIONS]
 Fails when:
   - the agent-rules:sync block in CLAUDE.md and AGENTS.md is missing,
     duplicated or not identical;
-  - .cursorrules, .github/copilot-instructions.md or .ai/rules/project.md is
-    missing or does not link to CLAUDE.md;
+  - .cursorrules or .ai/rules/project.md is missing or does not link to
+    CLAUDE.md;
   - the CLAUDE.md "Crate map and layering" table does not list exactly the
     workspace members of src/crosshook-native/Cargo.toml, as
     `<package name>` (`<member path>`) in its first column.
@@ -162,7 +162,7 @@ check_root() {
 # make_fixture <dir>: writes a minimal in-sync repo tree.
 make_fixture() {
   local d="$1"
-  mkdir -p "$d/.github" "$d/.ai/rules" "$d/src/crosshook-native/crates/core" "$d/src/crosshook-native/shell"
+  mkdir -p "$d/.ai/rules" "$d/src/crosshook-native/crates/core" "$d/src/crosshook-native/shell"
   cat >"$d/src/crosshook-native/Cargo.toml" <<'EOF'
 [workspace]
 members = [
@@ -192,7 +192,6 @@ Planned: `demo-ui`.
 EOF
   { echo "# Agents"; echo; awk '/agent-rules:sync:begin/,/agent-rules:sync:end/' "$d/CLAUDE.md"; } >"$d/AGENTS.md"
   echo 'See [`CLAUDE.md`](CLAUDE.md).' >"$d/.cursorrules"
-  echo 'See [`CLAUDE.md`](../CLAUDE.md).' >"$d/.github/copilot-instructions.md"
   echo 'See [`CLAUDE.md`](../../CLAUDE.md).' >"$d/.ai/rules/project.md"
 }
 

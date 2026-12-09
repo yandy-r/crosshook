@@ -55,7 +55,6 @@ older pending run even with in-progress cancellation disabled.
 | [PR title](../../.github/workflows/pr-title.yml)                       | Runs independently on PR events, including title edits. Normalization runs for trusted same-repo PRs and validation runs for every PR.                            |
 | [Release](../../.github/workflows/release.yml)                         | Builds binaries and Flatpak bundles and publishes release assets on version tags.                                                                                 |
 | [Flatpak repo](../../.github/workflows/flatpak-repo.yml)               | Builds, signs, deploys, and verifies the Flatpak repository after a release or on manual dispatch.                                                                |
-| [Copilot setup](../../.github/workflows/copilot-setup-steps.yml)       | Prepares the Copilot environment on manual dispatch.                                                                                                              |
 
 ## Required check
 
