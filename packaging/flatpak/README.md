@@ -406,7 +406,8 @@ from `main` with a tag). It is skipped unless the repository variable
    branch choice must agree), and checks that the tag's commit is on `main` and that the Release
    run built it.
 2. **build** (no secrets) runs `flatpak-builder` on the release's staged Flatpak inputs and uploads
-   the finished build directory.
+   the finished build directory. The inputs are the Release run's `flatpak-staging-assets`
+   artifact, kept for 7 days, so a manual publish must run within 7 days of its Release run.
 3. **sign** (protected `release` environment, the only job that sees the key) runs
    `scripts/flatpak-repo.sh publish`: it mirrors the live repository and verifies every commit and
    the summary against the committed public key, adds the new key's signature to every kept commit

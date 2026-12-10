@@ -49,3 +49,4 @@ jobs:
           name: native-headless-ubuntu-26.04-x64
           path: results/native-headless/
           if-no-files-found: warn
+          retention-days: 3
