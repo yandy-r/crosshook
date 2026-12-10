@@ -24,6 +24,8 @@ Both Classic launch attempts use the same argument forwarding function. The X11 
 - Native Preview had the ZhiXu evdev node open. A launch with `--nodevice=input` had no `/dev/input`. Synthetic Tab input still moved focus to Install & Run in that launch.
 - With Native Preview focused and no input sent, `perf stat -e context-switches,cpu-clock -p <pid> -- sleep 60` recorded 288 context switches and 10.81 ms of CPU time over 60.007 s.
 
+The 2026-12-10 hardware run covered the physical-pad rows, the numeric `perf stat` sample, gamescope, Steam's picker and the mismatched NVIDIA extension: see [yan-2697-hardware.md](yan-2697-hardware.md).
+
 ## Overlay Menu key ([YAN-2663](https://linear.app/itcn/issue/YAN-2663))
 
 The Wayland overlay gallery logged focus on `card.top-left`. A synthetic Menu keysym opened its context menu and focused `overlay.1.open`, the first enabled item. Escape closed the menu and returned focus to the card.
@@ -114,10 +116,10 @@ Both are tracked in [YAN-2793](https://linear.app/itcn/issue/YAN-2793) ([#861](h
 
 ## Outstanding checks
 
-| Issue                                              | Remaining                                                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [YAN-2697](https://linear.app/itcn/issue/YAN-2697) | Steam's non-Steam game picker, physical ZhiXu navigation in the sandbox, and the Steam Input layout with input access denied. Reverse activation is recorded under Single-instance activation; physical-input checks remain. Xbox, DualSense, gamescope, and the mismatched NVIDIA GL extension scenarios still need their respective setups. |
-| [YAN-2711](https://linear.app/itcn/issue/YAN-2711) | Verify the controller focus ring on Steam Deck.                                                                                                                                                                                                                                                                                               |
-| [YAN-2682](https://linear.app/itcn/issue/YAN-2682) | Verify document-portal host-path resolution for a file, a directory and a save target in full GNOME 50/51 and Plasma 6 logins with the standard runtime directory, with focus and parent-handle reuse. Steam Deck Game Mode is tracked in [YAN-2493](https://linear.app/itcn/issue/YAN-2493).                                                 |
+| Issue                                              | Remaining                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [YAN-2697](https://linear.app/itcn/issue/YAN-2697) | A DualSense pad, which was not available. The Steam Input keyboard layout with input access denied, moved to [YAN-2493](https://linear.app/itcn/issue/YAN-2493). Everything else ran on 2026-12-10 ([yan-2697-hardware.md](yan-2697-hardware.md)).                                            |
+| [YAN-2711](https://linear.app/itcn/issue/YAN-2711) | Verify the controller focus ring on Steam Deck.                                                                                                                                                                                                                                               |
+| [YAN-2682](https://linear.app/itcn/issue/YAN-2682) | Verify document-portal host-path resolution for a file, a directory and a save target in full GNOME 50/51 and Plasma 6 logins with the standard runtime directory, with focus and parent-handle reuse. Steam Deck Game Mode is tracked in [YAN-2493](https://linear.app/itcn/issue/YAN-2493). |
 
 The Arch repository packages installed for this run were `perf` 7.2.11, `ydotool` 1.0.4, and `xdg-desktop-portal-kde` 6.8.1 with their dependencies.
