@@ -28,6 +28,11 @@ Both Classic launch attempts use the same argument forwarding function. The X11 
 
 The Wayland overlay gallery logged focus on `card.top-left`. A synthetic Menu keysym opened its context menu and focused `overlay.1.open`, the first enabled item. Escape closed the menu and returned focus to the card.
 
+On 2026-12-10 the hardware checks ran on E1 (Hyprland, kernel `7.3.6-17-omarchy`) from a debug build:
+
+- **Physical Menu key.** A Dell KB216 keyboard (`413c`) was used. With `card.top-left` focused in the overlay gallery, the Menu key logged `open menu card.top-left` and `focus overlay.1.open`, the first enabled item. Escape logged `close menu 1 Escape` and returned focus to the card. `card.top-right` gave the same result with `overlay.2.open`.
+- **Xbox pad B.** An Xbox 360-compatible pad (`045e:028e`) drove `crosshook-ui`. The run used a disposable XDG home with copies of nine profiles. In the Library, Y opened a card's context menu and B closed only that menu; focus stayed on the card and the route stayed on Library. In Hero, B closed only the open overlay and the game page stayed open. A second B returned to the Library grid. Two stacked overlays were not opened on hardware. Unit tests cover that case.
+
 ## Crash notice ([YAN-2669](https://linear.app/itcn/issue/YAN-2669))
 
 - The host debug `--crash-test` exited 101. The log and `unacknowledged` marker were mode `0600`. The report recorded `flatpak: no` and `adapter: not selected yet`. The flag panics before the window opens.
@@ -112,7 +117,6 @@ Both are tracked in [YAN-2793](https://linear.app/itcn/issue/YAN-2793) ([#861](h
 | Issue                                              | Remaining                                                                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [YAN-2697](https://linear.app/itcn/issue/YAN-2697) | Steam's non-Steam game picker, physical ZhiXu navigation in the sandbox, and the Steam Input layout with input access denied. Reverse activation is recorded under Single-instance activation; physical-input checks remain. Xbox, DualSense, gamescope, and the mismatched NVIDIA GL extension scenarios still need their respective setups. |
-| [YAN-2663](https://linear.app/itcn/issue/YAN-2663) | Press a physical Menu key on a context-menu target and check first-item focus. Verify top-overlay dismissal with B on an Xbox pad or Steam Deck.                                                                                                                                                                                              |
 | [YAN-2711](https://linear.app/itcn/issue/YAN-2711) | Verify the controller focus ring on Steam Deck.                                                                                                                                                                                                                                                                                               |
 | [YAN-2682](https://linear.app/itcn/issue/YAN-2682) | Verify document-portal host-path resolution for a file, a directory and a save target in full GNOME 50/51 and Plasma 6 logins with the standard runtime directory, with focus and parent-handle reuse. Steam Deck Game Mode is tracked in [YAN-2493](https://linear.app/itcn/issue/YAN-2493).                                                 |
 
