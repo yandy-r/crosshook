@@ -116,3 +116,4 @@ jobs:
           name: native-ui-snapshots-${{ matrix.run }}
           path: ${{ runner.temp }}/ui-snapshots
           if-no-files-found: ignore
+          retention-days: 3

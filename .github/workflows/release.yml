@@ -135,6 +135,7 @@ jobs:
           name: flatpak-classic-staging-assets
           path: dist/flatpak-staging
           if-no-files-found: error
+          retention-days: 7
 
       - name: Summarize release binary build duration
         run: |
@@ -194,6 +195,7 @@ jobs:
           name: flatpak-staging-assets
           path: flatpak-staging
           if-no-files-found: error
+          retention-days: 7
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
@@ -224,6 +226,7 @@ jobs:
           name: flatpak-release-asset
           path: ${{ env.FLATPAK_BUNDLE_NAME }}
           if-no-files-found: error
+          retention-days: 7
 
       - name: Summarize flatpak build duration
         run: |
