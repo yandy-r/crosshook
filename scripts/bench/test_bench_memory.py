@@ -35,9 +35,10 @@ class FakeClock:
 
 def sampler(pids=(1,), mem=None, gpu=None, **kwargs):
     clock = kwargs.pop("clock", FakeClock())
+    sleep = kwargs.pop("sleep", clock.sleep)
     mem = mem if mem is not None else {1: ProcMemory(10, UID, 2048, 1024)}
     gpu = gpu or (lambda pids: Gpu(None, "unavailable"))
-    return MemorySampler(lambda: set(pids), gpu, clock, clock.sleep, read_fn=lambda pid: _read(mem, pid),
+    return MemorySampler(lambda: set(pids), gpu, clock, sleep, read_fn=lambda pid: _read(mem, pid),
                          uid=UID, **kwargs), clock, mem
 
 
@@ -268,13 +269,17 @@ class CapAndCadenceTests(unittest.TestCase):
         self.assertFalse(any(t.is_alive() for t in s._threads))
 
     def test_double_start_is_rejected(self):
-        s, _, _ = sampler()
+        # The fake clock's sleep returns at once, so real threads would spin until the sample cap; waiting on
+        # the sampler's own stop event lets each thread tick at most once and then park until stop().
+        s, _, _ = sampler(sleep=lambda seconds: s._stop.wait())
         s.start()
         try:
             with self.assertRaises(MemoryBenchError):
                 s.start()
         finally:
-            s.stop()
+            rows = s.stop()
+        self.assertLessEqual(len(rows), 1)
+        self.assertFalse(any(t.is_alive() for t in s._threads))
 
 
 class GrowthTests(unittest.TestCase):
