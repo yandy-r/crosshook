@@ -106,29 +106,25 @@ pub fn resolve_protontricks_path() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
-    use std::fs;
+    use crate::platform::command_exists_on_search_path;
+    use crate::test_support::make_fake_binary;
+    use std::ffi::OsStr;
     use tempfile::tempdir;
 
-    /// Create a fake executable in a temp dir.
-    fn make_fake_executable(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
-        let path = dir.join(name);
-        fs::write(&path, b"#!/bin/sh\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&path, perms).unwrap();
-        }
-        path
+    /// Native detection over `search_path` instead of the process `PATH`,
+    /// so these tests never mutate the process environment (YAN-3283).
+    fn detect_on(settings_path: &str, search_path: &OsStr) -> BinaryDetectionResult {
+        detect_binary_with(
+            settings_path,
+            false,
+            normalized_path_is_executable_file_on_host,
+            |name| command_exists_on_search_path(name, search_path),
+        )
     }
 
     #[test]
     fn detect_binary_returns_not_found_when_no_tool_on_path() {
-        // Use empty PATH
-        let _guard = ScopedPath::new("");
-        let result = detect_binary("");
+        let result = detect_on("", OsStr::new(""));
         assert!(!result.found);
         assert!(result.binary_path.is_none());
         assert_eq!(result.source, "not_found");
@@ -137,9 +133,8 @@ mod tests {
     #[test]
     fn detect_binary_prefers_settings_override() {
         let tmp = tempdir().unwrap();
-        let exe = make_fake_executable(tmp.path(), "my-winetricks");
-        let _guard = ScopedPath::new(tmp.path().to_str().unwrap());
-        let result = detect_binary(exe.to_str().unwrap());
+        let exe = make_fake_binary(tmp.path(), "my-winetricks", "#!/bin/sh\n");
+        let result = detect_on(&exe, tmp.path().as_os_str());
         assert!(result.found);
         assert_eq!(result.source, "settings");
         assert_eq!(result.binary_name, "my-winetricks");
@@ -148,9 +143,8 @@ mod tests {
     #[test]
     fn detect_binary_finds_winetricks_on_path() {
         let tmp = tempdir().unwrap();
-        make_fake_executable(tmp.path(), "winetricks");
-        let _guard = ScopedPath::new(tmp.path().to_str().unwrap());
-        let result = detect_binary("");
+        make_fake_binary(tmp.path(), "winetricks", "#!/bin/sh\n");
+        let result = detect_on("", tmp.path().as_os_str());
         assert!(result.found);
         assert_eq!(result.binary_name, "winetricks");
         assert_eq!(result.source, "path");
@@ -159,9 +153,8 @@ mod tests {
     #[test]
     fn detect_binary_falls_back_to_protontricks() {
         let tmp = tempdir().unwrap();
-        make_fake_executable(tmp.path(), "protontricks");
-        let _guard = ScopedPath::new(tmp.path().to_str().unwrap());
-        let result = detect_binary("");
+        make_fake_binary(tmp.path(), "protontricks", "#!/bin/sh\n");
+        let result = detect_on("", tmp.path().as_os_str());
         assert!(result.found);
         assert_eq!(result.binary_name, "protontricks");
         assert_eq!(result.source, "path");
@@ -175,43 +168,5 @@ mod tests {
         assert_eq!(result.binary_path.as_deref(), Some("winetricks"));
         assert_eq!(result.tool_type, Some(PrefixDepsTool::Winetricks));
         assert_eq!(result.source, "host_path");
-    }
-
-    /// Mutex that serialises tests that mutate `PATH`.
-    static PATH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    /// Scoped PATH override for testing.
-    ///
-    /// Acquires `PATH_LOCK` for its lifetime so that concurrent tests do not
-    /// clobber each other's environment.  Drop order in Rust is deterministic
-    /// (LIFO), so the lock is released only after `PATH` has been restored.
-    struct ScopedPath {
-        original: Option<std::ffi::OsString>,
-        _guard: std::sync::MutexGuard<'static, ()>,
-    }
-
-    impl ScopedPath {
-        fn new(path: &str) -> Self {
-            let guard = PATH_LOCK
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let original = env::var_os("PATH");
-            // SAFETY: single-threaded access is guaranteed by the mutex.
-            unsafe { env::set_var("PATH", path) };
-            Self {
-                original,
-                _guard: guard,
-            }
-        }
-    }
-
-    impl Drop for ScopedPath {
-        fn drop(&mut self) {
-            match &self.original {
-                // SAFETY: mutex is still held; no other thread touches PATH.
-                Some(val) => unsafe { env::set_var("PATH", val) },
-                None => unsafe { env::remove_var("PATH") },
-            }
-        }
     }
 }

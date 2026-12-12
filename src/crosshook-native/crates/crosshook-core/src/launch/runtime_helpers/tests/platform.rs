@@ -17,9 +17,7 @@ fn resolve_umu_run_path_returns_none_when_no_umu_run_present() {
 fn resolve_umu_run_path_returns_path_when_executable_present() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
 
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
     let resolved = resolve_umu_run_path();
@@ -68,13 +66,7 @@ fn probe_flatpak_host_umu_candidates_prefers_home_local_bin() {
     let home = tmp.path().join("home");
     std::fs::create_dir_all(home.join(".local/bin")).expect("create .local/bin");
     let umu_stub = home.join(".local/bin/umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").expect("write umu-run stub");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod umu-run stub");
-    }
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
 
     let resolved = probe_flatpak_host_umu_candidates(Some(home.as_path()), Some("tester"));
     assert_eq!(

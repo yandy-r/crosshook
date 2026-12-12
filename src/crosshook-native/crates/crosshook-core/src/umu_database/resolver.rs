@@ -402,11 +402,11 @@ pub async fn resolve_umu_game_id(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use std::sync::OnceLock;
 
     use super::*;
     use crate::launch::request::{RuntimeLaunchConfig, SteamLaunchConfig};
+    use crate::launch::test_support::ScopedCommandSearchPath;
     use crate::profile::TrainerLoadingMode;
     use crate::settings::{UmuDatabaseLookupPreference, UmuPreference};
     use tokio::sync::Mutex;
@@ -471,30 +471,16 @@ mod tests {
         )
     }
 
-    fn install_umu_run(path: &Path) {
-        std::fs::write(path, b"#!/bin/sh\nexit 0\n").expect("umu-run file");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut permissions = std::fs::metadata(path).expect("metadata").permissions();
-            permissions.set_mode(0o755);
-            std::fs::set_permissions(path, permissions).expect("chmod");
-        }
-    }
-
-    fn make_umu_available() -> (tempfile::TempDir, EnvGuard) {
+    /// Puts a stub `umu-run` on the test command search path, so umu
+    /// resolution finds it without touching the process `PATH` (YAN-3283).
+    fn make_umu_available() -> (tempfile::TempDir, ScopedCommandSearchPath) {
         let temp_dir = tempfile::tempdir().expect("umu path temp dir");
-        let umu_run = temp_dir.path().join("umu-run");
-        install_umu_run(&umu_run);
-        let path = match std::env::var_os("PATH") {
-            Some(existing) => {
-                let mut paths = std::env::split_paths(&existing).collect::<Vec<_>>();
-                paths.insert(0, temp_dir.path().to_path_buf());
-                std::env::join_paths(paths).expect("join PATH")
-            }
-            None => temp_dir.path().as_os_str().to_os_string(),
-        };
-        (temp_dir, EnvGuard::set("PATH", path))
+        crate::test_support::write_executable(
+            &temp_dir.path().join("umu-run"),
+            b"#!/bin/sh\nexit 0\n",
+        );
+        let search_path = ScopedCommandSearchPath::new(temp_dir.path());
+        (temp_dir, search_path)
     }
 
     #[tokio::test]

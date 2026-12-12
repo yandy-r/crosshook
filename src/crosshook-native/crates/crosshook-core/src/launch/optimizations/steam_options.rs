@@ -217,22 +217,10 @@ fn is_shell_identifier(key: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
 
     use super::*;
 
-    fn write_executable_file(path: &std::path::Path) {
-        fs::write(path, b"test").expect("write file");
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-
-            let mut permissions = fs::metadata(path).expect("metadata").permissions();
-            permissions.set_mode(0o755);
-            fs::set_permissions(path, permissions).expect("chmod");
-        }
-    }
+    use crate::launch::test_support::write_executable_file;
 
     #[test]
     fn steam_launch_options_empty_is_percent_command_percent() {

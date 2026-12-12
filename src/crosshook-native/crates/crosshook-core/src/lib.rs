@@ -25,6 +25,8 @@ pub mod settings;
 pub mod steam;
 pub mod steam_metadata;
 pub mod storage;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod umu_database;
 pub mod update;
 

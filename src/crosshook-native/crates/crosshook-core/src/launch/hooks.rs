@@ -500,21 +500,13 @@ mod tests {
         marker: &str,
     ) -> std::path::PathBuf {
         let script = dir.join(name);
-        fs::write(
+        crate::test_support::write_executable(
             &script,
             format!(
                 "#!/bin/sh\nprintf '%s\\n' '{marker}' >> '{}'\n",
                 log_path.display()
             ),
-        )
-        .expect("write script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut permissions = fs::metadata(&script).expect("metadata").permissions();
-            permissions.set_mode(0o755);
-            fs::set_permissions(&script, permissions).expect("chmod");
-        }
+        );
         script
     }
 }

@@ -138,9 +138,7 @@ fn preview_reports_csv_coverage_unknown_when_no_csv_source() {
 fn auto_preference_preview_reports_using_umu_when_umu_run_present() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {
@@ -189,9 +187,7 @@ fn auto_preference_preview_explains_fallback_when_umu_missing() {
 fn auto_preference_preview_shows_direct_proton_for_a_steam_compatdata_game() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {

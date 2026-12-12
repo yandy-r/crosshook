@@ -127,9 +127,7 @@ fn preview_proton_verb_for_game_and_trainer() {
 
     let umu_dir = tempfile::tempdir().unwrap();
     let umu_stub = umu_dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = ScopedCommandSearchPath::new(umu_dir.path());
     game.umu_preference = crate::settings::UmuPreference::Umu;
     trainer.umu_preference = crate::settings::UmuPreference::Umu;
@@ -261,9 +259,7 @@ fn preview_runtime_proton_env_pressure_vessel_omits_trainer_under_copy_to_prefix
 fn preview_pushes_protonpath_env_when_use_umu() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {
@@ -288,9 +284,7 @@ fn preview_pushes_protonpath_env_when_use_umu() {
 fn preview_steam_branch_does_not_push_protonpath() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {
@@ -321,9 +315,7 @@ fn preview_steam_branch_does_not_push_protonpath() {
 fn preview_steam_identity_and_umu_prefix_match_the_runtime_command() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
 
     for preference in [
         crate::settings::UmuPreference::Umu,

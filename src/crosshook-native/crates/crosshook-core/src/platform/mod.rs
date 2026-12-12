@@ -65,6 +65,8 @@ pub use xdg::override_xdg_for_flatpak_host_access;
 
 pub(crate) use env::{EnvSink, SystemEnv};
 #[cfg(test)]
+pub(crate) use gateway::command_exists_on_search_path;
+#[cfg(test)]
 pub(crate) use gateway::host_command_with_env_and_directory_lifecycle_inner;
 pub(crate) use gateway::{
     host_command_with_env_and_directory_inner, host_command_with_isolated_env_lifecycle_inner,
