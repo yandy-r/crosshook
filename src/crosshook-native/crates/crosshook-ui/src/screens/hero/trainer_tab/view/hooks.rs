@@ -15,6 +15,14 @@ use super::super::TrainerTab;
 use super::{fid, toggle};
 use crosshook_widgets::theme::styles::ButtonVariant;
 
+/// What the open hook's path field offers besides typing.
+pub(super) struct DllBrowse {
+    /// Whether a chooser is wired (shows Browse).
+    pub available: bool,
+    /// Why the last Browse failed, if it did.
+    pub error: Option<String>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn hooks_section(
     draft: &TrainerDraft,
@@ -25,6 +33,7 @@ pub(super) fn hooks_section(
     open_hook: Option<&str>,
     hook_name_state: &Option<Entity<TextInputState>>,
     hook_path_state: &Option<Entity<TextInputState>>,
+    dll_browse: &DllBrowse,
     weak: &gpui::WeakEntity<TrainerTab>,
     theme: &Theme,
     focus: &mut FocusLayer,
@@ -73,6 +82,7 @@ pub(super) fn hooks_section(
             open_hook == Some(hook.id.as_str()),
             hook_name_state,
             hook_path_state,
+            dll_browse,
             weak,
             theme,
             focus,
@@ -131,6 +141,7 @@ pub(super) fn hook_row(
     open: bool,
     hook_name_state: &Option<Entity<TextInputState>>,
     hook_path_state: &Option<Entity<TextInputState>>,
+    dll_browse: &DllBrowse,
     weak: &gpui::WeakEntity<TrainerTab>,
     theme: &Theme,
     focus: &mut FocusLayer,
@@ -342,6 +353,25 @@ pub(super) fn hook_row(
                 )
             };
             row = row.child(name_field).child(path_field);
+            if editable && dll_browse.available {
+                let weak = weak.clone();
+                let id = hook.id.clone();
+                let browse = button(
+                    theme,
+                    fid(&format!("hook.{index}.browse")),
+                    "Browse",
+                    None,
+                    ButtonVariant::Secondary,
+                    move |_, cx| {
+                        let id = id.clone();
+                        weak.update(cx, |tab, cx| tab.browse_hook_dll(id, cx)).ok();
+                    },
+                );
+                row = row.child(div().flex().child(browse.build(focus, window, cx)));
+            }
+            if let Some(error) = &dll_browse.error {
+                row = row.child(muted(theme, error.clone()));
+            }
             if hook.has_dll_hint() {
                 row = row.child(muted(theme, "DLL hook paths usually end in .dll."));
             }

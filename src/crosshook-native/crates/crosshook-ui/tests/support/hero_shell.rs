@@ -121,6 +121,7 @@ fn host() -> ShellHost {
             mods: None,
             version: None,
             trainer_clipboard: None,
+            dll_chooser: None,
             discover: None,
             launch_options: Some(super::fixed_launch_options::host()),
             history: None,

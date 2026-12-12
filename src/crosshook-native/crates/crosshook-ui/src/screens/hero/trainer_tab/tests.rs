@@ -46,6 +46,13 @@ pub(crate) fn edit_path(tab: &gpui::Entity<TrainerTab>, path: &str, cx: &mut Tes
     });
 }
 
+impl Fake {
+    /// The draft of the last committed write, if any.
+    pub(super) fn last_saved(&self) -> Option<TrainerDraft> {
+        self.0.borrow().saves.last().map(|(_, draft)| draft.clone())
+    }
+}
+
 impl TrainerPort for Fake {
     fn load(&self, _name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>> {
         let draft = self.0.borrow().load_draft.clone();
@@ -101,7 +108,7 @@ fn injection(profile: &str, message: &str) -> SessionUpdate {
     }
 }
 
-fn tab_with(fake: Fake, cx: &mut TestAppContext) -> Entity<TrainerTab> {
+pub(super) fn tab_with(fake: Fake, cx: &mut TestAppContext) -> Entity<TrainerTab> {
     cx.update(|cx| cx.new(|cx| TrainerTab::new(Some(Rc::new(fake)), None, None, None, cx)))
 }
 

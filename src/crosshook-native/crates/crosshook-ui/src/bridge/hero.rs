@@ -186,6 +186,8 @@ pub fn hero_host(session: &Session) -> HeroHost {
         mods: Some(Rc::new(session.clone())),
         version: Some(Rc::new(super::AppVersion::new(session))),
         trainer_clipboard: Some(Rc::new(crate::platform::clipboard::SystemClipboard)),
+        // The portal chooser needs the app: `app.rs` adds it.
+        dll_chooser: None,
         discover: Some(super::discovery_host(session)),
         // The shell adds its overlays, announcer, nag board and history router.
         history: Some(crate::screens::hero::HistoryHost {

@@ -12,8 +12,9 @@
 
 use std::collections::VecDeque;
 
+use crate::file_dialog::RecentList;
 use crate::library::SessionKind;
-use crate::profile::editor::TrainerLoadingMode;
+use crate::profile::editor::{FileFilter, PickerSpec, PickerTarget, TrainerLoadingMode};
 
 /// Most injection rows the tail keeps (Classic cap).
 pub const MAX_TAIL_ROWS: usize = 200;
@@ -146,6 +147,20 @@ impl InjectionFallback {
         Self::ALL.iter().copied().find(|f| f.as_str() == value)
     }
 }
+
+/// The Browse chooser of a DLL hook's path: one `.dll` file, remembered in
+/// the DLL recent-files list.
+pub const DLL_PICKER: PickerSpec = PickerSpec {
+    title: "Select DLL",
+    target: PickerTarget::File {
+        filter: Some(FileFilter {
+            name: "DLL",
+            extensions: &["dll"],
+            mime_types: &[],
+        }),
+    },
+    recent: Some(RecentList::Dll),
+};
 
 /// One declared DLL hook (`injection.loaded_hooks` entry).
 #[derive(Debug, Clone, PartialEq, Eq)]

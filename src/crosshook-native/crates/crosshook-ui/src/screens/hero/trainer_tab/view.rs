@@ -392,6 +392,10 @@ pub(crate) fn build(
     let path_state = snapshot.path_input.clone();
     let hook_name_state = snapshot.hook_name_input.clone();
     let hook_path_state = snapshot.hook_path_input.clone();
+    let dll_browse = hooks::DllBrowse {
+        available: snapshot.can_browse_dll(),
+        error: snapshot.dll_browse_error().map(str::to_owned),
+    };
     let timeout_state = snapshot.timeout_input.clone();
     let has_discover = snapshot.discover.is_some();
     let discovered = snapshot.discovered.clone();
@@ -512,6 +516,7 @@ pub(crate) fn build(
             open_hook.as_deref(),
             &hook_name_state,
             &hook_path_state,
+            &dll_browse,
             &weak,
             theme,
             focus,
