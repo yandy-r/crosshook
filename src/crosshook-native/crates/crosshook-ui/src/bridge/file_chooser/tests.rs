@@ -28,6 +28,7 @@ impl FilePortal for FakePortal {
 struct TestDialogs {
     request: RefCell<Option<FileDialogRequest>>,
     portal: Rc<FakePortal>,
+    remembered: RefCell<Vec<(RecentList, Vec<PathBuf>)>>,
 }
 
 impl FileDialogs for TestDialogs {
@@ -45,19 +46,36 @@ impl FileDialogs for TestDialogs {
         panic!("the editor's path field handles typing")
     }
 
-    fn remember(&self, _: RecentList, _: Vec<PathBuf>) {
-        panic!("a browse pick must not persist anything")
+    fn remember(&self, list: RecentList, paths: Vec<PathBuf>) {
+        self.remembered.borrow_mut().push((list, paths));
     }
 }
+
+type Remembered = Vec<(RecentList, Vec<PathBuf>)>;
 
 fn choose(
     cx: &mut gpui::TestAppContext,
     spec: PickerSpec,
     answer: Result<PortalPick, PortalError>,
 ) -> (FileDialogRequest, Result<Option<String>, ServiceError>) {
+    let (request, result, _) = choose_and_remember(cx, spec, answer);
+    (request, result)
+}
+
+/// Like [`choose`], also returning what the chooser added to recent files.
+fn choose_and_remember(
+    cx: &mut gpui::TestAppContext,
+    spec: PickerSpec,
+    answer: Result<PortalPick, PortalError>,
+) -> (
+    FileDialogRequest,
+    Result<Option<String>, ServiceError>,
+    Remembered,
+) {
     let dialogs = Rc::new(TestDialogs {
         request: RefCell::new(None),
         portal: Rc::new(FakePortal(answer)),
+        remembered: RefCell::new(Vec::new()),
     });
     let chooser = PortalFileChooser {
         dialogs: dialogs.clone(),
@@ -71,7 +89,11 @@ fn choose(
         .build()
         .unwrap()
         .block_on(chosen);
-    (dialogs.request.take().expect("dialog requested"), result)
+    (
+        dialogs.request.take().expect("dialog requested"),
+        result,
+        dialogs.remembered.take(),
+    )
 }
 
 #[gpui::test]
@@ -84,13 +106,14 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
         .with_mime_types(&["image/png", "image/jpeg"])];
     let file = DialogKind::OpenFile { multiple: false };
     let dir = DialogKind::OpenDirectory;
-    for (field, method, title, kind, filters) in [
+    for (field, method, title, kind, filters, recent) in [
         (
             F::ExecutablePath,
             Native,
             "Select Linux Game Executable",
             &file,
             &[][..],
+            Some(RecentList::Game),
         ),
         (
             F::ExecutablePath,
@@ -98,6 +121,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Game Executable",
             &file,
             &exe,
+            Some(RecentList::Game),
         ),
         (
             F::ExecutablePath,
@@ -105,6 +129,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Game Executable",
             &file,
             &exe,
+            Some(RecentList::Game),
         ),
         (
             F::SteamCompatdataPath,
@@ -112,6 +137,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Steam Prefix Directory",
             &dir,
             &[],
+            None,
         ),
         (
             F::RuntimePrefixPath,
@@ -119,6 +145,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Proton Prefix Directory",
             &dir,
             &[],
+            None,
         ),
         (
             F::WorkingDirectory,
@@ -126,6 +153,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Working Directory",
             &dir,
             &[],
+            None,
         ),
         (
             F::WorkingDirectory,
@@ -133,6 +161,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Working Directory",
             &dir,
             &[],
+            None,
         ),
         (
             F::SteamProtonPath,
@@ -140,6 +169,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Proton Executable",
             &file,
             &[],
+            None,
         ),
         (
             F::RuntimeProtonPath,
@@ -147,6 +177,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Proton Executable",
             &file,
             &[],
+            None,
         ),
         (
             F::TrainerPath,
@@ -154,6 +185,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Trainer Executable",
             &file,
             &exe,
+            Some(RecentList::Trainer),
         ),
         (
             F::LauncherIconPath,
@@ -161,6 +193,7 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
             "Select Launcher Icon",
             &file,
             &images,
+            None,
         ),
     ] {
         let spec = field.picker(method).expect("field has a picker");
@@ -168,9 +201,68 @@ fn editor_picker_specs_match_the_classic_requests(cx: &mut gpui::TestAppContext)
         assert_eq!(request.title, title);
         assert_eq!(&request.kind, kind);
         assert_eq!(request.filters.as_slice(), filters);
-        assert_eq!(request.recent, None);
+        assert_eq!(request.recent, recent);
         assert_eq!(result, Ok(None));
     }
+}
+
+#[gpui::test]
+fn a_confirmed_game_executable_pick_reaches_the_game_recent_list(cx: &mut gpui::TestAppContext) {
+    for method in [LaunchMethod::ProtonRun, LaunchMethod::Native] {
+        let spec = ProfileField::ExecutablePath.picker(method).unwrap();
+        let paths = vec![PathBuf::from("/run/host/home/deck/games/game.exe")];
+        let (_, result, remembered) = choose_and_remember(cx, spec, Ok(PortalPick::Paths(paths)));
+        assert_eq!(result, Ok(Some("/home/deck/games/game.exe".to_owned())));
+        assert_eq!(
+            remembered,
+            [(
+                RecentList::Game,
+                vec![PathBuf::from("/home/deck/games/game.exe")]
+            )]
+        );
+    }
+}
+
+#[gpui::test]
+fn a_confirmed_trainer_pick_reaches_the_trainer_recent_list(cx: &mut gpui::TestAppContext) {
+    let spec = ProfileField::TrainerPath
+        .picker(LaunchMethod::ProtonRun)
+        .unwrap();
+    let paths = vec![PathBuf::from("/home/deck/trainers/trainer.exe")];
+    let (_, result, remembered) = choose_and_remember(cx, spec, Ok(PortalPick::Paths(paths)));
+    assert_eq!(
+        result,
+        Ok(Some("/home/deck/trainers/trainer.exe".to_owned()))
+    );
+    assert_eq!(
+        remembered,
+        [(
+            RecentList::Trainer,
+            vec![PathBuf::from("/home/deck/trainers/trainer.exe")]
+        )]
+    );
+}
+
+#[gpui::test]
+fn a_cancelled_failed_or_unlisted_pick_is_not_remembered(cx: &mut gpui::TestAppContext) {
+    let game = ProfileField::ExecutablePath
+        .picker(LaunchMethod::ProtonRun)
+        .unwrap();
+    for answer in [
+        Ok(PortalPick::Cancelled),
+        Err(PortalError::Missing),
+        Err(PortalError::Failed),
+    ] {
+        assert_eq!(choose_and_remember(cx, game, answer).2, []);
+    }
+    let proton = ProfileField::RuntimeProtonPath
+        .picker(LaunchMethod::ProtonRun)
+        .unwrap();
+    let paths = vec![PathBuf::from("/home/deck/proton/proton")];
+    assert_eq!(
+        choose_and_remember(cx, proton, Ok(PortalPick::Paths(paths))).2,
+        []
+    );
 }
 
 #[gpui::test]

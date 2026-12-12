@@ -137,16 +137,7 @@ impl FileFilter {
     }
 }
 
-/// Which recent-files list a successful pick is remembered in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecentList {
-    /// Game executables.
-    Game,
-    /// Trainer executables.
-    Trainer,
-    /// Injected DLLs.
-    Dll,
-}
+pub use crosshook_view_model::file_dialog::RecentList;
 
 /// One file dialog: what to pick, how to filter it, and where to start.
 #[derive(Debug, Clone, PartialEq, Eq)]

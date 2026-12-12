@@ -115,6 +115,7 @@ impl ArtKind {
             target: PickerTarget::File {
                 filter: Some(ART_IMAGES),
             },
+            recent: None,
         }
     }
 }
