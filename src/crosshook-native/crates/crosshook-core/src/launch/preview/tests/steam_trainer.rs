@@ -2,8 +2,6 @@
 //! A Steam trainer runs as its `proton_run` twin ([`steam_trainer_request`])
 //! with umu off, so its preview must show that twin (YAN-2853).
 
-use std::os::unix::fs::PermissionsExt;
-
 use super::super::*;
 use crate::launch::script_runner::steam_trainer_request;
 use crate::launch::test_support::*;
@@ -28,8 +26,7 @@ fn steam_trainer_only_request() -> (tempfile::TempDir, LaunchRequest) {
 fn umu_run_on_search_path() -> (tempfile::TempDir, ScopedCommandSearchPath) {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let guard = ScopedCommandSearchPath::new(dir.path());
     (dir, guard)
 }

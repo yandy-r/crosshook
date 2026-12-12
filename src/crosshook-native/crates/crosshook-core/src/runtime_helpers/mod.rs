@@ -367,8 +367,11 @@ mod tests {
 
     fn place_named(dir: &Path, helper: RuntimeHelper) -> PathBuf {
         let path = dir.join(helper.file_name());
-        fs::write(&path, "#!/bin/sh\n").unwrap();
-        chmod(&path, 0o755);
+        crate::test_support::write_executable(
+            &path,
+            "#!/bin/sh
+",
+        );
         path
     }
 

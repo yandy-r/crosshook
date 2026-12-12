@@ -73,14 +73,7 @@ pub(crate) fn env_binary() -> String {
 /// Writes an executable `sh` script that prints its environment (`env -0`).
 pub(crate) fn write_env_dump_script(path: &Path) -> PathBuf {
     let quoted_env = format!("'{}'", env_binary().replace('\'', "'\\''"));
-    std::fs::write(path, format!("#!/bin/sh\nexec {quoted_env} -0\n"))
-        .expect("write env dump script");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod env dump script");
-    }
+    crate::test_support::write_executable(path, format!("#!/bin/sh\nexec {quoted_env} -0\n"));
     path.to_path_buf()
 }
 

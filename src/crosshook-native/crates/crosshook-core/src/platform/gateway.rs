@@ -483,11 +483,13 @@ pub fn host_command_exists(binary: &str) -> bool {
         return cmd.status().map(|s| s.success()).unwrap_or(false);
     }
     let path_value = std::env::var_os("PATH").unwrap_or_else(|| OsString::from("/usr/bin:/bin"));
-    for directory in std::env::split_paths(&path_value) {
-        let candidate = directory.join(binary);
-        if is_executable_file_sync(&candidate) {
-            return true;
-        }
-    }
-    false
+    command_exists_on_search_path(binary, &path_value)
+}
+
+/// Returns whether `binary` is an executable file in a directory of
+/// `search_path` (a `PATH`-style list), without reading the process `PATH`.
+pub(crate) fn command_exists_on_search_path(binary: &str, search_path: &std::ffi::OsStr) -> bool {
+    is_safe_host_path_lookup_name(binary)
+        && std::env::split_paths(search_path)
+            .any(|directory| is_executable_file_sync(&directory.join(binary)))
 }

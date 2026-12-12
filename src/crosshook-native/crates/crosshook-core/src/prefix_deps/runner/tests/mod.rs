@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 
+use crate::test_support::make_fake_binary;
+
 mod bounded;
 mod check;
 mod env_isolation;
@@ -36,44 +38,12 @@ fn winetricks_check(
     }
 }
 
-/// Create a fake shell script that acts as winetricks/protontricks.
-///
-/// A child `/bin/sh` creates the file, so this test process never holds a
-/// writable descriptor to it. If it did, a sibling test's `fork` could inherit
-/// that descriptor until its `exec`, and running the script in that window
-/// fails with `ETXTBSY` (YAN-2811). The writer gets a fixed `PATH` because
-/// other tests swap the process-wide one.
-fn make_fake_binary(dir: &Path, name: &str, script: &str) -> String {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-
-    let path = dir.join(name);
-    let mut writer = Command::new("/bin/sh")
-        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
-        .arg(&path)
-        .env_clear()
-        .env("PATH", FIXED_PATH)
-        .stdin(Stdio::piped())
-        .spawn()
-        .expect("spawn the fake binary writer");
-    writer
-        .stdin
-        .take()
-        .expect("writer stdin")
-        .write_all(script.as_bytes())
-        .expect("write the fake binary");
-    let status = writer.wait().expect("wait for the fake binary writer");
-    assert!(status.success(), "fake binary writer failed: {status}");
-    path.to_string_lossy().into_owned()
-}
-
-/// `PATH` for fixture processes, independent of the process-wide one that
-/// `prefix_deps::detection` tests swap while they run.
+/// `PATH` pinned in fixture scripts, independent of the one the runner
+/// builds for its child.
 const FIXED_PATH: &str = "/usr/bin:/bin";
 
 /// Shell line that pins `PATH` to [`FIXED_PATH`] in a fixture script, so its
-/// `sleep`/`dirname` calls resolve while a `detection` test swaps the
-/// process-wide `PATH`.
+/// `sleep`/`dirname` calls resolve whatever `PATH` the runner hands it.
 fn pin_path_sh() -> String {
     format!("PATH='{FIXED_PATH}'; export PATH")
 }

@@ -1,5 +1,4 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use tempfile::tempdir;
@@ -67,8 +66,7 @@ async fn only_the_matching_pin_reuses_a_legacy_clone_and_hooks_stay_disabled() {
         .success());
 
     let hook = legacy.join(".git/hooks/post-checkout");
-    fs::write(&hook, "#!/bin/sh\ntouch .git/hook-ran\n").unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    crate::test_support::write_executable(&hook, "#!/bin/sh\ntouch .git/hook-ran\n");
     let store = CommunityTapStore::with_base_path(root);
     let matching_other_spelling = CommunityTapSubscription {
         pinned_commit: Some(first.to_owned()),

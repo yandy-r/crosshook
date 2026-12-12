@@ -10,14 +10,11 @@ use crate::steam::ProtonInstall;
 
 fn make_proton_exe(dir: &Path) {
     let proton = dir.join("proton");
-    fs::write(&proton, b"#!/bin/sh\n").expect("write proton");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&proton).expect("metadata").permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&proton, perms).expect("chmod");
-    }
+    crate::test_support::write_executable(
+        &proton,
+        b"#!/bin/sh
+",
+    );
 }
 
 fn setup_steam_root(base: &Path) -> PathBuf {

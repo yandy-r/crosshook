@@ -9,15 +9,7 @@ use crate::profile::{
 
 /// Create a real executable file at `path`.
 pub(super) fn make_executable(path: &Path) {
-    fs::write(path, b"#!/bin/sh\n").expect("write executable");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut perms = fs::metadata(path).expect("metadata").permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(path, perms).expect("chmod");
-    }
+    crate::test_support::write_executable(path, b"#!/bin/sh\n");
 }
 
 /// Build a `GameProfile` for `steam_applaunch` where all configured paths exist.

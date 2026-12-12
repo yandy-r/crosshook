@@ -5,16 +5,7 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 fn write_executable_script(path: &Path, body: &str) {
-    fs::write(path, body).expect("write executable script");
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut permissions = fs::metadata(path).expect("script metadata").permissions();
-        permissions.set_mode(permissions.mode() | 0o111);
-        fs::set_permissions(path, permissions).expect("set executable permissions");
-    }
+    crate::test_support::write_executable(path, body);
 }
 
 /// Fake `proton`: refuses anything but `run <...>/setup.exe`, then lays down a

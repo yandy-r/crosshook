@@ -368,18 +368,14 @@ mod tests {
     fn probe_tool_version_tries_later_candidates_when_earlier_probe_returns_none() {
         let dir = tempfile::tempdir().expect("tempdir");
         let stub = dir.path().join("fake-gamemode");
-        std::fs::write(
+        crate::test_support::write_executable(
             &stub,
             r#"#!/bin/sh
 if [ "$1" = "--version" ]; then exit 0; fi
 if [ "$1" = "-v" ]; then echo "gamemode 1.2.3"; exit 0; fi
 exit 1
 "#,
-        )
-        .expect("write stub");
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
-            .expect("chmod stub");
+        );
 
         let path = stub.to_string_lossy();
         let out = probe_tool_version("gamemode", &path);

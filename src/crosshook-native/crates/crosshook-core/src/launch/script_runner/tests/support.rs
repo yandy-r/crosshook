@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use tokio::process::Command;
@@ -10,16 +9,7 @@ pub(super) fn write_executable_file(path: &Path) {
 }
 
 pub(super) fn write_executable_file_with_contents(path: &Path, contents: &[u8]) {
-    fs::write(path, contents).expect("write file");
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut permissions = fs::metadata(path).expect("metadata").permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(path, permissions).expect("chmod");
-    }
+    crate::test_support::write_executable(path, contents);
 }
 
 pub(super) fn steam_request() -> LaunchRequest {

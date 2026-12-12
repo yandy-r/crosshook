@@ -249,9 +249,7 @@ fn preview_trainer_only_auto_derives_windowed_gamescope_when_trainer_gamescope_i
 fn preview_command_string_uses_umu_run_when_use_umu() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {
@@ -278,9 +276,7 @@ fn preview_command_string_uses_umu_run_when_use_umu() {
 fn preview_proton_setup_umu_run_path_none_when_preference_is_proton() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {
@@ -328,9 +324,7 @@ fn preview_proton_includes_command_arguments_after_game_executable() {
 fn preview_umu_includes_command_arguments_after_game_executable() {
     let dir = tempfile::tempdir().unwrap();
     let umu_stub = dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _guard = crate::launch::test_support::ScopedCommandSearchPath::new(dir.path());
 
     let mut request = LaunchRequest {

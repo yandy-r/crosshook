@@ -13,10 +13,7 @@ fn derive_capabilities_all_available_fixture() {
     // independent of host state and concurrent tests that swap the scope.
     let umu_dir = tempfile::tempdir().expect("tempdir");
     let umu_stub = umu_dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").expect("write umu stub");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod umu stub");
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _path_guard = crate::launch::test_support::ScopedCommandSearchPath::new(umu_dir.path());
 
     let result = readiness_result(vec![
@@ -82,10 +79,7 @@ fn derive_capabilities_missing_optional_fixture() {
     // on `prefix_tools`, but holding the lock keeps the fixture isolated.
     let umu_dir = tempfile::tempdir().expect("tempdir");
     let umu_stub = umu_dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").expect("write umu stub");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod umu stub");
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _path_guard = crate::launch::test_support::ScopedCommandSearchPath::new(umu_dir.path());
 
     let result = readiness_result(vec![
@@ -131,10 +125,7 @@ fn derive_capabilities_missing_optional_fixture() {
 fn derive_capabilities_multiple_missing_optional_degraded_rationale_uses_plural_tool_word() {
     let umu_dir = tempfile::tempdir().expect("tempdir");
     let umu_stub = umu_dir.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").expect("write umu stub");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod umu stub");
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _path_guard = crate::launch::test_support::ScopedCommandSearchPath::new(umu_dir.path());
 
     let result = readiness_result(vec![
@@ -244,10 +235,7 @@ fn derive_capabilities_empty_tool_checks_fixture() {
 fn derive_capabilities_from_cached_snapshot_detects_umu_via_live_probe() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let umu_stub = tmp.path().join("umu-run");
-    std::fs::write(&umu_stub, "#!/bin/sh\nexit 0\n").expect("write umu stub");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&umu_stub, std::fs::Permissions::from_mode(0o755))
-        .expect("chmod umu stub");
+    crate::test_support::write_executable(&umu_stub, "#!/bin/sh\nexit 0\n");
     let _path_guard = crate::launch::test_support::ScopedCommandSearchPath::new(tmp.path());
 
     // Mirror what `readiness_result_from_snapshot` produces for the
