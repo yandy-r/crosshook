@@ -26,8 +26,8 @@
 use std::rc::Rc;
 
 use crate::bridge::{
-    call, trainer_draft_revision, ProfileBase, SessionUpdate, TrainerLoad, TrainerPort,
-    TrainerSaveJob, TrainerSaveOutcome, VersionPort,
+    call, trainer_draft_revision, FileChooser, ProfileBase, SessionUpdate, TrainerLoad,
+    TrainerPort, TrainerSaveJob, TrainerSaveOutcome, VersionPort,
 };
 use crate::platform::clipboard::Clipboard;
 use crosshook_view_model::hero::{TailScope, TrainerDraft, TrainerTail, MAX_TAIL_ROWS};
@@ -47,6 +47,7 @@ use crate::screens::profiles::section_autosave::{
     SectionAutosave, SectionAutosaveHost, SectionSave,
 };
 
+mod dll_browse;
 mod merge;
 mod version;
 mod view;
@@ -93,6 +94,10 @@ pub struct TrainerTab {
     log: LogViewState,
     hook_counter: u64,
     open_hook: Option<String>,
+    /// Chooser of a DLL hook's path; `None` hides Browse.
+    dll_chooser: Option<Rc<dyn FileChooser>>,
+    /// Why the last DLL Browse failed, shown under the open hook's path.
+    dll_browse_error: Option<String>,
     path_input: Option<Entity<TextInputState>>,
     hook_name_input: Option<Entity<TextInputState>>,
     hook_path_input: Option<Entity<TextInputState>>,
@@ -152,6 +157,8 @@ impl TrainerTab {
             )),
             hook_counter: 1,
             open_hook: None,
+            dll_chooser: None,
+            dll_browse_error: None,
             path_input: None,
             hook_name_input: None,
             hook_path_input: None,

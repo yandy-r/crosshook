@@ -228,6 +228,7 @@ fn shell_host() -> (ShellHost, Harness) {
         mods: None,
         version: None,
         trainer_clipboard: None,
+        dll_chooser: None,
         discover: None,
         launch_options: None,
         history: None,

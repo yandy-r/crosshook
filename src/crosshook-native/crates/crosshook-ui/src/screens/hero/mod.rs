@@ -121,6 +121,9 @@ pub struct HeroHost {
     pub version: Option<Rc<dyn crate::bridge::VersionPort>>,
     /// Where the tail's copied rows go; `None` uses gpui's clipboard.
     pub trainer_clipboard: Option<Rc<dyn crate::platform::clipboard::Clipboard>>,
+    /// The Trainer tab's chooser for a DLL hook's path; `None` hides its
+    /// Browse button (the path is typed).
+    pub dll_chooser: Option<Rc<dyn crate::bridge::FileChooser>>,
     /// Discover's link to the app for the Trainer tab's TrainerDiscovery
     /// modal; `None` hides the Find-a-trainer entry.
     pub discover: Option<crate::screens::discover::DiscoverHost>,
@@ -240,6 +243,7 @@ impl HeroScreen {
         trainer.update(cx, |tab, cx| {
             tab.version()
                 .update(cx, |version, _| version.set_on_written(on_written));
+            tab.set_dll_chooser(host.dll_chooser.clone());
         });
         let mods = host
             .mods

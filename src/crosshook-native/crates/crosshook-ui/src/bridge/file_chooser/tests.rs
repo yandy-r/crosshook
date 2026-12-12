@@ -288,3 +288,20 @@ fn a_missing_or_failed_portal_returns_the_inline_fallback_error(cx: &mut gpui::T
         assert_eq!(error.message, CHOOSER_UNAVAILABLE);
     }
 }
+
+#[gpui::test]
+fn a_confirmed_dll_pick_reaches_the_dll_recent_list(cx: &mut gpui::TestAppContext) {
+    let spec = crosshook_view_model::hero::DLL_PICKER;
+    let paths = vec![PathBuf::from("/home/deck/hooks/d3d9.dll")];
+    let (request, result, remembered) = choose_and_remember(cx, spec, Ok(PortalPick::Paths(paths)));
+    assert_eq!(request.title, "Select DLL");
+    assert_eq!(request.filters, [FileFilter::new("DLL", &["dll"])]);
+    assert_eq!(result, Ok(Some("/home/deck/hooks/d3d9.dll".to_owned())));
+    assert_eq!(
+        remembered,
+        [(
+            RecentList::Dll,
+            vec![PathBuf::from("/home/deck/hooks/d3d9.dll")]
+        )]
+    );
+}

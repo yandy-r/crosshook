@@ -232,3 +232,18 @@ fn timeout_clamp_and_option_values_match_classic() {
         Some(InjectionFallback::AbortLaunch)
     );
 }
+
+#[test]
+fn the_dll_picker_offers_dll_files_and_remembers_them_as_dlls() {
+    use crate::file_dialog::RecentList;
+    use crate::profile::editor::PickerTarget;
+    assert_eq!(DLL_PICKER.title, "Select DLL");
+    let PickerTarget::File {
+        filter: Some(filter),
+    } = DLL_PICKER.target
+    else {
+        panic!("the DLL picker picks one filtered file");
+    };
+    assert_eq!(filter.extensions, ["dll"]);
+    assert_eq!(DLL_PICKER.recent, Some(RecentList::Dll));
+}

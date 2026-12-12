@@ -30,5 +30,5 @@ pub use model::{
 pub use trainer::{
     clamp_timeout, format_time, InjectionConfig, InjectionFallback, InjectionLevel,
     InjectionMethod, InjectionRow, InjectionSource, InjectionStage, LoadedDllHook, TailScope,
-    TrainerDraft, TrainerTail, MAX_TAIL_ROWS,
+    TrainerDraft, TrainerTail, DLL_PICKER, MAX_TAIL_ROWS,
 };
