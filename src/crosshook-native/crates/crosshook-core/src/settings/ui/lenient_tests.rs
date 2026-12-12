@@ -10,6 +10,22 @@ mod pane_entries;
 
 static WARNING_PARSE_LOCK: Mutex<()> = Mutex::new(());
 
+/// Returns a dispatcher for `subscriber` whose callsite interest other test
+/// threads cannot reset.
+///
+/// With only one live dispatcher, tracing rebuilds callsite interest from the
+/// default of whichever thread registers a callsite. A test on another thread
+/// that first reaches the same `warn!` would then cache it as "never", and the
+/// capture misses the event (YAN-3390). A second dispatcher that lives for the
+/// whole test process makes every rebuild consult all live dispatchers.
+fn capture_dispatch(
+    subscriber: impl tracing::Subscriber + Send + Sync + 'static,
+) -> tracing::Dispatch {
+    static KEEPALIVE: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    KEEPALIVE.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+    tracing::Dispatch::new(subscriber)
+}
+
 fn parse_ui(body: &str) -> AppSettingsData {
     let _guard = WARNING_PARSE_LOCK
         .lock()
@@ -347,7 +363,7 @@ fn warnings_name_keys_without_logging_values() {
         .with_ansi(false)
         .with_writer(buffer.clone())
         .finish();
-    let dispatcher = tracing::Dispatch::new(subscriber);
+    let dispatcher = capture_dispatch(subscriber);
     // Dispatch registers this subscriber's callsite interest; with_default
     // scopes its writer to this test thread.
     let settings = tracing::dispatcher::with_default(&dispatcher, || {

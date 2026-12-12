@@ -38,3 +38,11 @@ pub use client::{refresh_umu_database, Error, UmuDatabaseRefreshStatus};
 pub use coverage::{check_coverage, database_snapshot, DatabaseSnapshot};
 pub use paths::resolve_umu_database_path;
 pub use resolver::resolve_umu_game_id;
+
+/// Serializes the `api_client` and `resolver` tests that set
+/// `CROSSHOOK_TEST_UMU_GAMEID_API_URL` and `CROSSHOOK_TEST_ALLOW_REMOTE_HTTP`.
+/// One lock for both modules, so neither changes the variables while the
+/// other reads them. Async tests take it with `lock().await`, sync tests with
+/// `blocking_lock()`.
+#[cfg(test)]
+pub(crate) static API_URL_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

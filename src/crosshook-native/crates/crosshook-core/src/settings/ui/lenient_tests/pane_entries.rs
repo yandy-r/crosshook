@@ -19,7 +19,7 @@ fn with_logs<T>(f: impl FnOnce() -> T) -> (T, String) {
         .with_max_level(tracing::Level::DEBUG)
         .with_writer(buffer.clone())
         .finish();
-    let dispatcher = tracing::Dispatch::new(subscriber);
+    let dispatcher = capture_dispatch(subscriber);
     let value = tracing::dispatcher::with_default(&dispatcher, || {
         tracing::callsite::rebuild_interest_cache();
         f()
