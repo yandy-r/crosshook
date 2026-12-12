@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -195,36 +195,9 @@ impl ProfileStore {
         Ok(())
     }
 
-    /// Converts the legacy `.profile` at `legacy_path` and saves it under its file stem.
-    ///
-    /// # Errors
-    /// - `ProfileStoreError::InvalidName` if the file stem is not a valid profile name.
-    /// - `ProfileStoreError::AlreadyExists` if a profile of that name exists; it is left
-    ///   untouched (import never overwrites).
-    /// - `ProfileStoreError::Io` or `ProfileStoreError::TomlSer` on read/write failure.
-    pub fn import_legacy(&self, legacy_path: &Path) -> Result<GameProfile, ProfileStoreError> {
-        let profile_name = legacy_path
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .ok_or_else(|| ProfileStoreError::InvalidName(legacy_path.display().to_string()))?;
-
-        let profile_name = validate_name(profile_name)?;
-        if self.name_taken(&profile_name) {
-            return Err(ProfileStoreError::AlreadyExists(profile_name));
-        }
-        let legacy_profile = legacy::load(
-            legacy_path.parent().unwrap_or_else(|| Path::new("")),
-            &profile_name,
-        )?;
-        let profile = GameProfile::from(legacy_profile);
-        self.save(&profile_name, &profile)?;
-        Ok(profile)
-    }
-
     /// Converts already-read legacy `.profile` `content` and saves it as
     /// `name`. The caller reads the file (so it can refuse symlinks and
-    /// oversized files on one open handle); the conversion matches
-    /// [`Self::import_legacy`].
+    /// oversized files on one open handle).
     ///
     /// # Errors
     /// - `ProfileStoreError::InvalidName` if `name` is not a valid profile name.
