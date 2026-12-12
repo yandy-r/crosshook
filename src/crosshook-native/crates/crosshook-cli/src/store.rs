@@ -36,9 +36,37 @@ pub(crate) fn profile_store(
         .map_err(|e| CliError::General(format!("failed to initialize profile store: {e}")))
 }
 
+/// Whether writes to `store` may touch the installed metadata database.
+///
+/// Records are keyed by profile name, so a profile from another directory
+/// must not write to the same-named profile's records. With `--config`
+/// (`config_overridden`), the installed settings decide which directory the
+/// database describes; when they cannot be loaded, a warning naming
+/// `feature` is printed and the answer is `false`.
+pub(crate) fn shares_installed_metadata(
+    store: &ProfileStore,
+    active_settings: &AppSettingsData,
+    installed_settings_store: &SettingsStore,
+    config_overridden: bool,
+    feature: &str,
+) -> bool {
+    if !config_overridden {
+        return is_configured_profiles_dir(store, active_settings, installed_settings_store);
+    }
+    match load_settings(installed_settings_store) {
+        Ok(installed) => is_configured_profiles_dir(store, &installed, installed_settings_store),
+        Err(error) => {
+            eprintln!(
+                "warning: {feature} is disabled because the installed settings could not be loaded ({error})"
+            );
+            false
+        }
+    }
+}
+
 /// Whether `store` is the profiles directory the settings name, which is the
 /// one the metadata database describes.
-pub(crate) fn is_configured_profiles_dir(
+fn is_configured_profiles_dir(
     store: &ProfileStore,
     settings: &AppSettingsData,
     settings_store: &SettingsStore,

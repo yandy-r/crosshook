@@ -391,10 +391,12 @@ fn legacy_import_reviews_imports_and_opens_the_profile(cx: &mut TestAppContext) 
         view.editor().read(cx).editor().saved_name() == Some("legacy-game")
     });
 
-    // Same file as the core (CLI) import of the legacy file.
+    // Same file as the core conversion of the legacy file.
     let oracle = tempfile::tempdir().unwrap();
     let store = crosshook_core::profile::ProfileStore::with_base_path(oracle.path().to_owned());
-    store.import_legacy(&legacy).unwrap();
+    store
+        .import_legacy_content("legacy-game", &fs::read_to_string(&legacy).unwrap())
+        .unwrap();
     assert_eq!(
         fs::read(h.dir().join("legacy-game.toml")).unwrap(),
         fs::read(oracle.path().join("legacy-game.toml")).unwrap()

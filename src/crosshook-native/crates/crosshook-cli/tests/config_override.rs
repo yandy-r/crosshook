@@ -168,3 +168,92 @@ fn profile_and_diagnostics_use_the_same_selected_settings() {
     assert!(archive.status.success(), "{archive:?}");
     assert!(String::from_utf8_lossy(&archive.stdout).contains("other-profiles"));
 }
+
+const LEGACY_PROFILE: &str =
+    "GamePath=Z:\\games\\elden-ring\\eldenring.exe\nLaunchMethod=proton_run\n";
+
+fn import_revision_sources(root: &Path, name: &str) -> Vec<String> {
+    let store = MetadataStore::with_path(&root.join("home/.local/share/crosshook/metadata.db"))
+        .expect("open CLI metadata");
+    let Some(profile_id) = store.lookup_profile_id(name).unwrap() else {
+        return Vec::new();
+    };
+    store
+        .list_config_revisions(&profile_id, None)
+        .unwrap()
+        .into_iter()
+        .map(|row| row.source)
+        .collect()
+}
+
+#[test]
+fn profile_import_goes_through_the_writer_and_records_an_import_revision() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fs::write(root.join("elden-ring.profile"), LEGACY_PROFILE).unwrap();
+
+    let args = [
+        "profile",
+        "import",
+        "--legacy-path",
+        "elden-ring.profile",
+        "--json",
+    ];
+    let output = run(root, &args);
+    assert!(output.status.success(), "{output:?}");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["profile_name"], "elden-ring");
+    let saved = root.join("home/.config/crosshook/profiles/elden-ring.toml");
+    let imported = fs::read(&saved).unwrap();
+    assert_eq!(import_revision_sources(root, "elden-ring"), ["import"]);
+
+    // Import never overwrites.
+    let output = run(root, &args);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(fs::read(&saved).unwrap(), imported);
+}
+
+#[test]
+fn profile_import_refuses_symlinks_and_other_extensions_before_any_write() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fs::write(root.join("real.profile"), LEGACY_PROFILE).unwrap();
+    std::os::unix::fs::symlink(root.join("real.profile"), root.join("link.profile")).unwrap();
+    fs::write(root.join("game.txt"), LEGACY_PROFILE).unwrap();
+
+    for file in ["link.profile", "game.txt"] {
+        let output = run(root, &["profile", "import", "--legacy-path", file]);
+        assert_eq!(output.status.code(), Some(1), "{file}: {output:?}");
+    }
+    let profiles = root.join("home/.config/crosshook/profiles");
+    for name in ["link.toml", "real.toml", "game.toml"] {
+        assert!(!profiles.join(name).exists(), "{name}");
+    }
+}
+
+#[test]
+fn profile_import_into_an_alternate_directory_records_no_history() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fs::write(root.join("elden-ring.profile"), LEGACY_PROFILE).unwrap();
+    fs::write(
+        root.join("custom.toml"),
+        "profiles_directory = 'other-profiles'\n",
+    )
+    .unwrap();
+
+    let output = run(
+        root,
+        &[
+            "--config",
+            "custom.toml",
+            "profile",
+            "import",
+            "--legacy-path",
+            "elden-ring.profile",
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert!(root.join("other-profiles/elden-ring.toml").exists());
+    assert!(import_revision_sources(root, "elden-ring").is_empty());
+}

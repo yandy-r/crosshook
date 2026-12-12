@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use crate::args::{GlobalOptions, LaunchCommand};
 use crate::cli_error::CliError;
 use crate::session_presenter::SessionPresenter;
-use crate::store::{is_configured_profiles_dir, load_settings, profile_store, settings_store};
+use crate::store::{load_settings, profile_store, settings_store, shares_installed_metadata};
 use crosshook_app::services::launch::{CliLaunchOptions, LaunchService, LaunchStartError};
 use crosshook_app::AppErrorKind;
 use crosshook_core::launch::{self, build_launch_preview, LaunchRequest, METHOD_STEAM_APPLAUNCH};
@@ -105,23 +105,13 @@ pub(crate) async fn launch_profile(
     // `RuntimeDirError` text is path-free, so it is safe to show.
     let log_dir = launch_log_dir().map_err(|e| CliError::LaunchFailure(e.to_string()))?;
     prune_stale(&log_dir, &RetentionPolicy::default(), SystemTime::now());
-    // History and tags are keyed by profile name, so a profile from another
-    // directory must not write to the same-named profile's records.
-    let record_profile = if global.config.is_some() {
-        match load_settings(&installed_settings_store) {
-            Ok(installed) => {
-                is_configured_profiles_dir(&store, &installed, &installed_settings_store)
-            }
-            Err(error) => {
-                eprintln!(
-                    "warning: launch history is disabled because the installed settings could not be loaded ({error})"
-                );
-                false
-            }
-        }
-    } else {
-        is_configured_profiles_dir(&store, &settings, &installed_settings_store)
-    };
+    let record_profile = shares_installed_metadata(
+        &store,
+        &settings,
+        &installed_settings_store,
+        global.config.is_some(),
+        "launch history",
+    );
     let service = LaunchService::for_cli(
         store,
         launch_settings_store,

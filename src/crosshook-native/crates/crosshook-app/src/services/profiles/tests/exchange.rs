@@ -57,10 +57,12 @@ async fn legacy_import_matches_the_core_import_and_records_an_import_revision() 
         ["import"]
     );
 
-    // Same bytes on disk as the core (CLI) import of the same file.
+    // Same bytes on disk as the core conversion of the same file.
     let oracle =
         crosshook_core::profile::ProfileStore::with_base_path(harness.root.path().join("oracle"));
-    oracle.import_legacy(&path).unwrap();
+    oracle
+        .import_legacy_content("elden-ring", &fs::read_to_string(&path).unwrap())
+        .unwrap();
     assert_eq!(
         fs::read(harness.profiles.base_path.join("elden-ring.toml")).unwrap(),
         fs::read(oracle.base_path.join("elden-ring.toml")).unwrap()

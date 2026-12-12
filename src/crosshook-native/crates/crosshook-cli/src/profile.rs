@@ -2,7 +2,10 @@ use std::path::PathBuf;
 
 use crate::args::{GlobalOptions, ProfileArgs, ProfileCommand};
 use crate::cli_error::CliError;
-use crate::store::{load_settings, profile_store, settings_store};
+use crate::store::{load_settings, profile_store, settings_store, shares_installed_metadata};
+use crosshook_app::services::profiles::{LegacyImport, ProfileWriter};
+use crosshook_app::EventBus;
+use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::{export_community_profile, resolve_launch_method};
 
 pub(crate) async fn handle_profile_command(
@@ -47,26 +50,9 @@ pub(crate) async fn handle_profile_command(
                 eprintln!("legacy profile: {}", command.legacy_path.display());
             }
 
-            // C-2 security mitigation: reject symlinks and non-files before opening
-            let meta = std::fs::symlink_metadata(&command.legacy_path)
-                .map_err(|e| format!("cannot access import path: {e}"))?;
-            if !meta.file_type().is_file() {
-                return Err(
-                    "import path must be a regular file, not a symlink or directory".into(),
-                );
-            }
-
-            let store = open_profiles()?;
-            let profile = store
-                .import_legacy(&command.legacy_path)
-                .map_err(|e| format!("failed to import profile: {e}"))?;
-
-            let profile_name = command
-                .legacy_path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("unknown");
-            let launch_method = resolve_launch_method(&profile);
+            let imported = import_legacy(command.legacy_path.clone(), global).await?;
+            let profile_name = imported.name.as_str();
+            let launch_method = resolve_launch_method(&imported.profile);
 
             if global.json {
                 let output = serde_json::json!({
@@ -136,4 +122,49 @@ pub(crate) async fn handle_profile_command(
     }
 
     Ok(())
+}
+
+/// Imports the legacy `.profile` at `legacy_path` through the same
+/// [`ProfileWriter`] path as the GUI: one `O_NOFOLLOW` read of a regular
+/// file, the shared write lock, metadata observe and an `Import` revision.
+/// A relative path is made absolute lexically (links are not resolved).
+/// Metadata is recorded only when the profiles directory is the one the
+/// installed database describes.
+async fn import_legacy(
+    legacy_path: PathBuf,
+    global: &GlobalOptions,
+) -> Result<LegacyImport, CliError> {
+    let legacy_path = std::path::absolute(&legacy_path)
+        .map_err(|e| format!("cannot resolve import path: {e}"))?;
+    let installed_settings_store = settings_store(None)?;
+    let active_settings_store = settings_store(global.config.as_deref())?;
+    let settings = load_settings(&active_settings_store)?;
+    let profiles = profile_store(&settings, &active_settings_store)?;
+    let metadata = if shares_installed_metadata(
+        &profiles,
+        &settings,
+        &installed_settings_store,
+        global.config.is_some(),
+        "profile history",
+    ) {
+        MetadataStore::try_new().unwrap_or_else(|_| MetadataStore::disabled())
+    } else {
+        MetadataStore::disabled()
+    };
+    let writer = ProfileWriter::new(
+        profiles,
+        metadata,
+        active_settings_store,
+        EventBus::default(),
+    );
+    let failed = |e: crosshook_app::AppError| format!("failed to import profile: {e}");
+    let preview = writer
+        .preview_legacy(legacy_path.clone())
+        .await
+        .map_err(failed)?;
+    let commit = writer
+        .import_legacy(legacy_path, preview.fingerprint)
+        .await
+        .map_err(failed)?;
+    Ok(commit.into_output())
 }
