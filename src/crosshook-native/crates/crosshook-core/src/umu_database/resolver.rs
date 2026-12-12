@@ -402,18 +402,14 @@ pub async fn resolve_umu_game_id(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::OnceLock;
 
     use super::*;
     use crate::launch::request::{RuntimeLaunchConfig, SteamLaunchConfig};
     use crate::launch::test_support::ScopedCommandSearchPath;
     use crate::profile::TrainerLoadingMode;
     use crate::settings::{UmuDatabaseLookupPreference, UmuPreference};
-    use tokio::sync::Mutex;
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
     struct EnvGuard {
         key: &'static str,
@@ -438,7 +434,7 @@ mod tests {
     }
 
     async fn lock_env() -> tokio::sync::MutexGuard<'static, ()> {
-        ENV_LOCK.get_or_init(|| Mutex::new(())).lock().await
+        crate::umu_database::API_URL_ENV_LOCK.lock().await
     }
 
     fn request() -> (tempfile::TempDir, LaunchRequest) {

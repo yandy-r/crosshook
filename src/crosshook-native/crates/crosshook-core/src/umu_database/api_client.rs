@@ -204,16 +204,11 @@ pub fn validate_umu_id(umu_id: &str) -> Result<(), UmuGameIdApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Mutex, OnceLock};
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    fn lock_env() -> std::sync::MutexGuard<'static, ()> {
-        static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        ENV_LOCK
-            .get_or_init(|| Mutex::new(()))
-            .lock()
-            .expect("env lock should not be poisoned")
+    fn lock_env() -> tokio::sync::MutexGuard<'static, ()> {
+        crate::umu_database::API_URL_ENV_LOCK.blocking_lock()
     }
 
     struct EnvGuard {
