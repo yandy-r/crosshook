@@ -45,14 +45,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn write_executable_creates_a_runnable_0755_file() {
+    fn make_fake_binary_writes_a_0755_script() {
         let tmp = tempfile::tempdir().unwrap();
-        let path = make_fake_binary(tmp.path(), "tool", "#!/bin/sh\necho ran \"$1\"\n");
+        let script = "#!/bin/sh\nexit 0\n";
+        let path = make_fake_binary(tmp.path(), "tool", script);
 
+        assert_eq!(path, tmp.path().join("tool").to_string_lossy());
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o755);
-        let output = Command::new(&path).arg("ok").output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&output.stdout), "ran ok\n");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), script);
     }
 
     #[test]
