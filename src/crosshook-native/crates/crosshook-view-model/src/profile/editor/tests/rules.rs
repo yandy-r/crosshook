@@ -386,3 +386,24 @@ fn field_metadata_is_consistent() {
         "Select Linux Game Executable"
     );
 }
+
+#[test]
+fn only_game_executable_and_trainer_pickers_remember_picks() {
+    use crate::file_dialog::RecentList;
+    for &method in &[
+        LaunchMethod::SteamApplaunch,
+        LaunchMethod::ProtonRun,
+        LaunchMethod::Native,
+    ] {
+        for &field in ALL_FIELDS {
+            let expected = match field {
+                ProfileField::ExecutablePath => Some(RecentList::Game),
+                ProfileField::TrainerPath => Some(RecentList::Trainer),
+                _ => None,
+            };
+            if let Some(spec) = field.picker(method) {
+                assert_eq!(spec.recent, expected, "{field:?} {method:?}");
+            }
+        }
+    }
+}

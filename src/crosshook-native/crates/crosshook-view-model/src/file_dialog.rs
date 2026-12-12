@@ -13,6 +13,17 @@ pub enum SaveMode {
     Replace,
 }
 
+/// Which recent-files list a successful pick is remembered in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentList {
+    /// Game executables.
+    Game,
+    /// Trainer executables.
+    Trainer,
+    /// Injected DLLs.
+    Dll,
+}
+
 /// The result of checking a typed path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypedPath {

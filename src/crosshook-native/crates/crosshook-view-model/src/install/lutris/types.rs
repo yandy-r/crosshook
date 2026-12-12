@@ -12,6 +12,7 @@ use crate::ServiceError;
 pub const DIRECTORY_PICKER: PickerSpec = PickerSpec {
     title: "Select Lutris config directory",
     target: PickerTarget::Directory,
+    recent: None,
 };
 
 /// Classic's text when the directory prepare still found no library and its

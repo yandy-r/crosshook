@@ -195,12 +195,14 @@ impl InstallField {
             Some(PickerSpec {
                 title,
                 target: PickerTarget::File { filter },
+                recent: None,
             })
         }
         const fn directory(title: &'static str) -> Option<PickerSpec> {
             Some(PickerSpec {
                 title,
                 target: PickerTarget::Directory,
+                recent: None,
             })
         }
         match self {
@@ -328,14 +330,17 @@ impl UpdateField {
                 target: PickerTarget::File {
                     filter: Some(WINDOWS_EXECUTABLE),
                 },
+                recent: None,
             }),
             UpdateField::ProtonPath => Some(PickerSpec {
                 title: "Select Proton Executable",
                 target: PickerTarget::File { filter: None },
+                recent: None,
             }),
             UpdateField::PrefixPath => Some(PickerSpec {
                 title: "Select Prefix Directory",
                 target: PickerTarget::Directory,
+                recent: None,
             }),
             UpdateField::ProfileName | UpdateField::SteamClientInstallPath => None,
         }

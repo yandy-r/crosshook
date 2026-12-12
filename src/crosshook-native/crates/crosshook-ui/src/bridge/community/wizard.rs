@@ -92,6 +92,7 @@ impl AppCommunity {
                     mime_types: &["application/json"],
                 }),
             },
+            recent: None,
         });
         Box::pin(async move {
             let Some(path) = choose.await? else {

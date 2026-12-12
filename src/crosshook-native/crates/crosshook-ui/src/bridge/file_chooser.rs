@@ -1,5 +1,6 @@
 //! Single-path chooser for forms with an editable path field.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{App, AsyncApp};
@@ -53,6 +54,11 @@ impl FileChooser for PortalFileChooser {
                 }
             }
         };
+        let request = match spec.recent {
+            Some(list) => request.remember_in(list),
+            None => request,
+        };
+        let recent = request.recent;
         let dialogs = self.dialogs.clone();
         let cx = self.cx.clone();
         Box::pin(async move {
@@ -62,12 +68,19 @@ impl FileChooser for PortalFileChooser {
             match pick.await {
                 PickOutcome::Cancelled => Ok(None),
                 PickOutcome::PortalUnavailable(_) => Err(unavailable()),
-                PickOutcome::Picked(paths) => paths
-                    .into_iter()
-                    .next()
-                    .and_then(|path| path.into_host_path().into_os_string().into_string().ok())
-                    .map(Some)
-                    .ok_or_else(unresolved),
+                PickOutcome::Picked(paths) => {
+                    let path = paths
+                        .into_iter()
+                        .next()
+                        .and_then(|path| path.into_host_path().into_os_string().into_string().ok())
+                        .ok_or_else(unresolved)?;
+                    // Remember only an accepted pick, as the typed-path
+                    // fallback does.
+                    if let Some(list) = recent {
+                        dialogs.remember(list, vec![PathBuf::from(&path)]);
+                    }
+                    Ok(Some(path))
+                }
                 PickOutcome::Unresolved => Err(unresolved()),
             }
         })

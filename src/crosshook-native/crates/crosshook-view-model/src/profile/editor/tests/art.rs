@@ -108,6 +108,7 @@ fn art_kinds_map_to_fields_and_backend_values() {
                 target: PickerTarget::File {
                     filter: Some(images)
                 },
+                recent: None,
             }
         );
     }
@@ -132,6 +133,7 @@ fn art_kinds_map_to_fields_and_backend_values() {
                     mime_types: &["image/png", "image/jpeg"],
                 }),
             },
+            recent: None,
         })
     );
     // Art fields keep no Browse picker of their own (import is its own intent).

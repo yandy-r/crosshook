@@ -116,18 +116,22 @@ impl RunField {
                 target: PickerTarget::File {
                     filter: Some(WINDOWS_EXECUTABLE),
                 },
+                recent: None,
             }),
             RunField::ProtonPath => Some(PickerSpec {
                 title: "Select Proton Executable",
                 target: PickerTarget::File { filter: None },
+                recent: None,
             }),
             RunField::PrefixPath => Some(PickerSpec {
                 title: "Select Prefix Directory",
                 target: PickerTarget::Directory,
+                recent: None,
             }),
             RunField::WorkingDirectory => Some(PickerSpec {
                 title: "Select Working Directory",
                 target: PickerTarget::Directory,
+                recent: None,
             }),
             RunField::SteamClientInstallPath => None,
         }

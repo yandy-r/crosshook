@@ -7,6 +7,7 @@
 //! `PrefixDependencyEditor.tsx`, `LauncherMetadataFields.tsx`). Every string
 //! here is copied verbatim from those files.
 
+use crate::file_dialog::RecentList;
 use crate::launch::LaunchMethod;
 
 /// One editable field of the profile editor.
@@ -221,6 +222,8 @@ pub struct PickerSpec {
     pub title: &'static str,
     /// File or directory.
     pub target: PickerTarget,
+    /// The recent-files list a confirmed pick is added to, if any.
+    pub recent: Option<RecentList>,
 }
 
 const WINDOWS_EXECUTABLE: FileFilter = FileFilter {
@@ -446,23 +449,35 @@ impl ProfileField {
         let file = |title, filter| PickerSpec {
             title,
             target: PickerTarget::File { filter },
+            recent: None,
         };
         let directory = |title| PickerSpec {
             title,
             target: PickerTarget::Directory,
+            recent: None,
+        };
+        let remembered = |spec: PickerSpec, list| PickerSpec {
+            recent: Some(list),
+            ..spec
         };
         Some(match self {
             Self::ExecutablePath if method == LaunchMethod::Native => {
-                file("Select Linux Game Executable", None)
+                remembered(file("Select Linux Game Executable", None), RecentList::Game)
             }
-            Self::ExecutablePath => file("Select Game Executable", Some(WINDOWS_EXECUTABLE)),
+            Self::ExecutablePath => remembered(
+                file("Select Game Executable", Some(WINDOWS_EXECUTABLE)),
+                RecentList::Game,
+            ),
             Self::SteamCompatdataPath => directory("Select Steam Prefix Directory"),
             Self::RuntimePrefixPath => directory("Select Proton Prefix Directory"),
             Self::WorkingDirectory => directory("Select Working Directory"),
             Self::SteamProtonPath | Self::RuntimeProtonPath => {
                 file("Select Proton Executable", None)
             }
-            Self::TrainerPath => file("Select Trainer Executable", Some(WINDOWS_EXECUTABLE)),
+            Self::TrainerPath => remembered(
+                file("Select Trainer Executable", Some(WINDOWS_EXECUTABLE)),
+                RecentList::Trainer,
+            ),
             Self::LauncherIconPath => file("Select Launcher Icon", Some(ICON_IMAGES)),
             _ => return None,
         })
