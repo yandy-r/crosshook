@@ -1,7 +1,7 @@
 //! Headless interaction tests for the Run EXE/MSI tab in the real shell.
 //!
 //! The page opens on its Install tab, so `open` switches to the Run tab
-//! hostlessly; the other tabs have their own suites.
+//! directly; the other tabs have their own suites.
 
 use std::cell::RefCell;
 use std::future::ready;
@@ -276,18 +276,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        settings: None,
-        nags: None,
-        install: Some(InstallHost {
+        install: InstallHost {
             run: Rc::new(fake.clone()),
             install: Rc::new(Unused),
             update: Rc::new(Unused),
@@ -298,12 +287,8 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             clipboard: clipboard.clone(),
             on_tab: None,
             on_saved: None,
-        }),
-        onboarding: None,
-        instance_unguarded: false,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        },
+        ..crate::testing::standalone_shell_host()
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));

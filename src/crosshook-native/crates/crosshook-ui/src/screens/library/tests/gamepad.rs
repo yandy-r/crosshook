@@ -44,9 +44,8 @@ fn landed(view: &Entity<Shell>, cx: &mut VisualTestContext) -> (Option<FocusId>,
     })
 }
 
-/// With its real page the Library draws the route's declared default, `library.search` (a
-/// hostless shell only draws the route placeholder), so the controller's default paths land
-/// on the search box, in the content zone.
+/// The Library draws the route's declared default, `library.search`, so the controller's
+/// default paths land on the search box, in the content zone.
 #[gpui::test]
 fn the_controller_lands_on_the_declared_search_default(cx: &mut TestAppContext) {
     let search = Route::Library.info().gamepad.default_focus;

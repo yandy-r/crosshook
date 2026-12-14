@@ -4,12 +4,8 @@
 
 mod support;
 
-use std::rc::Rc;
-
-use crosshook_ui::shell::{
-    LayoutLimits, LayoutPrefs, Route as ShellRoute, Shell as NativeShell, ShellHost,
-};
-use crosshook_ui::testing::{fixture_app, open, Simulator};
+use crosshook_ui::shell::{Route as ShellRoute, Shell as NativeShell};
+use crosshook_ui::testing::{fixture_app, open, standalone_shell_host, Simulator};
 use gpui::{AppContext as _, ElementId, Entity, TestAppContext};
 use support::{ExampleData, Route, Shell};
 
@@ -23,36 +19,7 @@ fn example(cx: &mut TestAppContext, route: Route) -> (Simulator, Entity<Shell>) 
 }
 
 fn native_shell(cx: &mut TestAppContext) -> (Simulator, Entity<NativeShell>) {
-    let host = ShellHost {
-        prefs: LayoutPrefs {
-            sidebar_collapsed: false,
-            inspector_width: 320,
-            console_drawer_height: 280,
-        },
-        limits: LayoutLimits {
-            inspector_width: (240, 640),
-            console_drawer_height: (120, 800),
-        },
-        persist: Rc::new(|_| {}),
-        detail: "fixture".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
-    };
+    let host = standalone_shell_host();
     open(cx, |window, cx| {
         cx.new(|cx| NativeShell::new(host, window, cx))
     })
@@ -245,7 +212,7 @@ fn advanced_settings_only_clears_gameid_cache_after_confirmation(cx: &mut TestAp
     seed_cache();
 
     let session = fixture_session(&fixture).with_synchronous_worker_results();
-    let host = fixture_shell_host(&session, None);
+    let host = cx.update(|cx| fixture_shell_host(&session, None, cx));
     let (sim, shell) = open_at(cx, (1440., 1000.), |window, cx| {
         cx.new(|cx| NativeShell::new(host, window, cx))
     })

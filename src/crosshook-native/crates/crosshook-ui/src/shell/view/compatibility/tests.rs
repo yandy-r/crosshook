@@ -30,15 +30,14 @@ fn the_compatibility_route_hosts_the_native_page_and_draws_its_default_focus(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _) = tests::open_with(cx, DEFAULTS, (1440., 900.), |shell, _, _| {
-        shell.host.compatibility = Some(CompatibilityHost {
+        shell.host.compatibility = CompatibilityHost {
             reports: Rc::new(Fixed),
             events: None,
             proton: None,
-        });
+        };
     });
     tests::navigate(&view, cx, Route::Compatibility);
     view.update_in(cx, |shell, window, cx| {
-        assert!(shell.page_hosted());
         assert!(shell.compatibility_page().is_some());
         assert!(
             shell.focus_control(&FocusId::from(DEFAULT_FOCUS), window, cx),
@@ -54,16 +53,6 @@ fn the_compatibility_route_hosts_the_native_page_and_draws_its_default_focus(
 }
 
 #[gpui::test]
-fn without_a_host_the_route_draws_the_placeholder(cx: &mut TestAppContext) {
-    let (view, cx, _) = tests::open(cx, DEFAULTS, (1440., 900.));
-    tests::navigate(&view, cx, Route::Compatibility);
-    view.update_in(cx, |shell, window, cx| {
-        assert!(!shell.page_hosted());
-        assert!(!shell.focus_control(&FocusId::from(DEFAULT_FOCUS), window, cx));
-    });
-}
-
-#[gpui::test]
 fn entering_the_route_again_reads_the_reports_again(cx: &mut TestAppContext) {
     let calls = Rc::new(std::cell::Cell::new(0));
     struct Counting(Rc<std::cell::Cell<u32>>);
@@ -75,11 +64,11 @@ fn entering_the_route_again_reads_the_reports_again(cx: &mut TestAppContext) {
     }
     let port = Counting(calls.clone());
     let (view, cx, _) = tests::open_with(cx, DEFAULTS, (1440., 900.), move |shell, _, _| {
-        shell.host.compatibility = Some(CompatibilityHost {
+        shell.host.compatibility = CompatibilityHost {
             reports: Rc::new(port),
             events: None,
             proton: None,
-        });
+        };
     });
     tests::navigate(&view, cx, Route::Compatibility);
     assert_eq!(

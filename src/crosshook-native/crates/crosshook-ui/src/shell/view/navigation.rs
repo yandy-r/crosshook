@@ -32,9 +32,7 @@ impl Shell {
 
     pub(super) fn settings_destination(&self, cx: &App) -> RouteState<Route> {
         let mut route = RouteState::page(Route::Settings);
-        if let Some(settings) = &self.settings {
-            route.settings_section = Some(settings.read(cx).view_model().section());
-        }
+        route.settings_section = Some(self.settings.read(cx).view_model().section());
         route
     }
 
@@ -53,11 +51,9 @@ impl Shell {
 
     pub(super) fn library_destination(&self, cx: &App) -> RouteState<Route> {
         let mut route = RouteState::page(Route::Library);
-        if let Some(library) = &self.library {
-            let screen = library.read(cx);
-            route.viewport = screen.navigation_viewport();
-            route.library_filter = screen.view_model().filter();
-        }
+        let screen = self.library.read(cx);
+        route.viewport = screen.navigation_viewport();
+        route.library_filter = screen.view_model().filter();
         route
     }
 
@@ -215,18 +211,14 @@ impl Shell {
         // the departing entry's filter current so a later Push or Back
         // restores the filter the user actually left (YAN-2790).
         if self.route() == Route::Library {
-            if let Some(library) = &self.library {
-                let filter = library.read(cx).view_model().filter();
-                self.history
-                    .reduce(Navigation::RememberLibraryFilter(filter));
-            }
+            let filter = self.library.read(cx).view_model().filter();
+            self.history
+                .reduce(Navigation::RememberLibraryFilter(filter));
         }
         if self.route() == Route::Settings {
-            if let Some(settings) = &self.settings {
-                let section = settings.read(cx).view_model().section();
-                self.history
-                    .reduce(Navigation::RememberSettingsSection(section));
-            }
+            let section = self.settings.read(cx).view_model().section();
+            self.history
+                .reduce(Navigation::RememberSettingsSection(section));
         }
         // The Install page's tab is part of its location, like the Settings
         // section: keep the departing entry's tab so Back restores it.
@@ -281,12 +273,10 @@ impl Shell {
             // filter this location was opened with, and its selection is the
             // restored game: the inspector beside Hero shows and acts on it
             // (YAN-3229), as `open_hero` does.
-            if let Some(library) = self.library.clone() {
-                library.update(cx, |screen, cx| {
-                    screen.send(LibraryIntent::SetFilter(filter), cx);
-                    screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
-                });
-            }
+            self.library.update(cx, |screen, cx| {
+                screen.send(LibraryIntent::SetFilter(filter), cx);
+                screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
+            });
             let vm = hero.read(cx).view_model();
             let same_game = vm.game() == Some(card.name.as_str());
             let same_tab = vm.tab() == Some(location.tab);
@@ -306,9 +296,8 @@ impl Shell {
             self.restore_hero_tab_and_focus(&hero, &location, from_strip, cx);
         } else if destination.route == Route::Settings {
             if let Some(section) = destination.settings_section {
-                if let Some(settings) = self.settings.clone() {
-                    settings.update(cx, |screen, cx| screen.restore_section(section, cx));
-                }
+                self.settings
+                    .update(cx, |screen, cx| screen.restore_section(section, cx));
             }
         } else if destination.route == Route::Install {
             if let Some(install) = self.install.clone() {
@@ -320,16 +309,15 @@ impl Shell {
             if let Some(hero) = &self.hero {
                 hero.update(cx, |screen, cx| screen.send(HeroIntent::Close, cx));
             }
-            if let Some(library) = self.library.clone() {
-                library.update(cx, |screen, cx| {
-                    // Filter first: the restored selection's position and
-                    // the visible list both depend on it.
-                    screen.send(LibraryIntent::SetFilter(filter), cx);
-                    screen.restore_navigation_viewport(&viewport, cx);
-                });
-                if from_hero {
-                    self.request_focus(Some(library.read(cx).items_focus_id()));
-                }
+            let library = self.library.clone();
+            library.update(cx, |screen, cx| {
+                // Filter first: the restored selection's position and
+                // the visible list both depend on it.
+                screen.send(LibraryIntent::SetFilter(filter), cx);
+                screen.restore_navigation_viewport(&viewport, cx);
+            });
+            if from_hero {
+                self.request_focus(Some(library.read(cx).items_focus_id()));
             }
         }
         self.switch_started = Some(Instant::now());

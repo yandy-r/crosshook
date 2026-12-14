@@ -79,8 +79,9 @@ hosts, which `app.rs` fills from the bridge.
 - **Routes.** `Route` has the nine routes; `Route::info()` is the
   registration table (sidebar label, section and icon, banner eyebrow, title,
   summary and art, the focus zones the route draws and its gamepad contract).
-  A route whose host the shell was not given (tests of the shell alone) draws
-  a placeholder card with no controls.
+  `ShellHost` requires every page's host, so every route draws its page; only
+  Hero Detail, the launch flows, onboarding and sidebar collections are
+  optional hosts.
 - **Banners.** Each page opens with its route's banner (`panels::banner`): only
   the title is in the accessibility tree, as the page's level-1 heading
   (`page.heading`); the eyebrow, summary and `Icon::Art*` illustration are

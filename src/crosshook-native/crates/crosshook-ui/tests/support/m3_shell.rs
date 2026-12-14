@@ -1,12 +1,10 @@
 //! The real shell over deterministic hosts for the M3 pixel snapshots
 //! (YAN-3038): the Library rails fixture on the Library route, every other
-//! page host `None` unless a surface module fills it, and a helper that opens
-//! the window and drives the shell to the surface under test. Nothing is read
-//! from a store or the host.
+//! page's idle host unless a surface module fills its host, and a
+//! helper that opens the window and drives the shell to the surface under
+//! test. Nothing drawn is read from a store or the host.
 
-use std::rc::Rc;
-
-use crosshook_ui::shell::{LayoutPrefs, Route, Shell, ShellHost};
+use crosshook_ui::shell::{Route, Shell, ShellHost};
 use gpui::{
     point, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, Entity, HeadlessAppContext,
     Window, WindowBounds, WindowOptions,
@@ -16,36 +14,12 @@ use gpui_kit::test::TestWindowExt as _;
 
 use super::library_rails;
 
-/// The shell host every M3 surface starts from: the Library rails fixture
-/// and nothing else, so the sidebar, header and console match the core-loop
-/// snapshots.
+/// The shell host every M3 surface starts from: the Library rails fixture's host, so the
+/// sidebar, header and console match the core-loop snapshots, with the bridge's layout limits.
 pub(super) fn base_host() -> ShellHost {
     ShellHost {
-        prefs: LayoutPrefs {
-            sidebar_collapsed: false,
-            inspector_width: 320,
-            console_drawer_height: 280,
-        },
         limits: crosshook_ui::bridge::layout_limits(),
-        persist: Rc::new(|_| {}),
-        detail: "Test renderer".into(),
-        library: Some(library_rails::library_host()),
-        hero: None,
-        launch: None,
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        compatibility: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        ..library_rails::host()
     }
 }
 

@@ -18,13 +18,13 @@ use gpui::{
 };
 
 use crate::bridge;
-use crate::bridge::community::AppCommunity;
+use crate::bridge::community::CommunityPort;
 use crate::platform::dialogs::{self, FileDialogRequest, FileDialogs, FileFilter};
 
 pub(crate) struct ExportClosed;
 
 pub(crate) struct ExportPicker {
-    port: Rc<AppCommunity>,
+    port: Rc<dyn CommunityPort>,
     dialogs: Rc<dyn FileDialogs>,
     overlays: Overlays,
     names: Option<Result<Arc<Vec<String>>, ServiceError>>,
@@ -37,7 +37,7 @@ impl EventEmitter<ExportClosed> for ExportPicker {}
 
 impl ExportPicker {
     pub(crate) fn new(
-        port: Rc<AppCommunity>,
+        port: Rc<dyn CommunityPort>,
         dialogs: Rc<dyn FileDialogs>,
         overlays: Overlays,
         cx: &mut Context<Self>,

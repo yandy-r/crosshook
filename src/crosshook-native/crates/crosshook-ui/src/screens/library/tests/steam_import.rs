@@ -124,7 +124,7 @@ pub(super) fn open_with(
     fake: SteamFake,
 ) -> (Entity<Shell>, &mut VisualTestContext, Harness) {
     let (mut host, harness) = shell_host(backend, true);
-    host.library.as_mut().expect("a library host").steam_import = Some(Rc::new(fake));
+    host.library.steam_import = Some(Rc::new(fake));
     let (view, cx) = open_host(cx, host);
     (view, cx, harness)
 }

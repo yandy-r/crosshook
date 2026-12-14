@@ -53,7 +53,7 @@ fn open(
 ) -> (Entity<Shell>, &mut VisualTestContext, Fixture) {
     let app = fixture_app().expect("the fixture app");
     let session = fixture_session(&app);
-    let mut host = fixture_shell_host(&session, None);
+    let mut host = cx.update(|cx| fixture_shell_host(&session, None, cx));
     tune(&mut host, &session);
     let (sim, view) = crate::testing::open_at(cx, viewport, |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
@@ -159,12 +159,7 @@ fn open_general(view: &Entity<Shell>, cx: &mut VisualTestContext) {
     });
     cx.run_until_parked();
     let section = view.read_with(cx, |shell, cx| {
-        shell
-            .settings()
-            .expect("Settings is hosted")
-            .read(cx)
-            .view_model()
-            .section()
+        shell.settings().read(cx).view_model().section()
     });
     assert_eq!(section, SettingsSection::General);
 }
@@ -183,9 +178,7 @@ fn assertive(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String>
 /// fixture app's runtime, a thread of its own, so this is a test driver polling for it.
 #[allow(clippy::disallowed_methods)] // test driver waits for the app runtime, never a UI thread
 fn wait_for_first_probe(view: &Entity<Shell>, cx: &mut VisualTestContext, sim: &Simulator) {
-    let board = view
-        .read_with(cx, |shell, _| shell.nags().cloned())
-        .expect("the production host builds the board");
+    let board = view.read_with(cx, |shell, _| shell.nags().clone());
     let deadline = Instant::now() + Duration::from_secs(10);
     while !board.read_with(cx, |board, _| board.registry().is_loaded()) {
         assert!(
@@ -204,7 +197,7 @@ fn library_shows_its_nags_above_the_page_and_tab_reaches_them_first(cx: &mut Tes
         ..Script::default()
     }));
     let (view, cx, fixture) = open(cx, (1440.0, 900.0), |host, _| {
-        host.nags = Some(scripted(script.clone()));
+        host.nags = scripted(script.clone());
     });
     let sim = fixture.sim;
     assert_eq!(calls(&script), ["load"], "the board probes once on mount");
@@ -254,7 +247,7 @@ fn library_shows_its_nags_above_the_page_and_tab_reaches_them_first(cx: &mut Tes
         ..Script::default()
     }));
     let (view, cx, _fixture) = open(cx, (MIN_WINDOW.width, MIN_WINDOW.height), |host, _| {
-        host.nags = Some(scripted(script.clone()));
+        host.nags = scripted(script.clone());
         host.instance_unguarded = true;
     });
     focus(&view, cx, TOGGLE_SIDEBAR);
@@ -266,9 +259,14 @@ fn library_shows_its_nags_above_the_page_and_tab_reaches_them_first(cx: &mut Tes
     tab(cx);
     assert_eq!(focused(&view, cx), Some(FocusId::from(UMU_COPY)));
 
-    // Without a board there is no nag element at all.
+    // A board whose probe has not answered (the fixture host's idle board) draws no nag
+    // element at all.
     let (view, cx, _fixture) = open(cx, (MIN_WINDOW.width, MIN_WINDOW.height), |_, _| {});
-    assert!(view.read_with(cx, |shell, _| shell.nags().is_none()));
+    assert!(view.read_with(cx, |shell, cx| !shell
+        .nags()
+        .read(cx)
+        .registry()
+        .is_loaded()));
     let nags: Vec<String> = cx.update(|window, _| {
         gpui_base::test_support::snapshots(window)
             .into_iter()
@@ -276,7 +274,7 @@ fn library_shows_its_nags_above_the_page_and_tab_reaches_them_first(cx: &mut Tes
             .filter(|id| id.starts_with("nag."))
             .collect()
     });
-    assert!(nags.is_empty(), "a shell without a board drew {nags:?}");
+    assert!(nags.is_empty(), "an unanswered board drew {nags:?}");
 }
 
 #[gpui::test]
@@ -303,7 +301,7 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
     // A persisted dismissal enables the button; the reset runs and the board re-probes.
     let script = with_dismissal();
     let (view, cx, fixture) = open(cx, desk, |host, _| {
-        host.nags = Some(resetting(script.clone()));
+        host.nags = resetting(script.clone());
     });
     let sim = fixture.sim;
     open_general(&view, cx);
@@ -336,7 +334,7 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
     let script = with_dismissal();
     script.borrow_mut().fail_writes = true;
     let (view, cx, _fixture) = open(cx, desk, |host, _| {
-        host.nags = Some(resetting(script.clone()));
+        host.nags = resetting(script.clone());
     });
     open_general(&view, cx);
     focus(&view, cx, RESET_TIPS_ID);
@@ -360,14 +358,6 @@ fn settings_general_resets_dismissed_tips_through_the_board(cx: &mut TestAppCont
         focusable(&view, cx, RESET_TIPS_ID),
         "the dismissal is still there to restore, so the button stays enabled"
     );
-
-    // Without a board the block is absent.
-    let (view, cx, fixture) = open(cx, desk, |_, _| {});
-    open_general(&view, cx);
-    assert!(
-        fixture.sim.try_find(cx, RESET_TIPS_ID).is_none(),
-        "no board, no block"
-    );
 }
 
 #[gpui::test]
@@ -382,14 +372,14 @@ fn settings_general_offers_check_again_when_the_probe_after_a_reset_fails(cx: &m
     }));
     script.borrow_mut().inputs.readiness.umu = None;
     let (view, cx, fixture) = open(cx, (1440.0, 1000.0), |host, _| {
-        host.nags = Some(NagBoardHost {
+        host.nags = NagBoardHost {
             port: Rc::new(ResettingPort {
                 script: script.clone(),
                 inner: FakePort(script.clone()),
             }),
             events: None,
             links: None,
-        });
+        };
     });
     let sim = fixture.sim;
     open_general(&view, cx);
@@ -423,9 +413,7 @@ fn settings_general_offers_check_again_when_the_probe_after_a_reset_fails(cx: &m
         sim.try_find(cx, RETRY_PROBE_ID).is_none(),
         "the probe succeeded"
     );
-    let board = view
-        .read_with(cx, |shell, _| shell.nags().cloned())
-        .expect("the board");
+    let board = view.read_with(cx, |shell, _| shell.nags().clone());
     assert!(
         board.read_with(cx, |board, _| board.registry().load_error().is_none()),
         "the restored umu tip is back in the inputs"
@@ -437,12 +425,10 @@ fn the_production_host_probes_once_on_mount(cx: &mut TestAppContext) {
     let (view, cx, fixture) = open(
         cx,
         (MIN_WINDOW.width, MIN_WINDOW.height),
-        |host, session| host.nags = Some(fixture_nag_board_host(session)),
+        |host, session| host.nags = fixture_nag_board_host(session),
     );
     wait_for_first_probe(&view, cx, &fixture.sim);
-    let board = view
-        .read_with(cx, |shell, _| shell.nags().cloned())
-        .expect("the production host builds the board");
+    let board = view.read_with(cx, |shell, _| shell.nags().clone());
     for _ in 0..3 {
         fixture.sim.render(cx);
     }

@@ -3,9 +3,9 @@
 //! keystrokes and actions. No test starts the reader or reads a device. The route triggers and
 //! the all-route contracts are in `contract`.
 //!
-//! The shell here hosts only Settings, so the Library route draws the hostless placeholder (no
-//! controls) in place of its declared default (`library.search`); focus moved into its content
-//! lands on a shell control of the content zone (header or console), and the tests say so.
+//! The shell here has the idle test pages (`testing::standalone_shell_host`) and the scripted
+//! Settings page: every route draws its page, and the Library its declared default
+//! (`library.search`) while its cards never load.
 
 mod contract;
 mod hotplug;
@@ -231,8 +231,7 @@ fn a_without_focus_does_nothing_and_the_first_move_lands_in_the_content(cx: &mut
     assert_eq!(focused(&h, cx), None);
     assert_eq!(route(&h, cx), Route::Library);
 
-    // The first direction lands like a sync on the content's landing item, without moving
-    // (the hostless Library has no page control, so a shell control of the content zone).
+    // The first direction lands like a sync on the content's landing item, without moving.
     h.tap(PadControl::DPadDown, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
     assert!(focused(&h, cx).is_some());
@@ -354,17 +353,16 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
     to_sidebar(&h, cx);
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Install));
-    // A is Enter: move to Health and open it. This shell has no Health host, so
-    // like Install's hostless fallback the sidebar selection keeps focus.
+    // A is Enter: move to Health and open it; the sidebar selection keeps focus.
     h.tap(PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Health));
     h.tap(PadControl::South, cx);
     assert_eq!(route(&h, cx), Route::Health);
     assert_focused(&h, cx, &nav_id(Route::Health));
-    // B returns to the content: Back is its first control without the page.
+    // B returns to the content, on Health's declared default.
     h.tap(PadControl::East, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
+    assert_focused(&h, cx, Route::Health.info().gamepad.default_focus);
     assert_eq!(
         route(&h, cx),
         Route::Health,
@@ -378,11 +376,10 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
 #[gpui::test]
 fn b_closes_only_the_top_overlay_before_touching_focus_or_history(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
-    // A first switch lands on Install's hostless fallback: the native field
-    // is not drawn without a host, so Back is the first content control.
+    // A first switch lands on Install's declared default.
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
-    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
+    assert_focused(&h, cx, Route::Install.info().gamepad.default_focus);
     assert!(open_dialog(&h, cx, "First"));
     assert!(open_dialog(&h, cx, "Second"));
     assert_eq!(depth(&h, cx), 2);
@@ -404,7 +401,9 @@ fn b_closes_only_the_top_overlay_before_touching_focus_or_history(cx: &mut TestA
         Route::Install,
         "history moves once every overlay is closed"
     );
-    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
+    assert_focused(&h, cx, Route::Install.info().gamepad.default_focus);
+    // A focused text field keeps B for itself: from the header's Back, B goes back.
+    tests::focus(&h.view, cx, crate::shell::view::chrome::BACK_ID);
     h.tap(PadControl::East, cx);
     assert_eq!(route(&h, cx), Route::Library);
 }

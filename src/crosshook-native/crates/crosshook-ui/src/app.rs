@@ -308,8 +308,9 @@ fn describe_window(
     adapter
 }
 
-/// The shell's link to the bridge: the startup layout and its persistence.
-fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
+/// The shell's link to the bridge: the startup layout and its persistence, and every page's
+/// host over `session`. Test hosts start from it (`testing::fixture_shell_host`).
+pub(crate) fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     let writer = session.layout_writer().clone();
     // One Community service connection backs Browse and Compatibility.
     let community = Rc::new(bridge::community::AppCommunity::new(session));
@@ -320,36 +321,36 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         limits: bridge::layout_limits(),
         persist: Rc::new(move |prefs| writer.save(prefs)),
         detail: Default::default(),
-        proton_manager: Some(bridge::proton_manager_host(session)),
-        community: Some(community.clone()),
-        compatibility: Some(CompatibilityHost {
+        proton_manager: bridge::proton_manager_host(session),
+        community: community.clone(),
+        compatibility: CompatibilityHost {
             reports: community,
             events: Some(session.clone()),
             proton: Some(bridge::proton_manager_host(session)),
-        }),
-        discover: Some(bridge::discovery_host(session)),
-        host_tools: Some(crate::screens::host_tools::HostToolsHost {
+        },
+        discover: bridge::discovery_host(session),
+        host_tools: crate::screens::host_tools::HostToolsHost {
             port: Rc::new(bridge::host_tools::AppHostTools::new(session)),
             clipboard: Rc::new(crate::platform::clipboard::SystemClipboard),
             links: bridge::external_links(session),
-        }),
-        health: Some(bridge::health_host(session)),
-        install: Some(bridge::install_host(session, cx)),
+        },
+        health: bridge::health_host(session),
+        install: bridge::install_host(session, cx),
         onboarding: Some(onboarding),
         instance_unguarded: session.instance_unguarded(),
-        nags: Some(NagBoardHost {
+        nags: NagBoardHost {
             port: Rc::new(bridge::AppNags::new(session)),
             events: Some(session.clone()),
             links: Some(bridge::external_links(session)),
-        }),
-        library: Some(bridge::library_host(session)),
+        },
+        library: bridge::library_host(session),
         collections: Some(Rc::new(bridge::AppCollections::new(session))),
         hero: Some(crate::screens::hero::HeroHost {
             dll_chooser: Some(Rc::new(bridge::PortalFileChooser::new(session, cx))),
             ..bridge::hero_host(session)
         }),
         launch: Some(bridge::launch_host(session)),
-        settings: Some(bridge::settings_host(session)),
+        settings: bridge::settings_host(session),
         controller_mode: session.controller().enabled,
         pad_layout: pad_layout(session.controller()),
     }

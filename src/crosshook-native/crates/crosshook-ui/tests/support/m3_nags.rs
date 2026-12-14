@@ -33,16 +33,16 @@ pub(super) fn open(
 ) -> anyhow::Result<AnyWindowHandle> {
     let links: Rc<dyn ExternalLinks> = Rc::new(NoLinks);
     let mut host = m3_shell::base_host();
-    host.nags = Some(NagBoardHost {
+    host.nags = NagBoardHost {
         port: Rc::new(FixedNags),
         events: None,
         links: Some(links.clone()),
-    });
-    host.host_tools = Some(HostToolsHost {
+    };
+    host.host_tools = HostToolsHost {
         port: Rc::new(FixedHostTools),
         clipboard: Rc::new(MemoryClipboard::default()),
         links,
-    });
+    };
     let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
         shell.navigate(Route::HostTools, window, cx);
     })?;

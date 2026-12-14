@@ -221,10 +221,7 @@ pub(crate) fn attach(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Some(library) = shell.read(cx).library().cloned() else {
-        eprintln!("BENCH_ERROR: the shell has no Library page");
-        return;
-    };
+    let library = shell.read(cx).library().clone();
     let probe = Rc::new(RefCell::new(Probe::new(scenario)));
     let shell = shell.downgrade();
     let first = snapshot(&library, cx);

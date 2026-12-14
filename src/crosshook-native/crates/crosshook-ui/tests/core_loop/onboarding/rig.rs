@@ -111,14 +111,14 @@ pub(super) fn open(
 pub(super) fn open_fixture(cx: &mut TestAppContext, options: Options, fixture: FixtureApp) -> Rig {
     cx.executor().allow_parking();
     let session = fixture_session(&fixture);
-    let mut host = fixture_shell_host(&session, None);
+    let mut host = cx.update(|cx| fixture_shell_host(&session, None, cx));
     if options.host_tools {
-        host.nags = Some(fixture_nag_board_host(&session));
-        host.host_tools = Some(HostToolsHost {
+        host.nags = fixture_nag_board_host(&session);
+        host.host_tools = HostToolsHost {
             port: Rc::new(AppHostTools::new(&session)),
             clipboard: Rc::new(MemoryClipboard::default()),
             links: external_links(&session),
-        });
+        };
     }
     let (reads, answered) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
     let (counted, done) = (reads.clone(), answered.clone());
@@ -234,26 +234,24 @@ impl Rig {
 
     pub(super) fn selected(&self, cx: &mut TestAppContext) -> Option<String> {
         self.shell.read_with(cx, |shell, cx| {
-            shell.library().and_then(|library| {
-                library
-                    .read(cx)
-                    .view_model()
-                    .selected_name()
-                    .map(str::to_owned)
-            })
+            shell
+                .library()
+                .read(cx)
+                .view_model()
+                .selected_name()
+                .map(str::to_owned)
         })
     }
 
     pub(super) fn visible(&self, cx: &mut TestAppContext) -> Vec<String> {
         self.shell.read_with(cx, |shell, cx| {
-            shell.library().map_or_else(Vec::new, |library| {
-                library
-                    .read(cx)
-                    .view_model()
-                    .visible_names()
-                    .map(str::to_owned)
-                    .collect()
-            })
+            shell
+                .library()
+                .read(cx)
+                .view_model()
+                .visible_names()
+                .map(str::to_owned)
+                .collect()
         })
     }
 
@@ -275,10 +273,8 @@ impl Rig {
     /// The Library has loaded its cards (or its empty state).
     pub(super) fn library_loaded(&self, cx: &mut TestAppContext) -> bool {
         self.shell.read_with(cx, |shell, cx| {
-            shell.library().is_some_and(|library| {
-                library.read(cx).view_model().load_state()
-                    == crosshook_view_model::library::LoadState::Loaded
-            })
+            shell.library().read(cx).view_model().load_state()
+                == crosshook_view_model::library::LoadState::Loaded
         })
     }
 

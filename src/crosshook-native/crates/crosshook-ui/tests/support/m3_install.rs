@@ -51,7 +51,7 @@ pub(super) fn open(
     tab: InstallTab,
 ) -> anyhow::Result<AnyWindowHandle> {
     let mut host = m3_shell::base_host();
-    host.install = Some(install_host());
+    host.install = install_host();
     // The page is built when its route first draws, so a tab requested
     // before that is dropped (the shell's restore finds no page yet). Open
     // the page first, then select the tab as the strip does: a history push.

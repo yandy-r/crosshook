@@ -260,8 +260,6 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
         launch: Some(ShellLaunchHost {
             flow: LaunchHost {
                 launch: port.clone(),
@@ -274,20 +272,7 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             persist_console: Rc::new(|_, _| {}),
             clipboard: clipboard.clone(),
         }),
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        ..crate::testing::standalone_shell_host()
     };
     let (shell, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
     cx.simulate_resize(size(px(1440.), px(900.)));

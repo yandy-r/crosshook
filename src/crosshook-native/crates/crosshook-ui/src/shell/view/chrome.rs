@@ -129,17 +129,14 @@ fn quick_filters(
     variant: SidebarVariant,
     cx: &App,
 ) -> Vec<Focusable> {
-    let (filter, favorites_count, playing, favorites_available) = match &shell.library {
-        Some(library) => {
-            let vm = library.read(cx).view_model();
-            (
-                vm.filter(),
-                vm.favorites_count(),
-                vm.currently_playing_count(),
-                vm.favorites_available(),
-            )
-        }
-        None => (shell.route_state().library_filter, 0, 0, true),
+    let (filter, favorites_count, playing, favorites_available) = {
+        let vm = shell.library.read(cx).view_model();
+        (
+            vm.filter(),
+            vm.favorites_count(),
+            vm.currently_playing_count(),
+            vm.favorites_available(),
+        )
     };
     let on_library = shell.route() == Route::Library;
     let favorites_badge = (favorites_count > 0).then_some(favorites_count);

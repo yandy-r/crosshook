@@ -1,13 +1,12 @@
 //! Every route at every viewport size (YAN-797): the route and breakpoint sweeps. One window
-//! over the fixture host (the real Library, Hero Detail and Settings; the other pages draw the
-//! hostless placeholder, since the fixture does not give their hosts) is resized through the
-//! viewports while each route is opened.
+//! over the fixture host (the real Library, Hero Detail and Settings; the idle test pages for
+//! the other routes) is resized through the viewports while each route is opened.
 
 use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, px, size, AppContext as _, TestAppContext, VisualTestContext};
 
 use super::chrome::nav_id;
-use super::{RegionProbe, Shell};
+use super::{RegionProbe, Shell, ShellHost};
 use crate::screens::a11y_names::{audit, named, recorded};
 use crate::shell::layout::LayoutKey;
 use crate::shell::route::Route;
@@ -22,15 +21,6 @@ const VIEWPORTS: [(f32, f32); 5] = [
     (3440.0, 1440.0),
 ];
 
-/// Which routes the sweep drew as a native screen and which as the placeholder.
-#[derive(Debug, Default)]
-struct Coverage {
-    /// Routes drawn as their native screen.
-    native: Vec<Route>,
-    /// Routes drawn as the hostless placeholder.
-    placeholder: Vec<Route>,
-}
-
 fn selected_tabs(cx: &mut VisualTestContext) -> Vec<String> {
     let (update, keys) = cx.update(|_, cx| snapshot::tree(cx));
     keys.into_iter()
@@ -42,15 +32,33 @@ fn selected_tabs(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Each route opens at each viewport with
-/// its sidebar entry selected, its declared default focus (on a hosted page) drawn inside the
-/// window, the drawn regions inside the window, and a clean accessibility audit.
+/// The routes whose declared default waits for data the idle test pages never load: Proton
+/// Manager's provider filter needs the catalog, Discover's search the settings read.
+const GATED: [Route; 2] = [Route::ProtonManager, Route::Discover];
+
+/// Each route opens at each viewport with its sidebar entry selected, its page's declared
+/// default focus (unless the page is [`GATED`]) drawn inside the window, the drawn regions inside the window, and a clean
+/// accessibility audit.
 #[gpui::test]
 fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
     cx.update(testing::record_accessibility);
     let fixture = testing::fixture_app().unwrap();
     let session = testing::fixture_session(&fixture);
-    let host = testing::fixture_shell_host(&session, None);
+    // The production Library, Hero Detail and Settings over the fixture stores; the other
+    // pages are the idle test pages, whose reads never reach the fixture's runtime (the
+    // deterministic scheduler forbids a wake-up from it).
+    let host = ShellHost {
+        proton_manager: testing::idle_proton_manager_host(),
+        community: testing::idle_community(),
+        compatibility: testing::idle_compatibility_host(),
+        discover: testing::idle_discover_host(),
+        host_tools: testing::idle_host_tools_host(),
+        health: testing::idle_health_host(),
+        install: testing::idle_install_host(),
+        // A probe that answers, so the Host Tools page's refresh is enabled.
+        nags: testing::quiet_nag_board_host(),
+        ..cx.update(|cx| testing::fixture_shell_host(&session, None, cx))
+    };
     let (sim, shell) = testing::open_at(cx, VIEWPORTS[0], |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
@@ -59,7 +67,6 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
     shell.update(cx, |shell, _| shell.set_probe(probe.clone()));
     let cx = &mut VisualTestContext::from_window(sim.window(), cx);
 
-    let mut coverage = Coverage::default();
     for (w, h) in VIEWPORTS {
         cx.simulate_resize(size(px(w), px(h)));
         cx.run_until_parked();
@@ -77,7 +84,6 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             shell.update_in(cx, |shell, window, cx| shell.navigate(route, window, cx));
             cx.run_until_parked();
             assert_eq!(shell.read_with(cx, |shell, _| shell.route()), route, "{at}");
-            let hosted = shell.read_with(cx, |shell, _| shell.page_hosted());
 
             // The sidebar marks exactly this route as the current one.
             let nodes = recorded(cx);
@@ -88,26 +94,22 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             );
             assert_eq!(selected_tabs(cx), [nav_id(route)], "{at}: selected entry");
 
-            let seen = if hosted {
-                &mut coverage.native
-            } else {
-                &mut coverage.placeholder
-            };
-            if !seen.contains(&route) {
-                seen.push(route);
-            }
-            // A hosted page draws its declared default focus; the placeholder has no controls.
+            // Every route draws its page, and its declared default focus unless the page
+            // waits for a setting the fixture leaves off.
             let default = route.info().gamepad.default_focus;
-            if hosted {
-                // A Kit text input records its node as `<id>.kit`.
-                let kit = format!("{default}.kit");
-                assert!(
-                    nodes
-                        .iter()
-                        .any(|(key, _, _)| key == default || *key == kit),
-                    "{at}: default focus {default} is not drawn: {:?}",
-                    nodes.iter().map(|n| n.0.as_str()).collect::<Vec<_>>()
-                );
+            // A Kit text input records its node as `<id>.kit`.
+            let kit = format!("{default}.kit");
+            let drawn = nodes
+                .iter()
+                .any(|(key, _, _)| key == default || *key == kit);
+            let expected = !GATED.contains(&route);
+            assert_eq!(
+                drawn,
+                expected,
+                "{at}: default focus {default} drawn: {:?}",
+                nodes.iter().map(|n| n.0.as_str()).collect::<Vec<_>>()
+            );
+            if drawn {
                 let reached = shell.update_in(cx, |shell, window, cx| {
                     let reached = shell.focus.focus(&default.into(), window, cx);
                     cx.notify();
@@ -136,7 +138,7 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
                     "{at}: {name} spans {bounds:?}"
                 );
             }
-            if hosted {
+            if drawn {
                 let focused = shell.read_with(cx, |shell, _| shell.focus().focused_rect());
                 let focused = focused.unwrap_or_else(|| panic!("{at}: {default} has no bounds"));
                 assert!(
@@ -149,9 +151,4 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             report.assert_clean();
         }
     }
-
-    // The sweep must have exercised both kinds of page; Compatibility has no fixture host.
-    assert!(coverage.native.contains(&Route::Library), "{coverage:?}");
-    assert!(coverage.native.contains(&Route::Settings), "{coverage:?}");
-    assert!(coverage.placeholder.contains(&Route::Compatibility));
 }

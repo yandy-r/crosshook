@@ -9,7 +9,7 @@ use gpui::{px, AppContext as _, Context, Entity, EventEmitter, Window};
 
 use super::tap_panel::TapPanel;
 use crate::bridge;
-use crate::bridge::community::{AppCommunity, CatalogPort, TapPort};
+use crate::bridge::community::{CatalogPort, CommunityPort, TapPort};
 
 mod view;
 
@@ -38,7 +38,7 @@ impl EventEmitter<ProfileChosen> for BrowseScreen {}
 
 impl BrowseScreen {
     /// Build a Browse screen using the application's Community service.
-    pub fn new(port: Rc<AppCommunity>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(port: Rc<dyn CommunityPort>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::with_ports(port.clone(), port, window, cx)
     }
 

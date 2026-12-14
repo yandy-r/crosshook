@@ -101,9 +101,7 @@ impl Shell {
         let Some(workspace) = self.active_profile_workspace(cx) else {
             return;
         };
-        let Some(library) = &self.library else {
-            return;
-        };
+        let library = &self.library;
         let open = workspace
             .read(cx)
             .editor()
@@ -198,24 +196,19 @@ impl Shell {
             DetailTab::Profiles => HeroTab::Profiles,
             DetailTab::LaunchOptions => HeroTab::LaunchOptions,
         };
-        if let Some(library) = &self.library {
-            library.update(cx, |screen, cx| {
-                screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
-            });
-        }
+        self.library.update(cx, |screen, cx| {
+            screen.send(LibraryIntent::Select(Some(card.name.clone())), cx);
+        });
         let mut destination = RouteState::page(Route::Library);
         destination.hero = Some(HeroLocation::new(card.name, tab));
         // Hero keeps the filter of the list it was opened from, so Back
         // from Hero restores that filter (YAN-2790).
-        if let Some(library) = &self.library {
-            destination.library_filter = library.read(cx).view_model().filter();
-        }
+        destination.library_filter = self.library.read(cx).view_model().filter();
         self.navigate_to(destination, window, cx);
     }
 
     pub(super) fn hero_card(&self, name: &str, cx: &App) -> Option<ProfileCard> {
         self.library
-            .as_ref()?
             .read(cx)
             .view_model()
             .same_game_profiles(name)
@@ -227,7 +220,7 @@ impl Shell {
     /// Closes Hero Detail when its game left the library (deleted or renamed) once the Library
     /// has loaded, with a toast. Runs from `render`, deferred out of the frame.
     pub(super) fn close_hero_if_gone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(hero), Some(library)) = (&self.hero, &self.library) else {
+        let (Some(hero), library) = (&self.hero, &self.library) else {
             return;
         };
         let Some(game) = hero.read(cx).view_model().game().map(str::to_owned) else {
@@ -278,7 +271,7 @@ impl Shell {
             launch: self.launch.clone(),
             ..HeroContext::default()
         };
-        let (Some(hero), Some(library)) = (&self.hero, &self.library) else {
+        let (Some(hero), library) = (&self.hero, &self.library) else {
             return ctx;
         };
         let vm = hero.read(cx).view_model();
@@ -317,17 +310,15 @@ impl Shell {
                     from: from.clone(),
                     to: to.clone(),
                 });
-                if let Some(library) = &self.library {
-                    library.update(cx, |screen, cx| {
-                        screen.send(
-                            LibraryIntent::ProfileRenamed {
-                                from: from.clone(),
-                                to: to.clone(),
-                            },
-                            cx,
-                        );
-                    });
-                }
+                self.library.update(cx, |screen, cx| {
+                    screen.send(
+                        LibraryIntent::ProfileRenamed {
+                            from: from.clone(),
+                            to: to.clone(),
+                        },
+                        cx,
+                    );
+                });
                 cx.notify();
             }
             HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
@@ -356,9 +347,8 @@ impl Shell {
             }
             HeroEvent::VersionWritten(_) => {
                 // The Library's cards carry the stored status as their badge.
-                if let Some(library) = &self.library {
-                    library.update(cx, |screen, cx| screen.send(LibraryIntent::Refresh, cx));
-                }
+                self.library
+                    .update(cx, |screen, cx| screen.send(LibraryIntent::Refresh, cx));
                 // The retained Health dashboard re-validates (and drops Check All
                 // Versions results that predate the write).
                 if let Some(health) = &self.health {
@@ -371,12 +361,10 @@ impl Shell {
                 }
             }
             HeroEvent::ToggleFavorite(game) => {
-                if let Some(library) = &self.library {
-                    let game = game.clone();
-                    library.update(cx, |screen, cx| {
-                        screen.send(LibraryIntent::ToggleFavorite(game), cx);
-                    });
-                }
+                let game = game.clone();
+                self.library.update(cx, |screen, cx| {
+                    screen.send(LibraryIntent::ToggleFavorite(game), cx);
+                });
             }
         }
     }

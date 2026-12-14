@@ -23,8 +23,7 @@ fn with_callback(
     let (mut host, _harness) = shell_host(backend, true);
     let calls = Rc::new(Cell::new(0));
     let counted = calls.clone();
-    host.library.as_mut().expect("a library host").add_game =
-        Some(Rc::new(move |_, _| counted.set(counted.get() + 1)));
+    host.library.add_game = Some(Rc::new(move |_, _| counted.set(counted.get() + 1)));
     let (view, cx) = open_host(cx, host);
     (view, cx, calls)
 }

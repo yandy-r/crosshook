@@ -232,7 +232,7 @@ pub(super) fn open_editor_with(
     harness.backend.borrow_mut().profile_cards = Some(cards());
     let backend = EditorBackend(Rc::default(), harness.backend);
     let factory_backend = backend.clone();
-    host.library.as_mut().unwrap().crud = Some(Rc::new(move |overlays, window, cx| {
+    host.library.crud = Some(Rc::new(move |overlays, window, cx| {
         cx.new(|cx| {
             let mut view = ProfileWorkspaceView::new(
                 Rc::new(factory_backend.clone()),

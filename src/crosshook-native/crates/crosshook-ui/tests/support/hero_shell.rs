@@ -7,7 +7,7 @@ use std::future::ready;
 use std::rc::Rc;
 
 use crosshook_ui::bridge::{HeroPort, LocalFuture};
-use crosshook_ui::shell::{LayoutPrefs, Shell, ShellHost};
+use crosshook_ui::shell::{Shell, ShellHost};
 use crosshook_view_model::hero::{
     HealthLevel, HeroHealth, HeroIntent, HeroProfile, HeroTab, StoreMetadata,
 };
@@ -56,7 +56,7 @@ fn open_on_tab(
             cx.new(|cx| Shell::new(host(), window, cx))
         })
     })?;
-    let library = cx.update(|cx| shell.read(cx).library().expect("the Library page").clone());
+    let library = cx.update(|cx| shell.read(cx).library().clone());
     // Let the cards load and draw, so the grid is on screen to take the click.
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| window.render_frame(cx))?;
@@ -102,15 +102,8 @@ fn host() -> ShellHost {
     // The shell fills the detail callback because a hero host is given.
     library.open_detail = None;
     ShellHost {
-        prefs: LayoutPrefs {
-            sidebar_collapsed: false,
-            inspector_width: 320,
-            console_drawer_height: 280,
-        },
         limits: crosshook_ui::bridge::layout_limits(),
-        persist: Rc::new(|_| {}),
-        detail: "Test renderer".into(),
-        library: Some(library),
+        library,
         hero: Some(crosshook_ui::screens::hero::HeroHost {
             runner: crosshook_ui::bridge::HeroEffects::runner(FixedHero),
             events: Rc::new(|_| gpui::Task::ready(())),
@@ -129,20 +122,7 @@ fn host() -> ShellHost {
             &fake_launch::FakeLaunch::default(),
             Rc::new(crosshook_ui::platform::clipboard::MemoryClipboard::default()),
         )),
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        ..library_rails::host()
     }
 }
 

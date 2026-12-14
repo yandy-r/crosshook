@@ -202,7 +202,7 @@ impl InstallScreen {
 
     /// Selects a tab from the strip. With a shell, the selection is a
     /// history push and the shell's restore sets the tab (so the departing
-    /// entry keeps the old tab); hostless, it applies at once.
+    /// entry keeps the old tab); outside a shell, it applies at once.
     pub fn select_tab(&mut self, tab: InstallTab, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab == tab {
             return;

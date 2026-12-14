@@ -10,6 +10,10 @@ use super::{nav_id, PadControl, Route};
 use super::{tests, DEFAULTS, DESK};
 use crate::shell::route::assert_zone_contract;
 
+/// The routes whose declared default needs data the test host's idle pages never load: Proton
+/// Manager's provider filter needs the catalog, Discover's search the settings read.
+const WAITS_FOR_DATA: [Route; 2] = [Route::ProtonManager, Route::Discover];
+
 /// Entries on the back and the forward stacks.
 fn history(h: &Harness, cx: &mut VisualTestContext) -> (usize, usize) {
     h.view.read_with(cx, |shell, _| {
@@ -28,14 +32,6 @@ fn zone_cycle(h: &Harness, cx: &mut VisualTestContext) -> Vec<Zone> {
         }
     }
     visited
-}
-
-/// Whether the shell draws no page for `route` (no host was given).
-fn hostless(h: &Harness, cx: &mut VisualTestContext, route: Route) -> bool {
-    h.view.read_with(cx, |shell, _| match route {
-        Route::Settings => shell.settings_page().is_none(),
-        _ => !shell.page_hosted(),
-    })
 }
 
 #[gpui::test]
@@ -75,24 +71,24 @@ fn triggers_cycle_routes_in_route_all_order_with_wrap_and_history(cx: &mut TestA
 #[gpui::test]
 fn a_trigger_led_switch_lands_on_the_default_and_keeps_the_sidebar(cx: &mut TestAppContext) {
     let (h, cx) = open(cx);
-    // Cold: Install's hostless fallback lands on Back because the native
-    // field is not drawn without a host.
+    let install = Route::Install.info().gamepad.default_focus;
+    // Cold: the switch lands on Install's declared default.
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
+    assert_focused(&h, cx, install);
     // From the sidebar, the shared selection survives the switch.
     h.tap(PadControl::RightTrigger, cx);
     assert_focused(&h, cx, &nav_id(Route::Library));
     h.tap(PadControl::RightTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Health);
     assert_focused(&h, cx, &nav_id(Route::Library));
-    // A visited route remembers its hostless content item.
+    // A visited route remembers its content item.
     h.tap(PadControl::LeftTrigger2, cx);
     assert_eq!(route(&h, cx), Route::Install);
     h.tap(PadControl::RightTrigger, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, crate::shell::view::chrome::BACK_ID);
+    assert_focused(&h, cx, install);
 }
 
 #[gpui::test]
@@ -142,16 +138,21 @@ fn every_route_passes_its_contract_and_draws_its_default_in_its_zone(cx: &mut Te
             .collect();
         assert_eq!(zone_cycle(&h, cx), declared, "{to:?}");
 
-        // The declared default is drawn unless the route is hostless (the Library here, whose
-        // page is the placeholder instead).
+        // Every route draws its page; its declared default is drawn unless the page waits
+        // for data the test host never answers.
         let default_drawn = h.view.update_in(cx, |shell, window, cx| {
             shell.focus_control(&FocusId::from(contract.default_focus), window, cx)
         });
         cx.run_until_parked();
-        assert_eq!(default_drawn, !hostless(&h, cx, to), "{to:?}");
+        assert_eq!(
+            default_drawn,
+            !WAITS_FOR_DATA.contains(&to),
+            "{to:?}: {} drawn",
+            contract.default_focus
+        );
 
-        // B lands in the declared zone, on the declared default or, for a hostless route, a
-        // shell control of the zone (the header's Back once there is history, else the console).
+        // B lands in the declared zone, on the declared default or, while the page waits, a
+        // control of the zone (the header's Back once there is history, else the console).
         tests::focus(&h.view, cx, nav_id(to));
         h.tap(PadControl::East, cx);
         assert_eq!(zone(&h, cx), contract.default_zone, "{to:?}");

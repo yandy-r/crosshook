@@ -11,6 +11,7 @@ use crosshook_ui::{
         layout::{LayoutLimits, LayoutPrefs},
         Shell, ShellHost,
     },
+    testing::{idle_nag_board_host, standalone_shell_host},
 };
 use crosshook_view_model::{
     hero::{HealthLevel, HeroHealth, HeroProfile},
@@ -43,7 +44,7 @@ pub(super) fn open_in(
     };
     let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
         let shell = cx.new(|cx| Shell::new(host(), window, cx));
-        let library = shell.read(cx).library().unwrap().clone();
+        let library = shell.read(cx).library().clone();
         library.update(cx, |screen, cx| {
             if mode != LibraryViewMode::Grid {
                 screen.send(LibraryIntent::SetViewMode(mode), cx);
@@ -55,9 +56,10 @@ pub(super) fn open_in(
     Ok(window)
 }
 
-/// The Library-only host of the Library scenarios: no Hero Detail or launch
-/// host, so the console is the plain drawer.
-fn host() -> ShellHost {
+/// The host of the Library scenarios: the Library rails fixture and the deterministic Settings
+/// page, every other page's idle host ([`standalone_shell_host`]), and no Hero
+/// Detail or launch host, so the console is the plain drawer.
+pub(super) fn host() -> ShellHost {
     ShellHost {
         prefs: LayoutPrefs {
             sidebar_collapsed: false,
@@ -70,23 +72,11 @@ fn host() -> ShellHost {
         },
         persist: Rc::new(|_| {}),
         detail: "Test renderer".into(),
-        library: Some(library_host()),
-        hero: None,
-        launch: None,
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        library: library_host(),
+        settings: super::m3_settings::settings_host(),
+        // No probe answer: the launch area draws no platform banner.
+        nags: idle_nag_board_host(),
+        ..standalone_shell_host()
     }
 }
 

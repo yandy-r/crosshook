@@ -19,8 +19,7 @@ fn open_with_editor<'a>(
         ReviewFake::default(),
     );
     let mut host = shell_host(&install, &update, &review);
-    host.install.as_mut().unwrap().review_editor =
-        Some(crate::testing::isolated_review_factory(app));
+    host.install.review_editor = Some(crate::testing::isolated_review_factory(app));
     let (shell, cx) = open_shell(cx, host, Route::Install);
     let screen = shell
         .read_with(cx, |shell, _| shell.install().cloned())

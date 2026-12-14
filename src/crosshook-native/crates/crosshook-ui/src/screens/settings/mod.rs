@@ -147,7 +147,7 @@ pub fn section_icon(section: SettingsSection) -> Icon {
 }
 
 /// The Settings page's state: the view-model, the input states and the
-/// host links. Created by the shell when its host is given.
+/// host links. Created by the shell at startup.
 pub struct SettingsScreen {
     vm: SettingsPageModel,
     runner: Rc<dyn EffectRunner<SettingsPageModel>>,
@@ -189,7 +189,7 @@ pub struct SettingsScreen {
     locale: FormatLocale,
     /// The shell's nag board (YAN-904), given by the shell with
     /// [`Self::with_nags`]: General's "Dismissed tips" block resets through it.
-    /// `None` (hostless tests) leaves that block out.
+    /// `None` (the page outside a shell, in tests) leaves that block out.
     nags: Option<Entity<NagBoard>>,
 }
 
@@ -309,8 +309,8 @@ impl SettingsScreen {
 
     /// Selects a section from the nav. With a shell, the selection is a
     /// history push and the shell's restore sets the section (so the
-    /// departing entry keeps the old section); hostless, it applies at
-    /// once.
+    /// departing entry keeps the old section); outside a shell, it applies
+    /// at once.
     pub fn select_section(
         &mut self,
         section: SettingsSection,
@@ -402,7 +402,7 @@ impl SettingsScreen {
             crosshook_view_model::settings::ContrastChoice::Off => {
                 options.contrast = crosshook_widgets::theme::Contrast::Standard;
             }
-            // Hostless fallback (tests): no portal snapshot exists, so
+            // Without an appearance hook (tests): no portal snapshot exists, so
             // Auto resolves to the no-preference defaults. Production
             // delegates to the bridge, which uses the real portal value.
             crosshook_view_model::settings::ContrastChoice::Auto => {

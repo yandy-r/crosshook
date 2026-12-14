@@ -30,7 +30,7 @@ fn hero_history_shows_profile_launches_and_refreshes_after_restore(cx: &mut Test
 
     let (mut host, harness) = shell_host();
     harness.backend.borrow_mut().profile_cards = Some(cards());
-    host.library.as_mut().unwrap().crud = crate::bridge::library_host(&session).crud;
+    host.library.crud = crate::bridge::library_host(&session).crud;
     let production = crate::bridge::hero_host(&session);
     let hero_host = host.hero.as_mut().unwrap();
     hero_host.history = production.history;

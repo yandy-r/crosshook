@@ -34,13 +34,13 @@ pub(super) fn wire_host(
     mut host: HeroHost,
     overlays: &Overlays,
     announcer: &Announcer,
-    nags: Option<&Entity<NagBoard>>,
+    nags: &Entity<NagBoard>,
     cx: &mut Context<Shell>,
 ) -> HeroHost {
     if let Some(options) = host.launch_options.as_mut() {
         options.overlays = Some(overlays.clone());
         options.announcer = Some(Rc::new(announcer.clone()));
-        options.nags = nags.cloned();
+        options.nags = Some(nags.clone());
         let shell = cx.weak_entity();
         options.on_select = Some(Rc::new(move |tab, window, cx| {
             let shell = shell.clone();

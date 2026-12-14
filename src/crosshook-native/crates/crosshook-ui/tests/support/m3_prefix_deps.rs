@@ -49,14 +49,12 @@ pub(super) fn open(
     viewport: (u32, u32),
 ) -> anyhow::Result<AnyWindowHandle> {
     let mut host = m3_shell::base_host();
-    if let Some(library) = host.library.as_mut() {
-        // The shell fills the detail callback because a hero host is given.
-        library.open_detail = None;
-    }
+    // The shell fills the detail callback because a hero host is given.
+    host.library.open_detail = None;
     host.hero = Some(hero_host());
     host.launch = Some(launch_host());
     let (window, shell) = m3_shell::open(cx, viewport, host, |_, _, _| {})?;
-    let library = cx.update(|cx| shell.read(cx).library().expect("the Library page").clone());
+    let library = cx.update(|cx| shell.read(cx).library().clone());
     // The grid takes focus with a click; the selection keeps the cursor on
     // "alpha"; Enter opens Hero Detail.
     cx.update_window(window, |_, window, cx| {

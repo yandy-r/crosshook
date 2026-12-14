@@ -256,7 +256,7 @@ fn shell_sizes_show_the_selected_rails_and_only_game_exit_refreshes_history(
 ) {
     let (mut host, harness) = shell_host(library_backend(), true);
     let effects = Rc::new(RefCell::new(Vec::new()));
-    host.library.as_mut().unwrap().selection = Some(Rc::new(FakeSelection(effects.clone())));
+    host.library.selection = Some(Rc::new(FakeSelection(effects.clone())));
     let (view, cx) = open_host(cx, host);
     let probe = Rc::new(RefCell::new(std::collections::HashMap::new()));
     view.update(cx, |shell, cx| {

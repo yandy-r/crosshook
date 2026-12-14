@@ -255,13 +255,12 @@ fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppCo
     // The inspector is the Library's, on the open game: its actions are focusable.
     focus(&view, cx, "library.inspector.launch");
     let selected = view.read_with(cx, |shell, cx| {
-        shell.library().and_then(|library| {
-            library
-                .read(cx)
-                .view_model()
-                .selected()
-                .map(|c| c.name.clone())
-        })
+        shell
+            .library()
+            .read(cx)
+            .view_model()
+            .selected()
+            .map(|c| c.name.clone())
     });
     let game = hero(&view, cx).read_with(cx, |s, _| s.view_model().game().map(str::to_owned));
     assert_eq!(selected, game, "the inspector shows the open game");
@@ -272,7 +271,7 @@ fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppCo
 #[gpui::test]
 fn history_keeps_the_inspector_on_the_restored_game(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx);
-    let library = view.read_with(cx, |shell, _| shell.library().cloned().expect("library"));
+    let library = view.read_with(cx, |shell, _| shell.library().clone());
     let selected = |cx: &mut VisualTestContext| {
         library.read_with(cx, |screen, _| {
             screen.view_model().selected().map(|card| card.name.clone())

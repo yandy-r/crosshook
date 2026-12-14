@@ -139,41 +139,7 @@ mod tests {
     use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 
     use super::*;
-    use crate::shell::layout::{LayoutLimits, LayoutPrefs};
-    use crate::shell::{Shell, ShellHost};
-
-    fn host() -> ShellHost {
-        ShellHost {
-            prefs: LayoutPrefs {
-                sidebar_collapsed: false,
-                inspector_width: 320,
-                console_drawer_height: 280,
-            },
-            limits: LayoutLimits {
-                inspector_width: (240, 640),
-                console_drawer_height: (120, 800),
-            },
-            persist: Rc::new(|_| {}),
-            detail: "test".into(),
-            library: None,
-            hero: None,
-            launch: None,
-            settings: None,
-            proton_manager: None,
-            community: None,
-            health: None,
-            compatibility: None,
-            discover: None,
-            host_tools: None,
-            install: None,
-            onboarding: None,
-            instance_unguarded: false,
-            nags: None,
-            controller_mode: false,
-            collections: None,
-            pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
-        }
-    }
+    use crate::shell::Shell;
 
     /// Opens a shell with the notice; returns the dismissed notices.
     fn open_notice<'a>(
@@ -201,11 +167,15 @@ mod tests {
     ) {
         cx.update(|cx| {
             Theme::set_global(Theme::default(), cx);
+            // The Library's search box is a Kit input, which needs the Kit theme.
+            gpui_kit::init(cx);
+            crate::platform::kit_theme::apply(&Theme::default(), cx);
             crosshook_widgets::focus::bind_keys(cx);
             crosshook_widgets::overlay::bind_keys(cx);
             crate::shell::actions::bind_keys(cx);
         });
-        let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host(), window, cx));
+        let host = crate::testing::standalone_shell_host();
+        let (view, cx) = cx.add_window_view(|window, cx| Shell::new(host, window, cx));
         cx.simulate_resize(size(px(1280.0), px(800.0)));
         let dismissed = Rc::new(RefCell::new(Vec::new()));
         let log = dismissed.clone();

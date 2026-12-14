@@ -243,23 +243,9 @@ fn shell_host() -> (ShellHost, Harness) {
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: Some(library),
+        library,
         hero: Some(hero),
-        launch: None,
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        ..crate::testing::standalone_shell_host()
     };
     (
         host,
@@ -363,7 +349,10 @@ fn enter_opens_overview_and_escape_returns_focus_to_the_card(cx: &mut TestAppCon
     let selected = view.read_with(cx, |shell, cx| {
         shell
             .library()
-            .and_then(|l| l.read(cx).view_model().selected().map(|c| c.name.clone()))
+            .read(cx)
+            .view_model()
+            .selected()
+            .map(|c| c.name.clone())
     });
     assert_eq!(selected.as_deref(), Some("alpha"));
 }
@@ -658,7 +647,7 @@ fn keyboard_moves_reveal_controls_below_the_fold_at_deck_size(cx: &mut TestAppCo
 fn the_hero_closes_when_its_game_leaves_the_library(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx);
     enter_alpha(&view, cx);
-    let library = view.read_with(cx, |shell, _| shell.library().cloned().expect("library"));
+    let library = view.read_with(cx, |shell, _| shell.library().clone());
     library.update(cx, |screen, cx| {
         screen.send(
             crosshook_view_model::library::LibraryIntent::ProfilesLoaded(Ok(vec![card(

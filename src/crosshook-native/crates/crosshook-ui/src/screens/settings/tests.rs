@@ -331,23 +331,8 @@ fn open_with(
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        settings: Some(settings),
-        install: None,
-        onboarding: None,
-        nags: None,
-        instance_unguarded: false,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        settings,
+        ..crate::testing::standalone_shell_host()
     };
     cx.update(|cx| {
         Theme::set_global(Theme::default(), cx);
@@ -373,7 +358,7 @@ fn open_with(
 }
 
 pub(super) fn page(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<SettingsScreen> {
-    view.read_with(cx, |shell, _| shell.settings().cloned().expect("settings"))
+    view.read_with(cx, |shell, _| shell.settings().clone())
 }
 
 pub(super) fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, id: impl Into<FocusId>) {

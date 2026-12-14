@@ -35,39 +35,35 @@ impl Shell {
             .is_some()
             .then(|| onboarding::open_wizard_fn(cx.weak_entity()));
         let mut library_host = host.library.clone();
-        if let (Some(library), Some(open)) = (library_host.as_mut(), open_wizard.clone()) {
-            library.add_game = Some(open);
+        if let Some(open) = open_wizard.clone() {
+            library_host.add_game = Some(open);
         }
         // Before Hero (its launch options read the gamescope session flag) and the
         // Settings page (it resets the dismissed tips through the board).
         let nags = nags::create(&host, &overlays, cx);
-        let hero = match (library_host.as_mut(), host.hero.clone()) {
-            (Some(library), Some(hero_host)) => {
-                let hero_host =
-                    hero_launch::wire_host(hero_host, &overlays, &announcer, nags.as_ref(), cx);
-                let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
-                screen.update(cx, |hero, cx| {
-                    hero.set_overlays(overlays.clone(), cx);
-                });
-                hero_launch::route_tabs(&screen, cx);
-                let factory = library.crud.clone();
-                cx.observe_in(&screen, window, move |shell, screen, window, cx| {
-                    shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
-                    cx.notify();
-                })
+        let hero = host.hero.clone().map(|hero_host| {
+            let hero_host = hero_launch::wire_host(hero_host, &overlays, &announcer, &nags, cx);
+            let screen = cx.new(|cx| HeroScreen::new(hero_host, cx));
+            screen.update(cx, |hero, cx| {
+                hero.set_overlays(overlays.clone(), cx);
+            });
+            hero_launch::route_tabs(&screen, cx);
+            let factory = library_host.crud.clone();
+            cx.observe_in(&screen, window, move |shell, screen, window, cx| {
+                shell.sync_hero_editor(&screen, factory.as_ref(), window, cx);
+                cx.notify();
+            })
+            .detach();
+            cx.subscribe_in(&screen, window, Self::on_hero_event)
                 .detach();
-                cx.subscribe_in(&screen, window, Self::on_hero_event)
-                    .detach();
-                library.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
-                Some(screen)
-            }
-            _ => None,
-        };
-        let library = library_host.map(|library| {
+            library_host.open_detail = Some(hero::open_detail_fn(cx.entity().downgrade()));
+            screen
+        });
+        let library = {
             let overlays = overlays.clone();
             let speaker: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
             let screen = cx.new(|cx| {
-                let mut screen = LibraryScreen::new(library, overlays, window, cx);
+                let mut screen = LibraryScreen::new(library_host, overlays, window, cx);
                 screen.set_announcer(speaker);
                 screen
             });
@@ -86,8 +82,9 @@ impl Shell {
             })
             .detach();
             screen
-        });
-        let settings = host.settings.clone().map(|mut settings_host| {
+        };
+        let settings = {
+            let mut settings_host = host.settings.clone();
             if open_wizard.is_some() {
                 settings_host.setup_wizard = open_wizard;
             }
@@ -102,45 +99,38 @@ impl Shell {
             let overlays = overlays.clone();
             let nags = nags.clone();
             cx.new(|cx| {
-                let screen = SettingsScreen::new(settings_host, overlays, window, cx);
-                match nags {
-                    Some(board) => screen.with_nags(board, cx),
-                    None => screen,
-                }
+                SettingsScreen::new(settings_host, overlays, window, cx).with_nags(nags, cx)
             })
-        });
+        };
         // The Install page reports its tab (a history push) and the profiles
         // its review saves (opened once the Library lists them).
         let mut install_host = host.install.clone();
-        if let Some(install) = install_host.as_mut() {
+        let shell = cx.weak_entity();
+        install_host.on_tab = Some(Rc::new(move |tab, window, cx| {
+            shell
+                .update(cx, |shell, cx| {
+                    shell.navigate_to_install_tab(tab, window, cx);
+                })
+                .ok();
+        }));
+        if hero.is_some() {
             let shell = cx.weak_entity();
-            install.on_tab = Some(Rc::new(move |tab, window, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.navigate_to_install_tab(tab, window, cx);
+            let window_handle = window.window_handle();
+            install_host.on_saved = Some(Rc::new(move |name, cx| {
+                let shell = shell.clone();
+                window_handle
+                    .update(cx, |_, window, cx| {
+                        shell
+                            .update(cx, |shell, cx| {
+                                shell.record_saved_profile(name, window, cx);
+                            })
+                            .ok();
                     })
                     .ok();
             }));
-            if hero.is_some() {
-                let shell = cx.weak_entity();
-                let window_handle = window.window_handle();
-                install.on_saved = Some(Rc::new(move |name, cx| {
-                    let shell = shell.clone();
-                    window_handle
-                        .update(cx, |_, window, cx| {
-                            shell
-                                .update(cx, |shell, cx| {
-                                    shell.record_saved_profile(name, window, cx);
-                                })
-                                .ok();
-                        })
-                        .ok();
-                }));
-            }
         }
         // The board exists before the launch flows, which draw the launch area's banners from it.
-        let (console, launch) =
-            launch::create(&host, &overlays, &announcer, &hero, nags.as_ref(), cx);
+        let (console, launch) = launch::create(&host, &overlays, &announcer, &hero, &nags, cx);
         let mut focus = FocusLayer::new(Route::HOME.key(), cx);
         // Where focus lands on each route when its zone has no valid memory there: the route's
         // declared default (memory → default → first item), registered before any route is drawn.

@@ -1,22 +1,70 @@
 //! Native Community calls backed by the shared app services.
 
 mod catalog;
-mod export;
 mod reports;
 mod sync;
 mod wizard;
 
+use std::path::PathBuf;
+use std::rc::Rc;
+
 use crosshook_core::community::CommunityTapSubscription;
 use crosshook_view_model::community::taps::{Snapshot, Tap};
+use crosshook_view_model::file_dialog::SaveMode;
+use crosshook_view_model::launch::preview::PreviewValidation;
+use crosshook_view_model::profile::editor::{AutoPopulateResult, ProfileDraft};
 use crosshook_view_model::ServiceError;
+use gpui::App;
 
 use super::session::run_on;
-use super::{LocalFuture, Session};
+use super::{LocalFuture, PickedFile, ProfileBase, ProfileEditorRuntime, Session};
+use crate::platform::dialogs::FileDialogs;
 
 pub use catalog::CatalogPort;
 pub use reports::ReportsPort;
 pub use sync::StartedSync;
 pub use wizard::PreparedImport;
+
+/// Everything the Community route needs from the app: the tap panel's and the catalog's calls,
+/// and the profile import and export.
+pub trait CommunityPort: TapPort + CatalogPort {
+    /// Prepare an indexed entry for review, with the service's containment checks.
+    fn prepare_catalog(&self, path: PathBuf) -> LocalFuture<Result<PreparedImport, ServiceError>>;
+    /// Choose a local manifest through the desktop portal and prepare it for review.
+    fn pick_import(&self, cx: &App) -> LocalFuture<Result<Option<PreparedImport>, ServiceError>>;
+    /// The profile editor of a prepared import, seeded from the reviewed manifest.
+    fn editor_for(&self, review: &PreparedImport, cx: &App) -> Rc<dyn ProfileEditorRuntime>;
+    /// Discover matching Steam values. The editor applies them only to empty fields.
+    fn resolve_import(
+        &self,
+        executable: String,
+    ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>>;
+    /// Review diagnostics from the shared launch preview and strict validator.
+    fn validate_import(
+        &self,
+        base: ProfileBase,
+        draft: ProfileDraft,
+    ) -> LocalFuture<Result<PreviewValidation, ServiceError>>;
+    /// Revalidate and commit the reviewed import.
+    fn save_import(
+        &self,
+        review: PreparedImport,
+        base: ProfileBase,
+        draft: ProfileDraft,
+        trainer_digest: String,
+    ) -> LocalFuture<Result<(), ServiceError>>;
+    /// Saved profiles available to export from Community.
+    fn export_profile_names(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
+    /// The file dialogs the export picks its destination with.
+    fn export_dialogs(&self) -> Rc<dyn FileDialogs>;
+    /// Write a shareable Community manifest.
+    fn export_community_profile(
+        &self,
+        profile: String,
+        path: PickedFile,
+        mode: SaveMode,
+    ) -> LocalFuture<Result<PathBuf, ServiceError>>;
+}
 
 /// Calls used by the tap panel. App work runs on the session's Tokio runtime.
 pub trait TapPort: 'static {

@@ -37,31 +37,35 @@ fn health_links(shell: WeakEntity<Shell>) -> HealthLinks {
 }
 
 impl Shell {
-    /// The Health page, when it is the current route and its host was given.
+    /// The Health page, when it is the current route and once built.
     pub(crate) fn health_page(&self) -> Option<&Entity<HealthScreen>> {
         (self.route() == Route::Health)
             .then_some(self.health.as_ref())
             .flatten()
     }
 
-    /// Builds the Health page the first time its route is shown.
-    pub(super) fn ensure_health(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Health || self.health.is_some() {
-            return;
+    /// The Health page, built the first time its route is shown.
+    fn health_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<HealthScreen> {
+        if let Some(screen) = &self.health {
+            return screen.clone();
         }
-        if let Some(host) = self.host.health.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| HealthScreen::new(host, overlays, window, cx));
-            let links = health_links(cx.entity().downgrade());
-            screen.update(cx, |screen, _| screen.set_links(links));
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Health {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.health = Some(screen);
-        }
+        let host = self.host.health.clone();
+        let overlays = self.overlays.clone();
+        let screen = cx.new(|cx| HealthScreen::new(host, overlays, window, cx));
+        let links = health_links(cx.entity().downgrade());
+        screen.update(cx, |screen, _| screen.set_links(links));
+        cx.observe(&screen, |shell, _, cx| {
+            if shell.route() == Route::Health {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.health = Some(screen.clone());
+        screen
     }
 
     pub(super) fn build_health(
@@ -69,24 +73,22 @@ impl Shell {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let screen = self.health_page()?.clone();
+    ) -> AnyElement {
+        let screen = self.health_screen(window, cx);
         self.focus.track_scroll(&self.page_scroll, |id| {
             id.as_str().starts_with(health::FOCUS_PREFIX)
         });
         let page = health::build(&screen, &mut self.focus, window, cx);
-        Some(
-            div()
-                .id("health.page")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.page_scroll)
-                .p(theme.spacing(16.0))
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(12.0))
-                .child(page)
-                .into_any_element(),
-        )
+        div()
+            .id("health.page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
+            .p(theme.spacing(16.0))
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(12.0))
+            .child(page)
+            .into_any_element()
     }
 }

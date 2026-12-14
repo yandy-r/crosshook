@@ -9,29 +9,34 @@ use crate::screens::compatibility::{build, CompatibilityScreen, FOCUS_PREFIX};
 use crate::shell::Route;
 
 impl Shell {
-    /// The Compatibility page, when it is the current route and its host was given.
+    /// The Compatibility page, when it is the current route and once built (tests).
+    #[cfg(all(test, feature = "test-support"))]
     pub(super) fn compatibility_page(&self) -> Option<&Entity<CompatibilityScreen>> {
         (self.route() == Route::Compatibility)
             .then_some(self.compatibility.as_ref())
             .flatten()
     }
 
-    /// Builds the Compatibility page the first time its route is shown (its mount reads the
+    /// The Compatibility page, built the first time its route is shown (its mount reads the
     /// reports).
-    pub(super) fn ensure_compatibility(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Compatibility || self.compatibility.is_some() {
-            return;
+    fn compatibility_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<CompatibilityScreen> {
+        if let Some(screen) = &self.compatibility {
+            return screen.clone();
         }
-        if let Some(host) = self.host.compatibility.clone() {
-            let screen = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Compatibility {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.compatibility = Some(screen);
-        }
+        let host = self.host.compatibility.clone();
+        let screen = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
+        cx.observe(&screen, |shell, _, cx| {
+            if shell.route() == Route::Compatibility {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.compatibility = Some(screen.clone());
+        screen
     }
 
     /// Tells a built page whether its route shows: entering reads the reports again, and a page
@@ -48,22 +53,20 @@ impl Shell {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let screen = self.compatibility_page()?.clone();
+    ) -> AnyElement {
+        let screen = self.compatibility_screen(window, cx);
         self.focus.track_scroll(&self.page_scroll, |id| {
             id.as_str().starts_with(FOCUS_PREFIX)
         });
         let page = build(&screen, &mut self.focus, window, cx);
-        Some(
-            div()
-                .id("compatibility.page")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.page_scroll)
-                .p(theme.spacing(16.0))
-                .child(page)
-                .into_any_element(),
-        )
+        div()
+            .id("compatibility.page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
+            .p(theme.spacing(16.0))
+            .child(page)
+            .into_any_element()
     }
 }
 

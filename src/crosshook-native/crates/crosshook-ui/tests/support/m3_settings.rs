@@ -41,13 +41,12 @@ pub(super) fn open(
     section: SettingsSection,
 ) -> anyhow::Result<AnyWindowHandle> {
     let mut host = m3_shell::base_host();
-    host.settings = Some(settings_host());
+    host.settings = settings_host();
     let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
         shell.navigate(Route::Settings, window, cx);
         shell.navigate_to_settings_section(section, window, cx);
     })?;
-    let screen = cx.update(|cx| shell.read(cx).settings().cloned());
-    let screen = screen.ok_or_else(|| anyhow::anyhow!("the Settings page is not built"))?;
+    let screen = cx.update(|cx| shell.read(cx).settings().clone());
     m3_shell::ensure_route(cx, &shell, Route::Settings)?;
     let shown = cx.update(|cx| screen.read(cx).view_model().section());
     anyhow::ensure!(
@@ -81,7 +80,9 @@ pub(super) fn open(
     Ok(window)
 }
 
-fn settings_host() -> SettingsHost {
+/// The deterministic Settings page: default settings, a past storage scan and export, and no
+/// appearance change to the snapshot's theme.
+pub(super) fn settings_host() -> SettingsHost {
     SettingsHost {
         runner: Rc::new(Page),
         runtime_services: None,
