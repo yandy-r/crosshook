@@ -176,6 +176,7 @@ impl LauncherExportModel {
         self.loading && self.context.is_none()
     }
 
+    #[cfg(any(test, feature = "testing"))]
     /// Whether a status load for the current name runs (actions wait).
     pub fn is_checking(&self) -> bool {
         self.loading

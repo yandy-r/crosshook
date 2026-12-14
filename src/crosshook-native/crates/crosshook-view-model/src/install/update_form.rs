@@ -177,6 +177,7 @@ impl UpdateGameModel {
         }
     }
 
+    #[cfg(test)]
     /// Whether the profile list is being loaded.
     #[must_use]
     pub const fn is_loading_profiles(&self) -> bool {
@@ -210,6 +211,7 @@ impl UpdateGameModel {
         &self.selected_profile
     }
 
+    #[cfg(test)]
     /// The profile being loaded, if any.
     #[must_use]
     pub fn loading_profile(&self) -> Option<&str> {

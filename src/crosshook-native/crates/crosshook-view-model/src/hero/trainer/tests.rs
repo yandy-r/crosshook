@@ -162,30 +162,6 @@ fn line_text_and_time_match_classic() {
 }
 
 #[test]
-fn legacy_mirrors_follow_loaded_hooks() {
-    let config = InjectionConfig {
-        loaded_hooks: vec![
-            LoadedDllHook {
-                id: "a".into(),
-                name: "A".into(),
-                path: "/a.dll".into(),
-                enabled: true,
-            },
-            LoadedDllHook {
-                id: "b".into(),
-                name: "B".into(),
-                path: "".into(),
-                enabled: false,
-            },
-        ],
-        ..InjectionConfig::default()
-    };
-    let (paths, flags) = config.legacy_mirrors();
-    assert_eq!(paths, ["/a.dll", ""]);
-    assert_eq!(flags, [true, false]);
-}
-
-#[test]
 fn hook_validity_and_dll_hint_match_classic() {
     let valid = LoadedDllHook {
         id: "a".into(),

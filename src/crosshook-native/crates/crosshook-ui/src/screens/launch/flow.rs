@@ -304,6 +304,7 @@ impl LaunchFlow {
         self.install_log.as_ref()
     }
 
+    #[cfg(test)]
     /// Number of session streams being read.
     pub fn live_streams(&self) -> usize {
         self.streams.len()

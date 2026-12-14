@@ -29,8 +29,7 @@ static UMU_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 fn source_url() -> String {
     // URL override for test isolation: enabled in debug builds (which covers
     // both `cargo test` unit tests and integration tests) but stripped from
-    // release builds.  Only the env-var mechanism is kept — the OnceLock
-    // test-setter was removed to eliminate the duplicate override path.
+    // release builds.
     #[cfg(any(test, debug_assertions))]
     {
         if let Ok(url) = std::env::var("CROSSHOOK_TEST_UMU_DATABASE_URL") {

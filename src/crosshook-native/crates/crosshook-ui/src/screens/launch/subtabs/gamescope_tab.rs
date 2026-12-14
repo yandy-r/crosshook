@@ -22,9 +22,10 @@ use std::rc::Rc;
 
 use crosshook_view_model::launch::options::gamescope::CAPABILITY_ID;
 use crosshook_view_model::launch::options::{
-    CapabilityGate, GamescopeEdit, GamescopeFilter, GamescopeFlag, GamescopeRecord, GamescopeText,
-    ResolutionTarget,
+    CapabilityGate, GamescopeEdit, GamescopeRecord, GamescopeText,
 };
+#[cfg(test)]
+use crosshook_view_model::launch::options::{GamescopeFilter, GamescopeFlag, ResolutionTarget};
 use crosshook_view_model::launch::LaunchMethod;
 use crosshook_view_model::profile::autosave::{AutosaveSection, RevisionHash};
 use crosshook_view_model::ServiceError;
@@ -170,6 +171,7 @@ impl GamescopeTab {
         self.apply(GamescopeEdit::Enabled(enabled), cx);
     }
 
+    #[cfg(test)]
     /// A resolution preset select (`""` is "Custom", which clears the size).
     pub fn choose_resolution(
         &mut self,
@@ -188,11 +190,13 @@ impl GamescopeTab {
         self.apply(GamescopeEdit::Text(field, text), cx);
     }
 
+    #[cfg(test)]
     /// The upscale filter select.
     pub fn choose_filter(&mut self, filter: Option<GamescopeFilter>, cx: &mut Context<Self>) {
         self.apply(GamescopeEdit::Filter(filter), cx);
     }
 
+    #[cfg(test)]
     /// A check box.
     pub fn set_flag(&mut self, flag: GamescopeFlag, on: bool, cx: &mut Context<Self>) {
         self.apply(GamescopeEdit::Flag(flag, on), cx);

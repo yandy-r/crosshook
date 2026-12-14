@@ -38,11 +38,6 @@ impl Rgb {
     pub const fn new(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
-
-    /// A colour from `0xRRGGBB`.
-    pub const fn from_hex(hex: u32) -> Self {
-        Self::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
-    }
 }
 
 /// Classic's scrim opacity over art in standard contrast mode.

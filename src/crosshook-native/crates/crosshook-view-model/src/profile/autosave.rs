@@ -247,6 +247,7 @@ impl ProfileAutosave {
         self.scheduled_tick
     }
 
+    #[cfg(test)]
     /// Per-section status for UI badges and [`combine_statuses`].
     #[must_use]
     pub fn section_status(&self, section: AutosaveSection) -> AutosaveStatus {

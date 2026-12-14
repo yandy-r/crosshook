@@ -69,7 +69,7 @@ fn the_env_matrix_classifies_each_session() {
             None,
             Some(HandheldSignal::SteamDeck),
         ),
-        // gamescope on other hardware: controller-first, not a Deck.
+        // gamescope on other hardware: handheld, not a Deck.
         (
             gamescope,
             Some(FEDORA),
@@ -111,19 +111,18 @@ fn the_env_matrix_classifies_each_session() {
             handheld.signal, expected,
             "case {i}: {env:?} {os_release:?} {display:?}"
         );
-        assert_eq!(handheld.controller_first(), expected.is_some(), "case {i}");
     }
 }
 
 #[test]
 fn only_deck_signals_pick_the_deck_layout() {
     let deck = detect(&[("SteamDeck", "1")], None, None);
-    assert!(deck.steam_deck() && deck.controller_first());
+    assert!(deck.steam_deck());
     let fallback = detect(&[("SteamEnv", "1")], None, Some(DECK_PANEL));
     assert!(fallback.steam_deck());
     let gamescope = detect(&[("GAMESCOPE_WAYLAND_DISPLAY", "")], None, None);
-    assert!(gamescope.controller_first() && !gamescope.steam_deck());
-    assert!(!Handheld::default().steam_deck() && !Handheld::default().controller_first());
+    assert!(gamescope.signal.is_some() && !gamescope.steam_deck());
+    assert!(!Handheld::default().steam_deck() && Handheld::default().signal.is_none());
 }
 
 #[test]
