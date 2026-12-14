@@ -4,7 +4,8 @@ use std::time::Duration;
 use gpui::{px, size, Rgba};
 
 use super::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole, Tone};
-use super::value::{mix_srgb, rgba8};
+use super::tokens::BLOCKS;
+use super::value::{mix_srgb, rgba8, Block, Condition};
 use super::*;
 
 const SNAPSHOT: &str = concat!(
@@ -95,16 +96,113 @@ fn breakpoints_follow_the_viewport() {
     assert_eq!(padding(Some((800.0, 700.0))), 14.0);
 }
 
+const UNCONDITIONAL: Condition = Condition {
+    high_contrast: false,
+    controller_mode: false,
+    max_width: None,
+    max_height: None,
+};
+
+/// Sorted token indices, failing on a token declared twice in block `index`.
+fn unique(tokens: impl Iterator<Item = usize>, what: &str, index: usize) -> Vec<usize> {
+    let mut seen: Vec<usize> = tokens.collect();
+    seen.sort_unstable();
+    let declared = seen.len();
+    seen.dedup();
+    assert_eq!(
+        seen.len(),
+        declared,
+        "block {index} declares a {what} token twice"
+    );
+    seen
+}
+
+/// The token indices `block` declares, by kind.
+fn declared(block: &Block, index: usize) -> [Vec<usize>; 4] {
+    [
+        unique(
+            block.colors.iter().map(|&(t, _)| t as usize),
+            "colour",
+            index,
+        ),
+        unique(
+            block.lengths.iter().map(|&(t, _)| t as usize),
+            "length",
+            index,
+        ),
+        unique(
+            block.durations.iter().map(|&(t, _)| t as usize),
+            "duration",
+            index,
+        ),
+        unique(
+            block.shadows.iter().map(|&(t, _)| t as usize),
+            "shadow",
+            index,
+        ),
+    ]
+}
+
+/// `tokens.rs` is hand-maintained: its first block is the unconditional `:root` defaults and
+/// declares every token once, and every later block is conditional and overrides something.
+#[test]
+fn blocks_are_well_formed() {
+    let (root, overrides) = BLOCKS.split_first().expect("BLOCKS has a :root block");
+    assert_eq!(root.when, UNCONDITIONAL, "the first block must be :root");
+    let all = [
+        ColorToken::ALL.len(),
+        LengthToken::ALL.len(),
+        DurationToken::ALL.len(),
+        ShadowToken::ALL.len(),
+    ];
+    for (kind, (declared, count)) in declared(root, 0).iter().zip(all).enumerate() {
+        assert_eq!(
+            *declared,
+            (0..count).collect::<Vec<_>>(),
+            ":root misses tokens of kind {kind}"
+        );
+    }
+    for (i, block) in overrides.iter().enumerate() {
+        assert_ne!(block.when, UNCONDITIONAL, "block {} repeats :root", i + 1);
+        assert!(
+            declared(block, i + 1).iter().any(|d| !d.is_empty()),
+            "block {} overrides nothing",
+            i + 1
+        );
+    }
+}
+
+/// No window, plus every width × height pair taken from the blocks' breakpoints (each limit and
+/// one pixel past it, and a large size), so every reachable combination of blocks is resolved.
+fn breakpoint_viewports() -> Vec<Option<(f32, f32)>> {
+    let sizes = |limit: fn(&Block) -> Option<u32>| {
+        let mut sizes: Vec<u32> = BLOCKS
+            .iter()
+            .filter_map(limit)
+            .flat_map(|l| [l, l + 1])
+            .chain([4096])
+            .collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        sizes
+    };
+    let (widths, heights) = (sizes(|b| b.when.max_width), sizes(|b| b.when.max_height));
+    let mut viewports = vec![None];
+    for &w in &widths {
+        for &h in &heights {
+            viewports.push(Some((w as f32, h as f32)));
+        }
+    }
+    viewports
+}
+
+/// Resolution debug-asserts on a `Var` cycle or a token without a `:root` value, so this fails
+/// on either under any combination of blocks.
 #[test]
 fn every_token_resolves_under_every_condition() {
     for hc in [false, true] {
         for cm in [false, true] {
-            for viewport in [
-                None,
-                Some((800.0, 600.0)),
-                Some((1200.0, 800.0)),
-                Some((2560.0, 1440.0)),
-            ] {
+            for viewport in breakpoint_viewports() {
                 let t = tokens(hc, cm, viewport);
                 for token in ColorToken::ALL {
                     let c = t.color(token);

@@ -207,20 +207,20 @@ Licence texts are in `packaging/licenses/`; the Flatpak installs them to `/app/s
 
 ## Theme (`src/theme/`, M1-14)
 
-Classic's design tokens as typed Rust values, the modifiers that change them, embedded fonts, and a style function for each widget variant.
+The native design tokens as typed Rust values, the modifiers that change them, embedded fonts, and a style function for each widget variant.
 
-| Part        | What it does                                                                                                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tokens.rs` | Generated from `src/styles/variables.css` by `scripts/gen-theme-tokens.sh`: `ColorToken`, `LengthToken`, `DurationToken`, `ShadowToken`, and the CSS blocks in cascade order. |
-| `resolve`   | `TokenValues::resolve`: applies the blocks whose condition holds (high contrast, controller mode, `max-width`/`max-height`), then `var()` and `color-mix()`.                  |
-| `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows.               |
-| `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.                     |
-| `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                                        |
-| `gallery`   | `ThemeGallery` (feature `gallery`, `src/gallery.rs`), opened by `crosshook-ui --gallery`. It lives beside `theme` because it uses the focus layer, which uses `theme`.        |
+| Part        | What it does                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokens.rs` | Hand-maintained source of truth: `ColorToken`, `LengthToken`, `DurationToken`, `ShadowToken`, and the token blocks in cascade order (started as a copy of Classic's `variables.css`). |
+| `resolve`   | `TokenValues::resolve`: applies the blocks whose condition holds (high contrast, controller mode, `max-width`/`max-height`), then `var()` and `color-mix()`.                          |
+| `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows.                       |
+| `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.                             |
+| `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                                                |
+| `gallery`   | `ThemeGallery` (feature `gallery`, `src/gallery.rs`), opened by `crosshook-ui --gallery`. It lives beside `theme` because it uses the focus layer, which uses `theme`.                |
 
 ### Rules
 
-- **Classic's CSS is the source of truth while it ships.** Change a token in `variables.css`, run `./scripts/gen-theme-tokens.sh`, and commit both. `--check` runs in CI and `lint.sh --theme-tokens`; `--selftest` proves it fails on a changed value and on an unsupported one, and `scripts/test_gen_theme_tokens.py` unit-tests the generator.
+- **`tokens.rs` is the source of truth.** Edit tokens there by hand; Classic's `variables.css` no longer feeds it. `theme::tests::blocks_are_well_formed` checks the table's shape (every token in `:root`, none twice in a block, every later block conditional). See `docs/internal-docs/design-tokens.md` § _Native theme tokens_.
 - **No blur, static shadows only.** Only cards, raised elements and modals get one plain box shadow; nothing animates a shadow. Classic's gradients become solid token colours.
 - **Density scales spacing only** (tokens named `padding`, `gap`, `margin`, `offset`), never touch targets. UI scale applies to every length and text size.
 - **Reduced motion** makes every duration zero and `Theme::animates` false; the shell also sets gpui's `App::set_reduce_motion`, which stops `with_animation` and GPUI Kit's animations. Check `animates` before starting an animation: a zero-length repeating one never settles.
@@ -230,9 +230,9 @@ Classic's design tokens as typed Rust values, the modifiers that change them, em
 
 ### Tests
 
-- `theme::tests`: values against `variables.css`, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants, plus the default theme at 800×700 inside Classic's short-window blocks; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
+- `theme::tests`: the table's shape, token values, `var()` and `color-mix()` after overrides, cascade specificity, breakpoints, every token under every condition, density, scale and reduced motion, and the gallery snapshot (`tests/snapshots/theme_gallery.txt`: every token and style value in the default, high-contrast and controller-mode variants, plus the default theme at 800×700 inside Classic's short-window blocks; refresh with `UPDATE_THEME_SNAPSHOTS=1` after reviewing the change). Pixel snapshots come with the gpui test harness (M1-24).
 - `theme::gpui_tests`: a root view that calls `Theme::sync_viewport` while its window is resized across the breakpoints, the first window owning the breakpoints until it closes, and `with_options` and `with_viewport` keeping that owner.
-- `theme::resolve::tests`: the `var()` arms for durations and shadows, which `variables.css` does not use yet, and the depth guard.
+- `theme::resolve::tests`: the `var()` arms for durations and shadows, which `tokens.rs` does not use yet, and the depth guard.
 - `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, the licence texts, and that `register` succeeds.
 - `gallery::tests` (`--features gallery`): draws the gallery headless in each variant and toggles a switch from the keyboard.
 
