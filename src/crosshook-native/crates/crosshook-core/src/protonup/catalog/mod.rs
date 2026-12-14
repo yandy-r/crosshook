@@ -35,7 +35,7 @@ pub async fn list_available_versions_by_id(
 ) -> ProtonUpCatalogResponse {
     let cache_key = scoped_cache_key(provider_id, include_prereleases);
 
-    // Step 1: cache-first (skip on force_refresh)
+    // Cache-first (skip on force_refresh)
     if !force_refresh {
         let rows = load_catalog_rows(metadata_store, &cache_key);
         if let Some(response) = build_response_from_rows(&rows, false) {
@@ -43,7 +43,7 @@ pub async fn list_available_versions_by_id(
         }
     }
 
-    // Step 2: live fetch via the provider trait
+    // Live fetch via the provider trait
     match fetch_live_catalog_by_id(provider_id, include_prereleases).await {
         Ok(versions) if !versions.is_empty() => {
             let fetched_at = Utc::now().to_rfc3339();

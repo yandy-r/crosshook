@@ -7,7 +7,7 @@
 //! intents; `shell` is the navigation shell (the root view); `screens`
 //! holds ported screens.
 //!
-//! Not shipped yet: the Flatpak and launchers start Classic until M1-26.
+//! Not shipped yet: the Flatpak and launchers start Classic for now.
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -39,7 +39,7 @@ const EXIT_FATAL: u8 = 1;
 
 /// The `crosshook-ui` entry point: Phase A → Phase B → gpui event loop.
 pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
-    // Before any thread or large allocation exists (YAN-2795); logged once
+    // Before any thread or large allocation exists; logged once
     // tracing is up.
     let malloc_tuned = platform::allocator::tune();
     let cli = match CliArgs::parse(args) {

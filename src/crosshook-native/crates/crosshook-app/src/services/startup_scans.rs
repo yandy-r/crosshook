@@ -90,7 +90,7 @@ impl StartupScansService {
     pub(crate) async fn run(&self, ctx: &JobContext, startup: &StartupHandle) -> Outcome {
         let events = &self.events;
 
-        // Step 1: enriched health batch (itself a supervised blocking job).
+        // Enriched health batch (itself a supervised blocking job).
         if ctx.is_cancelled() {
             finish_skipped_cancelled(startup, events, StartupJobKind::HealthBatch);
             finish_skipped_cancelled(startup, events, StartupJobKind::OfflineReadiness);
@@ -127,7 +127,7 @@ impl StartupScansService {
             }
         };
 
-        // Step 2: offline-readiness notice. Reports the number of profiles
+        // Offline-readiness notice. Reports the number of profiles
         // the scan covers: the health batch total when it ran, otherwise a
         // fresh profile-list count.
         if ctx.is_cancelled() {
@@ -159,7 +159,7 @@ impl StartupScansService {
             }
         }
 
-        // Step 3: version correlation scan.
+        // Version correlation scan.
         if ctx.is_cancelled() {
             finish_skipped_cancelled(startup, events, StartupJobKind::VersionScan);
             return Outcome::Cancelled;

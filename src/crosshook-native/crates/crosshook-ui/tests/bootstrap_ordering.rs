@@ -1,4 +1,4 @@
-//! M1-03 ordering contract, extended to `crosshook-ui` (YAN-880): Phase A
+//! Bootstrap ordering contract, extended to `crosshook-ui`: Phase A
 //! (with the renderer policy) and Phase B complete before gpui's event loop
 //! starts, and every renderer environment write happens single-threaded
 //! inside the env-policy step.
@@ -6,10 +6,10 @@
 //! `harness = false`: the scenario runs in a re-executed child, so no libtest
 //! thread exists when Phase A mutates the environment.
 //!
-//! The same child then drives the async bridge (YAN-814) against the real
+//! The same child then drives the async bridge against the real
 //! bootstrapped app, with its main thread marked as gpui's foreground thread,
 //! and quits with layout and pane saves still pending: `Started::finish`
-//! must write them to `settings.toml` (YAN-2713).
+//! must write them to `settings.toml`.
 
 // The test driver prepares fixtures with std::fs and awaits bridge futures
 // with block_on on a thread that is not a UI thread.

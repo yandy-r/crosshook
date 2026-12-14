@@ -1,4 +1,4 @@
-//! Accessible-name helpers shared by the screen tests (YAN-905): read the AccessKit tree of a
+//! Accessible-name helpers shared by the screen tests: read the AccessKit tree of a
 //! fresh frame and look controls up by their recorded key (the focus id).
 
 use gpui::{accesskit::Role, VisualTestContext};
@@ -42,7 +42,7 @@ pub(crate) fn assert_all_named(nodes: &[Recorded], prefix: &str) -> usize {
     scoped.len()
 }
 
-/// Audits a fresh frame's accessibility tree (YAN-797): every interactive node under `scope`
+/// Audits a fresh frame's accessibility tree: every interactive node under `scope`
 /// has a role and a name, every dialog is named and modal. Needs a `snapshot::Recorder` global.
 pub(crate) fn audit(
     cx: &mut VisualTestContext,

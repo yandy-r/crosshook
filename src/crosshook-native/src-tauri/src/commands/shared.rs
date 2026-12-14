@@ -8,8 +8,7 @@ use crosshook_core::platform::{
 /// `Host` picks are strictly resolved to a host path (document-portal paths
 /// included) or fail with a user-facing message; `Sandbox` picks keep their
 /// document-portal path and only get the `/run/host` repair. A direct core
-/// call by design: the resolver is pure platform code with its own core tests
-/// (command map: M1-36).
+/// call by design: the resolver is pure platform code with its own core tests.
 #[tauri::command]
 pub async fn normalize_host_path(path: String, path_use: PickedPathUse) -> IpcResult<String> {
     match path_use {

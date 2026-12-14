@@ -108,7 +108,7 @@ impl Started {
                     flush_ui_writers(&layout_writer, &pane_writer, &last_used_profile),
                     shutdown_app(&app)
                 );
-                // A clean exit is not a renderer crash (M5-03).
+                // A clean exit is not a renderer crash.
                 let _ = tokio::task::spawn_blocking(super::renderer_breaker::disarm).await;
                 finished
             }))
@@ -122,7 +122,7 @@ impl Started {
 /// window. `Ok` is the message for exit status 0, `Err` for status 1. Call it
 /// only after [`start`] returned [`StartError::AlreadyRunning`] (no runtime
 /// exists yet). The running native window is raised by
-/// [`super::activation`] (YAN-1939).
+/// [`super::activation`].
 pub fn activate_running_instance() -> Result<&'static str, String> {
     crosshook_app::instance_lock::activate_second_launch()
 }
@@ -158,7 +158,7 @@ pub fn start<T>(
     super::renderer_breaker::arm(&mut plan);
     log_plan(&plan);
     if !cli.ignored.is_empty() {
-        // Steam shortcuts and desktop launchers may append arguments (M5-06). They can carry
+        // Steam shortcuts and desktop launchers may append arguments. They can carry
         // paths and URLs, so the values are logged at debug only.
         tracing::warn!(
             count = cli.ignored.len(),

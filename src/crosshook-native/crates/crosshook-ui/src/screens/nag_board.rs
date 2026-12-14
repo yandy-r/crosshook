@@ -1,4 +1,4 @@
-//! The shell's one nag board (YAN-904, M3-12): the view-model that decides
+//! The shell's one nag board: the view-model that decides
 //! which readiness nags and platform banners are active, its effects and
 //! the app-event subscription, in one place.
 //!

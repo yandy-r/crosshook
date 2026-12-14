@@ -16,12 +16,12 @@
 #     crosshook-core (widgets never call either; only crosshook-ui/src/bridge/ does).
 # Every row also bans the rest of the gtk3 stack (gdk, gio, gobject, pango,
 # cairo, atk, soup3, javascriptcore, rfd, tao, muda and families). deny.toml
-# can only confine those by direct parent; this check is transitive (GitHub #26).
+# can only confine those by direct parent; this check is transitive.
 # Trees cover every target platform (`--target all`).
 # It also pins every zbus to its non-tokio backend (zbus 5 and older:
 # `async-io`; zbus 6: `default-rt`, its own zruntime runtime): Cargo unifies
 # zbus features per binary, and `tokio` makes every zbus user on a non-tokio
-# thread (native UI toolkits, ashpd, accesskit_unix) panic (YAN-2475).
+# thread (native UI toolkits, ashpd, accesskit_unix) panic.
 #
 # Usage: ./scripts/check-app-deps.sh [--help|-h] [--selftest]
 # Exit codes: 0 = clean, 1 = banned dependency / cargo failure / selftest failure.
@@ -354,7 +354,7 @@ done < <(sed -n 's/^zbus v\([^ ]*\).*/\1/p' <<<"$all_pkgs" | sort -u)
 if check_zbus_backend <<<"$zbus_tree"; then
   echo "app-deps check passed: every zbus uses its non-tokio backend workspace-wide."
 else
-  echo "app-deps check FAILED: every zbus must use its non-tokio backend (async-io / default-rt), not tokio, workspace-wide (YAN-2475)." >&2
+  echo "app-deps check FAILED: every zbus must use its non-tokio backend (async-io / default-rt), not tokio, workspace-wide." >&2
   failed=1
 fi
 exit "$failed"

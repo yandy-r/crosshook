@@ -118,11 +118,11 @@ fn run_event_loop(
             bridge::after_window_failure(&session, &format!("{error:#}"));
         } else {
             // A second launch now raises this window instead of starting
-            // beside it (YAN-1939); earlier requests stay buffered in the
+            // beside it; earlier requests stay buffered in the
             // relay until this installs the handler.
             bridge::install_activation(&session, cx);
             // The window is up: clear the renderer crash marker once it has
-            // stayed up long enough (M5-03).
+            // stayed up long enough.
             bridge::arm_health_timer(&session);
             bridge::arm_crash_simulation(&session);
         }
@@ -238,7 +238,7 @@ fn open_main_window(
                 }
                 shell
             })?;
-            // Once per login session for the same fallback (M5-03).
+            // Once per login session for the same fallback.
             if let Some(renderer) =
                 crate::platform::renderer::renderer_notice(&plan, software_adapter.get())
                     .filter(|notice| plan.notice_shown.as_deref() != Some(notice.key.as_str()))

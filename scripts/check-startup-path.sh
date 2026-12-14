@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lexical guard for the pre-runtime/bootstrap ordering contract (YAN-781).
+# Lexical guard for the pre-runtime/bootstrap ordering contract.
 # Suppress one line with: // allow: startup-path <reason>
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

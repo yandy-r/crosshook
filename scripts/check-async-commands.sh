@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-async-commands.sh — every #[tauri::command] in src-tauri must be async (YAN-832, D10).
+# check-async-commands.sh — every #[tauri::command] in src-tauri must be async.
 # Sync Tauri commands run on the main thread and can freeze the webview; thin
 # delegates to crosshook-app services must be `async fn` so Tauri runs them on
 # its async runtime.

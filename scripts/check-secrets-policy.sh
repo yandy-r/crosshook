@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secrets policy guard (YAN-2499): local secrets come from 1Password (op://).
+# Secrets policy guard: local secrets come from 1Password (op://).
 # Fails when, in tracked files:
 #   1. a file outside the historical record mentions the retired encrypted-env
 #      tool, its key file, its encrypted env file, or its DOTENV_* variables;

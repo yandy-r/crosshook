@@ -26,7 +26,7 @@
 //! owns a focus handle (a text input, a select) is wrapped with [`Focusable::handle`] and keeps
 //! its own keys (a select's arrows, a slider's steps).
 //!
-//! Every [`Focusable`] carries an [`A11y`] role and label for the accessibility tree (M1-51).
+//! Every [`Focusable`] carries an [`A11y`] role and label for the accessibility tree.
 //! Focus memory is runtime-only and never persisted.
 //!
 //! # Example

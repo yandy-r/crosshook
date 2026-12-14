@@ -1,7 +1,7 @@
 use super::MetadataStoreError;
 use rusqlite::Connection;
 
-/// Host readiness catalog, nag dismissals, and last snapshot (issue #269).
+/// Host readiness catalog, nag dismissals, and last snapshot.
 pub(super) fn migrate_20_to_21(conn: &Connection) -> Result<(), MetadataStoreError> {
     conn.execute_batch(
         "
@@ -47,7 +47,7 @@ pub(super) fn migrate_20_to_21(conn: &Connection) -> Result<(), MetadataStoreErr
     Ok(())
 }
 
-/// Dedicated Proton release catalog table (issue #274).
+/// Dedicated Proton release catalog table.
 ///
 /// `external_cache_entries` caps payloads at 512 KiB and blends all provider data into a single
 /// opaque JSON blob; the new typed table allows partial catalog refreshes and per-provider
@@ -96,7 +96,7 @@ pub(super) fn migrate_22_to_23(conn: &Connection) -> Result<(), MetadataStoreErr
     Ok(())
 }
 
-/// Dedicated umu GAMEID lookup cache table (issue #233).
+/// Dedicated umu GAMEID lookup cache table.
 pub(super) fn migrate_23_to_24(conn: &Connection) -> Result<(), MetadataStoreError> {
     conn.execute_batch(
         "

@@ -233,13 +233,13 @@ pub struct AppSettingsData {
     pub host_tool_dashboard_default_category_filter: Option<String>,
     /// RFC 3339 timestamp of when the user dismissed the umu install nag; `None` = not dismissed.
     ///
-    /// TODO(#269): Canonical dismissals live in SQLite `readiness_nag_dismissals`; this field remains
+    /// Canonical dismissals live in SQLite `readiness_nag_dismissals`; this field remains
     /// for settings.toml backward compatibility and startup migration into the DB.
     pub install_nag_dismissed_at: Option<String>,
     /// RFC 3339 timestamp of when the user dismissed the Steam Deck gaming-mode caveats;
     /// `None` = not dismissed.
     ///
-    /// TODO(#269): Canonical dismissals live in SQLite `readiness_nag_dismissals`; this field remains
+    /// Canonical dismissals live in SQLite `readiness_nag_dismissals`; this field remains
     /// for settings.toml backward compatibility and startup migration into the DB.
     pub steam_deck_caveats_dismissed_at: Option<String>,
     /// Config revision history preferences (retention cap, etc.).
