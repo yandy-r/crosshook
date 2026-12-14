@@ -1,6 +1,6 @@
 # CrossHook Design Tokens
 
-Source of truth: [`src/crosshook-native/src/styles/variables.css`](../../src/crosshook-native/src/styles/variables.css).
+Source of truth for Classic: [`src/crosshook-native/src/styles/variables.css`](../../src/crosshook-native/src/styles/variables.css). The native UI keeps its own hand-maintained tokens; see [Native theme tokens](#native-theme-tokens).
 Enforced by: [`scripts/check-legacy-palette.sh`](../../scripts/check-legacy-palette.sh), run via [`scripts/lint.sh`](../../scripts/lint.sh) in CI.
 
 This doc defines the palette-token contract established in Phase 2 of the Unified Desktop Redesign and the guardrails that keep it from drifting back to the legacy Microsoft-blue palette.
@@ -102,33 +102,27 @@ If you find yourself adding a suppression, consider refactoring the literal into
 
 ---
 
-## Native theme parity
+## Native theme tokens
 
-The native UI (`crosshook-widgets/src/theme/`, M1-14) does not copy these values by hand.
-`scripts/gen-theme-tokens.sh` generates `theme/tokens.rs` from `variables.css`, and
-`--check` (CI and `./scripts/lint.sh --theme-tokens`) fails when the two diverge. When you
-add or change a token here, run the script and commit `tokens.rs` with the CSS change.
+The native UI's tokens (`crosshook-widgets/src/theme/tokens.rs`, M1-14) are maintained by hand
+and are the native palette's source of truth. They started as a copy of `variables.css`; nothing
+keeps the two in step any more, so a Classic token change does not reach the native UI unless
+you make it in `tokens.rs` too.
 
-- Every `--crosshook-*` value must be one of:
-  - a colour: hex (3, 6 or 8 digits), `rgb()`/`rgba()`, `transparent`, or
-    `color-mix(in srgb, A p%, B)` with two operands, a percentage (0–100%) on the first,
-    and, if the second has one, the complementary percentage;
-  - a `px` length;
-  - a `ms` or `s` duration that resolves to whole milliseconds (`1.1s` works, `0.5ms` does not);
-  - a single box shadow (`x y blur [spread] colour`);
-  - a `var()` of one of those.
-
-  Anything else fails generation unless it is added to `SKIP` in
-  `scripts/lib/gen_theme_tokens.py` with a reason (grid templates and font stacks are today).
-
-- Override blocks may only override tokens `:root` declares. Supported selectors are `:root`,
-  the high-contrast and controller-mode attributes, and `max-width`/`max-height` media queries;
-  `forced-colors` is skipped.
-- The Rust side applies the blocks in CSS cascade order (specificity, then source order) and
-  resolves `var()` and `color-mix()` afterwards, so overrides flow into derived tokens as they
-  do in the browser.
-
-This check replaces `check-legacy-palette.sh` when Classic is removed (M7).
+- `tokens.rs` keeps the CSS shape: `ColorToken`, `LengthToken`, `DurationToken` and
+  `ShadowToken`, and `BLOCKS`, the declarations in cascade order (specificity, then source
+  order). The first block is the unconditional `:root` defaults and declares every token once;
+  later blocks (high contrast, controller mode, `max-width`/`max-height`) only override.
+- A value is a literal (`rgba8`, logical pixels, whole milliseconds, one static box shadow), a
+  `Var` of another token of the same kind, or, for colours, a `Mix` (`color-mix(in srgb, …)`).
+- The Rust side resolves `Var` and `Mix` after applying the blocks, so overrides flow into
+  derived tokens as they do in the browser.
+- To add a token: add the enum variant (with its `css_name` and `ALL` entry, and `is_spacing`
+  for spacing lengths), declare it in the `:root` block, and add any overrides.
+  `theme::tests::blocks_are_well_formed` fails on a token missing from `:root`, declared twice in
+  one block, or a block without a condition; `every_token_resolves_under_every_condition` fails
+  on a `Var` cycle. Refresh the gallery snapshot with `UPDATE_THEME_SNAPSHOTS=1` after reviewing
+  the change.
 
 ## Path note
 

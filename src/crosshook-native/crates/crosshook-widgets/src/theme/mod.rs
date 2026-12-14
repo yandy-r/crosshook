@@ -1,13 +1,13 @@
-//! The native UI's theme (M1-14): Classic's design tokens as typed Rust values, the modifiers
+//! The native UI's theme (M1-14): its design tokens as typed Rust values, the modifiers
 //! that change them, embedded fonts, and style functions for each widget variant.
 //!
 //! # Tokens
 //!
-//! `tokens.rs` is generated from Classic's `src/styles/variables.css` by
-//! `scripts/gen-theme-tokens.sh`; `--check` (CI and `lint.sh --theme-tokens`) fails when the two
-//! diverge, so both UIs keep one palette while Classic ships. The CSS blocks are applied in
-//! cascade order by [`TokenValues::resolve`], so high contrast, controller mode and the
-//! window-size breakpoints give the values Classic's browser computes.
+//! `tokens.rs` is the hand-maintained source of truth for the native palette. It started as a
+//! copy of Classic's `variables.css` and keeps its CSS shape: blocks applied in cascade order by
+//! [`TokenValues::resolve`], so high contrast, controller mode and the window-size breakpoints
+//! override the `:root` defaults as a browser would. `tests::blocks_are_well_formed` checks the
+//! table's shape.
 //!
 //! # Modifiers
 //!

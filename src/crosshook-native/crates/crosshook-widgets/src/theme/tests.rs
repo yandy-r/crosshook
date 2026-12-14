@@ -4,7 +4,8 @@ use std::time::Duration;
 use gpui::{px, size, Rgba};
 
 use super::styles::{self, ButtonSize, ButtonVariant, SurfaceKind, TextRole, Tone};
-use super::value::{mix_srgb, rgba8};
+use super::tokens::BLOCKS;
+use super::value::{mix_srgb, rgba8, Block, Condition};
 use super::*;
 
 const SNAPSHOT: &str = concat!(
@@ -93,6 +94,82 @@ fn breakpoints_follow_the_viewport() {
     assert_eq!(padding(Some((1360.0, 900.0))), 20.0);
     assert_eq!(padding(Some((900.0, 900.0))), 16.0);
     assert_eq!(padding(Some((800.0, 700.0))), 14.0);
+}
+
+const UNCONDITIONAL: Condition = Condition {
+    high_contrast: false,
+    controller_mode: false,
+    max_width: None,
+    max_height: None,
+};
+
+/// Sorted token indices, failing on a token declared twice in block `index`.
+fn unique(tokens: impl Iterator<Item = usize>, what: &str, index: usize) -> Vec<usize> {
+    let mut seen: Vec<usize> = tokens.collect();
+    seen.sort_unstable();
+    let declared = seen.len();
+    seen.dedup();
+    assert_eq!(
+        seen.len(),
+        declared,
+        "block {index} declares a {what} token twice"
+    );
+    seen
+}
+
+/// The token indices `block` declares, by kind.
+fn declared(block: &Block, index: usize) -> [Vec<usize>; 4] {
+    [
+        unique(
+            block.colors.iter().map(|&(t, _)| t as usize),
+            "colour",
+            index,
+        ),
+        unique(
+            block.lengths.iter().map(|&(t, _)| t as usize),
+            "length",
+            index,
+        ),
+        unique(
+            block.durations.iter().map(|&(t, _)| t as usize),
+            "duration",
+            index,
+        ),
+        unique(
+            block.shadows.iter().map(|&(t, _)| t as usize),
+            "shadow",
+            index,
+        ),
+    ]
+}
+
+/// `tokens.rs` is hand-maintained: its first block is the unconditional `:root` defaults and
+/// declares every token once, and every later block is conditional and overrides something.
+#[test]
+fn blocks_are_well_formed() {
+    let (root, overrides) = BLOCKS.split_first().expect("BLOCKS has a :root block");
+    assert_eq!(root.when, UNCONDITIONAL, "the first block must be :root");
+    let all = [
+        ColorToken::ALL.len(),
+        LengthToken::ALL.len(),
+        DurationToken::ALL.len(),
+        ShadowToken::ALL.len(),
+    ];
+    for (kind, (declared, count)) in declared(root, 0).iter().zip(all).enumerate() {
+        assert_eq!(
+            *declared,
+            (0..count).collect::<Vec<_>>(),
+            ":root misses tokens of kind {kind}"
+        );
+    }
+    for (i, block) in overrides.iter().enumerate() {
+        assert_ne!(block.when, UNCONDITIONAL, "block {} repeats :root", i + 1);
+        assert!(
+            declared(block, i + 1).iter().any(|d| !d.is_empty()),
+            "block {} overrides nothing",
+            i + 1
+        );
+    }
 }
 
 #[test]

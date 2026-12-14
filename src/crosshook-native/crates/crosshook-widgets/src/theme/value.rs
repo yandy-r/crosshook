@@ -37,7 +37,7 @@ pub enum DurationExpr {
     Ms(u32),
     #[allow(
         dead_code,
-        reason = "emitted once variables.css uses var() for this kind"
+        reason = "used once tokens.rs declares a var() of this kind"
     )]
     Var(DurationToken),
 }
@@ -58,7 +58,7 @@ pub enum ShadowExpr {
     Lit(ShadowLit),
     #[allow(
         dead_code,
-        reason = "emitted once variables.css uses var() for this kind"
+        reason = "used once tokens.rs declares a var() of this kind"
     )]
     Var(ShadowToken),
 }

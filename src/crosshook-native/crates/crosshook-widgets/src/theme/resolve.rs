@@ -8,8 +8,8 @@ use super::value::{
     mix_srgb, ColorExpr, Condition, DurationExpr, LengthExpr, ShadowExpr, ShadowLit,
 };
 
-/// `var()` chains in `variables.css` are one or two links long; the generator rejects cycles,
-/// so this only guards a hand-edited `tokens.rs`.
+/// `var()` chains in `tokens.rs` are one or two links long; this guards against a cycle in a
+/// hand edit (in debug builds, `every_token_resolves_under_every_condition` then fails).
 const MAX_DEPTH: u8 = 16;
 
 const TRANSPARENT: Rgba = Rgba {
@@ -223,8 +223,8 @@ mod tests {
     use super::super::value::rgba8;
     use super::*;
 
-    /// `variables.css` has no `var()` duration or shadow today, so the generated `BLOCKS` never
-    /// exercise those arms; a hand-built table does.
+    /// `tokens.rs` has no `var()` duration or shadow today, so `BLOCKS` never exercises those
+    /// arms; a hand-built table does.
     #[test]
     fn var_durations_and_shadows_follow_their_target() {
         let lit = ShadowLit {

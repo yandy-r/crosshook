@@ -316,15 +316,6 @@ jobs:
       - name: Widget icon generator self-test
         run: ./scripts/gen-widget-icons.sh --selftest
 
-      - name: Theme token generator unit tests
-        run: python3 -m unittest scripts/test_gen_theme_tokens.py
-
-      - name: Check theme tokens match variables.css
-        run: ./scripts/gen-theme-tokens.sh --check
-
-      - name: Theme token generator self-test
-        run: ./scripts/gen-theme-tokens.sh --selftest
-
       - name: Schema-version check selftest
         run: ./scripts/check-schema-version.sh --selftest
 
