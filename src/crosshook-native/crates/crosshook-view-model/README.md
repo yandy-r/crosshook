@@ -391,8 +391,7 @@ assert_eq!(LogFilter::parse("crosshook=debug"), None);
 ## Launch and Hero Detail
 
 Ported once from Classic TypeScript so every native screen shares one tested
-copy. Classic keeps its TypeScript; the parity fixtures freeze the behaviour
-both must match.
+copy.
 
 | Module                    | Classic source                                                                                                |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -442,9 +441,8 @@ both must match.
   the shown values until the new ones arrive. The tab
   is remembered per game for the session: `TabRequest::Remembered` (Enter,
   click) reopens it, an explicit `TabRequest::Tab` (the card's Launch and Edit
-  buttons) wins. `HeroEffect::Launch` (consumed by M2-07) and
-  `HeroEffect::OpenInClassic` (the host flushes autosave, then hands off) are
-  effects. The summary is read-only; it never writes into the profile
+  buttons) wins. `HeroEffect::Launch` (consumed by M2-07) is an effect. The
+  summary is read-only; it never writes into the profile
   editor's draft. With the `app` feature, `HeroProfile::from_profile`
   (Prefix/Proton fall back to the Steam paths when blank, where Classic only
   fell back on a missing section) and `From` for health and Steam metadata
@@ -541,7 +539,7 @@ shows: matches sorted fatal first, three until expanded (`shown_matches`), and
 ### Launch options sub-tabs
 
 `launch::options` holds the per-tab state of Hero Detail's Launch options
-tab (`launch_subtabs.json` freezes it):
+tab:
 
 - **Strip** (`LaunchSubTabState`, `visible_launch_tabs`): which sub-tabs a
   method shows, the selected one, and the one-shot offline auto-switch.
@@ -735,8 +733,7 @@ assert_eq!(vm.scheduled_tick(), None);
 - **`max_wait` and `retry_backoff` defaults**: Classic does not cap continuous
   typing or auto-retry failed writes on a backoff timer. `AutosavePolicy::default`
   enables a 2,000 ms `max_wait` cap and `[1s, 2s, 4s, 8s]` backoff for
-  retryable errors (`Io`, `Unavailable`, `Internal`); `AutosavePolicy::classic_parity`
-  disables both for parity fixture replay.
+  retryable errors (`Io`, `Unavailable`, `Internal`).
 - **Independent section deadlines**: Classic's `useProfileLaunchAutosaveEffects`
   shared `[profile]` across all five `useEffect`s, so editing MangoHud reset
   Gamescope's timer. `ProfileAutosave` tracks each section's deadline
@@ -744,37 +741,13 @@ assert_eq!(vm.scheduled_tick(), None);
 - **Process-unique `SaveId` mount**: `SaveId` adds an atomic `mount` counter
   alongside `OpId` so replies from an earlier instance never match a new one.
 
-### Parity fixtures
+### Dependency gate tests
 
-`src/crosshook-native/src/utils/__tests__/exportParityFixtures.test.ts` and
-`exportAutosaveParityFixtures.test.ts` run the real TypeScript functions and
-Classic hooks on fixed inputs (every Vitest case of these modules plus a state
-matrix: idle, validating, blocked, launching, waiting for the trainer, running,
-exited, trainer attached, each method, and autosave debounce/grouping/chip
-scenarios) and write
-`tests/fixtures/ts_parity/{pipeline,pipeline_detail,validation_map,hero,autosave}.json`.
-`exportLaunchSubTabsParityFixtures.test.ts` does the same for the launch
-options sub-tabs (tab visibility per method, the full offline badge grid, the
-environment row validation and the Classic constants) and writes
-`launch_subtabs.json`.
-The Rust tests (`src/launch/parity_tests.rs`, `src/launch/options/parity_tests.rs`,
-`src/hero/model/tests.rs`,
-`src/profile/autosave/parity_tests.rs`) load them with `include_str!` and
-assert equal output, so CI needs no Node.
-
-- `./scripts/export-ts-parity-fixtures.sh` rewrites the files; then
-  `git diff --exit-code` on that directory proves the export is reproducible.
-- Plain `npm test` runs the same file in compare mode and fails when the
-  TypeScript output no longer matches the committed JSON.
-- The dependency gate's Vitest cases are async React-hook scenarios, not
-  input/output pairs, so each one is a named intent/effect script in
-  `src/launch/dep_gate/tests.rs` (`vitest_*`) instead of a `dep_gate.json`
-  fixture. Unmount cases become "a remounted gate ignores results it did not
-  request"; subscription races become stale `OpId`s.
-- The hero image fixture types carry the TypeScript camelCase names through
-  `cfg_attr(test, serde(rename = ..))`, which compiles away outside tests.
-- `serde`/`serde_json` are **dev-dependencies** only; the fixture types derive
-  `Deserialize` under `cfg(test)`.
+The dependency gate's Vitest cases were async React-hook scenarios, not
+input/output pairs, so each one is a named intent/effect script in
+`src/launch/dep_gate/tests.rs` (`vitest_*`). Unmount cases become "a remounted
+gate ignores results it did not request"; subscription races become stale
+`OpId`s.
 
 ## Adding a view-model for a ported screen
 
@@ -863,8 +836,8 @@ Workspace clippy and tests build default features only; CI adds the
 
 ## Dependencies
 
-- **Default build: none.** Dev: `proptest`, `serde`, `serde_json` (parity
-  fixtures). `cargo tree -p crosshook-view-model`
+- **Default build: none.** Dev: `proptest`, `serde_json` (the `app` feature's
+  wire-name tests). `cargo tree -p crosshook-view-model`
   contains no tokio and no UI toolkit; `check-app-deps.sh` guards that.
 - **`app` feature** (off by default): adds optional `crosshook-app` and
   `crosshook-core` and the conversions (`From<&AppError>`/`From<AppError>` for

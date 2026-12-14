@@ -15,7 +15,7 @@ use gpui::{
 
 use super::chrome::{nav_id, BACK_ID, TOGGLE_SIDEBAR_ID};
 use super::panels::{INSPECTOR_HANDLE_ID, INSTANCE_WARNING_DISMISS_ID, RESIZE_STEP};
-use super::{RegionProbe, Shell, ShellHost, OPEN_CLASSIC_ID};
+use super::{RegionProbe, Shell, ShellHost};
 use crate::bridge::{EffectRunner, LocalFuture};
 use crate::platform::dialogs::{
     FileDialogRequest, FileDialogs, PickOutcome, RecentList, TypedPathError,
@@ -52,13 +52,14 @@ const LIMITS: LayoutLimits = LayoutLimits {
     console_drawer_height: (120, 800),
 };
 
+/// The content default of Settings, the one page the shell tests host: a content-zone control
+/// every route test can land on.
+pub(super) const SETTINGS_DEFAULT: &str = Route::Settings.info().gamepad.default_focus;
+
 /// What the fake host saw.
 #[derive(Default)]
 pub(super) struct HostLog {
     saved: Vec<LayoutPrefs>,
-    pub(super) handoffs: u32,
-    /// The handoff result: `Some(message)` fails with it, `None` succeeds.
-    fail_with: Option<String>,
 }
 
 /// Settings effects for shell tests: Load answers defaults, the rest
@@ -122,22 +123,10 @@ fn fake_settings_host() -> crate::screens::settings::SettingsHost {
 
 pub(super) fn host(log: &Rc<RefCell<HostLog>>, prefs: LayoutPrefs) -> ShellHost {
     let saved = log.clone();
-    let handoff = log.clone();
     ShellHost {
         prefs,
         limits: LIMITS,
         persist: Rc::new(move |prefs| saved.borrow_mut().saved.push(prefs)),
-        open_classic: Rc::new(move |target, cx, on_error| {
-            let fail = {
-                let mut log = handoff.borrow_mut();
-                log.handoffs += 1;
-                assert_eq!(target, None, "unported pages open the Library");
-                log.fail_with.clone()
-            };
-            if let Some(message) = fail {
-                on_error(message, cx);
-            }
-        }),
         detail: "test".into(),
         library: None,
         hero: None,
@@ -424,8 +413,8 @@ fn sidebar_quick_filters_are_focusable_in_full_and_rail(cx: &mut TestAppContext)
 #[gpui::test]
 fn gamepad_b_goes_back_only_from_the_content_root(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx, DEFAULTS, (1440.0, 900.0));
-    navigate(&view, cx, Route::Install);
-    focus(&view, cx, OPEN_CLASSIC_ID);
+    navigate(&view, cx, Route::Settings);
+    focus(&view, cx, SETTINGS_DEFAULT);
 
     // B closes an open overlay first; history does not move.
     let modal = view.update(cx, |shell, cx| {
@@ -447,14 +436,14 @@ fn gamepad_b_goes_back_only_from_the_content_root(cx: &mut TestAppContext) {
     cx.dispatch_action(GamepadBack);
     cx.run_until_parked();
     assert_eq!(depth(cx), 0);
-    assert_eq!(route(&view, cx), Route::Install);
+    assert_eq!(route(&view, cx), Route::Settings);
 
     // In the sidebar, B returns to the content first.
     focus(&view, cx, nav_id(Route::Health));
     cx.dispatch_action(GamepadBack);
     cx.run_until_parked();
-    assert_eq!(route(&view, cx), Route::Install);
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+    assert_eq!(route(&view, cx), Route::Settings);
+    assert_eq!(focused(&view, cx).as_deref(), Some(SETTINGS_DEFAULT));
 
     // At the content root, B goes back.
     cx.dispatch_action(GamepadBack);
@@ -486,9 +475,6 @@ fn f6_cycles_the_routes_focus_zones(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("f6");
     cx.run_until_parked();
     assert_eq!(zone(cx), Zone::Inspector, "the Library has an inspector");
-    cx.dispatch_action(SkipToContent);
-    cx.run_until_parked();
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
 }
 
 /// Delivers the window's pending next-frame callbacks and returns how many ran.
@@ -603,35 +589,14 @@ fn stored_layout_applies_and_out_of_range_values_are_clamped(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn a_failed_classic_handoff_is_shown_and_can_be_retried(cx: &mut TestAppContext) {
-    let (view, cx, log) = open(cx, DEFAULTS, (1440.0, 900.0));
-    log.borrow_mut().fail_with = Some("The Classic UI could not be started.".into());
-    focus(&view, cx, OPEN_CLASSIC_ID);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    let error = view.read_with(cx, |shell, _| shell.handoff_error.clone());
-    assert_eq!(
-        error.as_deref(),
-        Some("The Classic UI could not be started.")
-    );
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(log.borrow().handoffs, 2);
-}
-
-#[gpui::test]
 fn skip_to_content_and_gamepad_b_on_a_deck_window(cx: &mut TestAppContext) {
-    // Deck width: no inspector and a status bar; no history. A pending handoff (the fake never
-    // answers) ignores repeated presses.
-    let (view, cx, log) = open(cx, DEFAULTS, (1000.0, 700.0));
-    focus(&view, cx, OPEN_CLASSIC_ID);
-    cx.simulate_keystrokes("enter enter");
-    cx.run_until_parked();
-    assert_eq!(log.borrow().handoffs, 1);
+    // Deck width: no inspector and a status bar.
+    let (view, cx, _) = open(cx, DEFAULTS, (1000.0, 700.0));
+    navigate(&view, cx, Route::Settings);
     focus(&view, cx, nav_id(Route::Health));
     cx.dispatch_action(SkipToContent);
     cx.run_until_parked();
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+    assert_eq!(focused(&view, cx).as_deref(), Some(SETTINGS_DEFAULT));
     cx.dispatch_action(GamepadBack);
     cx.run_until_parked();
     assert_eq!(route(&view, cx), Route::Library);
@@ -735,30 +700,6 @@ fn a_fixed_sidebar_footer_does_not_scroll_the_navigation_list(cx: &mut TestAppCo
     assert_eq!(focused(&view, cx).as_deref(), Some(TOGGLE_SIDEBAR_ID));
     let after = view.read_with(cx, |shell, _| shell.sidebar_scroll.offset());
     assert_eq!(after, before, "a fixed sibling is not list content");
-}
-
-#[gpui::test]
-fn an_enlarged_console_scrolls_the_page_to_its_focused_control(cx: &mut TestAppContext) {
-    let tall_drawer = LayoutPrefs {
-        console_drawer_height: 800,
-        ..DEFAULTS
-    };
-    let (view, cx, _) = open(cx, tall_drawer, (1440.0, 721.0));
-    let body = view
-        .read_with(cx, |shell, _| shell.layout())
-        .expect("laid out")
-        .regions((1440.0, 721.0), tall_drawer, 1.0)
-        .body;
-    focus(&view, cx, nav_id(Route::Health));
-    view.update_in(cx, |_, _, cx| cx.set_reduce_motion(true));
-    cx.dispatch_action(SkipToContent);
-    cx.run_until_parked();
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
-    let button = focused_rect(&view, cx);
-    assert!(
-        button.y >= body.y && button.y + button.height <= body.y + body.h,
-        "button {button:?} outside the body {body}"
-    );
 }
 
 /// The unguarded-instance warning (YAN-1939): hidden while guarded, shown

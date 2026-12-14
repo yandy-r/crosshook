@@ -265,7 +265,6 @@ fn tab_intents_do_nothing_while_closed() {
         .step(HeroIntent::SelectTab(HeroTab::History), [])
         .step(HeroIntent::CycleTab(TabStep::Next), [])
         .step(HeroIntent::Launch, [])
-        .step(HeroIntent::OpenInClassic, [])
         .step(HeroIntent::Refresh, [])
         .step(HeroIntent::SelectProfile("x".into()), [])
         .assert_state(|vm| {
@@ -371,24 +370,6 @@ fn launch_targets_the_active_profile_and_shows_the_launch_tab() {
             assert_eq!(vm.tab(), Some(HeroTab::LaunchOptions));
             assert_eq!(vm.remembered_tab("a"), Some(HeroTab::LaunchOptions));
         })
-        .into_inner();
-}
-
-#[test]
-fn open_in_classic_names_the_current_tab_and_game() {
-    Script::new(HeroDetailViewModel::default())
-        .step(
-            open("a", TabRequest::Tab(HeroTab::History)),
-            selects(1, "a"),
-        )
-        .step(
-            HeroIntent::OpenInClassic,
-            [HeroEffect::OpenInClassic {
-                tab: HeroTab::History,
-                profile: "a".into(),
-            }],
-        )
-        .assert_state(|vm| assert!(vm.is_open()))
         .into_inner();
 }
 

@@ -9,7 +9,6 @@ use crosshook_widgets::overlay::ToastSpec;
 use gpui::{App, Context, Entity, WeakEntity, Window};
 
 use super::Shell;
-use crate::bridge::ClassicTarget;
 use crate::screens::hero::{self, HeroContext, HeroEvent, HeroScreen};
 use crate::screens::library::{CrudFactory, DetailTab, OpenDetailFn};
 use crate::screens::profiles::workspace::{FavoriteState, ProfileWorkspaceView};
@@ -277,8 +276,6 @@ impl Shell {
     pub(crate) fn hero_context(&self, cx: &App) -> HeroContext {
         let mut ctx = HeroContext {
             launch: self.launch.clone(),
-            handoff_pending: self.handoff_pending,
-            handoff_error: self.handoff_error.clone(),
             ..HeroContext::default()
         };
         let (Some(hero), Some(library)) = (&self.hero, &self.library) else {
@@ -334,22 +331,6 @@ impl Shell {
                 cx.notify();
             }
             HeroEvent::Launch { profile } => self.launch_from_hero(profile, cx),
-            HeroEvent::OpenInClassic { tab, profile } => {
-                let target = ClassicTarget {
-                    profile: profile.clone(),
-                    tab: *tab,
-                };
-                let target_after_save = target.clone();
-                let weak = cx.weak_entity();
-                if !self.defer_profile_departure(cx, move |cx| {
-                    weak.update(cx, |shell, cx| {
-                        shell.open_classic(Some(target_after_save), cx);
-                    })
-                    .ok();
-                }) {
-                    self.open_classic(Some(target), cx);
-                }
-            }
             HeroEvent::EnterLaunchOptions => {
                 self.request_launch_options_focus();
                 cx.notify();

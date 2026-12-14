@@ -30,11 +30,9 @@ NATIVE=src/crosshook-native
 COMMAND_EXPR_ALLOWLIST=(
   "$NATIVE/crates/crosshook-core/src/launch/script_runner/native.rs|normalized_game_path.trim|native Linux game binary picked by the user"
   "$NATIVE/crates/crosshook-core/src/launch/script_runner/steam_helpers.rs|BASH_EXECUTABLE|in-sandbox /bin/bash for helper scripts (non-Flatpak branch)"
-  "$NATIVE/crates/crosshook-ui/src/bridge/handoff.rs|classic|CrossHook's own Classic binary"
   "$NATIVE/crates/crosshook-ui/src/bridge/relaunch.rs|exe|CrossHook's own executable"
   "$NATIVE/crates/crosshook-ui/src/bridge/settings/host.rs|exe|CrossHook's own executable"
   "$NATIVE/crates/crosshook-ui/src/screens/onboarding/display.rs|command|view type Command::new(text, distro), not a process"
-  "$NATIVE/crates/crosshook-app/src/instance_lock/tests.rs|runtime.path|test: missing binary in a temp dir"
   "$NATIVE/crates/crosshook-app/src/jobs/process/host_sweep/scope_tests.rs|shim|test: fake flatpak-spawn shim script"
 )
 

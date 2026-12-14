@@ -4,9 +4,8 @@
  * per-row validation and the row ↔ record conversions.
  *
  * Ported one to one by the native view-model
- * (`crates/crosshook-view-model/src/launch/options/environment.rs`);
- * `exportLaunchSubTabsParityFixtures.test.ts` freezes both copies with
- * `launch_subtabs.json`. Keep the messages verbatim.
+ * (`crates/crosshook-view-model/src/launch/options/environment.rs`). Keep
+ * the messages verbatim.
  */
 
 /** Mirrors `RESERVED_ENV_KEYS` and `BLOCKED_ENV_KEY_PREFIXES` in crosshook-core `protondb/aggregation.rs`. */

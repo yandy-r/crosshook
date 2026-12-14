@@ -12,16 +12,16 @@ use crate::screens::proton_manager::ProtonManagerScreen;
 use crate::screens::settings::SettingsScreen;
 
 impl Shell {
-    /// The page drawn on the current route, when it is ported and its host was given.
+    /// The Library page, when it is the current route and its host was given.
     pub(crate) fn library_page(&self) -> Option<&Entity<LibraryScreen>> {
-        (self.route() == Route::Library && self.route().info().ported)
+        (self.route() == Route::Library)
             .then_some(self.library.as_ref())
             .flatten()
     }
 
-    /// The Settings page on its route, when ported and hosted.
+    /// The Settings page, when it is the current route and its host was given.
     pub(crate) fn settings_page(&self) -> Option<&Entity<SettingsScreen>> {
-        (self.route() == Route::Settings && self.route().info().ported)
+        (self.route() == Route::Settings)
             .then_some(self.settings.as_ref())
             .flatten()
     }
@@ -33,21 +33,21 @@ impl Shell {
 
     /// The Proton Manager page, when it is the current route and its host was given.
     pub(crate) fn proton_manager_page(&self) -> Option<&Entity<ProtonManagerScreen>> {
-        (self.route() == Route::ProtonManager && self.route().info().ported)
+        (self.route() == Route::ProtonManager)
             .then_some(self.proton_manager.as_ref())
             .flatten()
     }
 
     /// The Install & Run page, when it is the current route and its host was given.
     pub(crate) fn install_page(&self) -> Option<&Entity<InstallScreen>> {
-        (self.route() == Route::Install && self.route().info().ported)
+        (self.route() == Route::Install)
             .then_some(self.install.as_ref())
             .flatten()
     }
 
     /// The Discover page, when it is the current route and its host was given.
     pub(crate) fn discover_page(&self) -> Option<&Entity<DiscoverScreen>> {
-        (self.route() == Route::Discover && self.route().info().ported)
+        (self.route() == Route::Discover)
             .then_some(self.discover.as_ref())
             .flatten()
     }
@@ -135,7 +135,7 @@ impl Shell {
         Some(screen)
     }
 
-    /// Whether the current route draws its native page (a ported route whose host was given).
+    /// Whether the current route draws its native page (its host was given).
     #[cfg(test)]
     pub(crate) fn page_hosted(&self) -> bool {
         match self.route() {

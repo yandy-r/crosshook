@@ -333,7 +333,6 @@ impl Shell {
             }
         }
         self.switch_started = Some(Instant::now());
-        self.handoff_error = None;
         self.focus.set_route(key, window, cx);
         // Navigation, not initial construction, announces the visible level-one heading.
         self.announcer.polite(&heading, cx);

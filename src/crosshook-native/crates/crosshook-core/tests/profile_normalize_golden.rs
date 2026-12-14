@@ -1,17 +1,10 @@
 //! Byte-identical TOML golden tests for `crosshook_core::profile::normalize_profile`.
 //!
-//! Each `*.input.json` fixture under `tests/fixtures/profile_normalize/` has:
-//! - `*.classic.normalized.json`: output of Classic TypeScript `normalizeProfileForSave`
-//!   (verified by `src/utils/__tests__/exportProfileNormalizeFixtures.test.ts`).
-//! - `*.classic.toml`: the exact bytes written by `ProfileStore::save` for that Classic
-//!   normalized profile.
-//!
-//! This test verifies that:
-//! 1. Saving `*.classic.normalized.json` via `ProfileStore::save` reproduces `*.classic.toml`
-//!    byte-for-byte (or regenerates `*.classic.toml` when `CROSSHOOK_WRITE_CLASSIC_TOML_FIXTURES=1`
-//!    outside CI).
-//! 2. Running Rust `normalize_profile` on `*.input.json` and saving via `ProfileStore::save`
-//!    into a tempdir produces bytes **byte-identical** to `*.classic.toml`.
+//! Each `*.input.json` fixture under `tests/fixtures/profile_normalize/` has an
+//! `*.expected.toml` next to it: the exact bytes `ProfileStore::save` writes for the
+//! normalized profile. Running `normalize_profile` on the input and saving it into a
+//! tempdir must reproduce those bytes. Set `UPDATE_PROFILE_NORMALIZE_GOLDEN=1` (refused
+//! in CI) to rewrite the `*.expected.toml` files, then review the diff.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,12 +48,12 @@ fn stem_of(input_path: &Path) -> String {
 }
 
 #[test]
-fn profile_normalize_matches_classic_toml_byte_for_byte() {
-    let write_mode = std::env::var("CROSSHOOK_WRITE_CLASSIC_TOML_FIXTURES").as_deref() == Ok("1");
-    if write_mode {
+fn profile_normalize_matches_expected_toml_byte_for_byte() {
+    let update = std::env::var_os("UPDATE_PROFILE_NORMALIZE_GOLDEN").is_some();
+    if update {
         assert!(
             std::env::var_os("CI").is_none(),
-            "CROSSHOOK_WRITE_CLASSIC_TOML_FIXTURES must not be set in CI"
+            "UPDATE_PROFILE_NORMALIZE_GOLDEN must not be set in CI: it would hide golden drift"
         );
     }
 
@@ -74,45 +67,33 @@ fn profile_normalize_matches_classic_toml_byte_for_byte() {
     let dir = fixture_dir();
     for input_path in inputs {
         let stem = stem_of(&input_path);
-        let classic_json_path = dir.join(format!("{stem}.classic.normalized.json"));
-        let classic_toml_path = dir.join(format!("{stem}.classic.toml"));
-
-        let classic_json = fs::read_to_string(&classic_json_path)
-            .unwrap_or_else(|err| panic!("read {}: {err}", classic_json_path.display()));
-        let classic_profile: GameProfile = serde_json::from_str(&classic_json)
-            .unwrap_or_else(|err| panic!("parse {}: {err}", classic_json_path.display()));
-        let classic_saved_bytes = save_profile_to_bytes(&classic_profile);
-
-        if write_mode {
-            fs::write(&classic_toml_path, &classic_saved_bytes)
-                .unwrap_or_else(|err| panic!("write {}: {err}", classic_toml_path.display()));
-        } else {
-            let committed_toml_bytes = fs::read(&classic_toml_path)
-                .unwrap_or_else(|err| panic!("read {}: {err}", classic_toml_path.display()));
-            assert_eq!(
-                classic_saved_bytes,
-                committed_toml_bytes,
-                "{stem}: Classic normalized JSON saved bytes drifted from committed *.classic.toml; rerun ./scripts/export-ts-parity-fixtures.sh"
-            );
-        }
+        let expected_path = dir.join(format!("{stem}.expected.toml"));
 
         let input_json = fs::read_to_string(&input_path)
             .unwrap_or_else(|err| panic!("read {}: {err}", input_path.display()));
         let draft_profile: GameProfile = serde_json::from_str(&input_json)
             .unwrap_or_else(|err| panic!("parse {}: {err}", input_path.display()));
-        let rust_normalized = normalize_profile(draft_profile);
-        let rust_saved_bytes = save_profile_to_bytes(&rust_normalized);
+        let actual_bytes = save_profile_to_bytes(&normalize_profile(draft_profile));
 
-        let expected_bytes = fs::read(&classic_toml_path)
-            .unwrap_or_else(|err| panic!("read {}: {err}", classic_toml_path.display()));
+        if update {
+            fs::write(&expected_path, &actual_bytes)
+                .unwrap_or_else(|err| panic!("write {}: {err}", expected_path.display()));
+        }
 
-        if rust_saved_bytes != expected_bytes {
-            let actual_str = String::from_utf8_lossy(&rust_saved_bytes);
+        let expected_bytes = fs::read(&expected_path).unwrap_or_else(|err| {
+            panic!(
+                "read {}: {err}; run with UPDATE_PROFILE_NORMALIZE_GOLDEN=1 and review it",
+                expected_path.display()
+            )
+        });
+        if actual_bytes != expected_bytes {
+            let actual_str = String::from_utf8_lossy(&actual_bytes);
             let expected_str = String::from_utf8_lossy(&expected_bytes);
             panic!(
-                "{stem}: Rust normalize_profile TOML differs from Classic *.classic.toml\n\
-                 --- expected (classic) ---\n{expected_str}\n\
-                 --- actual (rust) ---\n{actual_str}"
+                "{stem}: normalize_profile TOML differs from {stem}.expected.toml; review and \
+                 rerun with UPDATE_PROFILE_NORMALIZE_GOLDEN=1\n\
+                 --- expected ---\n{expected_str}\n\
+                 --- actual ---\n{actual_str}"
             );
         }
     }

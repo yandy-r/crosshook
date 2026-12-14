@@ -170,8 +170,6 @@ impl Shell {
             sidebar_scroll: ScrollHandle::new(),
             page_scroll: ScrollHandle::new(),
             instance_warning_dismissed: false,
-            handoff_error: None,
-            handoff_pending: false,
             me: cx.entity().downgrade(),
             switch_started: None,
             probe: None,

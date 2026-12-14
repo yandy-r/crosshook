@@ -1,22 +1,13 @@
-//! The "Open in Classic" card for Compatibility (M4-14).
-//!
-//! Its button uses the coexistence handoff: the native UI exits and Classic takes over the
-//! single instance, so the two UIs never hold the launch session registry at the same time.
+//! The "not in the native preview yet" card for Compatibility (M4-14).
 
-use crosshook_view_model::hero::{HeroIntent, HeroTab};
-use crosshook_widgets::focus::FocusLayer;
-use crosshook_widgets::icons::Icon;
-use crosshook_widgets::theme::styles::{self, ButtonVariant, IconSize, TextRole};
-use crosshook_widgets::theme::{ColorToken, Theme};
+use crosshook_view_model::hero::HeroTab;
+use crosshook_widgets::theme::styles::{self, TextRole};
+use crosshook_widgets::theme::Theme;
 use gpui::{
-    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, Window,
+    div, AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
 };
 
-use super::{button, muted, HeroContext, HeroScreen};
-
-/// Focus id of the placeholder's handoff button.
-pub const OPEN_CLASSIC_ID: &str = "hero.open-classic";
+use super::muted;
 
 /// The issue that ports `tab`, as the card names it.
 pub fn owning_issue(tab: HeroTab) -> Option<&'static str> {
@@ -30,7 +21,7 @@ pub fn owning_issue(tab: HeroTab) -> Option<&'static str> {
     }
 }
 
-/// What the tab holds in Classic.
+/// What the tab will hold.
 fn summary(tab: HeroTab) -> &'static str {
     match tab {
         HeroTab::Compatibility => "ProtonDB and community compatibility reports for this game.",
@@ -42,37 +33,9 @@ fn summary(tab: HeroTab) -> &'static str {
     }
 }
 
-pub(super) fn build(
-    screen: &Entity<HeroScreen>,
-    tab: HeroTab,
-    ctx: &HeroContext,
-    theme: &Theme,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+pub(super) fn build(tab: HeroTab, theme: &Theme) -> AnyElement {
     let owner = owning_issue(tab).unwrap_or_default();
-    let label = if ctx.handoff_pending {
-        "Opening Classic UI…"
-    } else {
-        "Switch to Classic at this tab"
-    };
-    let open = {
-        let screen = screen.clone();
-        // Stays enabled while pending so focus does not jump away; the shell ignores repeats.
-        button(
-            theme,
-            OPEN_CLASSIC_ID,
-            label,
-            Some(Icon::ExternalLink),
-            ButtonVariant::Primary,
-            move |_, cx| {
-                screen.update(cx, |s, cx| s.send(HeroIntent::OpenInClassic, cx));
-            },
-        )
-        .build(focus, window, cx)
-    };
-    let mut card = styles::surface(theme, styles::SurfaceKind::Inset)
+    styles::surface(theme, styles::SurfaceKind::Inset)
         .apply(div())
         .debug_selector(|| "hero.placeholder".into())
         .flex()
@@ -85,30 +48,5 @@ pub(super) fn build(
         )
         .child(muted(theme, summary(tab)))
         .child(muted(theme, format!("Ported by {owner}.")))
-        .child(muted(
-            theme,
-            "Switching closes the native preview and restarts CrossHook in the Classic UI, \
-             which keeps your data. Classic opens this game at this tab.",
-        ))
-        .child(div().flex().child(open));
-    if let Some(error) = &ctx.handoff_error {
-        card = card.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme.spacing(8.0))
-                .child(styles::icon(
-                    theme,
-                    Icon::TriangleAlert,
-                    IconSize::Sm,
-                    ColorToken::Warning,
-                ))
-                .child(
-                    styles::text(theme, TextRole::Body)
-                        .apply(div())
-                        .child(error.clone()),
-                ),
-        );
-    }
-    card.into_any_element()
+        .into_any_element()
 }

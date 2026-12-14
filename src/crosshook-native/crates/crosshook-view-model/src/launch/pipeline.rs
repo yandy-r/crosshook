@@ -10,7 +10,6 @@ use super::{LaunchMethod, LaunchPhase};
 
 /// Stable pipeline node id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "kebab-case"))]
 pub enum PipelineNodeId {
     /// Game executable.
     Game,
@@ -46,7 +45,6 @@ impl PipelineNodeId {
 
 /// Status a node renders with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "kebab-case"))]
 pub enum PipelineNodeStatus {
     /// Ready.
     Configured,
@@ -62,7 +60,6 @@ pub enum PipelineNodeStatus {
 
 /// Live presentation hint on an [`PipelineNodeStatus::Active`] node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "kebab-case"))]
 pub enum PipelineTone {
     /// Waiting for the game before the trainer starts.
     Waiting,
@@ -335,3 +332,6 @@ fn apply_phase(phase: LaunchPhase, nodes: &mut [PipelineNode]) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

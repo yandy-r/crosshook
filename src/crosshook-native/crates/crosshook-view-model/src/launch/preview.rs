@@ -3,14 +3,13 @@
 //! config-only pipeline.
 //!
 //! Field names match the core and IPC names, so the `app` feature converts
-//! core values one to one and the parity fixtures deserialize unchanged.
+//! core values one to one.
 
 use super::LaunchMethod;
 
 /// Profile fields the config-only (tier 1) pipeline checks; every path is
 /// "configured" when its trimmed value is non-empty.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct PipelineProfile {
     /// `game.executable_path`.
     pub game_executable_path: String,
@@ -28,7 +27,6 @@ pub struct PipelineProfile {
 
 /// Severity of a [`ValidationIssue`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum Severity {
     /// Blocks the launch.
     Fatal,
@@ -40,7 +38,6 @@ pub enum Severity {
 
 /// One launch validation issue.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct ValidationIssue {
     /// User-facing message.
     pub message: String,
@@ -52,7 +49,6 @@ pub struct ValidationIssue {
 
 /// Validation summary of a preview.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct PreviewValidation {
     /// Every issue, in backend order.
     pub issues: Vec<ValidationIssue>,
@@ -60,7 +56,6 @@ pub struct PreviewValidation {
 
 /// Where a preview environment variable comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum EnvVarSource {
     /// Core Proton runtime variables.
     ProtonRuntime,
@@ -90,7 +85,6 @@ impl EnvVarSource {
 
 /// One environment variable the launch sets.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct EnvVar {
     /// Variable name.
     pub key: String,
@@ -102,7 +96,6 @@ pub struct EnvVar {
 
 /// Why a wrapper appears in the launch chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum WrapperSource {
     /// A launch optimization.
     Optimization,
@@ -114,7 +107,6 @@ pub enum WrapperSource {
 
 /// One wrapper of the launch chain, in invocation order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct WrapperDetail {
     /// Command tokens.
     pub command: Vec<String>,
@@ -130,7 +122,6 @@ pub struct WrapperDetail {
 
 /// Proton setup of a non-native preview.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct ProtonSetup {
     /// Wine prefix path.
     pub wine_prefix_path: String,
@@ -140,7 +131,6 @@ pub struct ProtonSetup {
 
 /// Trainer section of a preview.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct PreviewTrainer {
     /// Trainer path.
     pub path: String,
@@ -148,7 +138,6 @@ pub struct PreviewTrainer {
 
 /// umu-database coverage of the profile's app id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum CsvCoverage {
     /// The app id has a row.
     Found,
@@ -172,7 +161,6 @@ impl CsvCoverage {
 
 /// How the umu GAMEID was resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 #[allow(missing_docs)] // Variants mirror core `UmuGameIdResolutionSource`; see `label`.
 pub enum GameIdSource {
     ExplicitOverride,
@@ -208,7 +196,6 @@ impl GameIdSource {
 
 /// Resolved umu GAMEID.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct GameIdResolution {
     /// The GAMEID.
     pub game_id: String,
@@ -218,7 +205,6 @@ pub struct GameIdResolution {
 
 /// Why the launch will (or will not) use `umu-run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct UmuDecision {
     /// `true`: `umu-run`; `false`: direct Proton.
     pub will_use_umu: bool,
@@ -232,7 +218,6 @@ pub struct UmuDecision {
 
 /// The dry-run preview fields the pipeline and its detail panel read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct LaunchPreview {
     /// Method after inference.
     pub resolved_method: LaunchMethod,
@@ -241,7 +226,6 @@ pub struct LaunchPreview {
     /// Environment; `None` when collection failed.
     pub environment: Option<Vec<EnvVar>>,
     /// Variables cleared before launch.
-    #[cfg_attr(test, serde(default))]
     pub cleared_variables: Vec<String>,
     /// Wrapper tokens; `None` when directive resolution failed.
     pub wrappers: Option<Vec<String>>,
@@ -256,10 +240,8 @@ pub struct LaunchPreview {
     /// Proton setup (non-native methods).
     pub proton_setup: Option<ProtonSetup>,
     /// Full game executable path.
-    #[cfg_attr(test, serde(default))]
     pub game_executable: String,
     /// Game executable file name.
-    #[cfg_attr(test, serde(default))]
     pub game_executable_name: String,
     /// Trainer section, if a trainer is configured.
     pub trainer: Option<PreviewTrainer>,

@@ -90,7 +90,7 @@ impl LaunchSubTabs {
         self.environment.read(cx).has_invalid_row_edits()
     }
 
-    /// Writes pending edits now (a profile switch, the Classic handoff).
+    /// Writes pending edits now (a profile switch, window close).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         self.environment
             .update(cx, environment_tab::EnvironmentTab::flush);

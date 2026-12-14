@@ -86,11 +86,6 @@ impl Shell {
                 .flex_col()
                 .gap(theme.spacing(12.0))
                 .child(page)
-                .children(
-                    self.handoff_error
-                        .clone()
-                        .map(|error| super::panels::handoff_error(theme, error)),
-                )
                 .into_any_element(),
         )
     }

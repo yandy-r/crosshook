@@ -330,7 +330,6 @@ fn open_with(
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| panic!("Settings is ported")),
         detail: "test".into(),
         library: None,
         hero: None,

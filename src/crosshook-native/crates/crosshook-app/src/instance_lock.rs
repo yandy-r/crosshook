@@ -9,7 +9,6 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 mod bus;
@@ -28,7 +27,7 @@ pub use bus::{
     activate_running_instance, ActivationError, ActivationHandler, ActivationRequest,
     ActivationStatus, BusClaim, ClaimOutcome,
 };
-pub use guard::{HandoffError, InstanceGuard};
+pub use guard::InstanceGuard;
 pub(crate) use relay::ActivationRelay;
 pub use second_launch::{activate_second_launch, second_launch_failure_message, ACTIVATED_MESSAGE};
 
@@ -36,13 +35,14 @@ pub use second_launch::{activate_second_launch, second_launch_failure_message, A
 pub const APP_ID: &str = crosshook_core::app_id_migration::CURRENT_TAURI_APP_ID_DIR;
 /// Object path exporting `org.freedesktop.Application`.
 pub const OBJECT_PATH: &str = "/dev/crosshook/CrossHook";
-/// Set to `1` on a handed-off launch; Phase A then waits for the lock.
+/// Set to `1` on a handed-off launch (the native UI's renderer fallback and
+/// restart re-exec); Phase A then waits for the lock.
 pub const HANDOFF_ENV: &str = "CROSSHOOK_INSTANCE_HANDOFF";
 /// How long a handed-off launch waits for the previous owner's lock.
 ///
-/// The spec says 5 s, but the handing-off process keeps its lock until it
-/// exits (so it never races the new process on the stores), and the Classic
-/// exit path can take about 9 s (the `[ui]` flush plus
+/// The previous owner keeps its lock until it exits (or execs; the lock fd
+/// is close-on-exec), so it never races the new process on the stores, and
+/// its exit path can take about 9 s (the `[ui]` flush plus
 /// `App::DEFAULT_SHUTDOWN_TIMEOUT`). 12 s covers that worst case.
 pub const HANDOFF_WAIT: Duration = Duration::from_secs(12);
 /// Budget for a second instance to activate the running one.
@@ -262,14 +262,6 @@ impl InstanceLock {
                 }
             }
         }
-    }
-
-    /// Spawns `cmd` with `CROSSHOOK_INSTANCE_HANDOFF=1` while the lock stays
-    /// held. The new process waits up to [`HANDOFF_WAIT`] for it; the kernel
-    /// releases it when this process exits, so the caller must exit right
-    /// after `Ok` (and must not touch the stores again).
-    pub fn spawn_handoff(&self, mut cmd: Command) -> io::Result<Child> {
-        cmd.env(HANDOFF_ENV, "1").spawn()
     }
 
     /// Where this lock lives.

@@ -2,7 +2,7 @@
 //! `src/utils/customEnvVars.ts` (`isReservedEnvKey`,
 //! `customEnvKeyFieldError`, `customEnvDuplicateRowIds` and
 //! `customEnvRowError`): the message text and which error wins are the
-//! Classic ones, frozen by the `launch_subtabs.json` parity fixture.
+//! Classic ones.
 
 use std::collections::{HashMap, HashSet};
 

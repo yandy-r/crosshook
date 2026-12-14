@@ -133,7 +133,6 @@ pub(super) fn open(
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| panic!("Discover is ported")),
         detail: "test".into(),
         library: None,
         hero: None,

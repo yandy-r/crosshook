@@ -44,12 +44,8 @@ impl Render for Shell {
             });
         }
         self.focus.begin_frame(window, cx);
-        self.focus.track_scroll(&self.sidebar_scroll, |id| {
-            reveal::scroller_for(id) == Some(reveal::Scroller::Sidebar)
-        });
-        self.focus.track_scroll(&self.page_scroll, |id| {
-            reveal::scroller_for(id) == Some(reveal::Scroller::Page)
-        });
+        self.focus
+            .track_scroll(&self.sidebar_scroll, reveal::scrolls_in_sidebar);
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         // The breakpoints are in UI units: the `[ui] scale` override leaves less room, as a
@@ -110,7 +106,6 @@ impl Render for Shell {
         let skip_link = assist::skip_link(self).build(&mut self.focus, window, cx);
         let sidebar = chrome::sidebar(self, &theme, layout.sidebar, cx);
         let header = chrome::header(self, &theme);
-        let page = panels::page(self, &theme);
         let warning = panels::instance_warning(self, &theme);
         let strip = HANDLE * scale;
         let inspector_handle = regions
@@ -138,7 +133,6 @@ impl Render for Shell {
         // (YAN-904): their controls register after the warning's and before
         // the page's. The call registers them, so it runs before the page builds.
         let notices = self.library_nags(&theme, window, cx);
-        let page = self.build_all(page, window, cx);
         if let Some(hero) = &hero {
             let scroll = hero.read(cx).scroll_handle().clone();
             self.focus.track_scroll(&scroll, |id| {
@@ -299,7 +293,7 @@ impl Render for Shell {
                 Some(content) => {
                     panels::ported_frame(&theme, self.route(), banner, warning, notices, content)
                 }
-                None => panels::page_frame(&theme, self, warning, page).into_any_element(),
+                None => panels::page_frame(&theme, self, warning).into_any_element(),
             }));
         if let Some(rect) = regions.inspector {
             root = root.child(

@@ -19,7 +19,6 @@ use crate::ViewModel;
 
 /// One launch options sub-tab, in strip order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "kebab-case"))]
 pub enum LaunchSubTab {
     /// Launch optimizations (`Launch Optimizations`); body ported by M3-02.
     Optimizations,
@@ -28,7 +27,6 @@ pub enum LaunchSubTab {
     /// Custom environment variables and ProtonDB suggestions.
     Environment,
     /// MangoHud configuration; body ported by M3-02.
-    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// Gamescope configuration; body ported by M3-02.
     Gamescope,

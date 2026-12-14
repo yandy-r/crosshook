@@ -2,7 +2,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::Instant;
 
 use super::*;
-use crate::instance_lock::{HandoffError, InstanceGuard, InstanceLockState};
+use crate::instance_lock::{InstanceGuard, InstanceLockState};
 
 #[derive(Default)]
 struct Recorder(StdMutex<Vec<ActivationRequest>>);
@@ -144,10 +144,6 @@ async fn guard_installs_handler_through_the_relay() {
         relay.request(request("x")).await,
         RelayOutcome::Handled(ActivationStatus::Activated)
     );
-    let handoff = guard
-        .release_and_handoff(std::process::Command::new("true"))
-        .await;
-    assert!(matches!(handoff, Err(HandoffError::NotHeld)));
 }
 
 /// zbus (`default-rt`, zruntime) runs interface methods on its own helper thread,

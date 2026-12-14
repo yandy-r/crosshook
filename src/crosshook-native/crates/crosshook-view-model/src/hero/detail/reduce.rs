@@ -220,14 +220,6 @@ impl ViewModel for HeroDetailViewModel {
                 self.show_tab(HeroTab::LaunchOptions);
                 return vec![HeroEffect::Launch { profile }];
             }
-            HeroIntent::OpenInClassic => {
-                if let Some(open) = self.open.as_ref() {
-                    return vec![HeroEffect::OpenInClassic {
-                        tab: open.tab,
-                        profile: open.game.clone(),
-                    }];
-                }
-            }
         }
         Vec::new()
     }

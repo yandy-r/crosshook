@@ -41,12 +41,6 @@ def jobs_for_path(path):
         return None
 
     relative = path.removeprefix(NATIVE_ROOT)
-    if relative.startswith((
-        "crates/crosshook-core/tests/fixtures/profile_normalize/",
-        "crates/crosshook-view-model/tests/fixtures/ts_parity/",
-    )):
-        # Classic's Vitest suite also reads these Rust-owned parity fixtures.
-        return NATIVE_JOBS | {"typescript"}
     if relative.startswith("src/lib/mocks/"):
         return FRONTEND_JOBS | {"fixture_lint"}
     if relative.startswith("src/types/generated/"):

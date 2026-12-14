@@ -26,8 +26,6 @@ pub mod state;
 mod transitions;
 
 #[cfg(test)]
-mod parity_tests;
-#[cfg(test)]
 mod proptests;
 #[cfg(test)]
 mod tests;

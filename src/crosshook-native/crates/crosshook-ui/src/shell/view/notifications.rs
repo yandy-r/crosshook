@@ -135,11 +135,6 @@ impl Shell {
                 .into_any_element()
         })
     }
-
-    pub(super) fn navigation_failed(&self, message: String, cx: &mut App) {
-        self.overlays
-            .toast(ToastSpec::error("Could not open Classic").body(message), cx);
-    }
 }
 
 fn migration_toast(

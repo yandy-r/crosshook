@@ -7,7 +7,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use super::assist::{SKIP_LINK_ID, SKIP_LINK_LABEL};
 use super::chrome::nav_id;
 use super::tests::{focus, focused, navigate, open, DEFAULTS};
-use super::{Shell, OPEN_CLASSIC_ID};
+use super::Shell;
 use crate::shell::route::Route;
 
 const DESK: (f32, f32) = (1440.0, 900.0);
@@ -29,7 +29,12 @@ fn the_skip_link_is_the_first_tab_stop_and_moves_focus_into_content(cx: &mut Tes
     assert!(visible(&view, cx), "drawn while focused");
 
     cx.simulate_keystrokes("enter");
-    assert_eq!(focused(&view, cx).as_deref(), Some(OPEN_CLASSIC_ID));
+    // The hostless Library has no page control: focus lands on a shell control of the content.
+    let landed = focused(&view, cx);
+    assert!(
+        landed.as_deref().is_some_and(|id| id != SKIP_LINK_ID),
+        "{landed:?}"
+    );
     assert_eq!(zone(&view, cx), Zone::Content);
     assert!(!visible(&view, cx), "hidden again once focus leaves");
 }

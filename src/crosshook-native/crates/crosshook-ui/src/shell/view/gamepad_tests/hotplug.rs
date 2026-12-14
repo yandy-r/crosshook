@@ -1,6 +1,7 @@
 //! Hotplug and Steam Input through the synthetic event source and real shell focus.
 
 use super::*;
+use crate::shell::view::chrome::TOGGLE_SIDEBAR_ID;
 
 #[gpui::test]
 fn legend_follows_the_device_driving_navigation(cx: &mut TestAppContext) {
@@ -113,12 +114,18 @@ fn mirrored_input_moves_once_and_hotplug_preserves_focus_and_controller_mode(
     tap(virtual_pad, PadControl::DPadDown, cx);
     assert_focused(&h, cx, &nav_id(Route::Install));
 
-    tap(virtual_pad, PadControl::RightTrigger, cx);
-    assert_eq!(zone(&h, cx), Zone::Content);
+    // Mirrored A activates once: the sidebar toggle flips the sidebar a single time.
+    tests::focus(&h.view, cx, TOGGLE_SIDEBAR_ID);
     tap(PAD, PadControl::South, cx);
     advance(cx, 10);
     tap(virtual_pad, PadControl::South, cx);
-    assert_eq!(h.handoffs(), 1);
+    assert!(h
+        .view
+        .read_with(cx, |shell, _| shell.prefs().sidebar_collapsed));
+    tests::focus(&h.view, cx, nav_id(Route::Install));
+
+    tap(virtual_pad, PadControl::RightTrigger, cx);
+    assert_eq!(zone(&h, cx), Zone::Content);
     tap(virtual_pad, PadControl::LeftTrigger, cx);
     assert_focused(&h, cx, &nav_id(Route::Install));
 

@@ -479,7 +479,7 @@ impl EnvironmentTab {
 
     // ------------------------------------------------------------- host hooks
 
-    /// Writes pending edits now (leaving the tab, the Classic handoff).
+    /// Writes pending edits now (leaving the tab, window close).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         // A valid edit typed but not yet blurred is written too.
         self.report(cx);

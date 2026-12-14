@@ -54,10 +54,8 @@ pub fn initialize(cx: &mut App) {
 }
 
 /// The production shell host over a fixture [`Session`]: the real Library and
-/// Hero Detail hosts and the layout writer over the fixture stores, `launch`
-/// as given, and a Classic handoff that reports failure at once (nothing can
-/// hand off from a test, and a silent no-op would leave the shell's pending
-/// flag set). Tests pass a [`ShellLaunchHost`] over a fake launch runner, or
+/// Hero Detail hosts and the layout writer over the fixture stores and
+/// `launch` as given. Tests pass a [`ShellLaunchHost`] over a fake launch runner, or
 /// `None` for the shell alone.
 pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) -> ShellHost {
     let writer = session.layout_writer().clone();
@@ -65,9 +63,6 @@ pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) ->
         prefs: session.layout_prefs(),
         limits: crate::bridge::layout_limits(),
         persist: Rc::new(move |prefs| writer.save(prefs)),
-        open_classic: Rc::new(|_, cx, report: Box<dyn FnOnce(String, &mut App)>| {
-            report("The Classic UI cannot be opened from a test".to_owned(), cx);
-        }),
         detail: "Fixture renderer".into(),
         collections: Some(Rc::new(crate::bridge::AppCollections::new(session))),
         library: Some(crate::bridge::library_host(session)),

@@ -69,7 +69,6 @@ fn host() -> ShellHost {
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| {}),
         detail: "Test renderer".into(),
         library: Some(library_host()),
         hero: None,

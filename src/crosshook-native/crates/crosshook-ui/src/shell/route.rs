@@ -8,10 +8,6 @@
 use crosshook_widgets::focus::{RouteKey, Zone};
 use crosshook_widgets::icons::Icon;
 
-/// Focus id of the main control of an unported page ("Open in Classic UI"): the declared default
-/// focus of every route the native UI does not have yet.
-pub const OPEN_CLASSIC_ID: &str = "page.open-classic";
-
 /// A top-level page. The order of [`Route::ALL`] is the sidebar order (Settings is drawn in the
 /// sidebar footer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,9 +96,6 @@ pub struct RouteInfo {
     pub art: Icon,
     /// The focus zones the route draws, in F6 order: the zone contract M1-23 builds on.
     pub zones: &'static [Zone],
-    /// Whether the native UI has this page. Unported routes show the "Open in Classic UI"
-    /// placeholder (so does a ported page whose host the shell was not given).
-    pub ported: bool,
     /// The default focus and B behavior (see [`GamepadRouteContract`]).
     pub gamepad: GamepadRouteContract,
 }
@@ -117,32 +110,25 @@ impl RouteInfo {
 const WITH_INSPECTOR: &[Zone] = &[Zone::Sidebar, Zone::Content, Zone::Inspector];
 const NO_INSPECTOR: &[Zone] = &[Zone::Sidebar, Zone::Content];
 
-/// The contract of every route the native UI does not have yet: the page's Classic button, and
-/// B going back from the content root. A ported route declares its own.
-const UNPORTED: GamepadRouteContract = GamepadRouteContract {
-    default_focus: OPEN_CLASSIC_ID,
-    default_zone: Zone::Content,
-    back: GamepadBackBehavior::ContentThenHistory,
-};
+/// A route whose default focus is `default_focus` in the content zone, with B going back from
+/// the content root.
+const fn content(default_focus: &'static str) -> GamepadRouteContract {
+    GamepadRouteContract {
+        default_focus,
+        default_zone: Zone::Content,
+        back: GamepadBackBehavior::ContentThenHistory,
+    }
+}
 
 /// Library's safe native entry point, independent of whether any cards are loaded.
-const LIBRARY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "library.search",
-    ..UNPORTED
-};
+const LIBRARY_GAMEPAD: GamepadRouteContract = content("library.search");
 
 /// Install & Run opens on the profile name, the first field of its Install
 /// tab (the initial tab); the other tabs fall back to the strip's first tab.
-const INSTALL_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "install.game.profile_name",
-    ..UNPORTED
-};
+const INSTALL_GAMEPAD: GamepadRouteContract = content("install.game.profile_name");
 
 /// Proton Manager's entry point: the "All providers" chip, drawn once the providers load.
-const PROTON_MANAGER_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "proton-manager.provider.all",
-    ..UNPORTED
-};
+const PROTON_MANAGER_GAMEPAD: GamepadRouteContract = content("proton-manager.provider.all");
 
 impl Route {
     pub const ALL: [Route; 9] = [
@@ -189,15 +175,14 @@ impl Route {
 }
 
 /// Checks the zone and gamepad contract of `route`, panicking with the route named on the first
-/// violation. Every [`Route::ALL`] entry must pass; a ported route (M2+) runs it in its own
-/// tests too.
+/// violation. Every [`Route::ALL`] entry must pass; a route (M2+) runs it in its own tests
+/// too.
 ///
 /// - `route` is registered exactly once in [`Route::ALL`];
 /// - its zones are nonempty, unique, base zones only, in [`Zone::CYCLE`] order, and begin with
 ///   the sidebar and the content;
 /// - its default focus id is nonempty, and its zone is one of the route's zones and not modal;
-/// - [`GamepadBackBehavior::ContentThenHistory`] declares the content zone;
-/// - a ported route does not keep the "Open in Classic UI" button as its default focus.
+/// - [`GamepadBackBehavior::ContentThenHistory`] declares the content zone.
 ///
 /// This proves the table, not the drawing: whether each default is drawn and reachable on its
 /// route is an integration check (the shell's headless tests).
@@ -249,12 +234,6 @@ fn assert_info_contract(info: &RouteInfo) {
             "{id}: ContentThenHistory needs the content zone"
         );
     }
-    if info.ported {
-        assert_ne!(
-            gamepad.default_focus, OPEN_CLASSIC_ID,
-            "{id}: a ported route does not default to the Classic button"
-        );
-    }
 }
 
 const LIBRARY: RouteInfo = RouteInfo {
@@ -267,7 +246,6 @@ const LIBRARY: RouteInfo = RouteInfo {
     summary: "Browse your saved profiles, favorites, and launch shortcuts in one place.",
     art: Icon::ArtLibrary,
     zones: WITH_INSPECTOR,
-    ported: true,
     gamepad: LIBRARY_GAMEPAD,
 };
 
@@ -282,7 +260,6 @@ const INSTALL: RouteInfo = RouteInfo {
               committing it to a profile.",
     art: Icon::ArtInstall,
     zones: NO_INSPECTOR,
-    ported: true,
     gamepad: INSTALL_GAMEPAD,
 };
 
@@ -296,11 +273,7 @@ const HEALTH: RouteInfo = RouteInfo {
     summary: "Validate profiles, review issues, and track launch health across your library.",
     art: Icon::ArtHealthDashboard,
     zones: NO_INSPECTOR,
-    ported: true,
-    gamepad: GamepadRouteContract {
-        default_focus: crate::screens::health::RECHECK_ALL_ID,
-        ..UNPORTED
-    },
+    gamepad: content(crate::screens::health::RECHECK_ALL_ID),
 };
 
 const HOST_TOOLS: RouteInfo = RouteInfo {
@@ -314,11 +287,7 @@ const HOST_TOOLS: RouteInfo = RouteInfo {
               everything CrossHook delegates to your host.",
     art: Icon::ArtHostTools,
     zones: NO_INSPECTOR,
-    ported: true,
-    gamepad: GamepadRouteContract {
-        default_focus: "host-tools.refresh",
-        ..UNPORTED
-    },
+    gamepad: content("host-tools.refresh"),
 };
 
 const PROTON_MANAGER: RouteInfo = RouteInfo {
@@ -332,7 +301,6 @@ const PROTON_MANAGER: RouteInfo = RouteInfo {
               library.",
     art: Icon::ArtProtonManager,
     zones: NO_INSPECTOR,
-    ported: true,
     gamepad: PROTON_MANAGER_GAMEPAD,
 };
 
@@ -346,18 +314,11 @@ const COMMUNITY: RouteInfo = RouteInfo {
     summary: "Browse shared profiles and manage their sources.",
     art: Icon::ArtCommunity,
     zones: NO_INSPECTOR,
-    ported: true,
-    gamepad: GamepadRouteContract {
-        default_focus: "community.search",
-        ..UNPORTED
-    },
+    gamepad: content("community.search"),
 };
 
 /// Discover's entry point: the catalog search input.
-const DISCOVER_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "discover.search",
-    ..UNPORTED
-};
+const DISCOVER_GAMEPAD: GamepadRouteContract = content("discover.search");
 
 const DISCOVER: RouteInfo = RouteInfo {
     id: "discover",
@@ -369,15 +330,11 @@ const DISCOVER: RouteInfo = RouteInfo {
     summary: "Search community trainer sources linked from CrossHook (external sites only).",
     art: Icon::ArtDiscover,
     zones: NO_INSPECTOR,
-    ported: true,
     gamepad: DISCOVER_GAMEPAD,
 };
 
 /// Compatibility's entry point: the first tab.
-const COMPATIBILITY_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "compatibility.tab.0",
-    ..UNPORTED
-};
+const COMPATIBILITY_GAMEPAD: GamepadRouteContract = content("compatibility.tab.0");
 
 const COMPATIBILITY: RouteInfo = RouteInfo {
     id: "compatibility",
@@ -389,15 +346,11 @@ const COMPATIBILITY: RouteInfo = RouteInfo {
     summary: "Inspect trainer compatibility data and manage Proton installs.",
     art: Icon::ArtCompatibility,
     zones: NO_INSPECTOR,
-    ported: true,
     gamepad: COMPATIBILITY_GAMEPAD,
 };
 
 /// Settings' entry point: its first section's nav entry.
-const SETTINGS_GAMEPAD: GamepadRouteContract = GamepadRouteContract {
-    default_focus: "settings.nav.general",
-    ..UNPORTED
-};
+const SETTINGS_GAMEPAD: GamepadRouteContract = content("settings.nav.general");
 
 const SETTINGS: RouteInfo = RouteInfo {
     id: "settings",
@@ -409,7 +362,6 @@ const SETTINGS: RouteInfo = RouteInfo {
     summary: "Startup behavior, storage paths, integrations, and recent file history.",
     art: Icon::ArtSettings,
     zones: NO_INSPECTOR,
-    ported: true,
     gamepad: SETTINGS_GAMEPAD,
 };
 
@@ -448,31 +400,21 @@ mod tests {
     }
 
     #[test]
-    fn every_unported_route_shares_the_classic_button_contract() {
-        for route in Route::ALL.into_iter().filter(|route| !route.info().ported) {
-            assert_eq!(route.info().gamepad, UNPORTED, "{route:?}");
-        }
-        assert_eq!(UNPORTED.default_focus, OPEN_CLASSIC_ID);
-        assert_eq!(UNPORTED.default_zone, Zone::Content);
-        assert_eq!(UNPORTED.back, GamepadBackBehavior::ContentThenHistory);
+    fn content_defaults_land_in_the_content_zone_and_go_back_from_its_root() {
         assert_eq!(LIBRARY_GAMEPAD.default_focus, "library.search");
         assert_eq!(LIBRARY_GAMEPAD.default_zone, Zone::Content);
+        assert_eq!(
+            LIBRARY_GAMEPAD.back,
+            GamepadBackBehavior::ContentThenHistory
+        );
     }
 
-    #[test]
-    fn the_shared_classic_button_id_keeps_its_value() {
-        assert_eq!(OPEN_CLASSIC_ID, "page.open-classic");
-        // The view keeps its own spelling until the shell wires the contract.
-        assert_eq!(OPEN_CLASSIC_ID, crate::shell::view::OPEN_CLASSIC_ID);
-    }
-
-    /// A copy of the Library entry with `zones`, `ported` and the gamepad contract replaced. The
-    /// contract is pinned to [`UNPORTED`] so the fixture does not track Library's own default.
-    fn entry(zones: &'static [Zone], ported: bool) -> RouteInfo {
+    /// A copy of the Library entry with `zones` and the gamepad contract replaced. The contract
+    /// is pinned so the fixture does not track Library's own default.
+    fn entry(zones: &'static [Zone]) -> RouteInfo {
         RouteInfo {
             zones,
-            ported,
-            gamepad: UNPORTED,
+            gamepad: content("test.default"),
             ..*Route::Library.info()
         }
     }
@@ -480,25 +422,19 @@ mod tests {
     #[test]
     #[should_panic(expected = "zones are in F6 order")]
     fn the_contract_rejects_zones_out_of_f6_order() {
-        assert_info_contract(&entry(&[Zone::Content, Zone::Sidebar], false));
+        assert_info_contract(&entry(&[Zone::Content, Zone::Sidebar]));
     }
 
     #[test]
     #[should_panic(expected = "is declared once")]
     fn the_contract_rejects_a_duplicated_zone() {
-        assert_info_contract(&entry(
-            &[Zone::Sidebar, Zone::Content, Zone::Content],
-            false,
-        ));
+        assert_info_contract(&entry(&[Zone::Sidebar, Zone::Content, Zone::Content]));
     }
 
     #[test]
     #[should_panic(expected = "is a base zone")]
     fn the_contract_rejects_a_modal_zone() {
-        assert_info_contract(&entry(
-            &[Zone::Sidebar, Zone::Content, Zone::Overlay],
-            false,
-        ));
+        assert_info_contract(&entry(&[Zone::Sidebar, Zone::Content, Zone::Overlay]));
     }
 
     #[test]
@@ -507,16 +443,10 @@ mod tests {
         let info = RouteInfo {
             gamepad: GamepadRouteContract {
                 default_zone: Zone::Inspector,
-                ..UNPORTED
+                ..content("test.default")
             },
-            ..entry(&[Zone::Sidebar, Zone::Content], false)
+            ..entry(&[Zone::Sidebar, Zone::Content])
         };
         assert_info_contract(&info);
-    }
-
-    #[test]
-    #[should_panic(expected = "Classic button")]
-    fn the_contract_rejects_a_ported_route_that_still_defaults_to_the_classic_button() {
-        assert_info_contract(&entry(NO_INSPECTOR, true));
     }
 }

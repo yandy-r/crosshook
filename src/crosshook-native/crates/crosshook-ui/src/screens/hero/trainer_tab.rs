@@ -491,12 +491,12 @@ impl TrainerTab {
 
     /// Flushes, then runs `then` once the writes settle (committed or
     /// definitively failed). Runs at once when nothing is pending. The
-    /// Classic handoff waits on this so quitting cannot cancel a save.
+    /// window close guard waits on this so quitting cannot cancel a save.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut gpui::App)>, cx: &mut Context<Self>) {
         self.section_settle_then(then, cx);
     }
 
-    /// Writes pending edits now (profile switch, Classic handoff).
+    /// Writes pending edits now (profile switch, window close).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         self.section_flush(cx);
     }

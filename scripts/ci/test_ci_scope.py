@@ -39,15 +39,15 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(select_jobs([path]), expected)
 
-    def test_rust_owned_parity_fixtures_also_run_classic_unit_tests(self):
+    def test_rust_test_fixtures_run_only_native_jobs(self):
         for path in (
-            "src/crosshook-native/crates/crosshook-core/tests/fixtures/profile_normalize/sample.json",
-            "src/crosshook-native/crates/crosshook-view-model/tests/fixtures/ts_parity/autosave.json",
+            "src/crosshook-native/crates/crosshook-core/tests/fixtures/profile_normalize/01_native_minimal.expected.toml",
+            "src/crosshook-native/crates/crosshook-ui/tests/fixtures/launch_pipeline_states.json",
         ):
             with self.subTest(path=path):
                 self.assertEqual(
                     select_jobs([path]),
-                    {"rust", "test", "shell", "flatpak_build", "native_snapshots", "native_benchmark", "typescript"},
+                    {"rust", "test", "shell", "flatpak_build", "native_snapshots", "native_benchmark"},
                 )
 
     def test_fail_open_for_path_selection(self):

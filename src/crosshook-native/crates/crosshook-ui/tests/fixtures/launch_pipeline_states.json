@@ -1,0 +1,967 @@
+[
+  {
+    "name": "omits nodes (tier 1)",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "not-configured"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "not-configured"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "not-configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured"
+      }
+    ]
+  },
+  {
+    "name": "launch ignores omitted nodes",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "unresolved trainer pins launch",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "not-configured",
+        "detail": "Not configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Complete steps above"
+      }
+    ]
+  },
+  {
+    "name": "null profile tier 1",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "not-configured"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "not-configured"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "not-configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "not-configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "not-configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured"
+      }
+    ]
+  },
+  {
+    "name": "game launching with omitted nodes",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "active",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "idle configured tier 1",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured"
+      }
+    ]
+  },
+  {
+    "name": "idle partial tier 1",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "not-configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "not-configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured"
+      }
+    ]
+  },
+  {
+    "name": "validating steam tier 1",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured"
+      },
+      {
+        "id": "steam",
+        "label": "Steam",
+        "status": "configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured"
+      }
+    ]
+  },
+  {
+    "name": "validating native tier 1",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured"
+      }
+    ]
+  },
+  {
+    "name": "blocked by fatal issues",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "error",
+        "detail": "Prefix missing"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "error",
+        "detail": "Trainer missing"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "error",
+        "detail": "Resolve errors above"
+      }
+    ]
+  },
+  {
+    "name": "blocked by launch issue",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "error",
+        "detail": "Launch blocked"
+      }
+    ]
+  },
+  {
+    "name": "directives error",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "error",
+        "detail": "bad directive"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "error",
+        "detail": "Resolve errors above"
+      }
+    ]
+  },
+  {
+    "name": "no effective command",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Not ready"
+      }
+    ]
+  },
+  {
+    "name": "trainer attached ready",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "launching game",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "active",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "waiting for trainer",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "complete",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "active",
+        "detail": "Waiting",
+        "tone": "waiting"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "trainer launching",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "complete",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "active",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "running",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "complete",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "complete",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "complete",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "complete",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "complete",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "active",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "exited ok",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "exited with error",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "error",
+        "detail": "Prefix missing"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "error",
+        "detail": "Trainer missing"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "error",
+        "detail": "Resolve errors above"
+      }
+    ]
+  },
+  {
+    "name": "steam ready",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "steam",
+        "label": "Steam",
+        "status": "configured",
+        "detail": "Launch options set"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "steam waiting for trainer",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "complete",
+        "detail": "game.exe"
+      },
+      {
+        "id": "steam",
+        "label": "Steam",
+        "status": "configured",
+        "detail": "Launch options set"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "active",
+        "detail": "Waiting",
+        "tone": "waiting"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "configured",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "steam method on proton preview",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "steam",
+        "label": "Steam",
+        "status": "not-configured",
+        "detail": "Ready"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "configured",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Complete steps above"
+      }
+    ]
+  },
+  {
+    "name": "native ready",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "not-configured",
+        "detail": "Not configured"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Complete steps above"
+      }
+    ]
+  },
+  {
+    "name": "native with trainer running",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "complete",
+        "detail": "game.exe"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "complete",
+        "detail": "synthetic.exe"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "active",
+        "detail": "Command ready"
+      }
+    ]
+  },
+  {
+    "name": "game falls back to executable path",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "quest.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "not-configured",
+        "detail": ""
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "not-configured",
+        "detail": "Not configured"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "not-configured",
+        "detail": "Not configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "4 env vars"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Complete steps above"
+      }
+    ]
+  },
+  {
+    "name": "empty environment",
+    "expected": [
+      {
+        "id": "game",
+        "label": "Game",
+        "status": "configured",
+        "detail": "game.exe"
+      },
+      {
+        "id": "wine-prefix",
+        "label": "Wine Prefix",
+        "status": "configured",
+        "detail": "synthetic-quest"
+      },
+      {
+        "id": "proton",
+        "label": "Proton",
+        "status": "configured",
+        "detail": "proton"
+      },
+      {
+        "id": "trainer",
+        "label": "Trainer",
+        "status": "not-configured",
+        "detail": "Not configured"
+      },
+      {
+        "id": "optimizations",
+        "label": "Optimizations",
+        "status": "configured",
+        "detail": "No optimizations"
+      },
+      {
+        "id": "launch",
+        "label": "Launch",
+        "status": "not-configured",
+        "detail": "Complete steps above"
+      }
+    ]
+  }
+]

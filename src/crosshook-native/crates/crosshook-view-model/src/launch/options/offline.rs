@@ -33,7 +33,6 @@ pub const MIN_OFFLINE_READINESS_SCORE: u8 = 60;
 
 /// Severity of one readiness check (`HealthIssue.severity`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "lowercase"))]
 pub enum OfflineSeverity {
     /// Fails the check.
     Error,

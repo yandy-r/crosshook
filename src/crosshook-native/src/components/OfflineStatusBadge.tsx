@@ -12,9 +12,8 @@ type OfflineStatusBadgeProps = {
 
 /**
  * The offline readiness badge's label, style suffix and accessible text.
- * Exported for the native parity fixture (`exportLaunchSubTabsParityFixtures.test.ts`).
  */
-export function badgeStyle(
+function badgeStyle(
   score: number | null | undefined,
   readinessState: string | null | undefined,
   loading: boolean,

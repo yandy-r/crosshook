@@ -28,7 +28,6 @@ pub(super) fn base_host() -> ShellHost {
         },
         limits: crosshook_ui::bridge::layout_limits(),
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| {}),
         detail: "Test renderer".into(),
         library: Some(library_rails::library_host()),
         hero: None,

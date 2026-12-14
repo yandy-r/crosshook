@@ -105,7 +105,7 @@ pub(super) fn build(
         .map(|workspace| ProfileWorkspaceView::build_embedded(&workspace, focus, window, cx))
         .unwrap_or_else(|| {
             section(theme, "Profile editor")
-                .child(muted(theme, "Open in Classic UI to edit this profile."))
+                .child(muted(theme, "Profile editing is not available here."))
         });
     let dependencies = ctx
         .launch

@@ -8,7 +8,7 @@
 //! - [`actions`]: back/forward, gamepad B, skip to content and the sidebar toggle.
 //! - [`view`]: the [`Shell`] root view.
 //!
-//! Nothing here calls the app: [`ShellHost`] brings in persistence and the Classic handoff.
+//! Nothing here calls the app: [`ShellHost`] brings in persistence and the page hosts.
 
 pub mod actions;
 pub(crate) mod commands;
@@ -23,7 +23,7 @@ pub use layout::{
 };
 pub use route::{
     assert_zone_contract, GamepadBackBehavior, GamepadRouteContract, Route, RouteInfo,
-    SidebarSection, OPEN_CLASSIC_ID,
+    SidebarSection,
 };
 pub use view::{
     NoticeClosed, Shell, ShellHost, ShellLaunchHost, StartupNotice, SETUP_ALREADY_RUNNING,

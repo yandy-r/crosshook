@@ -12,7 +12,6 @@ use crate::ServiceError;
 /// Using a value type instead of `std::time::Instant` keeps tests deterministic
 /// without reading the system clock (which `clippy.toml` bans).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct AutosaveInstant(u64);
 
 impl AutosaveInstant {
@@ -48,7 +47,6 @@ impl AutosaveInstant {
 ///
 /// Used to detect no-op edits and settled identical on-disk notifications.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct RevisionHash(String);
 
 impl RevisionHash {
@@ -135,7 +133,6 @@ impl ReloadId {
 
 /// Logical profile editor sections tracked for debouncing and save grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum AutosaveSection {
     /// Core profile fields edited in Hero Detail Profiles (`useHeroProfilesAutosave`).
     ProfileDraft,
@@ -152,7 +149,6 @@ pub enum AutosaveSection {
     /// Trainer gamescope settings (`profile_save_trainer_gamescope_config`).
     TrainerGamescope,
     /// MangoHud overlay settings (`profile_save_mangohud_config`).
-    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// Curated and custom command arguments (`profile_save_command_arguments`).
     CommandArguments,
@@ -200,7 +196,6 @@ impl AutosaveSection {
 /// Using these dedicated saves keeps `ProfileWriter` from invalidating the
 /// cached health snapshot (see `CLAUDE.md` § *Profile writes*).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum SectionSaveKind {
     /// `ProfileWriter::save_launch_optimizations`.
     LaunchOptimizations,
@@ -209,7 +204,6 @@ pub enum SectionSaveKind {
     /// `ProfileWriter::save_trainer_gamescope_config`.
     TrainerGamescope,
     /// `ProfileWriter::save_mangohud_config`.
-    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// `ProfileWriter::save_command_arguments`.
     CommandArguments,
@@ -217,7 +211,6 @@ pub enum SectionSaveKind {
 
 /// Which `ProfileWriter` path a [`super::SaveRequest`] should execute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum SaveTarget {
     /// Full profile TOML write (`ProfileWriter::save_profile`), normalized first.
     FullProfile,

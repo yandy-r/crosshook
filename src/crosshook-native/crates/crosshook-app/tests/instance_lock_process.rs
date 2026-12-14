@@ -44,8 +44,8 @@ fn wait_for_marker(child: &mut std::process::Child, marker: &str) {
     assert!(seen, "child never printed {marker}");
 }
 
-/// Takes a lock that should be free. A process forked at that moment (a
-/// failed spawn's child, or another test's) briefly shares the lock's open
+/// Takes a lock that should be free. A process forked at that moment (by
+/// another test) briefly shares the lock's open
 /// file description until it execs or exits; the wait wakes on that last
 /// close (`IN_CLOSE`), so this stays exact without sleeping.
 fn acquire_soon(paths: &InstanceLockPaths, what: &str) -> InstanceLock {
@@ -70,8 +70,9 @@ fn child_hold_lock() {
     let _ = std::io::stdin().read_to_end(&mut sink);
 }
 
-/// Child: hands off to a waiting process while keeping its lock, then
-/// "shuts down" (blocks on stdin) until killed, like the Classic exit path.
+/// Child: starts a handed-off process (`CROSSHOOK_INSTANCE_HANDOFF=1`, as the
+/// native UI's relaunch does) while keeping its lock, then "shuts down"
+/// (blocks on stdin) until killed.
 #[test]
 fn child_wait_handoff() {
     let Some(dir) = child_dir() else { return };
@@ -82,9 +83,10 @@ fn child_wait_handoff() {
         return;
     }
     let paths = InstanceLockPaths::in_dir(&dir);
-    let lock = InstanceLock::try_acquire(&paths).expect("first process lock");
-    let next = lock
-        .spawn_handoff(child_command(CHILD_HANDOFF, &dir))
+    let _lock = InstanceLock::try_acquire(&paths).expect("first process lock");
+    let next = child_command(CHILD_HANDOFF, &dir)
+        .env(HANDOFF_ENV, "1")
+        .spawn()
         .expect("spawn handed-off child");
     println!("HANDED_OFF {}", next.id());
     // The new process outlives this one by design (it waits for our exit).
@@ -174,20 +176,5 @@ mod instance_lock {
             lines.any(|line| line.ends_with("TOOK_OVER")),
             "handed-off process did not take the lock"
         );
-    }
-
-    /// A failed handoff spawn changes nothing: the lock is still held.
-    #[test]
-    fn failed_handoff_spawn_keeps_the_lock() {
-        let runtime = tempfile::tempdir().unwrap();
-        let paths = InstanceLockPaths::in_dir(runtime.path());
-        let lock = InstanceLock::try_acquire(&paths).unwrap();
-        let error = lock
-            .spawn_handoff(Command::new(runtime.path().join("no-such-binary")))
-            .expect_err("spawning a missing binary fails");
-        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-        assert_contended(InstanceLock::try_acquire(&paths));
-        drop(lock);
-        acquire_soon(&paths, "released once the lock drops");
     }
 }

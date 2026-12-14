@@ -3,16 +3,14 @@
 //! keystrokes and actions. No test starts the reader or reads a device. The route triggers and
 //! the all-route contracts are in `contract`.
 //!
-//! The shell here has no page hosts, so the Library route draws the Classic placeholder in place
-//! of its declared default (`library.search`); the placeholder is that route's documented
-//! hostless fallback, and the tests say so where they rely on it.
+//! The shell here hosts only Settings, so the Library route draws the hostless placeholder (no
+//! controls) in place of its declared default (`library.search`); focus moved into its content
+//! lands on a shell control of the content zone (header or console), and the tests say so.
 
 mod contract;
 mod hotplug;
 mod legend;
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Duration;
 
 use crosshook_widgets::focus::{A11y, Dir, Role, Zone};
@@ -21,8 +19,8 @@ use gpui::{div, AppContext as _, Entity, ParentElement as _, TestAppContext, Vis
 use tokio::sync::mpsc;
 
 use super::chrome::nav_id;
-use super::tests::{self, HostLog, DEFAULTS};
-use super::{Shell, OPEN_CLASSIC_ID};
+use super::tests::{self, DEFAULTS};
+use super::Shell;
 use crate::bridge::gamepad::CHANNEL_CAPACITY;
 use crate::input::gamepad::{
     Gamepad, GamepadDeviceId, GamepadIntent, PadAxis, PadControl, PadEvent,
@@ -39,12 +37,11 @@ struct Harness {
     view: Entity<Shell>,
     gamepad: Entity<Gamepad>,
     tx: mpsc::Sender<PadEvent>,
-    log: Rc<RefCell<HostLog>>,
 }
 
 /// Opens the shell on an active window with a controller source attached.
 fn open(cx: &mut TestAppContext) -> (Harness, &mut VisualTestContext) {
-    let (view, cx, log) = tests::open(cx, DEFAULTS, DESK);
+    let (view, cx, _) = tests::open(cx, DEFAULTS, DESK);
     let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
     let gamepad = cx.update(|_, cx| cx.new(|cx| Gamepad::from_receiver(rx, cx)));
     view.update_in(cx, |shell, window, cx| {
@@ -52,12 +49,7 @@ fn open(cx: &mut TestAppContext) -> (Harness, &mut VisualTestContext) {
     });
     // A test window starts inactive: the user focuses it before touching the controller.
     activate(cx);
-    let harness = Harness {
-        view,
-        gamepad,
-        tx,
-        log,
-    };
+    let harness = Harness { view, gamepad, tx };
     (harness, cx)
 }
 
@@ -88,10 +80,6 @@ impl Harness {
 
     fn repeating(&self, cx: &mut VisualTestContext) -> bool {
         cx.update(|_, cx| self.gamepad.read(cx).repeating())
-    }
-
-    fn handoffs(&self) -> u32 {
-        self.log.borrow().handoffs
     }
 }
 
@@ -238,18 +226,17 @@ fn a_without_focus_does_nothing_and_the_first_move_lands_in_the_content(cx: &mut
     assert!(cx.update(|window, _| window.is_window_active()));
     assert_eq!(focused(&h, cx), None, "a fresh window focuses nothing");
 
-    // A is a no-op: nothing is focused, and the Classic button is not activated unseen.
+    // A is a no-op: nothing is focused, so nothing is activated unseen.
     h.tap(PadControl::South, cx);
     assert_eq!(focused(&h, cx), None);
-    assert_eq!(h.handoffs(), 0);
     assert_eq!(route(&h, cx), Route::Library);
 
-    // The first direction lands like a sync on the content's landing item, without moving:
-    // the Classic placeholder here (the Library's own `library.search` once its host is given).
+    // The first direction lands like a sync on the content's landing item, without moving
+    // (the hostless Library has no page control, so a shell control of the content zone).
     h.tap(PadControl::DPadDown, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
-    assert_eq!(h.handoffs(), 0, "moving activates nothing");
+    assert!(focused(&h, cx).is_some());
+    assert_eq!(route(&h, cx), Route::Library, "moving activates nothing");
 }
 
 #[gpui::test]
@@ -348,7 +335,7 @@ fn directions_are_the_arrow_keys_and_a_held_direction_repeats(cx: &mut TestAppCo
     // Right hands off to the content's nearest control; Left returns to the sidebar's entry.
     h.tap(PadControl::DPadRight, cx);
     assert_eq!(zone(&h, cx), Zone::Content);
-    assert_focused(&h, cx, OPEN_CLASSIC_ID);
+    assert!(focused(&h, cx).is_some());
     h.tap(PadControl::DPadLeft, cx);
     assert_eq!(zone(&h, cx), Zone::Sidebar);
     assert_focused(&h, cx, &nav_id(Route::Health));
@@ -383,7 +370,6 @@ fn a_activates_and_b_returns_to_content_then_goes_back(cx: &mut TestAppContext) 
         Route::Health,
         "B outside the content only moves focus"
     );
-    assert_eq!(h.handoffs(), 0, "moving focus hands nothing off");
     // At the content root, B goes back in history.
     h.tap(PadControl::East, cx);
     assert_eq!(route(&h, cx), Route::Library);

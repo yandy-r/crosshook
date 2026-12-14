@@ -4,8 +4,7 @@ CrossHook's native UI binary on gpui (`gpui-pre` and GPUI Kit), per
 [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md).
 
 **Status: preview (M1-13, M1-19).** It bootstraps the app, implements the
-renderer override and the CPU fallback, and opens the navigation shell. No page
-is ported yet: each route shows its banner and an "Open in Classic UI" button.
+renderer override and the CPU fallback, and opens the navigation shell.
 It is not shipped: the Flatpak and the launchers still start Classic until
 M1-26 adds a NativePreview launcher.
 
@@ -74,12 +73,14 @@ crate (Phase A, the post-loop shutdown and tests carry reasoned `allow`s).
 ## Navigation shell
 
 `shell/` (M1-19) is the main window's root view. It never calls the app:
-`ShellHost` gives it the startup layout, a persistence callback and the Classic
-handoff, which `app.rs` fills from the bridge.
+`ShellHost` gives it the startup layout, a persistence callback and the page
+hosts, which `app.rs` fills from the bridge.
 
 - **Routes.** `Route` has the nine Classic routes; `Route::info()` is the
   registration table (sidebar label, section and icon, banner eyebrow, title,
-  summary and art, the focus zones the route draws, whether it is ported).
+  summary and art, the focus zones the route draws and its gamepad contract).
+  A route whose host the shell was not given (tests of the shell alone) draws
+  a placeholder card with no controls.
 - **Banners.** Each page opens with its route's banner (`panels::banner`): only
   the title is in the accessibility tree, as the page's level-1 heading
   (`page.heading`); the eyebrow, summary and `Icon::Art*` illustration are
@@ -142,14 +143,6 @@ handoff, which `app.rs` fills from the bridge.
   page's main control.
 - **Overlays.** The shell owns the window's `crosshook_widgets::overlay::Overlays`
   (`Shell::overlays`), attaches it to the focus layer and draws it last.
-- **Open in Classic UI.** `bridge::open_classic` runs `crosshook-classic`
-  (the Flatpak name) or else an ELF `crosshook-native` (development builds; never
-  the Flatpak's `crosshook-native` shim) from this binary's directory (never `PATH`) through
-  `InstanceGuard::release_and_handoff`, without the loader variables this
-  process set, then quits. From a Hero Detail placeholder it passes
-  `--route=hero:<profile>:<tab>` (`crosshook_app::start_route`), so Classic
-  opens the same game and tab; on failure the page shows why and the native UI
-  keeps the lock.
 - **Route switch timing.** Each switch logs `route switched` with the time
   until the frame after it was presented.
 
@@ -565,7 +558,7 @@ spawn path (launch, trainer and helper scripts, the install/update/
 run-executable/prefix-deps jobs, the prefix-deps check and restore runs, launch
 hooks, community git) gives children the user's values back, or removes the variable, unless
 the command sets it explicitly, so profile `custom_env_vars` still win. The
-fallback relaunch and the Classic handoff apply the same restore. Under Flatpak
+fallback relaunch and the restart apply the same restore. Under Flatpak
 host children use `flatpak-spawn --clear-env` and never saw these variables.
 
 ## Exit statuses

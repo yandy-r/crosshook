@@ -18,8 +18,7 @@ pub const DEFAULT_SAVED_STATUS_HOLD: Duration = Duration::from_millis(3_000);
 
 /// Default maximum wait before continuous edits to the same section must flush.
 ///
-/// Prevents unbounded starvation under rapid typing while leaving Classic
-/// parity opt-in via [`AutosavePolicy::classic_parity`].
+/// Prevents unbounded starvation under rapid typing.
 pub const DEFAULT_MAX_WAIT: Duration = Duration::from_millis(2_000);
 
 /// Default retry backoff ladder (milliseconds) for transient save failures.
@@ -44,19 +43,6 @@ pub struct AutosavePolicy {
 }
 
 impl AutosavePolicy {
-    /// Policy matching Classic React's exact timers (350 ms / 400 ms / 3,000 ms)
-    /// without a max-wait cap or automatic retry schedule.
-    #[must_use]
-    pub fn classic_parity() -> Self {
-        Self {
-            section_debounce: DEFAULT_SECTION_DEBOUNCE,
-            environment_debounce: DEFAULT_ENVIRONMENT_DEBOUNCE,
-            max_wait: None,
-            retry_backoff: Vec::new(),
-            saved_status_hold: Some(DEFAULT_SAVED_STATUS_HOLD),
-        }
-    }
-
     /// Debounce duration applied to edits of `section`.
     #[must_use]
     pub const fn debounce_for(&self, section: AutosaveSection) -> Duration {
@@ -100,7 +86,6 @@ impl Default for AutosavePolicy {
 /// Visual tone of the autosave status chip, ordered by merge priority
 /// (`useAutoSaveChip.ts:4`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum AutosaveTone {
     /// No pending or recent autosave activity.
     #[default]

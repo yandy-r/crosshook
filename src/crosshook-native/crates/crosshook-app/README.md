@@ -84,9 +84,9 @@ serde tests in `bootstrap/report/tests.rs`.
 
 ### Start route
 
-`start_route::StartRoute` is where Classic opens after "Switch to Classic": the
-argument `--route=hero:<profile>:<tab>` (or `--route <value>`), built by the native UI's handoff and
-passed by Classic to `BootstrapOptions::with_start_route`. Runtime-only.
+`start_route::StartRoute` is where Classic opens when started with the
+argument `--route=hero:<profile>:<tab>` (or `--route <value>`), passed by
+Classic to `BootstrapOptions::with_start_route`. Runtime-only.
 
 - The value is untrusted. It is parsed into a closed type: a tab from
   `StartTab::ALL`, a name `ProfileStore` accepts, at most one route, bounded
@@ -174,18 +174,14 @@ time (they share one app-id and the same stores).
   errors `dev.crosshook.CrossHook.Error.{ShuttingDown,Starting,RaiseFailed}`.
   Incoming platform data is untrusted: only those two string keys (≤ 512
   bytes, no control characters) are kept.
-- **Handoff.** `InstanceGuard::release_and_handoff(cmd)` spawns `cmd` with
-  `CROSSHOOK_INSTANCE_HANDOFF=1`, then releases the bus name. **The caller
-  must exit right after `Ok`**: the lock stays held until this process
-  exits, so the two never use the stores at the same time, and
-  `handoff_pending()` reports the state; a second call returns
-  `HandoffError::AlreadyPending` without spawning. A failed spawn keeps both
-  the lock and the bus name and clears the pending state. The new process removes the variable in Phase A and
-  waits up to `HANDOFF_WAIT` (12 s, above Classic's ~9 s worst-case exit:
-  the `[ui]` flush plus `App::DEFAULT_SHUTDOWN_TIMEOUT`) with an inotify
-  `IN_CLOSE` watch on the lock files it opened and `poll` (no sleeps). The
-  wait fails closed: if the watch cannot be set up while the lock is held,
-  the launch is `AlreadyRunning`, never unguarded.
+- **Handoff.** A launch started with `CROSSHOOK_INSTANCE_HANDOFF=1` (the
+  native UI's renderer fallback and restart, which re-exec the binary after
+  the bounded shutdown) removes the variable in Phase A and waits up to
+  `HANDOFF_WAIT` (12 s, above the ~9 s worst-case exit: the `[ui]` flush plus
+  `App::DEFAULT_SHUTDOWN_TIMEOUT`) for the previous owner's lock, with an
+  inotify `IN_CLOSE` watch on the lock files it opened and `poll` (no
+  sleeps). The wait fails closed: if the watch cannot be set up while the
+  lock is held, the launch is `AlreadyRunning`, never unguarded.
 - **Benches** reuse the real `XDG_RUNTIME_DIR` and session bus: close
   CrossHook before benching, or the bench run activates it and exits 0.
 

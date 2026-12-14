@@ -85,7 +85,6 @@ flatpak override --user --unset-env=CROSSHOOK_SHIM_TARGET dev.crosshook.CrossHoo
 With the override set on an X11 session, the main menu entry's `StartupWMClass`
 (`dev.crosshook.CrossHook`) no longer matches Classic's window class (`CrossHook`), so the window
 may show its own taskbar icon; Wayland is unaffected.
-"Open in Classic UI" in the native UI starts `crosshook-classic`, never the shim.
 
 ## Desktop identity
 

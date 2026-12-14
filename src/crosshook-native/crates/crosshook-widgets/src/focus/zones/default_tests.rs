@@ -5,8 +5,8 @@ use super::super::geometry::{Dir, Rect};
 use super::super::item::{A11y, FocusId, FocusItem, ModalZone, Role, Zone};
 use super::FocusZones;
 
-/// The focus id every unported route declares: the page's "Open in Classic UI" button.
-const CLASSIC: &str = "page.open-classic";
+/// The focus id the route declares: the page's own control.
+const PAGE_CONTROL: &str = "page.control";
 
 fn item(id: &'static str, zone: Zone, x: f32, y: f32) -> FocusItem {
     FocusItem::new(
@@ -25,7 +25,7 @@ fn focused(zones: &FocusZones) -> Option<&str> {
     zones.focused().map(FocusId::as_str)
 }
 
-/// An unported page in registration order: the sidebar, then the header controls in the content
+/// A page in registration order: the sidebar, then the header controls in the content
 /// zone before the page's own control, then the console drawer handle (content as well).
 fn page() -> Vec<FocusItem> {
     vec![
@@ -34,16 +34,16 @@ fn page() -> Vec<FocusItem> {
         item("nav.settings", Zone::Sidebar, 0.0, 120.0),
         item("header.back", Zone::Content, 200.0, 0.0),
         item("header.forward", Zone::Content, 300.0, 0.0),
-        item(CLASSIC, Zone::Content, 200.0, 120.0),
+        item(PAGE_CONTROL, Zone::Content, 200.0, 120.0),
         item("console.resize", Zone::Content, 200.0, 240.0),
     ]
 }
 
-/// `page()` without the Classic button: a route whose declared default is not drawn.
-fn without_classic() -> Vec<FocusItem> {
+/// `page()` without the page control: a route whose declared default is not drawn.
+fn without_page_control() -> Vec<FocusItem> {
     page()
         .into_iter()
-        .filter(|item| item.id.as_str() != CLASSIC)
+        .filter(|item| item.id.as_str() != PAGE_CONTROL)
         .collect()
 }
 
@@ -65,12 +65,12 @@ fn a_declared_default_beats_registration_order() {
         "with no default, the zone's first item lands: the header, before the page"
     );
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
-    assert_eq!(z.sync(&items), Some(id(CLASSIC)));
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
+    assert_eq!(z.sync(&items), Some(id(PAGE_CONTROL)));
     assert_eq!(z.zone(), Zone::Content);
     assert_eq!(
         z.remembered(Zone::Content),
-        Some(&id(CLASSIC)),
+        Some(&id(PAGE_CONTROL)),
         "landing on the default remembers it like any other focus"
     );
 }
@@ -79,7 +79,7 @@ fn a_declared_default_beats_registration_order() {
 fn memory_beats_the_default() {
     let items = page();
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.sync(&items);
     z.focus(&items, &id("header.forward"));
 
@@ -98,10 +98,10 @@ fn memory_beats_the_default() {
 #[test]
 fn a_disabled_default_falls_back_and_never_traps_focus() {
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     let mut items = page();
-    assert_eq!(z.sync(&items), Some(id(CLASSIC)));
-    disable(&mut items, CLASSIC);
+    assert_eq!(z.sync(&items), Some(id(PAGE_CONTROL)));
+    disable(&mut items, PAGE_CONTROL);
     assert_eq!(
         z.sync(&items),
         Some(id("header.back")),
@@ -110,18 +110,18 @@ fn a_disabled_default_falls_back_and_never_traps_focus() {
 
     // Disabled from the start: the zone's first item, not the default.
     let mut items = page();
-    disable(&mut items, CLASSIC);
+    disable(&mut items, PAGE_CONTROL);
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     assert_eq!(z.sync(&items), Some(id("header.back")));
 }
 
 #[test]
 fn a_stale_default_falls_back_to_the_first_reachable_item() {
     // The route stopped drawing its default (a ported page replaced the button).
-    let items = without_classic();
+    let items = without_page_control();
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     assert_eq!(z.sync(&items), Some(id("header.back")));
 }
 
@@ -129,11 +129,11 @@ fn a_stale_default_falls_back_to_the_first_reachable_item() {
 fn cycle_zone_lands_on_the_zones_default() {
     let items = page();
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.focus(&items, &id("nav.settings"));
     assert_eq!(
         z.cycle_zone(&items, true),
-        Some(id(CLASSIC)),
+        Some(id(PAGE_CONTROL)),
         "Sidebar → Content, as the Inspector is empty"
     );
     assert_eq!(
@@ -147,12 +147,12 @@ fn cycle_zone_lands_on_the_zones_default() {
 fn set_route_lands_on_the_destination_default() {
     let items = page();
     let mut z = FocusZones::new("library");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.focus(&items, &id("header.forward"));
     z.set_route("install");
     assert_eq!(
         focused(&z),
-        Some(CLASSIC),
+        Some(PAGE_CONTROL),
         "the destination's default replaces the focus carried over from the previous route"
     );
     assert_eq!(
@@ -168,7 +168,7 @@ fn set_route_keeps_the_sidebar_item_that_switched_the_route() {
     // default stays where it belongs.
     let items = page();
     let mut z = FocusZones::new("library");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.focus(&items, &id("nav.install"));
     z.set_route("install");
     assert_eq!(focused(&z), Some("nav.install"));
@@ -178,14 +178,14 @@ fn set_route_keeps_the_sidebar_item_that_switched_the_route() {
 #[test]
 fn a_stale_destination_default_falls_back_to_the_zones_first_item() {
     // The destination stopped drawing its declared default.
-    let items = without_classic();
+    let items = without_page_control();
     let mut z = FocusZones::new("library");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.focus(&items, &id("header.forward"));
     z.set_route("install");
     assert_eq!(
         focused(&z),
-        Some(CLASSIC),
+        Some(PAGE_CONTROL),
         "adopted before the route has drawn"
     );
     assert_eq!(
@@ -199,7 +199,7 @@ fn a_stale_destination_default_falls_back_to_the_zones_first_item() {
 fn a_default_of_another_route_or_zone_does_not_apply() {
     let items = page();
     let mut z = FocusZones::new("library");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.register_default("library", Zone::Inspector, "header.forward");
     assert_eq!(
         z.sync(&items),
@@ -212,7 +212,7 @@ fn a_default_of_another_route_or_zone_does_not_apply() {
 fn a_later_registration_replaces_the_default() {
     let items = page();
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
     z.register_default("install", Zone::Content, "header.forward");
     assert_eq!(z.sync(&items), Some(id("header.forward")));
 }
@@ -222,8 +222,8 @@ fn a_default_never_pulls_focus_out_of_a_modal() {
     let mut items = page();
     items.push(item("dialog.ok", Zone::Overlay, 300.0, 300.0));
     let mut z = FocusZones::new("install");
-    z.register_default("install", Zone::Content, CLASSIC);
-    assert_eq!(z.sync(&items), Some(id(CLASSIC)));
+    z.register_default("install", Zone::Content, PAGE_CONTROL);
+    assert_eq!(z.sync(&items), Some(id(PAGE_CONTROL)));
     z.open_modal(ModalZone::Overlay, 0);
     assert_eq!(
         z.sync(&items),

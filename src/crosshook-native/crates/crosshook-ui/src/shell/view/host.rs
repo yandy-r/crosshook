@@ -3,11 +3,10 @@
 use std::rc::Rc;
 
 use crosshook_widgets::icons::PadLayout;
-use gpui::{App, SharedString};
+use gpui::SharedString;
 
 use super::super::layout::{LayoutLimits, LayoutPrefs};
 use super::launch::ShellLaunchHost;
-use crate::bridge::ClassicTarget;
 use crate::screens::discover::DiscoverHost;
 use crate::screens::hero::HeroHost;
 use crate::screens::install::InstallHost;
@@ -19,9 +18,6 @@ use crate::screens::settings::SettingsHost;
 
 /// Persists a layout change (the bridge coalesces and writes it off the UI thread).
 pub type PersistLayout = Rc<dyn Fn(LayoutPrefs)>;
-/// Starts the Classic handoff at a page (or the Library); the callback gets a message to show if it fails.
-pub type OpenClassic =
-    Rc<dyn Fn(Option<ClassicTarget>, &mut App, Box<dyn FnOnce(String, &mut App)>)>;
 
 /// What the shell needs from outside the view.
 #[derive(Clone)]
@@ -30,7 +26,6 @@ pub struct ShellHost {
     pub prefs: LayoutPrefs,
     pub limits: LayoutLimits,
     pub persist: PersistLayout,
-    pub open_classic: OpenClassic,
     /// One line about the running preview (renderer and adapter), shown by the console.
     pub detail: SharedString,
     /// The Library page's link to the app. `None` (tests of the shell alone) keeps the

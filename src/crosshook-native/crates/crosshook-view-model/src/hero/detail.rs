@@ -28,9 +28,7 @@
 //!   nothing here ever writes into it (see Classic bug YAN-1987, where a reload
 //!   overwrote unsaved edits).
 //! - **Effects as data.** Launch ([`HeroEffect::Launch`], consumed by the
-//!   M2-07 launch flow) and the Classic handoff ([`HeroEffect::OpenInClassic`])
-//!   are effects the host runs; the host flushes pending autosave before the
-//!   handoff (M2-05 owns autosave).
+//!   M2-07 launch flow) is an effect the host runs.
 //!
 //! ```
 //! use crosshook_view_model::hero::{HeroDetailViewModel, HeroEffect, HeroIntent, HeroTab, TabRequest};
@@ -321,11 +319,9 @@ pub enum HeroIntent {
     },
     /// The primary Launch call to action (header or Overview).
     Launch,
-    /// "Switch to Classic at this tab" on a placeholder tab.
-    OpenInClassic,
 }
 
-/// Service calls and handoffs the hero asks the host for.
+/// Service calls the hero asks the host for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeroEffect {
     /// Remember the profile chosen in Hero Detail for startup.
@@ -355,14 +351,6 @@ pub enum HeroEffect {
     /// host shows the Launch options tab).
     Launch {
         /// Active profile name.
-        profile: String,
-    },
-    /// Hand the instance to Classic at `tab`: flush pending autosave, exit the
-    /// native UI and start Classic. Never a second concurrent UI.
-    OpenInClassic {
-        /// Tab to open Classic at.
-        tab: HeroTab,
-        /// Game (library card) shown.
         profile: String,
     },
 }
