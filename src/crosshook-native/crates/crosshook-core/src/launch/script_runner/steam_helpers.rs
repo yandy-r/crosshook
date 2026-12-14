@@ -11,7 +11,7 @@ use super::common::{
 use super::proton_resolution::resolve_launch_proton_path;
 use crate::launch::runtime_helpers::{
     build_gamescope_args, is_unshare_net_available, launch_environment_map,
-    merge_optimization_and_custom_into_map,
+    merge_optimization_and_custom_into_map, merge_steam_compat_env,
 };
 use crate::launch::{resolve_launch_directives_for_method, LaunchRequest, METHOD_PROTON_RUN};
 use crate::platform::{self, host_command_with_env, normalize_flatpak_host_path};
@@ -69,7 +69,7 @@ pub fn build_helper_command(
     )
     .map_err(validation_error_to_io_error)?;
     let mut env = launch_environment_map(platform::is_flatpak(), &request.custom_env_vars);
-    merge_steam_helper_env_into(&mut env, request);
+    merge_steam_compat_env(&mut env, request);
     merge_optimization_and_custom_into_map(&mut env, &directives.env, &BTreeMap::new());
     let trainer_gamescope = request.resolved_trainer_gamescope();
     let trainer_wrappers_had_mangohud = directives.wrappers.iter().any(|w| w.trim() == "mangohud");
@@ -163,27 +163,6 @@ pub(crate) fn steam_helper_mangohud_read_cfg_gamescope(request: &LaunchRequest) 
     }
     let trainer_gamescope = request.resolved_trainer_gamescope();
     trainer_gamescope.enabled && !should_skip_gamescope(&trainer_gamescope)
-}
-
-fn merge_steam_helper_env_into(map: &mut BTreeMap<String, String>, request: &LaunchRequest) {
-    let normalized_compatdata_path = normalize_flatpak_host_path(&request.steam.compatdata_path);
-    let normalized_steam_client_install_path =
-        normalize_flatpak_host_path(&request.steam.steam_client_install_path);
-    map.insert(
-        "STEAM_COMPAT_DATA_PATH".to_string(),
-        normalized_compatdata_path.trim().to_string(),
-    );
-    map.insert(
-        "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
-        normalized_steam_client_install_path.trim().to_string(),
-    );
-    map.insert(
-        "WINEPREFIX".to_string(),
-        Path::new(normalized_compatdata_path.trim())
-            .join("pfx")
-            .to_string_lossy()
-            .into_owned(),
-    );
 }
 
 fn helper_arguments(

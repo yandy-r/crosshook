@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::launch::catalog::{merge_catalogs, CatalogEntry};
+
 /// Embedded default trainer type catalog TOML.
 pub const DEFAULT_TRAINER_TYPE_CATALOG_TOML: &str =
     include_str!("../../../../assets/default_trainer_type_catalog.toml");
@@ -32,6 +34,12 @@ pub struct TrainerTypeEntry {
     pub score_cap: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub info_modal: Option<String>,
+}
+
+impl CatalogEntry for TrainerTypeEntry {
+    fn catalog_id(&self) -> &str {
+        &self.id
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,21 +102,6 @@ pub fn parse_trainer_type_catalog_toml(
     (valid, warnings)
 }
 
-pub fn merge_trainer_type_catalogs(
-    default_entries: Vec<TrainerTypeEntry>,
-    override_entries: Vec<TrainerTypeEntry>,
-) -> Vec<TrainerTypeEntry> {
-    let mut result = default_entries;
-    for over in override_entries {
-        if let Some(pos) = result.iter().position(|e| e.id == over.id) {
-            result[pos] = over;
-        } else {
-            result.push(over);
-        }
-    }
-    result
-}
-
 /// Load merged trainer type catalog: embedded default, then the user override file.
 pub fn load_trainer_type_catalog(user_config_dir: Option<&Path>) -> TrainerTypeCatalog {
     let (default_entries, default_warnings) =
@@ -142,7 +135,7 @@ pub fn load_trainer_type_catalog(user_config_dir: Option<&Path>) -> TrainerTypeC
         })
         .unwrap_or_default();
 
-    merged = merge_trainer_type_catalogs(merged, user_entries);
+    merged = merge_catalogs(merged, user_entries);
 
     TrainerTypeCatalog::from_entries(merged)
 }
@@ -292,7 +285,7 @@ requires_network = false
         let defaults = vec![sample_entry("a"), sample_entry("b")];
         let mut b_new = sample_entry("b");
         b_new.display_name = "B override".to_string();
-        let merged = merge_trainer_type_catalogs(defaults, vec![b_new]);
+        let merged = merge_catalogs(defaults, vec![b_new]);
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[1].display_name, "B override");
     }

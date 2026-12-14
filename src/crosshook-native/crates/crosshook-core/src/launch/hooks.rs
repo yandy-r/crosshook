@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::launch::runtime_helpers::{
     collect_pressure_vessel_paths, host_environment_map, merge_optimization_and_custom_into_map,
-    merge_runtime_proton_into_map, merge_steam_app_id_into_map,
+    merge_runtime_proton_into_map, merge_steam_app_id_into_map, merge_steam_compat_env,
     resolve_effective_working_directory,
 };
 use crate::launch::{
@@ -112,27 +112,6 @@ fn resolve_launch_hook_directives(
         ),
         _ => resolve_launch_directives(request),
     }
-}
-
-fn merge_steam_compat_env(map: &mut BTreeMap<String, String>, request: &LaunchRequest) {
-    let normalized_compatdata_path = normalize_flatpak_host_path(&request.steam.compatdata_path);
-    let normalized_steam_client_install_path =
-        normalize_flatpak_host_path(&request.steam.steam_client_install_path);
-    map.insert(
-        "STEAM_COMPAT_DATA_PATH".to_string(),
-        normalized_compatdata_path.trim().to_string(),
-    );
-    map.insert(
-        "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
-        normalized_steam_client_install_path.trim().to_string(),
-    );
-    map.insert(
-        "WINEPREFIX".to_string(),
-        Path::new(normalized_compatdata_path.trim())
-            .join("pfx")
-            .to_string_lossy()
-            .into_owned(),
-    );
 }
 
 fn enabled_hooks(hooks: &[LaunchHook]) -> impl Iterator<Item = &LaunchHook> {

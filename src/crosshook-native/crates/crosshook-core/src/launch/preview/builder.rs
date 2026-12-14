@@ -360,29 +360,5 @@ fn resolve_preview_command_arguments(
 }
 
 fn command_argument_preview_error(error: CommandArgumentResolveError) -> String {
-    command_argument_resolve_error(error).to_string()
-}
-
-fn command_argument_resolve_error(error: CommandArgumentResolveError) -> ValidationError {
-    match error {
-        CommandArgumentResolveError::Unknown(argument_id) => {
-            ValidationError::UnknownCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::Duplicate(argument_id) => {
-            ValidationError::DuplicateCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::NotSupportedForMethod {
-            argument_id,
-            method,
-        } => ValidationError::CommandArgumentNotSupportedForMethod {
-            argument_id,
-            method,
-        },
-        CommandArgumentResolveError::Incompatible { first, second } => {
-            ValidationError::IncompatibleCommandArguments { first, second }
-        }
-        CommandArgumentResolveError::UnsupportedLaunchMethod(method) => {
-            ValidationError::CommandArgumentsUnsupportedForMethod(method)
-        }
-    }
+    ValidationError::from(error).to_string()
 }

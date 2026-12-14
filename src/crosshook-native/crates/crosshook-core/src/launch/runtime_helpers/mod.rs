@@ -23,6 +23,7 @@ pub(crate) const FLATPAK_GAMESCOPE_PID_CAPTURE_SCRIPT: &str =
 
 // Re-exports keep the existing `use crate::launch::runtime_helpers::X` paths resolving.
 
+pub(crate) use environment::merge_steam_compat_env;
 pub use environment::{
     host_environment_map, merge_optimization_and_custom_into_map, merge_runtime_proton_into_map,
 };

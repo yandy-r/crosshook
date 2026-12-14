@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::profile::GamescopeConfig;
 
 use super::super::{
-    command_arguments::{resolve_command_arguments_for_method, CommandArgumentResolveError},
+    command_arguments::resolve_command_arguments_for_method,
     request::{ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH},
     runtime_helpers::build_gamescope_args,
 };
@@ -45,30 +45,6 @@ pub fn escape_steam_token(value: &str) -> String {
     out
 }
 
-fn command_argument_resolve_error(error: CommandArgumentResolveError) -> ValidationError {
-    match error {
-        CommandArgumentResolveError::Unknown(argument_id) => {
-            ValidationError::UnknownCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::Duplicate(argument_id) => {
-            ValidationError::DuplicateCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::NotSupportedForMethod {
-            argument_id,
-            method,
-        } => ValidationError::CommandArgumentNotSupportedForMethod {
-            argument_id,
-            method,
-        },
-        CommandArgumentResolveError::Incompatible { first, second } => {
-            ValidationError::IncompatibleCommandArguments { first, second }
-        }
-        CommandArgumentResolveError::UnsupportedLaunchMethod(method) => {
-            ValidationError::CommandArgumentsUnsupportedForMethod(method)
-        }
-    }
-}
-
 fn resolve_steam_command_argument_tokens(
     enabled_argument_ids: Option<&[String]>,
     custom_command_args: Option<&[String]>,
@@ -90,7 +66,7 @@ fn resolve_steam_command_argument_tokens(
         custom_command_args,
         METHOD_STEAM_APPLAUNCH,
     )
-    .map_err(command_argument_resolve_error)?;
+    .map_err(ValidationError::from)?;
 
     Ok(resolved.tokens)
 }

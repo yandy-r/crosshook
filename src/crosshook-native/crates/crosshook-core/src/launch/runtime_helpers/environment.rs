@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 
+use crate::launch::LaunchRequest;
 use crate::platform::{self, normalize_flatpak_host_path, HostX11Display};
 use crate::steam::resolve_steam_client_install_path;
 
@@ -8,6 +9,28 @@ use super::{path_resolution::resolve_proton_paths, DEFAULT_HOST_PATH, DEFAULT_SH
 
 pub(crate) fn env_value(key: &str, default: &str) -> String {
     env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+/// Inserts the Steam compat-data, Steam client install and `WINEPREFIX` paths for `request`.
+pub(crate) fn merge_steam_compat_env(map: &mut BTreeMap<String, String>, request: &LaunchRequest) {
+    let normalized_compatdata_path = normalize_flatpak_host_path(&request.steam.compatdata_path);
+    let normalized_steam_client_install_path =
+        normalize_flatpak_host_path(&request.steam.steam_client_install_path);
+    map.insert(
+        "STEAM_COMPAT_DATA_PATH".to_string(),
+        normalized_compatdata_path.trim().to_string(),
+    );
+    map.insert(
+        "STEAM_COMPAT_CLIENT_INSTALL_PATH".to_string(),
+        normalized_steam_client_install_path.trim().to_string(),
+    );
+    map.insert(
+        "WINEPREFIX".to_string(),
+        std::path::Path::new(normalized_compatdata_path.trim())
+            .join("pfx")
+            .to_string_lossy()
+            .into_owned(),
+    );
 }
 
 pub(crate) fn resolve_flatpak_host_dbus_session_bus_address_with<F>(

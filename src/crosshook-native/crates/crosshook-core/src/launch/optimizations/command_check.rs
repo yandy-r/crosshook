@@ -1,7 +1,5 @@
 use std::env;
 use std::ffi::OsString;
-use std::fs;
-use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
 #[cfg(test)]
@@ -18,7 +16,7 @@ pub fn is_command_available(binary: &str) -> bool {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(search_path) = guard.as_ref() {
-            return is_executable_file(&search_path.join(binary));
+            return platform::is_executable_file_sync(&search_path.join(binary));
         }
     }
 
@@ -28,7 +26,8 @@ pub fn is_command_available(binary: &str) -> bool {
 
     let path_value = env::var_os("PATH").unwrap_or_else(|| OsString::from(DEFAULT_HOST_PATH));
 
-    env::split_paths(&path_value).any(|directory| is_executable_file(&directory.join(binary)))
+    env::split_paths(&path_value)
+        .any(|directory| platform::is_executable_file_sync(&directory.join(binary)))
 }
 
 #[cfg(test)]
@@ -56,28 +55,9 @@ pub(crate) fn resolve_umu_run_path_for_test() -> Option<Option<String>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let search_path = guard.as_ref()?;
     let candidate = search_path.join("umu-run");
-    Some(if is_executable_file(&candidate) {
+    Some(if platform::is_executable_file_sync(&candidate) {
         Some(candidate.to_string_lossy().into_owned())
     } else {
         None
     })
-}
-
-fn is_executable_file(path: &Path) -> bool {
-    let metadata = match fs::metadata(path) {
-        Ok(metadata) => metadata,
-        Err(_) => return false,
-    };
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-    }
-
-    #[cfg(not(unix))]
-    {
-        metadata.is_file()
-    }
 }
