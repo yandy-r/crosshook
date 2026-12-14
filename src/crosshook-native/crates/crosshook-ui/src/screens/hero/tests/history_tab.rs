@@ -133,7 +133,7 @@ fn hero_history_distinguishes_empty_and_unavailable_launch_data(cx: &mut TestApp
     assert!(cx.debug_bounds("config-history.empty").is_some());
 }
 
-fn open_history(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+pub(super) fn open_history(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
     let history_index = HeroTab::ALL
         .iter()
         .position(|tab| *tab == HeroTab::History)

@@ -77,6 +77,13 @@ impl HistoryPanel {
         self.writing
     }
 
+    /// Marks a write as running or ended, as `run_write` does (tests).
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn set_writing_for_test(&mut self, writing: bool, cx: &mut Context<Self>) {
+        self.writing = writing;
+        cx.notify();
+    }
+
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         self.loading_revisions = Some(call(
             cx,

@@ -139,6 +139,15 @@ hosts, which `app.rs` fills from the bridge.
   `SIGINT`/`SIGTERM`/`SIGHUP` (`bridge::signals` turns them into a normal
   quit from a tokio task; nothing runs in signal context). A failed write is
   logged; a write still running at the limit is abandoned with a warning.
+- **Signal flush.** A termination signal skips the window close guard, so
+  before it quits the loop `bridge::signals` runs the flushes registered with
+  `bridge::flush_on_termination` and waits for them. Each window's close
+  guard registers one (`shell/view/close_guard/exit_flush.rs`): it settles
+  the Hero's launch options, Trainer tab and profile editor (pending
+  autosaves run at once) within the guard's 5 s `WRITE_WAIT` and logs edits
+  that could not land (conflict, failed write, invalid rows, timeout). A
+  window close during a configuration history write waits for the write and
+  then runs the close again.
 - **History.** `NavHistory` keeps up to 50 entries back and 50 forward,
   runtime-only. Alt+Left/Alt+Right, mouse buttons 4/5 and the header buttons
   move through it. The gamepad's B is the overlay layer's `DismissOverlayBack` (sent by the

@@ -177,8 +177,15 @@ the native UI keeps them in memory. Neither writes them to `settings.toml`.
   next save from that older build.
 - `window_width` / `window_height` are only written by the native shell on
   resize end; Classic never sets them.
-- Pending native UI writes are saved on a normal quit and on
-  `SIGINT`/`SIGTERM`/`SIGHUP`, within a one-second limit. `SIGKILL`, a crash,
-  or a write still running at that limit can lose the last change.
+- Pending native UI settings writes (layout, palette recency, pane sizes)
+  are saved on a normal quit and on `SIGINT`/`SIGTERM`/`SIGHUP`, within a
+  one-second limit. `SIGKILL`, a crash, or a write still running at that limit
+  can lose the last change.
+- On `SIGINT`/`SIGTERM`/`SIGHUP` (for example at logout) the native UI also
+  writes queued Hero launch option, Trainer tab and profile editor edits
+  before it quits, waiting at most five seconds. It cannot ask at that point,
+  so an edit that conflicts with a newer file on disk, failed to write, needs
+  correction or is still writing at the limit is lost; the log says so. A
+  window close asks about such edits instead.
 - The WebKit import refuses a symlinked database file or `-wal` sidecar.
   Symlinked parent directories (for example `~/.local/share`) are allowed.

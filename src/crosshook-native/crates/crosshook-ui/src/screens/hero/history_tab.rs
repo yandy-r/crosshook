@@ -135,6 +135,11 @@ impl HeroScreen {
         })
     }
 
+    /// The configuration history panel, while the History tab is mounted.
+    pub(crate) fn history_panel(&self, cx: &App) -> Option<Entity<HistoryPanel>> {
+        self.history.as_ref().map(|tab| tab.read(cx).config.clone())
+    }
+
     pub(crate) fn history_writing(&self, cx: &App) -> bool {
         self.history
             .as_ref()
