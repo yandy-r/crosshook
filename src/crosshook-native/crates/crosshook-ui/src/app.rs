@@ -161,12 +161,14 @@ fn open_main_window(
     notice: Option<CrashNotice>,
     cx: &mut gpui::App,
 ) -> anyhow::Result<()> {
+    let opening = crate::window_size::opening_size(
+        session.saved_window_size(),
+        cx.primary_display().map(|display| display.bounds().size),
+        DEFAULT_WINDOW,
+        MIN_WINDOW,
+    );
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(DEFAULT_WINDOW.width), px(DEFAULT_WINDOW.height)),
-            cx,
-        ))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, opening, cx))),
         window_min_size: Some(size(px(MIN_WINDOW.width), px(MIN_WINDOW.height))),
         app_id: Some(bridge::APP_ID.into()),
         titlebar: Some(TitlebarOptions {
@@ -223,6 +225,12 @@ fn open_main_window(
                         cx,
                     );
                     shell.start_gamepad(session.controller_choice(), window, cx);
+                    crate::window_size::remember(
+                        session.layout_writer().clone(),
+                        opening,
+                        window,
+                        cx,
+                    );
                     let writer = session.layout_writer().clone();
                     shell.configure_palette(session.palette_recent(), move |recent| {
                         writer.save_palette(recent);

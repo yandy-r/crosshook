@@ -10,7 +10,7 @@ use crosshook_view_model::{settings::ControllerChoice, ServiceError};
 
 use super::controller_session::{self, ControllerSession};
 use super::last_used_profile::LastUsedProfileWriter;
-use super::layout_prefs::LayoutWriter;
+use super::layout_prefs::{LayoutWriter, WindowSize};
 use super::pane_prefs::{PaneState, PaneWriter};
 use super::renderer_policy::StartupUi;
 use super::runtime;
@@ -225,6 +225,11 @@ impl Session {
     /// The shell layout `settings.toml` held at startup.
     pub fn layout_prefs(&self) -> LayoutPrefs {
         self.ui.layout
+    }
+
+    /// The main window's size `settings.toml` held at startup; `None` uses the default.
+    pub fn saved_window_size(&self) -> Option<WindowSize> {
+        self.ui.window_size
     }
 
     /// Known command IDs in most-recent-first order.

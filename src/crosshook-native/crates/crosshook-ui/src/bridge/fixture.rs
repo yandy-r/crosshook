@@ -241,6 +241,7 @@ pub fn fixture_session(fixture: &FixtureApp) -> Session {
         high_contrast: Default::default(),
         reduced_motion: Default::default(),
         layout: prefs.layout,
+        window_size: prefs.window_size,
         palette_recent: prefs.palette_recent,
         panes: prefs.panes,
         controller: Default::default(),

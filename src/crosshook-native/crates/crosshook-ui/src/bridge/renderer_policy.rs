@@ -23,7 +23,7 @@ use crosshook_core::settings::{
 use crosshook_widgets::theme::ThemeOptions;
 
 use super::controller_session::ControllerStartup;
-use super::layout_prefs::layout_prefs;
+use super::layout_prefs::{layout_prefs, window_size, WindowSize};
 use super::pane_prefs::{pane_prefs, PaneState};
 use super::renderer_breaker::Breaker;
 use super::theme_prefs::theme_options;
@@ -39,6 +39,8 @@ pub(super) struct StartupUi {
     pub high_contrast: HighContrastPreference,
     pub reduced_motion: ReducedMotionPreference,
     pub layout: LayoutPrefs,
+    /// `[ui].window_width`/`window_height`; `None` opens the window at its centred default.
+    pub window_size: Option<WindowSize>,
     pub palette_recent: Vec<String>,
     /// `[ui.panes]`, handed to the pane writer when the session starts.
     pub panes: BTreeMap<String, PaneState>,
@@ -103,6 +105,7 @@ impl EnvPolicy for StartupEnvPolicy {
             high_contrast: prefs.high_contrast,
             reduced_motion: prefs.reduced_motion,
             layout: prefs.layout,
+            window_size: prefs.window_size,
             palette_recent: prefs.palette_recent,
             panes: prefs.panes,
             controller: ControllerStartup {
@@ -160,6 +163,7 @@ pub(super) struct StartupPrefs {
     high_contrast: HighContrastPreference,
     reduced_motion: ReducedMotionPreference,
     pub(super) layout: LayoutPrefs,
+    pub(super) window_size: Option<WindowSize>,
     pub(super) palette_recent: Vec<String>,
     pub(super) panes: BTreeMap<String, PaneState>,
     /// Set when the file exists but could not be read.
@@ -177,6 +181,7 @@ impl Default for StartupPrefs {
             high_contrast: HighContrastPreference::default(),
             reduced_motion: ReducedMotionPreference::default(),
             layout: layout_prefs(&AppSettingsData::default()),
+            window_size: None,
             palette_recent: Vec::new(),
             panes: BTreeMap::new(),
             warning: None,
@@ -213,6 +218,7 @@ pub(super) fn read_startup_prefs_from(store: &SettingsStore) -> StartupPrefs {
             high_contrast: settings.high_contrast,
             reduced_motion: settings.reduced_motion,
             layout: layout_prefs(&settings),
+            window_size: window_size(&settings),
             panes: pane_prefs(&settings),
             gpu_device: settings.ui.gpu_device,
             palette_recent: settings

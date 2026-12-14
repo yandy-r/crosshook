@@ -141,7 +141,7 @@ pub use launch_options::{
     optimizations_test_load,
 };
 pub use launcher_export::AppLauncherExport;
-pub use layout_prefs::{layout_limits, LayoutWriter};
+pub use layout_prefs::{layout_limits, LayoutWriter, WindowSize};
 pub use library::{
     library_host, library_intents, AppLibrary, AppSteamImport, LibraryEffects, LibraryPort,
     SteamImportPort,

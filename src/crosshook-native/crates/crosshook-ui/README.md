@@ -119,6 +119,14 @@ hosts, which `app.rs` fills from the bridge.
   is logged and the layout still applies until exit. The inspector and drawer
   shrink to keep the content at least 480 px wide and the drawer at most 60%
   of the column.
+- **Window size.** `[ui].window_width`/`window_height` are read in Phase A
+  (`Session::saved_window_size`). The main window opens centred at that size,
+  fitted to the primary display and never below `MIN_WINDOW`, or at
+  `DEFAULT_WINDOW` when nothing was saved (`window_size::opening_size`).
+  `window_size::remember` observes the window's bounds and queues each new
+  plain windowed size on `LayoutWriter::save_window_size` (maximised and
+  fullscreen sizes are not saved); the writer writes it 300 ms after the last
+  resize step, and its quit flush writes it at once.
 - **Saved panes.** Every other resizable split persists under
   `[ui.panes.<pane_id>] = { size, collapsed }`. Phase A reads the table;
   `Session::pane_prefs(id)` returns a pane's newest size this session
