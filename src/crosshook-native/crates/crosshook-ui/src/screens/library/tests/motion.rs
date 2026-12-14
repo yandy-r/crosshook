@@ -15,7 +15,7 @@ impl CoverSource for PendingArt {
 /// A Library whose covers never finish loading.
 fn open_loading(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let (mut host, _harness) = shell_host(library_backend(), true);
-    host.library.as_mut().expect("library").covers = Rc::new(PendingArt);
+    host.library.covers = Rc::new(PendingArt);
     open_host(cx, host)
 }
 

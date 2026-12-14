@@ -254,23 +254,8 @@ fn shell_host(backend: Backend, favorites_available: bool) -> (ShellHost, Harnes
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: Some(library),
-        hero: None,
-        launch: None,
-        settings: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        library,
+        ..crate::testing::standalone_shell_host()
     };
     (
         host,
@@ -310,7 +295,7 @@ fn open_host(cx: &mut TestAppContext, host: ShellHost) -> (Entity<Shell>, &mut V
 }
 
 fn screen(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<LibraryScreen> {
-    view.read_with(cx, |shell, _| shell.library().cloned().expect("library"))
+    view.read_with(cx, |shell, _| shell.library().clone())
 }
 
 fn visible(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Vec<String> {

@@ -132,7 +132,7 @@ pub struct Shell {
     switch_started: Option<Instant>,
     probe: Option<RegionProbe>,
     /// The Library page, created at startup (it is the home route).
-    library: Option<Entity<LibraryScreen>>,
+    library: Entity<LibraryScreen>,
     /// Built on the first visit to its route (its mount reads the catalog).
     proton_manager: Option<Entity<ProtonManagerScreen>>,
     /// Built lazily when the Community route is first shown.
@@ -165,12 +165,12 @@ pub struct Shell {
     /// The launch flows, when the launch host was given.
     launch: Option<Entity<LaunchFlow>>,
     /// The Settings page, created at startup with the Library.
-    settings: Option<Entity<SettingsScreen>>,
+    settings: Entity<SettingsScreen>,
     /// The onboarding wizard and its first-run state, when the onboarding host was given.
     onboarding: Option<onboarding::Onboarding>,
-    /// The shell's one nag board (YAN-904), created at startup when its host was given; the
-    /// Library draws its banners and Settings › General resets through it.
-    nags: Option<Entity<NagBoard>>,
+    /// The shell's one nag board (YAN-904), created at startup; the Library draws its banners
+    /// and Settings › General resets through it.
+    nags: Entity<NagBoard>,
     /// Whether the controller reader should run (startup resolution,
     /// then the Settings page's live choice).
     gamepad_on: bool,
@@ -232,8 +232,8 @@ impl Shell {
     }
 
     /// The Library page (tests and later panes).
-    pub fn library(&self) -> Option<&Entity<LibraryScreen>> {
-        self.library.as_ref()
+    pub fn library(&self) -> &Entity<LibraryScreen> {
+        &self.library
     }
 
     pub fn route(&self) -> Route {

@@ -23,7 +23,7 @@ pub mod media;
 pub mod platform;
 pub mod screens;
 pub mod shell;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod theme;
 pub mod widgets;

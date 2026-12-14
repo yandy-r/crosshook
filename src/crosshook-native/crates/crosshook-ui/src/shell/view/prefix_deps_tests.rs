@@ -285,7 +285,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
     let clipboard = Rc::new(MemoryClipboard::default());
     let log = Rc::default();
     let mut host: ShellHost = host(&log, DEFAULTS);
-    host.library = Some(LibraryHost {
+    host.library = LibraryHost {
         runner: LibraryEffects::runner(fake.clone()),
         events: Rc::new(|_| gpui::Task::ready(())),
         covers: Rc::new(NoArt),
@@ -297,7 +297,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         collections: None,
         auto_load: None,
         steam_import: None,
-    });
+    };
     host.hero = Some(HeroHost {
         runner: HeroEffects::runner(fake.clone()),
         events: Rc::new(|_| gpui::Task::ready(())),

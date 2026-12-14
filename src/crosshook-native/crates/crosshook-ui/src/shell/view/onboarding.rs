@@ -240,9 +240,8 @@ impl Shell {
     /// cancels a wizard waiting for a startup notice.
     fn try_open_wizard(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let nags = self.nags.clone();
-        // The Runtime and Review stages link to Host Tools when its page is hosted (YAN-2817).
-        let host_tools = (self.host.host_tools.is_some() && nags.is_some())
-            .then(|| open_host_tools_fn(cx.weak_entity()));
+        // The Runtime and Review stages link to Host Tools (YAN-2817).
+        let host_tools = open_host_tools_fn(cx.weak_entity());
         let Some(onboarding) = &mut self.onboarding else {
             return false;
         };
@@ -252,15 +251,9 @@ impl Shell {
                 let host = onboarding.host.clone();
                 // The Review stage's reminders follow the shell's nag board (YAN-2814).
                 let wizard = cx.new(|cx| {
-                    let wizard = OnboardingWizardView::new(host, window, cx);
-                    let wizard = match nags {
-                        Some(board) => wizard.with_nags(board, cx),
-                        None => wizard,
-                    };
-                    match host_tools {
-                        Some(open) => wizard.with_host_tools(open),
-                        None => wizard,
-                    }
+                    OnboardingWizardView::new(host, window, cx)
+                        .with_nags(nags, cx)
+                        .with_host_tools(host_tools)
                 });
                 onboarding.wizard = Some(wizard.clone());
                 wizard
@@ -303,8 +296,7 @@ impl Shell {
         if self.route() != Route::Library {
             self.navigate_to(self.library_destination(cx), window, cx);
         }
-        if let Some(library) = &self.library {
-            library.update(cx, |screen, cx| screen.select_created(name, window, cx));
-        }
+        self.library
+            .update(cx, |screen, cx| screen.select_created(name, window, cx));
     }
 }

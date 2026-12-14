@@ -37,17 +37,17 @@ impl HostToolsPort for Cached {
 fn host_tools_route_mounts_the_native_page(cx: &mut TestAppContext) {
     let app = testing::fixture_app().unwrap();
     let session = testing::fixture_session(&app);
-    let mut host = testing::fixture_shell_host(&session, None);
-    host.nags = Some(NagBoardHost {
+    let mut host = cx.update(|cx| testing::fixture_shell_host(&session, None, cx));
+    host.nags = NagBoardHost {
         port: Rc::new(FakePort(Rc::new(RefCell::new(Script::default())))),
         events: None,
         links: None,
-    });
-    host.host_tools = Some(HostToolsHost {
+    };
+    host.host_tools = HostToolsHost {
         port: Rc::new(Cached),
         clipboard: Rc::new(MemoryClipboard::default()),
         links: crate::bridge::external_links(&session),
-    });
+    };
     let (sim, shell) = testing::open_at(cx, (1440., 900.), |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
@@ -56,7 +56,7 @@ fn host_tools_route_mounts_the_native_page(cx: &mut TestAppContext) {
     sim.click(cx, "nav.host-tools");
     shell.update(cx, |shell, _| {
         assert_eq!(shell.route(), Route::HostTools);
-        assert!(shell.page_hosted());
+        assert!(shell.host_tools_page().is_some());
     });
     assert_eq!(sim.find(cx, REFRESH_ID).label(), Some("Refresh checks"));
 }

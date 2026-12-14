@@ -26,8 +26,8 @@ fn open(cx: &mut TestAppContext, app: &testing::FixtureApp) -> (Simulator, Entit
     // The production bridge completes on the fixture's Tokio worker.
     cx.executor().allow_parking();
     let session = testing::fixture_session(app);
-    let mut host = testing::fixture_shell_host(&session, None);
-    host.community = Some(Rc::new(AppCommunity::new(&session)));
+    let mut host = cx.update(|cx| testing::fixture_shell_host(&session, None, cx));
+    host.community = Rc::new(AppCommunity::new(&session));
     open_community(cx, host)
 }
 
@@ -102,7 +102,7 @@ fn community_path_error_is_attached_to_the_import_source(cx: &mut TestAppContext
     let app = testing::fixture_app().unwrap();
     let session = testing::fixture_session(&app).with_synchronous_worker_results();
     let mut host = host(&Rc::default(), DEFAULTS);
-    host.community = Some(Rc::new(AppCommunity::new(&session)));
+    host.community = Rc::new(AppCommunity::new(&session));
     let (sim, shell) = open_community(cx, host);
     activate(&shell, cx, app.root().join("child/../outside.json"));
     sim.render(cx);

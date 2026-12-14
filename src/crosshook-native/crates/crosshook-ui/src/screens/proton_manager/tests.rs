@@ -54,23 +54,8 @@ pub(super) fn open_with(
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        proton_manager: Some(manager),
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        settings: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        proton_manager: manager,
+        ..crate::testing::standalone_shell_host()
     };
     cx.update(|cx| {
         gpui_component::init(cx);

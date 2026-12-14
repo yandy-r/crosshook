@@ -110,10 +110,8 @@ impl Shell {
     }
 
     fn collection_members(&self, names: Vec<String>, cx: &gpui::App) -> Vec<CollectionMember> {
-        let library_loaded = self.library.as_ref().is_some_and(|library| {
-            library.read(cx).view_model().load_state()
-                == crosshook_view_model::library::LoadState::Loaded
-        });
+        let library_loaded = self.library.read(cx).view_model().load_state()
+            == crosshook_view_model::library::LoadState::Loaded;
         names
             .into_iter()
             .filter_map(|name| match self.hero_card(&name, cx) {
@@ -141,9 +139,7 @@ impl Shell {
             return;
         }
         self.close_collection_view(cx);
-        let Some(library) = self.library.clone() else {
-            return;
-        };
+        let library = self.library.clone();
         let name = name.to_owned();
         window.defer(cx, move |window, cx| {
             crate::screens::library::open_detail(&library, &name, tab, window, cx);

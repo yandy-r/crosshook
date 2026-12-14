@@ -508,18 +508,7 @@ pub(super) fn shell_host(
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        settings: None,
-        nags: None,
-        install: Some(InstallHost {
+        install: InstallHost {
             run: Rc::new(RunUnused),
             install: Rc::new(install.clone()),
             update: Rc::new(update.clone()),
@@ -530,12 +519,8 @@ pub(super) fn shell_host(
             clipboard,
             on_tab: None,
             on_saved: None,
-        }),
-        onboarding: None,
-        instance_unguarded: false,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        },
+        ..crate::testing::standalone_shell_host()
     }
 }
 

@@ -6,6 +6,7 @@ use crosshook_app::services::community::{reviewed_import_draft, CommunityImportR
 use crosshook_core::launch::LaunchRequest;
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
 use crosshook_core::steam::SteamAutoPopulateRequest;
+use crosshook_view_model::file_dialog::SaveMode;
 use crosshook_view_model::launch::preview::{LaunchPreview, PreviewValidation, ValidationIssue};
 use crosshook_view_model::profile::editor::{
     apply_draft, AutoPopulateResult, FileFilter, LoadedProfile, PickerSpec, PickerTarget,
@@ -14,11 +15,12 @@ use crosshook_view_model::profile::editor::{
 use crosshook_view_model::ServiceError;
 use gpui::App;
 
-use super::{AppCommunity, LocalFuture};
+use super::{AppCommunity, CommunityPort, LocalFuture};
 use crate::bridge::{
-    AppProfileEditor, FileChooser, PortalFileChooser, ProfileBase, ProfileEditorEffects,
-    ProfileEditorRuntime,
+    file_dialogs, AppProfileEditor, FileChooser, PickedFile, PortalFileChooser, ProfileBase,
+    ProfileEditorEffects, ProfileEditorRuntime,
 };
+use crate::platform::dialogs::FileDialogs;
 
 /// Prepared import data with the service's authorization retained in the bridge.
 #[derive(Clone)]
@@ -64,12 +66,8 @@ impl PreparedImport {
     }
 }
 
-impl AppCommunity {
-    /// Prepare an indexed entry for review, with the service's containment checks.
-    pub fn prepare_catalog(
-        &self,
-        path: PathBuf,
-    ) -> LocalFuture<Result<PreparedImport, ServiceError>> {
+impl CommunityPort for AppCommunity {
+    fn prepare_catalog(&self, path: PathBuf) -> LocalFuture<Result<PreparedImport, ServiceError>> {
         let app = self.0.app().clone();
         let work = self
             .0
@@ -77,11 +75,7 @@ impl AppCommunity {
         Box::pin(async move { Ok(PreparedImport(work.await??)) })
     }
 
-    /// Choose a local manifest through the desktop portal and prepare it for review.
-    pub fn pick_import(
-        &self,
-        cx: &App,
-    ) -> LocalFuture<Result<Option<PreparedImport>, ServiceError>> {
+    fn pick_import(&self, cx: &App) -> LocalFuture<Result<Option<PreparedImport>, ServiceError>> {
         let session = self.0.clone();
         let choose = PortalFileChooser::new(&session, cx).choose(PickerSpec {
             title: "Import Community profile",
@@ -109,8 +103,7 @@ impl AppCommunity {
         })
     }
 
-    /// Use the regular profile editor and portal, seeded from the reviewed manifest.
-    pub fn editor_for(&self, review: &PreparedImport, cx: &App) -> Rc<dyn ProfileEditorRuntime> {
+    fn editor_for(&self, review: &PreparedImport, cx: &App) -> Rc<dyn ProfileEditorRuntime> {
         let profile = review.0.preview().profile.clone();
         let draft = ProfileDraft::from_profile(&profile, review.name());
         ProfileEditorEffects::reviewing_runner(
@@ -124,8 +117,7 @@ impl AppCommunity {
         )
     }
 
-    /// Discover matching Steam values. The editor applies them only to empty fields.
-    pub fn resolve_import(
+    fn resolve_import(
         &self,
         executable: String,
     ) -> LocalFuture<Result<AutoPopulateResult, ServiceError>> {
@@ -143,8 +135,7 @@ impl AppCommunity {
         Box::pin(async move { Ok(work.await??) })
     }
 
-    /// Review diagnostics from the shared launch preview and strict validator.
-    pub fn validate_import(
+    fn validate_import(
         &self,
         base: ProfileBase,
         draft: ProfileDraft,
@@ -172,8 +163,7 @@ impl AppCommunity {
         Box::pin(async move { work.await? })
     }
 
-    /// Revalidate and commit through CommunityService and the shared ProfileWriter.
-    pub fn save_import(
+    fn save_import(
         &self,
         review: PreparedImport,
         base: ProfileBase,
@@ -199,6 +189,34 @@ impl AppCommunity {
             Ok::<_, ServiceError>(())
         });
         Box::pin(async move { work.await? })
+    }
+
+    fn export_profile_names(&self) -> LocalFuture<Result<Vec<String>, ServiceError>> {
+        let app = self.0.app().clone();
+        let work = self
+            .0
+            .run(async move { app.services().profiles.list().await });
+        Box::pin(async move { Ok(work.await??) })
+    }
+
+    fn export_dialogs(&self) -> Rc<dyn FileDialogs> {
+        file_dialogs(&self.0)
+    }
+
+    fn export_community_profile(
+        &self,
+        profile: String,
+        path: PickedFile,
+        mode: SaveMode,
+    ) -> LocalFuture<Result<PathBuf, ServiceError>> {
+        let app = self.0.app().clone();
+        let work = self.0.run(async move {
+            app.services()
+                .community
+                .export_profile_file(profile, path, mode == SaveMode::Replace)
+                .await
+        });
+        Box::pin(async move { Ok(work.await??) })
     }
 }
 

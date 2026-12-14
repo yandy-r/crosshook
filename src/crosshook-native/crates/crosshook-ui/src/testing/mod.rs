@@ -1,4 +1,5 @@
-//! Native UI fixtures and input helpers, available with `test-support`.
+//! Native UI fixtures and input helpers, available with `test-support` (and to the crate's own
+//! tests).
 
 use std::rc::Rc;
 
@@ -10,13 +11,19 @@ use gpui::{
 };
 use gpui_kit::test::TestWindowExt as _;
 
+#[cfg(feature = "test-support")]
 pub use crate::bridge::fixture::{fixture_app, fixture_session, FixtureApp};
 pub use crate::bridge::Session;
 pub use gpui_kit::test::ElementSnapshot;
 
-use crate::screens::nag_board::NagBoardHost;
-use crate::shell::{ShellHost, ShellLaunchHost};
+use crate::shell::ShellHost;
 
+mod idle_hosts;
+pub use idle_hosts::{
+    idle_community, idle_compatibility_host, idle_discover_host, idle_health_host,
+    idle_host_tools_host, idle_install_host, idle_library_host, idle_nag_board_host,
+    idle_proton_manager_host, idle_settings_host, quiet_nag_board_host,
+};
 mod simulator;
 pub use simulator::Simulator;
 
@@ -24,7 +31,9 @@ pub use simulator::Simulator;
 mod fixture_editor;
 #[cfg(feature = "test-support")]
 pub use fixture_editor::{fixture_editor, fixture_profile, FIXTURE_PROFILE};
+#[cfg(feature = "test-support")]
 mod isolated_editor;
+#[cfg(feature = "test-support")]
 pub use isolated_editor::{isolated_editor_runner, isolated_review_factory};
 
 struct Initialized;
@@ -53,47 +62,74 @@ pub fn initialize(cx: &mut App) {
     cx.set_global(Initialized);
 }
 
-/// The production shell host over a fixture [`Session`]: the real Library and
-/// Hero Detail hosts and the layout writer over the fixture stores and
-/// `launch` as given. Tests pass a [`ShellLaunchHost`] over a fake launch runner, or
-/// `None` for the shell alone.
-pub fn fixture_shell_host(session: &Session, launch: Option<ShellLaunchHost>) -> ShellHost {
-    let writer = session.layout_writer().clone();
+/// The production shell host over a fixture [`Session`] (`app::shell_host`): every page's real
+/// host and the layout writer over the fixture stores, with `launch` as given, an idle nag board
+/// ([`idle_nag_board_host`], so no banner depends on the machine) and no onboarding host. Tests
+/// pass a [`ShellLaunchHost`](crate::shell::ShellLaunchHost) over a fake launch runner, or `None`
+/// for the shell alone; tests of the board set `nags` to a scripted port, a
+/// [`quiet_nag_board_host`] or [`fixture_nag_board_host`].
+#[cfg(feature = "test-support")]
+pub fn fixture_shell_host(
+    session: &Session,
+    launch: Option<crate::shell::ShellLaunchHost>,
+    cx: &App,
+) -> ShellHost {
     ShellHost {
-        prefs: session.layout_prefs(),
-        limits: crate::bridge::layout_limits(),
-        persist: Rc::new(move |prefs| writer.save(prefs)),
         detail: "Fixture renderer".into(),
-        collections: Some(Rc::new(crate::bridge::AppCollections::new(session))),
-        library: Some(crate::bridge::library_host(session)),
         hero: Some(crate::bridge::hero_host(session)),
         launch,
-        settings: Some(crate::bridge::settings_host(session)),
-        // The fixture owns its instance lock.
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: None,
-        host_tools: None,
-        install: None,
         onboarding: None,
+        // The fixture owns its instance lock.
         instance_unguarded: false,
-        // No nag board: existing tests see no nag or platform banner. Tests of
-        // the board set `nags` to a scripted port or `fixture_nag_board_host`.
-        nags: None,
+        nags: idle_nag_board_host(),
         controller_mode: false,
         pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        ..crate::app::shell_host(session, cx)
     }
 }
 
 /// The production nag board's link to the app over a fixture [`Session`]: the real
 /// [`AppNags`](crate::bridge::AppNags) port and the fixture's app events.
-pub fn fixture_nag_board_host(session: &Session) -> NagBoardHost {
-    NagBoardHost {
+#[cfg(feature = "test-support")]
+pub fn fixture_nag_board_host(session: &Session) -> crate::screens::nag_board::NagBoardHost {
+    crate::screens::nag_board::NagBoardHost {
         port: Rc::new(crate::bridge::AppNags::new(session)),
         events: Some(session.clone()),
         links: None,
+    }
+}
+
+/// The shell host of tests of the shell alone: every page's idle host (`idle_*_host`), the
+/// default layout with no persistence, a quiet nag board, and no Hero Detail, launch,
+/// onboarding or collections host. Nothing reaches a store or a Tokio runtime. Tests replace
+/// the hosts they drive (a scripted Library or Settings host, a fake launch).
+pub fn standalone_shell_host() -> ShellHost {
+    ShellHost {
+        prefs: crate::shell::LayoutPrefs {
+            sidebar_collapsed: false,
+            inspector_width: 320,
+            console_drawer_height: 280,
+        },
+        limits: crate::bridge::layout_limits(),
+        persist: Rc::new(|_| {}),
+        detail: "Test renderer".into(),
+        library: idle_library_host(),
+        hero: None,
+        launch: None,
+        settings: idle_settings_host(),
+        proton_manager: idle_proton_manager_host(),
+        community: idle_community(),
+        compatibility: idle_compatibility_host(),
+        discover: idle_discover_host(),
+        host_tools: idle_host_tools_host(),
+        health: idle_health_host(),
+        install: idle_install_host(),
+        onboarding: None,
+        instance_unguarded: false,
+        nags: quiet_nag_board_host(),
+        collections: None,
+        controller_mode: false,
+        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
     }
 }
 

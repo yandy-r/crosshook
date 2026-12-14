@@ -28,38 +28,32 @@ pub struct ShellHost {
     pub persist: PersistLayout,
     /// One line about the running preview (renderer and adapter), shown by the console.
     pub detail: SharedString,
-    /// The Library page's link to the app. `None` (tests of the shell alone) keeps the
-    /// unported placeholder on the Library route.
-    pub library: Option<LibraryHost>,
+    /// The Library page's link to the app (the home route).
+    pub library: LibraryHost,
     /// Hero Detail's link to the app. `None` keeps the Library's "not in the native preview"
-    /// toast for its detail actions (and needs `library`).
+    /// toast for its detail actions.
     pub hero: Option<HeroHost>,
     /// The launch flows and the console's link to the app. `None` (tests of the shell alone)
     /// keeps the Launch button's "not in the native preview" toast.
     pub launch: Option<ShellLaunchHost>,
-    /// The Settings page's link to the app. `None` keeps the unported
-    /// placeholder on the Settings route.
-    pub settings: Option<SettingsHost>,
-    /// The Proton Manager page's link to the app. `None` (tests of the shell alone) keeps the
-    /// unported placeholder on its route. The page is built on its first visit.
-    pub proton_manager: Option<ProtonManagerHost>,
+    /// The Settings page's link to the app.
+    pub settings: SettingsHost,
+    /// The Proton Manager page's link to the app. The page is built on its first visit.
+    pub proton_manager: ProtonManagerHost,
     /// The Community route's native connection to the tap service.
-    pub community: Option<Rc<crate::bridge::community::AppCommunity>>,
-    /// The Compatibility page's link to the app. `None` (tests of the shell alone) keeps the
-    /// unported placeholder on its route. The page is built on its first visit.
-    pub compatibility: Option<crate::screens::compatibility::CompatibilityHost>,
-    /// The Discover page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub discover: Option<DiscoverHost>,
-    /// The Host Tools page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub host_tools: Option<crate::screens::host_tools::HostToolsHost>,
-    /// The Health dashboard's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub health: Option<crate::screens::health::HealthHost>,
-    /// The Install & Run page's link to the app. `None` keeps the unported
-    /// placeholder on its route. The page is built on its first visit.
-    pub install: Option<InstallHost>,
+    pub community: Rc<dyn crate::bridge::community::CommunityPort>,
+    /// The Compatibility page's link to the app. The page is built on its first visit.
+    pub compatibility: crate::screens::compatibility::CompatibilityHost,
+    /// The Discover page's link to the app. The page is built on its first visit.
+    pub discover: DiscoverHost,
+    /// The Host Tools page's link to the app. The page is built on its first visit, over the
+    /// shell's nag board.
+    pub host_tools: crate::screens::host_tools::HostToolsHost,
+    /// The Health dashboard's link to the app. The page is built on its first visit.
+    pub health: crate::screens::health::HealthHost,
+    /// The Install & Run page's link to the app. The page is built on its first visit (or by
+    /// the Community page's Lutris import).
+    pub install: InstallHost,
     /// The onboarding wizard's link to the app: opens on a fresh install, from the Library's Add
     /// game and from Settings > General. `None` (tests of the shell alone) leaves Add game
     /// disabled and hides the Settings row.
@@ -68,9 +62,10 @@ pub struct ShellHost {
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
     /// is true (YAN-1939).
     pub instance_unguarded: bool,
-    /// The nag registry's link to the app (YAN-904). `None` (tests of the shell alone) shows
-    /// no nag or platform banner.
-    pub nags: Option<NagBoardHost>,
+    /// The nag registry's link to the app (YAN-904): the shell's one board, which the Library,
+    /// Hero Detail's Launch options tab, Settings › General, the setup wizard and the Host Tools
+    /// page share.
+    pub nags: NagBoardHost,
     /// Collections for the sidebar (YAN-800). `None` hides user collections.
     pub collections: Option<Rc<dyn crate::bridge::CollectionsPort>>,
     /// The initial layout mode, shared with the theme. The application attaches the reader

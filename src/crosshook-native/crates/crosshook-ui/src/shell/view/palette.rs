@@ -98,7 +98,7 @@ impl Shell {
     fn command_profile(&self, cx: &App) -> Option<String> {
         self.hero_page(cx)
             .and_then(|hero| hero.read(cx).view_model().active_profile())
-            .or_else(|| self.library.as_ref()?.read(cx).view_model().selected_name())
+            .or_else(|| self.library.read(cx).view_model().selected_name())
             .map(str::to_owned)
     }
 
@@ -187,8 +187,8 @@ impl Shell {
                     cx,
                 );
             });
-        } else if let Some(library) = &self.library {
-            crate::screens::library::rename(library, &name, window, cx);
+        } else {
+            crate::screens::library::rename(&self.library, &name, window, cx);
         }
     }
 

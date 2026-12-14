@@ -162,26 +162,29 @@ fn open(
     let app = fixture_app().expect("the fixture app");
     let session = fixture_session(&app);
     let clipboard = Rc::new(MemoryClipboard::default());
-    let mut host: ShellHost = fixture_shell_host(
-        &session,
-        Some(ShellLaunchHost {
-            flow: LaunchHost {
-                launch: Rc::new(FakeLaunch),
-                gate: Rc::new(FakeLaunch),
-                prefix_deps: None,
-                events: Rc::new(|_| gpui::Task::ready(())),
-                clipboard: clipboard.clone(),
-            },
-            console_collapsed: true,
-            persist_console: Rc::new(|_, _| {}),
-            clipboard,
-        }),
-    );
-    host.nags = Some(NagBoardHost {
+    let mut host: ShellHost = cx.update(|cx| {
+        fixture_shell_host(
+            &session,
+            Some(ShellLaunchHost {
+                flow: LaunchHost {
+                    launch: Rc::new(FakeLaunch),
+                    gate: Rc::new(FakeLaunch),
+                    prefix_deps: None,
+                    events: Rc::new(|_| gpui::Task::ready(())),
+                    clipboard: clipboard.clone(),
+                },
+                console_collapsed: true,
+                persist_console: Rc::new(|_, _| {}),
+                clipboard,
+            }),
+            cx,
+        )
+    });
+    host.nags = NagBoardHost {
         port: Rc::new(FakePort(script)),
         events: None,
         links: None,
-    });
+    };
     let (sim, view) = crate::testing::open_at(cx, VIEWPORT, |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
@@ -238,12 +241,7 @@ fn launch_ready(shell: &Shell, cx: &gpui::App) -> bool {
 /// Opens Hero Detail for `name` on its Overview tab, the way Enter on the focused grid does,
 /// and waits for the loads the launch section needs.
 fn open_hero(view: &Entity<Shell>, cx: &mut VisualTestContext, sim: &Simulator, name: &str) {
-    let library = view.read_with(cx, |shell, _| {
-        shell
-            .library()
-            .expect("the fixture shell has a Library")
-            .clone()
-    });
+    let library = view.read_with(cx, |shell, _| shell.library().clone());
     // The grid is focused the way a keyboard move does (at the Deck viewport the banners
     // above it can leave it no visible area to click); then the selection.
     let grid = library.read_with(cx, |screen, _| screen.items_focus_id());
@@ -277,9 +275,7 @@ fn tab_reaches_the_banner_controls_before_launch_game(cx: &mut TestAppContext) {
 
     // The Library shows its nags above the grid; the shell handed the board to the flow.
     settle(&view, cx, &sim, |shell, cx| {
-        shell
-            .library()
-            .is_some_and(|library| library.read(cx).view_model().load_state() == LoadState::Loaded)
+        shell.library().read(cx).view_model().load_state() == LoadState::Loaded
     });
     assert_eq!(sim.find(cx, UMU).role(), Some(Role::Status));
     let flow = view.read_with(cx, |shell, _| {

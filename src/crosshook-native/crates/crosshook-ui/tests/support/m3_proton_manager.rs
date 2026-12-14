@@ -54,10 +54,10 @@ pub(super) fn open(
 ) -> anyhow::Result<AnyWindowHandle> {
     let feeds = ProgressFeeds::default();
     let mut host = m3_shell::base_host();
-    host.proton_manager = Some(ProtonManagerHost {
+    host.proton_manager = ProtonManagerHost {
         runner: Rc::new(ProtonManagerEffects::new(FixedPort, feeds.clone())),
         feeds,
-    });
+    };
     let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
         shell.navigate(Route::ProtonManager, window, cx);
     })?;

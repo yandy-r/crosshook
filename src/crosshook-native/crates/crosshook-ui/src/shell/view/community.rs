@@ -32,35 +32,37 @@ impl Shell {
             .flatten()
     }
 
-    pub(super) fn ensure_community(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Community || self.community.is_some() {
-            return;
+    /// The Community page, built the first time its route is shown.
+    fn community_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<BrowseScreen> {
+        if let Some(screen) = &self.community {
+            return screen.clone();
         }
-        if let Some(port) = self.host.community.clone() {
-            let screen = cx.new(|cx| BrowseScreen::new(port, window, cx));
-            let handle = window.window_handle();
-            cx.subscribe(&screen, move |shell, _, chosen: &ProfileChosen, cx| {
-                let Some(port) = &shell.host.community else {
-                    return;
-                };
-                if !shell.community_import.pending && shell.community_import.wizard.is_none() {
-                    let prepare = port.prepare_catalog(chosen.0.clone());
-                    shell.prepare_community_import(
-                        Box::pin(async move { prepare.await.map(Some) }),
-                        handle,
-                        cx,
-                    );
-                }
-            })
-            .detach();
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Community {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.community = Some(screen);
-        }
+        let port = self.host.community.clone();
+        let screen = cx.new(|cx| BrowseScreen::new(port, window, cx));
+        let handle = window.window_handle();
+        cx.subscribe(&screen, move |shell, _, chosen: &ProfileChosen, cx| {
+            if !shell.community_import.pending && shell.community_import.wizard.is_none() {
+                let prepare = shell.host.community.prepare_catalog(chosen.0.clone());
+                shell.prepare_community_import(
+                    Box::pin(async move { prepare.await.map(Some) }),
+                    handle,
+                    cx,
+                );
+            }
+        })
+        .detach();
+        cx.observe(&screen, |shell, _, cx| {
+            if shell.route() == Route::Community {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.community = Some(screen.clone());
+        screen
     }
 
     pub(super) fn build_community(
@@ -68,8 +70,8 @@ impl Shell {
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let screen = self.community_page()?.clone();
+    ) -> AnyElement {
+        let screen = self.community_screen(window, cx);
         self.focus.track_scroll(&self.page_scroll, |id| {
             id.as_str().starts_with("community.")
         });
@@ -80,29 +82,27 @@ impl Shell {
         let lutris_status = self.install.as_ref().and_then(|install| {
             crate::screens::install::lutris_status(install, "community.import", theme, cx)
         });
-        Some(
-            div()
-                .id("community.page")
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.page_scroll)
-                .p(theme.spacing(16.0))
-                .flex()
-                .flex_col()
-                .gap(theme.spacing(12.0))
-                .child(browse)
-                .child(
-                    div()
-                        .flex()
-                        .items_end()
-                        .gap(theme.spacing(12.0))
-                        .child(import)
-                        .children(lutris)
-                        .child(export),
-                )
-                .children(lutris_status)
-                .into_any_element(),
-        )
+        div()
+            .id("community.page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.page_scroll)
+            .p(theme.spacing(16.0))
+            .flex()
+            .flex_col()
+            .gap(theme.spacing(12.0))
+            .child(browse)
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(theme.spacing(12.0))
+                    .child(import)
+                    .children(lutris)
+                    .child(export),
+            )
+            .children(lutris_status)
+            .into_any_element()
     }
 
     fn community_export_control(
@@ -132,10 +132,8 @@ impl Shell {
         .disabled(disabled)
         .on_activate(move |_, cx| {
             _ = me.update(cx, |shell, cx| {
-                if let Some(port) = &shell.host.community {
-                    let dialogs = port.export_dialogs();
-                    shell.open_community_export(dialogs, cx);
-                }
+                let dialogs = shell.host.community.export_dialogs();
+                shell.open_community_export(dialogs, cx);
             });
         })
         .build(&mut self.focus, window, cx)
@@ -149,17 +147,16 @@ impl Shell {
         if self.community_export.is_some() {
             return;
         }
-        if let Some(port) = self.host.community.clone() {
-            let picker = cx.new(|cx| ExportPicker::new(port, dialogs, self.overlays.clone(), cx));
-            cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-            cx.subscribe(&picker, |shell, _, _: &ExportClosed, cx| {
-                shell.community_export = None;
-                cx.notify();
-            })
-            .detach();
-            self.community_export = Some(picker.clone());
-            picker.update(cx, ExportPicker::show);
-        }
+        let port = self.host.community.clone();
+        let picker = cx.new(|cx| ExportPicker::new(port, dialogs, self.overlays.clone(), cx));
+        cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&picker, |shell, _, _: &ExportClosed, cx| {
+            shell.community_export = None;
+            cx.notify();
+        })
+        .detach();
+        self.community_export = Some(picker.clone());
+        picker.update(cx, ExportPicker::show);
         cx.notify();
     }
 
@@ -186,10 +183,8 @@ impl Shell {
             .disabled(disabled)
             .on_activate(move |window, cx| {
                 _ = me.update(cx, |shell, cx| {
-                    if let Some(port) = &shell.host.community {
-                        let pick = port.pick_import(cx);
-                        shell.prepare_community_import(pick, window.window_handle(), cx);
-                    }
+                    let pick = shell.host.community.pick_import(cx);
+                    shell.prepare_community_import(pick, window.window_handle(), cx);
                 });
             })
             .build(&mut self.focus, window, cx);
@@ -216,7 +211,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.host.install.as_ref()?.lutris.as_ref()?;
+        self.host.install.lutris.as_ref()?;
         let label = self
             .install
             .as_ref()
@@ -242,11 +237,10 @@ impl Shell {
                 .disabled(disabled)
                 .on_activate(move |window, cx| {
                     _ = me.update(cx, |shell, cx| {
-                        if let Some(install) = shell.install_screen(window, cx) {
-                            install.update(cx, |install, cx| {
-                                install.send_lutris(LutrisImportIntent::Open, cx);
-                            });
-                        }
+                        let install = shell.install_screen(window, cx);
+                        install.update(cx, |install, cx| {
+                            install.send_lutris(LutrisImportIntent::Open, cx);
+                        });
                     });
                 })
                 .build(&mut self.focus, window, cx),
@@ -296,18 +290,17 @@ impl Shell {
         if self.route() != Route::Community || self.community_import.wizard.is_some() {
             return;
         }
-        if let Some(port) = self.host.community.clone() {
-            let wizard =
-                cx.new(|cx| ImportWizard::new(port, review, self.overlays.clone(), window, cx));
-            cx.observe(&wizard, |_, _, cx| cx.notify()).detach();
-            cx.subscribe(&wizard, |shell, _, _: &ImportWizardClosed, cx| {
-                shell.community_import.wizard = None;
-                cx.notify();
-            })
-            .detach();
-            self.community_import.wizard = Some(wizard.clone());
-            wizard.update(cx, ImportWizard::show);
-        }
+        let port = self.host.community.clone();
+        let wizard =
+            cx.new(|cx| ImportWizard::new(port, review, self.overlays.clone(), window, cx));
+        cx.observe(&wizard, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&wizard, |shell, _, _: &ImportWizardClosed, cx| {
+            shell.community_import.wizard = None;
+            cx.notify();
+        })
+        .detach();
+        self.community_import.wizard = Some(wizard.clone());
+        wizard.update(cx, ImportWizard::show);
     }
 }
 

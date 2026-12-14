@@ -11,7 +11,7 @@ use crosshook_widgets::overlay::{
 };
 use gpui::{AppContext as _, Context, Entity, EventEmitter, ScrollHandle, Window};
 
-use crate::bridge::community::{AppCommunity, PreparedImport};
+use crate::bridge::community::{CommunityPort, PreparedImport};
 use crate::bridge::{self, ProfileEditorIntent};
 use crate::screens::profiles::editor::ProfileEditorView;
 
@@ -20,7 +20,7 @@ mod view;
 pub(crate) struct ImportWizardClosed;
 
 pub(crate) struct ImportWizard {
-    port: Rc<AppCommunity>,
+    port: Rc<dyn CommunityPort>,
     review: PreparedImport,
     pub(super) editor: Entity<ProfileEditorView>,
     pub(super) model: Wizard,
@@ -35,7 +35,7 @@ impl EventEmitter<ImportWizardClosed> for ImportWizard {}
 
 impl ImportWizard {
     pub(crate) fn new(
-        port: Rc<AppCommunity>,
+        port: Rc<dyn CommunityPort>,
         review: PreparedImport,
         overlays: Overlays,
         window: &mut Window,

@@ -65,10 +65,13 @@ pub fn open_at_viewport(cx: &mut TestAppContext, viewport: (f32, f32)) -> Harnes
     let session: Session = fixture_session(&fixture);
     let fake = FakeLaunch::default();
     let clipboard = Rc::new(MemoryClipboard::default());
-    let mut host: ShellHost = crosshook_ui::testing::fixture_shell_host(
-        &session,
-        Some(fake_launch::launch_host(&fake, clipboard.clone())),
-    );
+    let mut host: ShellHost = cx.update(|cx| {
+        crosshook_ui::testing::fixture_shell_host(
+            &session,
+            Some(fake_launch::launch_host(&fake, clipboard.clone())),
+            cx,
+        )
+    });
     // The Trainer tab's copies go to memory, never the system clipboard.
     if let Some(hero) = host.hero.as_mut() {
         hero.trainer_clipboard = Some(clipboard.clone());
@@ -91,11 +94,7 @@ pub fn open_at_viewport(cx: &mut TestAppContext, viewport: (f32, f32)) -> Harnes
 }
 
 pub fn library<'a>(shell: &'a Shell, cx: &'a App) -> &'a LibraryViewModel {
-    shell
-        .library()
-        .expect("the fixture shell has a Library")
-        .read(cx)
-        .view_model()
+    shell.library().read(cx).view_model()
 }
 
 /// Opens the same fixture shell with a custom Install & Run host (real
@@ -109,14 +108,17 @@ pub fn open_with_install(
     let session: Session = fixture_session(&fixture);
     let fake = FakeLaunch::default();
     let clipboard = Rc::new(MemoryClipboard::default());
-    let mut host: ShellHost = crosshook_ui::testing::fixture_shell_host(
-        &session,
-        Some(fake_launch::launch_host(&fake, clipboard.clone())),
-    );
+    let mut host: ShellHost = cx.update(|cx| {
+        crosshook_ui::testing::fixture_shell_host(
+            &session,
+            Some(fake_launch::launch_host(&fake, clipboard.clone())),
+            cx,
+        )
+    });
     if let Some(hero) = host.hero.as_mut() {
         hero.trainer_clipboard = Some(clipboard.clone());
     }
-    host.install = Some(install);
+    host.install = install;
     let (sim, shell) = open_at(cx, VIEWPORT, |window, cx| {
         cx.new(|cx| Shell::new(host, window, cx))
     })
@@ -614,9 +616,7 @@ impl Harness {
     /// The grid's cursor and the Library selection on `name`, through the
     /// Library's own intent (what a card click does).
     pub fn select(&self, cx: &mut TestAppContext, name: &str) {
-        let library = self
-            .shell
-            .read_with(cx, |shell, _| shell.library().unwrap().clone());
+        let library = self.shell.read_with(cx, |shell, _| shell.library().clone());
         library.update(cx, |screen, cx| {
             screen.send(LibraryIntent::Select(Some(name.to_owned())), cx);
         });
@@ -641,9 +641,9 @@ impl Harness {
     /// click does. Call before [`Harness::select`]: the click may select the
     /// card under the pointer.
     pub fn focus_grid(&self, cx: &mut TestAppContext) {
-        let id = self.shell.read_with(cx, |shell, cx| {
-            shell.library().unwrap().read(cx).items_focus_id()
-        });
+        let id = self
+            .shell
+            .read_with(cx, |shell, cx| shell.library().read(cx).items_focus_id());
         let focused = self
             .sim
             .try_find(cx, id.as_str().to_owned())

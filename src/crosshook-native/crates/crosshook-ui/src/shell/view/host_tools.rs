@@ -9,21 +9,24 @@ use crate::screens::host_tools::{build, scrolls_with_page, HostToolsScreen};
 use crate::shell::Route;
 
 impl Shell {
-    /// The Host Tools page while its route shows; `None` without its host or
-    /// the nag board (the unported placeholder stays).
+    /// The Host Tools page while its route shows, once built.
     pub(super) fn host_tools_page(&self) -> Option<&Entity<HostToolsScreen>> {
         (self.route() == Route::HostTools)
             .then_some(self.host_tools.as_ref())
             .flatten()
     }
 
-    pub(super) fn ensure_host_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::HostTools || self.host_tools.is_some() {
-            return;
+    /// The Host Tools page, built the first time its route is shown.
+    fn host_tools_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<HostToolsScreen> {
+        if let Some(screen) = &self.host_tools {
+            return screen.clone();
         }
-        let (Some(host), Some(board)) = (self.host.host_tools.clone(), self.nags.clone()) else {
-            return;
-        };
+        let host = self.host.host_tools.clone();
+        let board = self.nags.clone();
         let overlays = self.overlays.clone();
         let screen = cx.new(|cx| HostToolsScreen::new(host, board, overlays, window, cx));
         cx.observe(&screen, |shell, _, cx| {
@@ -32,19 +35,20 @@ impl Shell {
             }
         })
         .detach();
-        self.host_tools = Some(screen);
+        self.host_tools = Some(screen.clone());
+        screen
     }
 
     pub(super) fn build_host_tools(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let screen = self.host_tools_page()?.clone();
+    ) -> AnyElement {
+        let screen = self.host_tools_screen(window, cx);
         let scroll = screen.read(cx).scroll_handle().clone();
         self.focus
             .track_scroll(&scroll, |id| scrolls_with_page(id.as_str()));
-        Some(build(&screen, &mut self.focus, window, cx))
+        build(&screen, &mut self.focus, window, cx)
     }
 }
 

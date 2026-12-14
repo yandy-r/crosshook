@@ -35,14 +35,13 @@ pub struct ShellLaunchHost {
 }
 
 /// Builds the console (always) and the launch flows (with a launch host), wired to Hero
-/// Detail's active profile and, with the shell's nag board, drawing the launch area's banners
-/// from it.
+/// Detail's active profile and drawing the launch area's banners from the shell's nag board.
 pub(super) fn create(
     host: &ShellHost,
     overlays: &Overlays,
     announcer: &Announcer,
     hero: &Option<Entity<HeroScreen>>,
-    nags: Option<&Entity<NagBoard>>,
+    nags: &Entity<NagBoard>,
     cx: &mut Context<Shell>,
 ) -> (Entity<Console>, Option<Entity<LaunchFlow>>) {
     let (collapsed, persist, clipboard) = match &host.launch {
@@ -73,13 +72,11 @@ pub(super) fn create(
         let overlays = overlays.clone();
         let announcer: Rc<dyn crosshook_widgets::overlay::Announcer> = Rc::new(announcer.clone());
         let console = console.clone();
-        let board = nags.cloned();
+        let board = nags.clone();
         cx.new(|cx| {
-            let flow = LaunchFlow::new(host, console, overlays, cx).with_announcer(announcer);
-            match board {
-                Some(board) => flow.with_nags(board, cx),
-                None => flow,
-            }
+            LaunchFlow::new(host, console, overlays, cx)
+                .with_announcer(announcer)
+                .with_nags(board, cx)
         })
     });
     if let Some(flow) = &flow {

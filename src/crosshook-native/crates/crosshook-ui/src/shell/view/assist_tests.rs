@@ -29,11 +29,10 @@ fn the_skip_link_is_the_first_tab_stop_and_moves_focus_into_content(cx: &mut Tes
     assert!(visible(&view, cx), "drawn while focused");
 
     cx.simulate_keystrokes("enter");
-    // The hostless Library has no page control: focus lands on a shell control of the content.
-    let landed = focused(&view, cx);
-    assert!(
-        landed.as_deref().is_some_and(|id| id != SKIP_LINK_ID),
-        "{landed:?}"
+    // Focus lands on the Library's declared default, its search box.
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some(Route::Library.info().gamepad.default_focus)
     );
     assert_eq!(zone(&view, cx), Zone::Content);
     assert!(!visible(&view, cx), "hidden again once focus leaves");
@@ -54,8 +53,7 @@ fn the_skip_link_lands_on_each_routes_declared_default(cx: &mut TestAppContext) 
     navigate(&view, cx, Route::Settings);
     focus(&view, cx, SKIP_LINK_ID);
     cx.simulate_keystrokes("space");
-    // Settings is ported (M3-06): its declared default is the first
-    // section's nav entry.
+    // Settings' declared default is the first section's nav entry.
     assert_eq!(
         focused(&view, cx).as_deref(),
         Some(crate::screens::settings::DEFAULT_FOCUS)

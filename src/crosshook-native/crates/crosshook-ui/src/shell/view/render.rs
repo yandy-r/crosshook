@@ -28,12 +28,6 @@ const HANDLE: f32 = 6.0;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Theme::sync_viewport(window, cx);
-        self.ensure_proton_manager(cx);
-        self.ensure_community(window, cx);
-        self.ensure_compatibility(window, cx);
-        self.ensure_discover(window, cx);
-        self.ensure_host_tools(window, cx);
-        self.ensure_health(window, cx);
         self.ensure_install(window, cx);
         // Before `begin_frame` clears the registry: it still holds the last drawn frame.
         self.apply_pending_focus(window, cx);
@@ -86,19 +80,21 @@ impl Render for Shell {
             self.recheck_legend(context, window);
         }
         self.drawn = Some((regions, scale));
-        if let Some(screen) = &self.library {
-            let inspector = library.is_some() && regions.inspector.is_some();
-            let context = library.is_some() && regions.context_rail.is_some();
-            if screen.read(cx).rail_visibility_changed(inspector, context) {
-                let screen = screen.downgrade();
-                cx.defer(move |cx| {
-                    screen
-                        .update(cx, |view, cx| {
-                            view.set_rail_visibility(inspector, context, cx);
-                        })
-                        .ok();
-                });
-            }
+        let inspector = library.is_some() && regions.inspector.is_some();
+        let context = library.is_some() && regions.context_rail.is_some();
+        if self
+            .library
+            .read(cx)
+            .rail_visibility_changed(inspector, context)
+        {
+            let screen = self.library.downgrade();
+            cx.defer(move |cx| {
+                screen
+                    .update(cx, |view, cx| {
+                        view.set_rail_visibility(inspector, context, cx);
+                    })
+                    .ok();
+            });
         }
         self.log_route_switch(window);
 
@@ -146,83 +142,12 @@ impl Render for Shell {
             self.close_hero_if_gone(window, cx);
         }
         let banner = hero.is_none();
-        let ported = match hero {
+        let content = match hero {
             Some(hero) => {
                 let ctx = self.hero_context(cx);
-                Some(crate::screens::hero::build(
-                    &hero,
-                    &ctx,
-                    &mut self.focus,
-                    window,
-                    cx,
-                ))
+                crate::screens::hero::build(&hero, &ctx, &mut self.focus, window, cx)
             }
-            None if self.route() == Route::Community => self.build_community(&theme, window, cx),
-            None if self.host_tools_page().is_some() => self.build_host_tools(window, cx),
-            None if self.route() == Route::Health => self.build_health(&theme, window, cx),
-            None if self.route() == Route::Compatibility => {
-                self.build_compatibility(&theme, window, cx)
-            }
-            None => match (
-                self.library_page().cloned(),
-                self.proton_manager_page().cloned(),
-                self.settings_page().cloned(),
-                self.install_page().cloned(),
-                self.discover_page().cloned(),
-            ) {
-                (Some(screen), _, _, _, _) => Some(crate::screens::library::build(
-                    &screen,
-                    &mut self.focus,
-                    window,
-                    cx,
-                )),
-                (None, Some(screen), _, _, _) => {
-                    let scroll = screen.read(cx).scroll_handle().clone();
-                    self.focus.track_scroll(&scroll, |id| {
-                        id.as_str()
-                            .starts_with(crate::screens::proton_manager::FOCUS_PREFIX)
-                    });
-                    Some(crate::screens::proton_manager::build(
-                        &screen,
-                        &mut self.focus,
-                        window,
-                        cx,
-                    ))
-                }
-                (None, None, Some(screen), _, _) => Some(crate::screens::settings::build(
-                    &screen,
-                    &mut self.focus,
-                    window,
-                    cx,
-                )),
-                (None, None, None, Some(screen), _) => {
-                    let scroll = screen.read(cx).scroll_handle().clone();
-                    self.focus.track_scroll(&scroll, |id| {
-                        id.as_str()
-                            .starts_with(crate::screens::install::FOCUS_PREFIX)
-                    });
-                    Some(crate::screens::install::build(
-                        &screen,
-                        &mut self.focus,
-                        window,
-                        cx,
-                    ))
-                }
-                (None, None, None, None, Some(screen)) => {
-                    let scroll = screen.read(cx).scroll_handle().clone();
-                    self.focus.track_scroll(&scroll, |id| {
-                        id.as_str()
-                            .starts_with(crate::screens::discover::FOCUS_PREFIX)
-                    });
-                    Some(crate::screens::discover::build(
-                        &screen,
-                        &mut self.focus,
-                        window,
-                        cx,
-                    ))
-                }
-                (None, None, None, None, None) => None,
-            },
+            None => self.build_page(&theme, window, cx),
         };
         if let Some(settings) = self.settings_page().cloned() {
             let scroll = settings.read(cx).scroll_handle();
@@ -232,26 +157,31 @@ impl Render for Shell {
             });
         }
         let inspector_handle = inspector_handle.map(|f| f.build(&mut self.focus, window, cx));
-        let inspector = regions.inspector.map(|_| match &library {
-            Some(library) => crate::screens::library::inspector::build(
-                library,
-                &theme,
-                &mut self.focus,
-                window,
-                cx,
-            ),
-            None => panels::inspector(&theme).into_any_element(),
-        });
-        let context_rail = regions.context_rail.map(|_| match &library {
-            Some(library) => crate::screens::library::context_rail::build(
-                library,
-                &theme,
-                &mut self.focus,
-                window,
-                cx,
-            ),
-            None => panels::context_rail(&theme).into_any_element(),
-        });
+        // Only the Library route has the rails.
+        let inspector = library
+            .as_ref()
+            .filter(|_| regions.inspector.is_some())
+            .map(|library| {
+                crate::screens::library::inspector::build(
+                    library,
+                    &theme,
+                    &mut self.focus,
+                    window,
+                    cx,
+                )
+            });
+        let context_rail = library
+            .as_ref()
+            .filter(|_| regions.context_rail.is_some())
+            .map(|library| {
+                crate::screens::library::context_rail::build(
+                    library,
+                    &theme,
+                    &mut self.focus,
+                    window,
+                    cx,
+                )
+            });
         let drawer_handle = drawer_handle.map(|f| f.build(&mut self.focus, window, cx));
         let console = crate::screens::console::build(
             &self.console.clone(),
@@ -289,12 +219,14 @@ impl Render for Shell {
                         self.background_status(&theme, cx),
                     )),
             )
-            .child(self.region("body", regions.body).child(match ported {
-                Some(content) => {
-                    panels::ported_frame(&theme, self.route(), banner, warning, notices, content)
-                }
-                None => panels::page_frame(&theme, self, warning).into_any_element(),
-            }));
+            .child(self.region("body", regions.body).child(panels::page_frame(
+                &theme,
+                self.route(),
+                banner,
+                warning,
+                notices,
+                content,
+            )));
         if let Some(rect) = regions.inspector {
             root = root.child(
                 self.region("inspector", rect)

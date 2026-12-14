@@ -19,7 +19,7 @@ fn with_auto_load(
     read: AutoLoadFn,
 ) -> (Entity<Shell>, &mut VisualTestContext) {
     let (mut host, _harness) = shell_host(library_backend(), true);
-    host.library.as_mut().expect("a library host").auto_load = Some(read);
+    host.library.auto_load = Some(read);
     open_host(cx, host)
 }
 

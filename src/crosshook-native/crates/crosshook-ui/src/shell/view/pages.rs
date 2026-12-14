@@ -1,7 +1,8 @@
 //! The shell's pages: the accessors for the page drawn on each route and the builders of the
 //! pages created on their route's first visit.
 
-use gpui::{AppContext as _, Context, Entity, Window};
+use crosshook_widgets::theme::Theme;
+use gpui::{AnyElement, AppContext as _, Context, Entity, Window};
 
 use super::super::route::Route;
 use super::Shell;
@@ -12,44 +13,70 @@ use crate::screens::proton_manager::ProtonManagerScreen;
 use crate::screens::settings::SettingsScreen;
 
 impl Shell {
-    /// The Library page, when it is the current route and its host was given.
-    pub(crate) fn library_page(&self) -> Option<&Entity<LibraryScreen>> {
-        (self.route() == Route::Library)
-            .then_some(self.library.as_ref())
-            .flatten()
+    /// The current route's page, built on its first visit, with its controls registered in the
+    /// shell's focus layer.
+    pub(super) fn build_page(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match self.route() {
+            Route::Library => {
+                let screen = self.library.clone();
+                crate::screens::library::build(&screen, &mut self.focus, window, cx)
+            }
+            Route::Settings => {
+                let screen = self.settings.clone();
+                crate::screens::settings::build(&screen, &mut self.focus, window, cx)
+            }
+            Route::ProtonManager => {
+                let screen = self.proton_manager_screen(cx);
+                let scroll = screen.read(cx).scroll_handle().clone();
+                self.focus.track_scroll(&scroll, |id| {
+                    id.as_str()
+                        .starts_with(crate::screens::proton_manager::FOCUS_PREFIX)
+                });
+                crate::screens::proton_manager::build(&screen, &mut self.focus, window, cx)
+            }
+            Route::Install => {
+                let screen = self.install_screen(window, cx);
+                let scroll = screen.read(cx).scroll_handle().clone();
+                self.focus.track_scroll(&scroll, |id| {
+                    id.as_str()
+                        .starts_with(crate::screens::install::FOCUS_PREFIX)
+                });
+                crate::screens::install::build(&screen, &mut self.focus, window, cx)
+            }
+            Route::Discover => {
+                let screen = self.discover_screen(window, cx);
+                let scroll = screen.read(cx).scroll_handle().clone();
+                self.focus.track_scroll(&scroll, |id| {
+                    id.as_str()
+                        .starts_with(crate::screens::discover::FOCUS_PREFIX)
+                });
+                crate::screens::discover::build(&screen, &mut self.focus, window, cx)
+            }
+            Route::Community => self.build_community(theme, window, cx),
+            Route::HostTools => self.build_host_tools(window, cx),
+            Route::Health => self.build_health(theme, window, cx),
+            Route::Compatibility => self.build_compatibility(theme, window, cx),
+        }
     }
 
-    /// The Settings page, when it is the current route and its host was given.
+    /// The Library page, when it is the current route.
+    pub(crate) fn library_page(&self) -> Option<&Entity<LibraryScreen>> {
+        (self.route() == Route::Library).then_some(&self.library)
+    }
+
+    /// The Settings page, when it is the current route.
     pub(crate) fn settings_page(&self) -> Option<&Entity<SettingsScreen>> {
-        (self.route() == Route::Settings)
-            .then_some(self.settings.as_ref())
-            .flatten()
+        (self.route() == Route::Settings).then_some(&self.settings)
     }
 
     /// The Settings page (tests).
-    pub fn settings(&self) -> Option<&Entity<SettingsScreen>> {
-        self.settings.as_ref()
-    }
-
-    /// The Proton Manager page, when it is the current route and its host was given.
-    pub(crate) fn proton_manager_page(&self) -> Option<&Entity<ProtonManagerScreen>> {
-        (self.route() == Route::ProtonManager)
-            .then_some(self.proton_manager.as_ref())
-            .flatten()
-    }
-
-    /// The Install & Run page, when it is the current route and its host was given.
-    pub(crate) fn install_page(&self) -> Option<&Entity<InstallScreen>> {
-        (self.route() == Route::Install)
-            .then_some(self.install.as_ref())
-            .flatten()
-    }
-
-    /// The Discover page, when it is the current route and its host was given.
-    pub(crate) fn discover_page(&self) -> Option<&Entity<DiscoverScreen>> {
-        (self.route() == Route::Discover)
-            .then_some(self.discover.as_ref())
-            .flatten()
+    pub fn settings(&self) -> &Entity<SettingsScreen> {
+        &self.settings
     }
 
     /// The Discover page, once built (tests).
@@ -58,35 +85,43 @@ impl Shell {
         self.discover.as_ref()
     }
 
-    /// Builds the Discover page the first time its route is shown.
-    pub(super) fn ensure_discover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.route() != Route::Discover || self.discover.is_some() {
-            return;
+    /// The Discover page, built the first time its route is shown.
+    pub(super) fn discover_screen(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<DiscoverScreen> {
+        if let Some(screen) = &self.discover {
+            return screen.clone();
         }
-        if let Some(host) = self.host.discover.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| DiscoverScreen::new(host, overlays, window, cx));
-            cx.observe(&screen, |shell, _, cx| {
-                if shell.route() == Route::Discover {
-                    cx.notify();
-                }
-            })
-            .detach();
-            self.discover = Some(screen);
-        }
+        let host = self.host.discover.clone();
+        let overlays = self.overlays.clone();
+        let screen = cx.new(|cx| DiscoverScreen::new(host, overlays, window, cx));
+        cx.observe(&screen, |shell, _, cx| {
+            if shell.route() == Route::Discover {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.discover = Some(screen.clone());
+        screen
     }
 
-    /// Builds the Proton Manager page the first time its route is shown.
-    pub(super) fn ensure_proton_manager(&mut self, cx: &mut Context<Self>) {
-        if self.route() != Route::ProtonManager || self.proton_manager.is_some() {
-            return;
+    /// The Proton Manager page, built the first time its route is shown (its mount reads the
+    /// catalog).
+    pub(super) fn proton_manager_screen(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Entity<ProtonManagerScreen> {
+        if let Some(screen) = &self.proton_manager {
+            return screen.clone();
         }
-        if let Some(host) = self.host.proton_manager.clone() {
-            let overlays = self.overlays.clone();
-            let screen = cx.new(|cx| ProtonManagerScreen::new(host, overlays, cx));
-            cx.observe(&screen, |_, _, cx| cx.notify()).detach();
-            self.proton_manager = Some(screen);
-        }
+        let host = self.host.proton_manager.clone();
+        let overlays = self.overlays.clone();
+        let screen = cx.new(|cx| ProtonManagerScreen::new(host, overlays, cx));
+        cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+        self.proton_manager = Some(screen.clone());
+        screen
     }
 
     /// Builds the Install & Run page the first time its route is shown.
@@ -95,15 +130,14 @@ impl Shell {
             return;
         }
         let built_off_route = self.install.is_some();
-        if let Some(screen) = self.install_screen(window, cx) {
-            self.install_route_seen = true;
-            if built_off_route {
-                // Its Proton discovery ran when Community built it; refresh
-                // for the first visit of the page itself.
-                screen.update(cx, |screen, cx| {
-                    screen.reload_proton(crate::screens::install::Flow::Install, cx);
-                });
-            }
+        let screen = self.install_screen(window, cx);
+        self.install_route_seen = true;
+        if built_off_route {
+            // Its Proton discovery ran when Community built it; refresh
+            // for the first visit of the page itself.
+            screen.update(cx, |screen, cx| {
+                screen.reload_proton(crate::screens::install::Flow::Install, cx);
+            });
         }
     }
 
@@ -114,11 +148,11 @@ impl Shell {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Entity<InstallScreen>> {
+    ) -> Entity<InstallScreen> {
         if let Some(screen) = &self.install {
-            return Some(screen.clone());
+            return screen.clone();
         }
-        let host = self.host.install.clone()?;
+        let host = self.host.install.clone();
         let overlays = self.overlays.clone();
         let screen = cx.new(|cx| InstallScreen::new(host, overlays, window, cx));
         cx.observe(&screen, |shell, screen, cx| {
@@ -132,23 +166,7 @@ impl Shell {
         })
         .detach();
         self.install = Some(screen.clone());
-        Some(screen)
-    }
-
-    /// Whether the current route draws its native page (its host was given).
-    #[cfg(test)]
-    pub(crate) fn page_hosted(&self) -> bool {
-        match self.route() {
-            Route::Library => self.library_page().is_some(),
-            Route::ProtonManager => self.host.proton_manager.is_some(),
-            Route::Community => self.host.community.is_some(),
-            Route::Compatibility => self.host.compatibility.is_some(),
-            Route::Discover => self.host.discover.is_some(),
-            Route::HostTools => self.host.host_tools.is_some() && self.nags.is_some(),
-            Route::Health => self.host.health.is_some(),
-            Route::Settings => self.settings_page().is_some(),
-            Route::Install => self.host.install.is_some(),
-        }
+        screen
     }
 
     /// The Proton Manager page, once built (tests).

@@ -48,9 +48,7 @@ fn a_deleted_last_used_profile_selects_nothing(cx: &mut TestAppContext) {
 fn the_next_start_auto_loads_the_last_profile_selected_in_native(cx: &mut TestAppContext) {
     let rig = open(cx, NO_FIRST_RUN, auto_load(""));
     rig.settle(cx, "the library loads", Rig::library_loaded);
-    let library = rig
-        .shell
-        .read_with(cx, |shell, _| shell.library().unwrap().clone());
+    let library = rig.shell.read_with(cx, |shell, _| shell.library().clone());
     library.update(cx, |screen, cx| {
         for name in PROFILES {
             screen.send(LibraryIntent::Select(Some(name.to_owned())), cx);
@@ -82,9 +80,7 @@ fn selection_works_even_when_settings_cannot_be_written(cx: &mut TestAppContext)
     std::fs::remove_file(&path).unwrap();
     // A dangling settings symlink reads as missing, but SettingsStore refuses to replace it.
     std::os::unix::fs::symlink(path.with_file_name("missing-settings.toml"), &path).unwrap();
-    let library = rig
-        .shell
-        .read_with(cx, |shell, _| shell.library().unwrap().clone());
+    let library = rig.shell.read_with(cx, |shell, _| shell.library().clone());
     library.update(cx, |screen, cx| {
         screen.send(LibraryIntent::Select(Some(PROFILES[1].to_owned())), cx);
     });

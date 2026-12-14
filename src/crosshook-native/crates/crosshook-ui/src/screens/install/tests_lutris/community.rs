@@ -30,8 +30,8 @@ fn community_opens_the_lutris_import_in_place_and_shows_the_outcome(cx: &mut Tes
     let fake = LutrisFake::with_previews(vec![preview()]);
     let install = InstallFake::default();
     let mut host = shell_host(&install, &UpdateFake::default(), &ReviewFake::default());
-    host.community = Some(Rc::new(AppCommunity::new(&session)));
-    host.install.as_mut().unwrap().lutris = Some(Rc::new(fake.clone()));
+    host.community = Rc::new(AppCommunity::new(&session));
+    host.install.lutris = Some(Rc::new(fake.clone()));
     let (shell, cx) = open_shell(cx, host, Route::Community);
     assert!(
         shell.read_with(cx, |shell, _| shell.install().is_none()),
@@ -95,7 +95,7 @@ fn without_a_lutris_port_community_draws_no_lutris_button(cx: &mut TestAppContex
         &UpdateFake::default(),
         &ReviewFake::default(),
     );
-    host.community = Some(Rc::new(AppCommunity::new(&session)));
+    host.community = Rc::new(AppCommunity::new(&session));
     let (shell, cx) = open_shell(cx, host, Route::Community);
     let target = FocusId::from("community.import.lutris".to_owned());
     let drawn = shell.update_in(cx, |shell, window, cx| {

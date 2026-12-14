@@ -64,7 +64,7 @@ fn the_context_rail_chart_is_a_named_image_and_the_rail_passes_the_audit(cx: &mu
     let mut backend = library_backend();
     backend.favorites = vec!["alpha".into()];
     let (mut host, _harness) = shell_host(backend, true);
-    host.library.as_mut().expect("library").selection = Some(Rc::new(FakeSelection(Rc::default())));
+    host.library.selection = Some(Rc::new(FakeSelection(Rc::default())));
     let (view, cx) = open_host(cx, host);
     cx.simulate_resize(size(px(3440.), px(1440.)));
     cx.run_until_parked();

@@ -23,7 +23,7 @@ fn config_history_restore_refreshes_the_open_editor(cx: &mut TestAppContext) {
 
     let (mut host, harness) = shell_host();
     harness.backend.borrow_mut().profile_cards = Some(cards());
-    host.library.as_mut().unwrap().crud = crate::bridge::library_host(&session).crud;
+    host.library.crud = crate::bridge::library_host(&session).crud;
     let (shell, cx) = open_with_host(cx, host);
     enter_alpha(&shell, cx);
     activate(&shell, cx, EDIT_ID);

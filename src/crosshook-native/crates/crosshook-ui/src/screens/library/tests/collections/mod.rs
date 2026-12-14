@@ -37,7 +37,7 @@ fn open_with_collections_and_harness(
         },
     ];
     let (mut host, harness) = shell_host(library_backend(), true);
-    host.library.as_mut().expect("library").collections = Some(Rc::new(store.clone()));
+    host.library.collections = Some(Rc::new(store.clone()));
     host.collections = Some(Rc::new(store.clone()));
     let (view, cx) = open_host(cx, host);
     cx.simulate_resize(size(px(1920.), px(1080.)));

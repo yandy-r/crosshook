@@ -1,5 +1,5 @@
-//! The page body (banner and the hostless-route placeholder), the inspector, the context rail
-//! and the console (drawer or status bar), plus the two resize handles.
+//! The page body's frame (banner, warnings and the page card), the unguarded-instance warning
+//! and the inspector's and the console drawer's resize handles.
 
 use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
 use crosshook_widgets::icons::Icon;
@@ -76,12 +76,12 @@ pub(super) fn instance_warning_strip(theme: &Theme, built: Vec<AnyElement>) -> A
         .into_any_element()
 }
 
-/// A ported page's body: the banner (unless `banner` is false, e.g. Hero Detail, whose header
+/// The page body: the banner (unless `banner` is false, e.g. Hero Detail, whose header
 /// replaces it), the unguarded-instance warning, the page's notices (`notices`, e.g. the
 /// Library's nag banners, YAN-904), then one card holding the page, which fills the rest of the
 /// height (the page scrolls inside it, e.g. the Library's virtual grid). An empty `notices`
 /// adds no element, so the card's place does not shift.
-pub(super) fn ported_frame(
+pub(super) fn page_frame(
     theme: &Theme,
     route: Route,
     banner: bool,
@@ -116,39 +116,6 @@ pub(super) fn ported_frame(
         .children(notices)
         .child(card)
         .into_any_element()
-}
-
-/// The page body of a route whose host the shell was not given (tests of the shell alone): the
-/// route's banner, then a placeholder card. It scrolls when a short window or an enlarged
-/// console leaves too little height.
-pub(super) fn page_frame(
-    theme: &Theme,
-    shell: &Shell,
-    warning: Option<AnyElement>,
-) -> impl IntoElement {
-    let route = shell.route();
-    let card = styles::surface(theme, styles::SurfaceKind::Card)
-        .apply(div())
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(12.0))
-        .child(
-            styles::text(theme, TextRole::Heading)
-                .apply(div())
-                .child("This page is not available"),
-        );
-    div()
-        .id("page.scroll")
-        .size_full()
-        .overflow_y_scroll()
-        .track_scroll(&shell.page_scroll)
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(24.0))
-        .p(theme.length(crosshook_widgets::theme::LengthToken::PagePadding))
-        .child(banner(theme, route).flex_none())
-        .children(warning)
-        .child(card.flex_none())
 }
 
 /// Element id of the banner title, the page's level-1 heading.
@@ -253,36 +220,4 @@ pub(super) fn inspector_handle(shell: &Shell, strip: (f32, f32)) -> Focusable {
 
 pub(super) fn drawer_handle(shell: &Shell, strip: (f32, f32)) -> Focusable {
     handle(shell, DragKind::Drawer, strip)
-}
-
-fn rail_panel(theme: &Theme, title: &'static str, body: &'static str) -> Div {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .gap(theme.spacing(8.0))
-        .p(theme.spacing(16.0))
-        .bg(theme.color(ColorToken::Surface))
-        .border_l_1()
-        .border_color(theme.color(ColorToken::Border))
-        .child(
-            styles::text(theme, TextRole::Eyebrow)
-                .apply(div())
-                .child(title),
-        )
-        .child(
-            styles::text(theme, TextRole::Muted)
-                .apply(div())
-                .child(body),
-        )
-}
-
-/// The inspector rail. Its content comes with the Library port (M2-01).
-pub(super) fn inspector(theme: &Theme) -> Div {
-    rail_panel(theme, "Details", "Select a game to see its details here.")
-}
-
-/// The ultrawide context rail on the Library.
-pub(super) fn context_rail(theme: &Theme) -> Div {
-    rail_panel(theme, "Activity", "Recent launches appear here.")
 }

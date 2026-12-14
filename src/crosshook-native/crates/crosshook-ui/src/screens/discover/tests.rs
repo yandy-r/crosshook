@@ -134,26 +134,11 @@ pub(super) fn open(
         },
         persist: Rc::new(|_| {}),
         detail: "test".into(),
-        library: None,
-        hero: None,
-        launch: None,
-        proton_manager: None,
-        community: None,
-        health: None,
-        compatibility: None,
-        discover: Some(super::DiscoverHost {
+        discover: super::DiscoverHost {
             runner: Rc::new(DiscoveryEffects::new(Fake(backend.clone()))),
             links: Rc::new(NoLinks),
-        }),
-        host_tools: None,
-        settings: None,
-        install: None,
-        onboarding: None,
-        instance_unguarded: false,
-        nags: None,
-        controller_mode: false,
-        collections: None,
-        pad_layout: crosshook_widgets::icons::PadLayout::Xbox,
+        },
+        ..crate::testing::standalone_shell_host()
     };
     cx.update(|cx| {
         gpui_component::init(cx);
