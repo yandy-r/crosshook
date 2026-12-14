@@ -249,7 +249,7 @@ fn events_at_or_below_the_snapshot_seq_are_ignored() {
     playing(&tracker, &["alpha", "delta"]);
 }
 
-// 12 (mirrors runningSessionsStore.test.ts:102)
+// 12
 #[test]
 fn events_before_the_first_snapshot_are_buffered_and_filtered_by_seq() {
     let mut tracker = RunningProfiles::default();

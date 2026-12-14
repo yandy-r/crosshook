@@ -1,4 +1,4 @@
-//! Lutris selection/progress/results modal (Classic `LutrisImportModal`).
+//! Lutris selection/progress/results modal.
 //! Focus is trapped by the overlay layer; Close is one model intent and is
 //! ignored while the uncancellable batch runs.
 

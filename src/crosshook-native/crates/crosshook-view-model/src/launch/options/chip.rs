@@ -1,11 +1,11 @@
 //! The launch sub-tabs' autosave chip copy.
 //!
 //! The M2-12 autosave machine speaks the profile editor's labels ("Saving
-//! profile...", "Profile saved"). Classic's launch sections announce their
-//! own (`useProfileLaunchAutosaveEffects.ts`): "Saving..." while a section
-//! writes and "Saved automatically" once it is on disk, naming the section
-//! that was written where Classic does. Warnings and failures keep the
-//! machine's label and detail. Runtime-only: nothing persists.
+//! profile...", "Profile saved"). The launch sections announce their own:
+//! "Saving..." while a section writes and "Saved automatically" once it is
+//! on disk, naming the section that was written where one applies.
+//! Warnings and failures keep the machine's label and detail.
+//! Runtime-only: nothing persists.
 
 use crate::profile::autosave::{AutosaveStatus, AutosaveTone};
 

@@ -47,7 +47,7 @@ fn opening_and_refresh_each_list_launchers() {
         // An answer nobody waits for is ignored.
         .step(LaunchersIntent::Listed(Ok(Vec::new())), [])
         .assert_state(|vm| assert_eq!(vm.rows().len(), 3))
-        // A good listing clears the listing error (Classic).
+        // A good listing clears the listing error.
         .step(LaunchersIntent::Refresh, [LaunchersEffect::List])
         .step(LaunchersIntent::Listed(Ok(vec![row("a", true)])), [])
         .assert_state(|vm| assert_eq!(vm.error(), None));

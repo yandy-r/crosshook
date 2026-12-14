@@ -1,5 +1,5 @@
-//! The reduced-motion animation layer (M1-44): named presets for Classic's nine `@keyframes`,
-//! the two token transitions, and one switch that turns all of them off.
+//! The reduced-motion animation layer (M1-44): nine named animation presets, the two token
+//! transitions, and one switch that turns all of them off.
 //!
 //! # The motion preference
 //!

@@ -1,8 +1,6 @@
-//! The install screen's required-field gate: Classic
-//! `evaluateInstallRequiredFields`, the wizard review gate
-//! (`components/wizard/wizardValidation.ts`) plus the installer, with the
-//! game executable always satisfied because it is confirmed after the
-//! install, never before it.
+//! The install screen's required-field gate: the wizard review gate plus the
+//! installer, with the game executable always satisfied because it is
+//! confirmed after the install, never before it.
 //!
 //! The gate complements the backend's validation and never replaces it: it
 //! only checks that required inputs hold something other than whitespace, so
@@ -13,11 +11,11 @@ use crate::launch::LaunchMethod;
 
 use super::InstallField;
 
-/// One required-field check (Classic `WizardRequiredField`), with the form
-/// field that satisfies it so the screen can focus that input.
+/// One required-field check, with the form field that satisfies it so the
+/// screen can focus that input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RequiredField {
-    /// Classic's DOM id, kept for the disabled button's description.
+    /// The check's stable id, used for the disabled button's description.
     pub id: &'static str,
     /// The field's label as the hint names it.
     pub label: &'static str,
@@ -34,19 +32,19 @@ pub struct RequiredFields {
 }
 
 impl RequiredFields {
-    /// The checks, in display order (Classic's `fields`).
+    /// The checks, in display order.
     #[must_use]
     pub fn fields(&self) -> &[RequiredField] {
         &self.fields
     }
 
-    /// Whether every check is satisfied (Classic `isReady`).
+    /// Whether every check is satisfied.
     #[must_use]
     pub fn is_ready(&self) -> bool {
         self.fields.iter().all(|field| field.is_satisfied)
     }
 
-    /// The id of the first missing check (Classic `firstMissingId`).
+    /// The id of the first missing check.
     #[must_use]
     pub fn first_missing_id(&self) -> Option<&'static str> {
         self.first_missing().map(|field| field.id)
@@ -58,8 +56,7 @@ impl RequiredFields {
         self.fields.iter().find(|field| !field.is_satisfied)
     }
 
-    /// The hint under the actions (Classic `installRequiredHintId`); empty
-    /// once the gate is ready.
+    /// The hint under the actions; empty once the gate is ready.
     #[must_use]
     pub fn hint(&self) -> String {
         match self.first_missing() {
@@ -89,7 +86,7 @@ pub struct InstallRequiredArgs<'a> {
     pub installer_path: &'a str,
 }
 
-/// Classic `evaluateInstallRequiredFields`.
+/// Evaluates the install screen's required-field gate.
 ///
 /// Always required: profile name, game name and installer. `steam_applaunch`
 /// adds the Steam App ID, the compatdata path and the Proton path;

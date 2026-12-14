@@ -125,7 +125,7 @@ pub struct Shell {
     sidebar_scroll: ScrollHandle,
     page_scroll: ScrollHandle,
     /// The unguarded-instance warning was dismissed this session (runtime-only;
-    /// a restart shows it again, like Classic's `sessionStorage` flag).
+    /// a restart shows it again).
     instance_warning_dismissed: bool,
     me: WeakEntity<Shell>,
     /// When the current route switch started, logged once the frame that draws it is done.

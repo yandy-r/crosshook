@@ -1,6 +1,6 @@
-//! SteamGridDB API key (Classic `SteamGridDbSection`): masked input
-//! with reveal, saved only through the dedicated service call. The key
-//! is a [`Secret`]; it never reaches a log or `Debug` output.
+//! SteamGridDB API key: masked input with reveal, saved only through the
+//! dedicated service call. The key is a [`Secret`]; it never reaches a log or
+//! `Debug` output.
 
 use crosshook_view_model::settings::{PageIntent, SettingsEdit, SettingsSection};
 use crosshook_view_model::Secret;

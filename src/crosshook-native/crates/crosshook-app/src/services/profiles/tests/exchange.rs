@@ -1,8 +1,8 @@
 //! Legacy import, TOML file export and known-good marking (YAN-861): the
 //! import refuses symlinks, other file types, oversized files and name
-//! conflicts before any write; the export is byte-identical to Classic's
+//! conflicts before any write; the export is byte-identical to
 //! `profile_export_toml`; known-good tags the newest revision and is
-//! unavailable without metadata, with Classic's text.
+//! unavailable without metadata, with the same text as `mark_known_good`.
 
 use std::fs;
 use std::path::PathBuf;

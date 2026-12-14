@@ -33,8 +33,7 @@ const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/shell_layout.txt"
 );
-/// The acceptance sizes, and the 1024x800 deck window the Classic smoke suite drew
-/// (`console chrome smoke`).
+/// The acceptance sizes, and the 1024x800 deck window.
 const SIZES: [(f32, f32); 5] = [
     (1280.0, 800.0),
     (1440.0, 900.0),

@@ -32,9 +32,8 @@ fn the_hero_tab_list_is_named(cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: components.a11y.test.tsx › GameDetail accessibility, HeroDetailHeader accessibility.
 /// Hero Detail's recorded controls all carry a role and a name, and the header's quick actions
-/// are the buttons Classic's `HeroDetailHeader` names: Back, Launch, Favorite, Edit profile.
+/// are named Back, Launch, Favorite and Edit profile.
 #[gpui::test]
 fn hero_detail_passes_the_audit_and_names_the_header_actions(cx: &mut TestAppContext) {
     cx.update(record);
@@ -82,8 +81,8 @@ fn strip_tabs(cx: &mut VisualTestContext) -> Vec<(String, Option<bool>)> {
     tabs.into_iter().map(|(_, tab)| tab).collect()
 }
 
-/// Classic: components.a11y.test.tsx › HeroDetailTabs accessibility: every tab of the strip is
-/// named and exactly one is selected, and selecting another moves the selection.
+/// Every tab of the strip is named and exactly one is selected, and selecting another moves
+/// the selection.
 #[gpui::test]
 fn every_hero_tab_is_named_and_exactly_one_is_selected(cx: &mut TestAppContext) {
     cx.update(record);

@@ -529,7 +529,7 @@ mod fixture_port {
         ))
     }
 
-    /// The dismissal rows Classic reads.
+    /// The persisted readiness-nag dismissal rows (SQLite).
     fn rows(fixture: &FixtureApp) -> HashSet<String> {
         fixture
             .app()

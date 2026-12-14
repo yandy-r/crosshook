@@ -1,11 +1,5 @@
 //! The editor's fields: ids, sections, labels, placeholders, help text,
 //! pickers and per-launch-method visibility.
-//!
-//! Parity oracle: the Classic React editor sections
-//! (`ProfileIdentitySection.tsx`, `GameSection.tsx`, `RunnerMethodSection.tsx`,
-//! `RuntimeSection.tsx`, `TrainerSection.tsx`, `MediaSection.tsx`,
-//! `PrefixDependencyEditor.tsx`, `LauncherMetadataFields.tsx`). Every string
-//! here is copied verbatim from those files.
 
 use crate::file_dialog::RecentList;
 use crate::launch::LaunchMethod;
@@ -123,8 +117,8 @@ impl EditorSection {
         }
     }
 
-    /// Whether the section applies to `method` (Classic hides the trainer
-    /// section for native launches).
+    /// Whether the section applies to `method` (the trainer section is
+    /// hidden for native launches).
     pub fn available(self, method: LaunchMethod) -> bool {
         self != Self::Trainer || method != LaunchMethod::Native
     }
@@ -342,8 +336,8 @@ impl ProfileField {
         )
     }
 
-    /// Visible label. Media slots use the slot name (Classic labels the slot,
-    /// not its input).
+    /// Visible label. Media slots use the slot name (the label names the
+    /// slot, not its input).
     pub fn label(self) -> &'static str {
         match self {
             Self::ProfileName => "Profile Name",
@@ -484,7 +478,7 @@ impl ProfileField {
     }
 }
 
-/// Runner Method choices `(method, label)`, in Classic's order.
+/// Runner Method choices `(method, label)`, in display order.
 pub const LAUNCH_METHOD_OPTIONS: &[(LaunchMethod, &str)] = &[
     (LaunchMethod::SteamApplaunch, "Steam app launch"),
     (LaunchMethod::ProtonRun, "Proton runtime launch"),

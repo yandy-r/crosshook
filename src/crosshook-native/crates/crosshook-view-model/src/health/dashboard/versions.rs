@@ -40,8 +40,8 @@ impl HealthDashboard {
             .map(|scan| (scan.done, scan.total))
     }
 
-    /// Classic `handleCheckAllVersions`: every displayed profile, in display order, one
-    /// at a time; then a batch so the Version column shows the results.
+    /// Checks every displayed profile, in display order, one at a time; then a batch so
+    /// the Version column shows the results.
     pub(super) fn check_versions(&mut self) -> Vec<HealthEffect> {
         if self.version_scan.is_some() || self.visible.is_empty() {
             return Vec::new();
@@ -66,8 +66,8 @@ impl HealthDashboard {
             .collect()
     }
 
-    /// One check finished (errors are ignored, as in Classic): its status is kept, then
-    /// the next check runs, or the batch.
+    /// One check finished (errors are ignored): its status is kept, then the next check
+    /// runs, or the batch.
     pub(super) fn version_checked(
         &mut self,
         name: String,

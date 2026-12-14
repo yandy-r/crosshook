@@ -1,7 +1,6 @@
-//! External search results (Classic `ExternalResultsSection`) and external
-//! source management. In offline mode the service serves cache only and
-//! answers `Unavailable` with nothing cached; that error is shown here with
-//! the cached catalog still usable above.
+//! External search results and external source management. In offline mode the
+//! service serves cache only and answers `Unavailable` with nothing cached;
+//! that error is shown here with the cached catalog still usable above.
 
 use crosshook_view_model::discovery::DiscoveryIntent;
 use crosshook_widgets::focus::FocusLayer;

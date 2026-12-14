@@ -1,7 +1,6 @@
 //! Trainer section: path, offline-scoring type, loading mode, prefix
-//! dependencies, network isolation and the trainer gamescope config
-//! (`TrainerSection.tsx`, `PrefixDependencyEditor.tsx`, the Hero editor's
-//! trainer gamescope panel). Hidden for native launches.
+//! dependencies, network isolation and the trainer gamescope config (the
+//! Hero editor's trainer gamescope panel). Hidden for native launches.
 
 use super::super::fields::ProfileField;
 use crate::launch::options::GamescopeRecord;
@@ -17,7 +16,7 @@ pub enum TrainerLoadingMode {
 }
 
 impl TrainerLoadingMode {
-    /// Every value, in Classic's option order.
+    /// Every value, in option order.
     pub const ALL: &'static [Self] = &[Self::SourceDirectory, Self::CopyToPrefix];
 
     /// Backend value.
@@ -51,23 +50,22 @@ pub struct TrainerDraft {
     /// `launch.network_isolation` (defaults to `true`).
     pub network_isolation: bool,
     /// `launch.trainer_gamescope` as stored, or as the panel last wrote it
-    /// (Classic's `onChange` replaces it with the shown config plus the
-    /// edit). It only counts while enabled.
+    /// (an edit replaces it with the shown config plus the edit). It only
+    /// counts while enabled.
     pub gamescope: GamescopeRecord,
     /// `launch.gamescope` as loaded (not a field, never written here): what
     /// a disabled trainer config is generated from.
     pub game_gamescope: GamescopeRecord,
 }
 
-/// The trainer gamescope config the panel shows (Classic
-/// `resolveTrainerGamescopeForDisplay`). Built by
+/// The trainer gamescope config the panel shows. Built by
 /// `trainer_gamescope_display` (`app` feature) from core's
 /// `LaunchSection::resolved_trainer_gamescope`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrainerGamescopeDisplay {
     /// The effective config.
     pub config: GamescopeRecord,
-    /// Generated from the game config (`isGeneratedFromGame`).
+    /// Generated from the game config.
     pub from_game: bool,
 }
 

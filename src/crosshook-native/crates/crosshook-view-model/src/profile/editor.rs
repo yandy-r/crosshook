@@ -1,15 +1,11 @@
 //! Profile editor view-model (`ProfileEditor`): the form state, validation
 //! and async helpers behind the native profile editor.
 //!
-//! Parity oracle: the Classic React editor (`ProfileFormSections.tsx`,
-//! `profile-sections/`, `profile-form/`, `HeroProfileEditorSections.tsx`,
-//! `profileValidation.ts`, `createEmptyProfile.ts`, `AutoPopulate.tsx`).
 //! The field inventory and every gap are listed in
 //! `docs/internal/native-parity/profile-editor.md`.
 //!
 //! - **State stays local.** Every keystroke reduces one intent on this
-//!   view-model; no edit emits an effect, so typing never calls a service
-//!   (Classic's `ProfileContext` re-rendered 24 consumers per keystroke).
+//!   view-model; no edit emits an effect, so typing never calls a service.
 //! - **Form state.** [`ProfileDraft`] is a [`crate::Form`] value: dirty is
 //!   derived per field, touched and errors are stored, Save runs the
 //!   [`crate::form`] submit state machine. Backend
@@ -18,7 +14,7 @@
 //!   (`B`, a `GameProfile` in the UI) and the draft; the bridge applies the
 //!   changed fields with `apply_draft` (`app` feature) and calls
 //!   `ProfileWriter::save`, then the editor reloads the normalized profile
-//!   (skipped when edits happened meanwhile, as in Classic).
+//!   (skipped when edits happened meanwhile).
 //! - **Async helpers** (Proton discovery, Steam auto-populate, the file
 //!   chooser, the editor context) are effects answered by intents; stale
 //!   answers are dropped by [`RequestId`].

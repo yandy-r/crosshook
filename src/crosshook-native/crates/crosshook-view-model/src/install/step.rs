@@ -1,11 +1,9 @@
-//! The Install form's step sub-tabs (Classic `InstallGamePanel`'s
-//! `INSTALL_FLOW_TAB_LABELS` and its `DashboardPanelSection` headers).
+//! The Install form's step sub-tabs and their section headers.
 //!
 //! Steps never gate each other: every step is selectable at any time and
 //! the footer actions stay outside them. The Trainer step is hidden for a
-//! native launch (Classic's `launchMethod !== 'native'`), and its
-//! neighbours renumber. The selected step is runtime-only and not part of
-//! navigation history (Classic keeps it in component state).
+//! native launch, and its neighbours renumber. The selected step is
+//! runtime-only and not part of navigation history.
 
 use super::validation::InstallField;
 
@@ -26,7 +24,7 @@ pub enum InstallStep {
 }
 
 impl InstallStep {
-    /// Every step, in Classic's order.
+    /// Every step, in display order.
     pub const ALL: [Self; 5] = [
         Self::Identity,
         Self::Runtime,
@@ -35,7 +33,7 @@ impl InstallStep {
         Self::InstallerReview,
     ];
 
-    /// The tab label (Classic `INSTALL_FLOW_TAB_LABELS`).
+    /// The tab label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -115,8 +113,8 @@ impl InstallStep {
         format!("Step {number}")
     }
 
-    /// The step to show when `self` is no longer visible (Classic's
-    /// fallback: Trainer goes to Media, anything else to Identity).
+    /// The step to show when `self` is no longer visible: Trainer goes to
+    /// Media, anything else to Identity.
     #[must_use]
     pub fn shown(self, visible: &[Self]) -> Self {
         if visible.contains(&self) {

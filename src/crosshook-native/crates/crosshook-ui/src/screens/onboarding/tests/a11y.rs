@@ -143,10 +143,9 @@ fn a_ready_row_does_not_move_the_wizard(cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: modals.a11y.test.tsx › OnboardingWizard accessibility › has no axe violations when
-/// open on the identity_game stage. The wizard is one named modal dialog (Classic names it by its
-/// stage heading, the native dialog by its title "Setup wizard") and every field and button in
-/// it has a role and a name.
+/// The wizard open on the identity_game stage has no accessibility violations: it is one named
+/// modal dialog (named by its title "Setup wizard") and every field and button in it has a role
+/// and a name.
 #[gpui::test]
 fn the_identity_game_stage_is_a_named_modal_dialog_with_every_control_named(
     cx: &mut TestAppContext,

@@ -1,27 +1,20 @@
 //! The onboarding wizard (YAN-870, M3-07): five guided stages that create a
 //! first profile, with readiness checks on the review stage.
 //!
-//! Parity oracle: Classic `OnboardingWizard.tsx`, `useOnboarding.ts`,
-//! `components/onboarding/*` and `components/wizard/*`
-//! (`wizardSteps.ts`, `wizardValidation.ts`, `profileCreateSeed.ts`,
-//! `checkBadges.ts`, `WizardReviewSummary.tsx`) and
-//! `components/ReadinessChecklist.tsx`.
-//!
 //! The wizard owns only its own state: the stage, the readiness result and
 //! the save flow. The draft being edited lives in the profile editor
 //! (`crate::profile::editor`); the stage bodies reuse its sections
 //! ([`OnboardingStage::editor_section`]), the review step reads
 //! [`required_fields`] over it, and [`apply_seed`] fills it from the game the
 //! wizard was opened from. Nothing is persisted until the user saves on the
-//! review stage, as in Classic.
+//! review stage.
 //!
 //! # Flow
 //!
-//! - `Open` resets the wizard (unless a save or dismiss is in flight, when
-//!   it is ignored) and emits [`OnboardingEffect::LoadCachedSnapshot`]
-//!   then [`OnboardingEffect::CheckReadiness`]: the review shows the cached
-//!   snapshot first while the probe runs in the background (Classic ran the
-//!   probe only on Run Checks).
+//! - `Open` resets the wizard (unless a save or dismiss is in flight, when it
+//!   is ignored) and emits [`OnboardingEffect::LoadCachedSnapshot`] then
+//!   [`OnboardingEffect::CheckReadiness`]: the review shows the cached
+//!   snapshot first while the probe runs in the background.
 //! - A failed probe keeps the snapshot and adds [`STALE_NOTE`]; an answer to
 //!   an older probe, or a cache read of an earlier opening, is dropped by
 //!   [`RequestId`].
@@ -33,26 +26,25 @@
 //! - A save error stays until the draft changes (`DraftEdited`, sent by the
 //!   host when the draft differs from the one that failed) or the next Save,
 //!   whichever comes first; the duplicate-name banner is cleared by
-//!   `NameEdited`. Classic cleared the profile error only on the next
-//!   operation; the editor's own refusals (a field error on another stage)
-//!   have no other way to leave the banner once the field is fixed.
-//! - The Review stage edits a launch draft before the first save (Classic's
-//!   create mode): the bundled preset picker and the custom environment
-//!   variables ([`crate::profile::launch_draft`]). The host sends
-//!   `Launch(Mount)` when it opens the wizard, which asks for the bundled
-//!   catalog ([`OnboardingEffect::LoadBundledPresets`]); the picker is locked
-//!   while a save or dismiss runs ([`OnboardingWizard::preset_locked`]). The
-//!   save reads [`OnboardingWizard::launch`] and stamps it on the new
-//!   profile; `Open` and `Abandon` reset it.
+//!   `NameEdited`. Clearing it only on the next operation would not do: the
+//!   editor's own refusals (a field error on another stage) have no other way
+//!   to leave the banner once the field is fixed.
+//! - The Review stage edits a launch draft before the first save (create
+//!   mode): the bundled preset picker and the custom environment variables
+//!   ([`crate::profile::launch_draft`]). The host sends `Launch(Mount)` when
+//!   it opens the wizard, which asks for the bundled catalog
+//!   ([`OnboardingEffect::LoadBundledPresets`]); the picker is locked while a
+//!   save or dismiss runs ([`OnboardingWizard::preset_locked`]). The save
+//!   reads [`OnboardingWizard::launch`] and stamps it on the new profile;
+//!   `Open` and `Abandon` reset it.
 //! - `GoToStage` jumps to any stage the method has (a required-field row, or
 //!   the editor asking to focus a field on another stage); `Abandon` resets
 //!   to closed when the host's modal closed by another path, without
 //!   dismissing onboarding.
-//! - `Skip` dismisses onboarding and closes without a name. Classic left the
-//!   wizard open without a message when `dismiss_onboarding` failed; the
-//!   native wizard closes anyway, so a settings write failure never traps
-//!   the user (the dismiss is retried at the next start because onboarding
-//!   stays un-dismissed).
+//! - `Skip` dismisses onboarding and closes without a name. When
+//!   `dismiss_onboarding` fails the wizard closes anyway, so a settings write
+//!   failure never traps the user (the dismiss is retried at the next start
+//!   because onboarding stays un-dismissed).
 //!
 //! # Not part of this wizard
 //!
@@ -61,9 +53,8 @@
 //! the onboarding service already filters out dismissed guidance before it
 //! reaches [`ReadinessSnapshot`].
 //!
-//! Classic re-runs `batch_validate_profiles` and `check_version_status` after
-//! the wizard is dismissed. The native app needs no such step from the
-//! wizard: the profile writer invalidates the cached health snapshot on a
+//! The wizard needs no batch re-validation or version check after it is
+//! dismissed: the profile writer invalidates the cached health snapshot on a
 //! full save and publishes `profiles-changed`, which the native Hero and
 //! Library views already handle (`bridge::hero_intents`,
 //! `bridge::library_intents`; the Hero re-reads its profile's health), and no
@@ -107,7 +98,7 @@ const SAVE_PROFILE_LABEL: &str = "Save Profile";
 
 /// Shown next to a snapshot when the latest probe could not run.
 pub const STALE_NOTE: &str = "Showing the last saved results. The check could not run.";
-/// The probe error when the backend gave no message (Classic).
+/// The probe error when the backend gave no message.
 pub const CHECK_FAILED: &str = "Failed to run readiness checks.";
 /// The save error when the profile writer gave no message.
 pub const SAVE_FAILED: &str = "Failed to save the profile.";
@@ -121,7 +112,7 @@ fn message_or(error: crate::ServiceError, fallback: &str) -> String {
     }
 }
 
-/// The duplicate-name banner (Classic `handleComplete`).
+/// The duplicate-name banner.
 pub fn duplicate_name_message(name: &str) -> String {
     format!("A profile named \"{name}\" already exists. Choose a different name.")
 }
@@ -181,8 +172,7 @@ impl OnboardingWizard {
         self.seed.as_ref()
     }
 
-    /// The error banner: the duplicate-name message, else the save error
-    /// (Classic `nameCollisionError ?? profileError`).
+    /// The error banner: the duplicate-name message, else the save error.
     pub fn banner(&self) -> Option<&str> {
         self.collision.as_deref().or(self.save_error.as_deref())
     }
@@ -246,8 +236,8 @@ impl OnboardingWizard {
         &self.launch
     }
 
-    /// Whether the preset picker is locked: no preset is listed, or a save
-    /// or dismiss is in flight (Classic disables it while busy or empty).
+    /// Whether the preset picker is locked: no preset is listed, or a save or
+    /// dismiss is in flight.
     pub fn preset_locked(&self) -> bool {
         self.is_busy() || self.launch.preset_menu().is_empty()
     }

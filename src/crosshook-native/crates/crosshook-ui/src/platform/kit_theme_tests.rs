@@ -193,7 +193,7 @@ fn kit_primary_and_secondary_buttons_mirror_the_native_ones() {
     }
 }
 
-/// Every viewport on either side of Classic's `max-width` and `max-height` blocks, and no
+/// Every viewport on either side of the responsive width and height breakpoints, and no
 /// window at all (before the first one opens).
 const VIEWPORTS: [Option<(f32, f32)>; 5] = [
     None,

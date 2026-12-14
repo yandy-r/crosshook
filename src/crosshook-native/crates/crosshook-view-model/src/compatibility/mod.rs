@@ -1,11 +1,11 @@
 //! The Compatibility hub: its tabs and the Trainer reports tab's state, independent of the UI
-//! toolkit (Classic `CompatibilityPage` and `CompatibilityViewer`).
+//! toolkit.
 //!
 //! Everything here is runtime-only. The reports come from the subscribed tap workspaces; the
 //! three filters narrow them. Typing never filters on the spot: a filter change stores the text,
 //! bumps a generation and returns [`Effect::Filter`], the UI runs [`SearchIndex::filter`] off the
 //! UI thread and answers with [`Intent::Filtered`], which is dropped when a newer change has
-//! happened since (Classic's `useDeferredValue`).
+//! happened since.
 
 pub mod proton;
 mod select;
@@ -69,7 +69,7 @@ impl Rating {
 }
 
 /// One community trainer report: a manifest of a subscribed tap. Optional fields are `None` when
-/// the manifest left them empty, as Classic skips them.
+/// the manifest left them empty, so they are skipped.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Report {
     /// `"{tap_url}::{relative_path}"`.
@@ -99,8 +99,7 @@ pub struct Report {
 }
 
 impl Report {
-    /// The card's muted source line: Classic previews the tap and the manifest path as
-    /// "{tap} +1".
+    /// The card's muted source line: the tap and the manifest path previewed as "{tap} +1".
     pub fn source_line(&self) -> String {
         select_preview(&[&self.tap_url, &self.relative_path])
     }
@@ -208,7 +207,7 @@ impl Shown {
     }
 }
 
-/// What the Results section shows, in Classic's precedence.
+/// What the Results section shows, in precedence order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Results<'a> {
     /// The reports are being read.

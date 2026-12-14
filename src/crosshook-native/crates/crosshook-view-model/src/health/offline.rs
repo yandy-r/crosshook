@@ -1,16 +1,15 @@
-//! Offline readiness on the Health dashboard, ported from Classic
-//! `useOfflineReadiness.ts`, `OfflineStatusBadge.tsx` and the dashboard's
-//! `mergeOfflineReadinessForRow`.
+//! Offline readiness on the Health dashboard: snapshot reports, the badge
+//! and the per-row merge of a health report with the scanned readiness.
 
 use std::collections::HashMap;
 
 use super::model::{Issue, Report};
 
-/// Field prefix of the offline checks a health report carries (Classic strips it).
+/// Field prefix of the offline checks a health report carries (stripped
+/// for display).
 const CHECK_PREFIX: &str = "offline_readiness.";
 
 /// Shown with a report or hash computed without the metadata database.
-/// Classic mirrors it as `OFFLINE_UNCACHED_NOTE` in `OfflineReadinessPanel.tsx`.
 pub const UNCACHED_NOTE: &str =
     "Trainer hash not cached: the metadata database is unavailable, so no baseline was stored.";
 
@@ -40,7 +39,7 @@ pub struct OfflineReport {
     pub blocking_reasons: Vec<String>,
     /// The individual checks.
     pub checks: Vec<Issue>,
-    /// When it was checked (shown raw, like Classic).
+    /// When it was checked (shown raw).
     pub checked_at: String,
     /// Computed without the metadata database: the trainer hash was not
     /// cached. Snapshots are never uncached.
@@ -48,8 +47,8 @@ pub struct OfflineReport {
 }
 
 impl OfflineReport {
-    /// Classic `snapshotToReport`: a cached snapshot row as a report (score clamped,
-    /// reasons split on `;`, no checks).
+    /// A cached snapshot row as a report (score clamped, reasons split on
+    /// `;`, no checks).
     pub fn from_snapshot(
         profile_name: &str,
         readiness_state: &str,
@@ -77,7 +76,7 @@ impl OfflineReport {
     }
 }
 
-/// The badge band of a readiness (Classic `badgeStyle`).
+/// The badge band of a readiness.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Band {
     /// Score 80 or more.
@@ -123,7 +122,7 @@ impl Band {
     }
 }
 
-/// Classic's badge text: the label, then the score when there is one.
+/// The badge text: the label, then the score when there is one.
 pub fn badge_text(report: Option<&OfflineReport>, compact: bool) -> String {
     let band = Band::of(report);
     let label = if compact {
@@ -137,7 +136,7 @@ pub fn badge_text(report: Option<&OfflineReport>, compact: bool) -> String {
     }
 }
 
-/// Classic's badge accessible name.
+/// The badge accessible name.
 pub fn badge_aria(report: Option<&OfflineReport>) -> String {
     match (Band::of(report), report) {
         (Band::Unknown, Some(report)) if !report.readiness_state.is_empty() => format!(
@@ -158,9 +157,9 @@ pub fn badge_aria(report: Option<&OfflineReport>) -> String {
     }
 }
 
-/// Classic `mergeOfflineReadinessForRow`: the report's own brief (with its offline
-/// checks) wins, then the scanned or cached report, then a placeholder when the report
-/// only carries offline checks.
+/// Offline readiness for a table row: the report's own brief (with its
+/// offline checks) wins, then the scanned or cached report, then a
+/// placeholder when the report only carries offline checks.
 pub fn merged(report: &Report, scanned: Option<&OfflineReport>) -> Option<OfflineReport> {
     let checks: Vec<Issue> = report
         .issues
@@ -200,7 +199,7 @@ pub fn merged(report: &Report, scanned: Option<&OfflineReport>) -> Option<Offlin
     })
 }
 
-/// Classic `offlineSortScore`: the merged score, or -1 without one.
+/// The offline sort score: the merged score, or -1 without one.
 pub fn sort_score(report: &Report, scanned: &HashMap<String, OfflineReport>) -> i16 {
     merged(report, scanned.get(&report.name)).map_or(-1, |r| i16::from(r.score))
 }
@@ -216,7 +215,7 @@ pub struct TrainerType {
     pub offline_capability: String,
     /// Whether the trainer needs the network.
     pub requires_network: bool,
-    /// Classic's offline help key (`aurora_offline_setup`, `wemod_offline_info`).
+    /// Offline help key (`aurora_offline_setup`, `wemod_offline_info`).
     pub info_modal: Option<String>,
 }
 

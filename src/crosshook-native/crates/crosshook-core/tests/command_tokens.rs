@@ -1,4 +1,4 @@
-//! Unit, Classic parity, and property-based tests for `crosshook_core::launch::command_tokens`.
+//! Unit and property-based tests for `crosshook_core::launch::command_tokens`.
 
 use crosshook_core::launch::preview::{
     EnvVarSource, GamescopeDecisionPreview, LaunchPreview, PreviewEnvVar, PreviewValidation,
@@ -259,7 +259,7 @@ fn maps_every_token_kind_to_theme_role() {
     );
 }
 
-// ── highlight_launch_preview (mirrors HighlightedCommandBlock.test.tsx) ────
+// ── highlight_launch_preview ────────────────────────────────────────────────
 
 #[test]
 fn preview_highlighter_emits_expected_roles_and_excludes_host_env() {

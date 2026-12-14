@@ -1,5 +1,4 @@
-//! A collection's launch defaults editor (Classic
-//! `CollectionLaunchDefaultsEditor.tsx`): the draft, its validation, and the
+//! A collection's launch defaults editor: the draft, its validation, and the
 //! effective values of a member with where each comes from.
 //!
 //! Pure data. The values in [`EffectiveLaunch`] come from the real defaults
@@ -13,10 +12,10 @@ pub const LAUNCH_METHODS: [(&str, &str); 4] = [
     ("steam_applaunch", "steam_applaunch"),
 ];
 
-/// Shown when an env var row has no name (Classic wording).
+/// Shown when an env var row has no name.
 pub const MISSING_ENV_NAME: &str =
     "Each env var row needs a name. Fill in the key column or remove the row before saving.";
-/// Shown when an env var name is not a shell name (Classic wording).
+/// Shown when an env var name is not a shell name.
 pub const INVALID_ENV_NAME: &str = "Env var names should look like shell variables: letters, numbers, and underscores only, starting with a letter or underscore. Do not use = in the name.";
 
 /// A collection's stored launch defaults, as the editor reads them.
@@ -34,7 +33,7 @@ pub struct LaunchDefaults {
 }
 
 impl LaunchDefaults {
-    /// Whether the collection sets anything (Classic's "Active" badge).
+    /// Whether the collection sets anything (the "Active" badge).
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.method
@@ -78,7 +77,7 @@ pub struct DefaultsEdit {
 }
 
 impl DefaultsDraft {
-    /// The draft of the stored defaults (Classic re-anchors on each load).
+    /// The draft of the stored defaults (re-anchored on each load).
     #[must_use]
     pub fn from_saved(saved: &LaunchDefaults) -> Self {
         Self {
@@ -98,7 +97,7 @@ impl DefaultsDraft {
         }
     }
 
-    /// Adds a row named `NEW_VAR_<n>` with the first free `n` (Classic).
+    /// Adds a row named `NEW_VAR_<n>` with the first free `n`.
     pub fn add_env_row(&mut self) {
         let taken = |key: &str| self.env.iter().any(|row| row.key.trim() == key);
         let key = (1..)
@@ -147,7 +146,7 @@ impl DefaultsDraft {
     }
 }
 
-/// A shell variable name: `[A-Za-z_][A-Za-z0-9_]*` (Classic `isValidEnvVarName`).
+/// A shell variable name: `[A-Za-z_][A-Za-z0-9_]*`.
 #[must_use]
 pub fn is_env_name(key: &str) -> bool {
     let mut chars = key.chars();

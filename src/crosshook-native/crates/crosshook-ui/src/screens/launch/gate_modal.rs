@@ -1,7 +1,7 @@
-//! The dependency gate modal (Classic `LaunchDepGateModal.tsx`): missing packages (install,
-//! skip, cancel), the running install with its streamed output, the prefix repair, and the
-//! busy prefix. It is drawn from the [`LaunchFlow`]'s gate state every frame; the flow opens
-//! it when the gate needs an answer and closes it when the gate is idle again.
+//! The dependency gate modal: missing packages (install, skip, cancel), the running install
+//! with its streamed output, the prefix repair, and the busy prefix. It is drawn from the
+//! [`LaunchFlow`]'s gate state every frame; the flow opens it when the gate needs an answer
+//! and closes it when the gate is idle again.
 
 use crosshook_view_model::launch::{GateIntent, GateState, RepairPrompt};
 use crosshook_widgets::focus::FocusLayer;

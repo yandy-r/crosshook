@@ -1,7 +1,6 @@
-//! The Launch options tab (M3-08, Classic `HeroDetailLaunchTab.tsx`): the
-//! launch flow's section (buttons, warnings, the pipeline panel) above the
-//! launch options sub-tabs ([`LaunchSubTabs`], M3-01 and M3-02), bound to the
-//! Hero's active profile.
+//! The Launch options tab (M3-08): the launch flow's section (buttons,
+//! warnings, the pipeline panel) above the launch options sub-tabs
+//! ([`LaunchSubTabs`], M3-01 and M3-02), bound to the Hero's active profile.
 //!
 //! - **Binding.** Each frame syncs the sub-tabs to the active profile once
 //!   its summary is loaded (name, method, trainer path, art App ID). While

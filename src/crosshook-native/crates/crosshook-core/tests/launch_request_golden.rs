@@ -1,5 +1,4 @@
-//! Golden `GameProfile` → `LaunchRequest` cases shared with the TypeScript
-//! builders (`src/utils/__tests__/launchRequestGolden.test.ts`).
+//! Golden `GameProfile` → `LaunchRequest` cases.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,13 +1,12 @@
-//! Launch warnings (`launchPathWarnings` in `useLaunchState.ts`): the
-//! non-blocking advisories a started launch returns (low disk, offline
-//! readiness, trainer hash, mod coexistence), shown as a list the user
-//! confirms.
+//! Launch warnings: the non-blocking advisories a started launch returns (low
+//! disk, offline readiness, trainer hash, mod coexistence), shown as a list
+//! the user confirms.
 //!
 //! The service collects them before the spawn and returns them with the
 //! started session, so they describe the launch that is already running. Each
-//! launch replaces the list (Classic parity); confirming clears it, and so
-//! does a profile switch or a reset. A list carrying an older launch
-//! generation than the one shown never replaces it.
+//! launch replaces the list; confirming clears it, and so does a profile
+//! switch or a reset. A list carrying an older launch generation than the one
+//! shown never replaces it.
 //!
 //! Runtime-only: nothing persists.
 

@@ -1,6 +1,5 @@
-//! Derived rows: installed-tool classification (Classic
-//! `lib/protonup/classifyInstall.ts`), the available and installed lists, the
-//! effective install root and the install guards.
+//! Derived rows: installed-tool classification, the available and
+//! installed lists, the effective install root and the install guards.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -76,7 +75,7 @@ fn published_desc(a: Option<&str>, b: Option<&str>) -> Ordering {
 }
 
 /// Descending natural order of version labels (`GE-Proton10-9` after
-/// `GE-Proton10-10`), Classic's `localeCompare(…, { numeric: true })`.
+/// `GE-Proton10-10`): digit runs compare as numbers.
 fn natural_desc(a: &str, b: &str) -> Ordering {
     natural(b, a)
 }
@@ -198,7 +197,7 @@ impl ProtonManagerViewModel {
             .or_else(|| self.roots.iter().find(|root| root.writable))
     }
 
-    /// The first writable root (Classic's "Default" tag).
+    /// The first writable root (the "Default" tag).
     pub fn default_root(&self) -> Option<&InstallRoot> {
         self.roots.iter().find(|root| root.writable)
     }

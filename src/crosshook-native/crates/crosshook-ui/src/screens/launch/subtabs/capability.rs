@@ -1,9 +1,8 @@
-//! What the MangoHud and gamescope panels (the launch sub-tabs and the
-//! profile editor's Trainer gamescope) share about a host capability
-//! (Classic `useCapabilityGate`): the cached readiness snapshot loaded once
-//! ([`HostCapabilities`], never a probe on render), the banner's actions
-//! ([`CapabilityActions`]: "Copy install command" and "Open docs") and the
-//! banner itself ([`banner`]).
+//! What the MangoHud and gamescope panels (the launch sub-tabs and the profile editor's
+//! Trainer gamescope) share about a host capability: the cached readiness snapshot loaded
+//! once ([`HostCapabilities`], never a probe on render), the banner's actions
+//! ([`CapabilityActions`]: "Copy install command" and "Open docs") and the banner itself
+//! ([`banner`]).
 
 use std::rc::Rc;
 
@@ -135,8 +134,8 @@ impl CapabilityActions {
 }
 
 /// The capability banner (warning while unavailable, else info) with its
-/// actions; `None` without a rationale (Classic drops a blank one). Selector
-/// and banner id `<prefix>.capability`, buttons `<prefix>.copy_install` and
+/// actions; `None` without a rationale (a blank one included). Selector and
+/// banner id `<prefix>.capability`, buttons `<prefix>.copy_install` and
 /// `<prefix>.open_docs`; "Open docs" only when `on_open_docs` is given.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn banner(
@@ -191,7 +190,7 @@ pub(super) fn banner(
             .gap(theme.spacing(8.0))
             .debug_selector(move || selector.clone())
             .child(if gate.unavailable {
-                // Classic's `role="alert"` while unavailable, else `"note"`.
+                // An alert while unavailable, else a note.
                 section::alert_banner(theme, ElementId::Name(id.into()), rationale, tone, cx)
             } else {
                 section::banner(theme, ElementId::Name(id.into()), rationale, tone)

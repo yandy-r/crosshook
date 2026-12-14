@@ -1,5 +1,5 @@
 //! The flow's display selectors: the selection over the preview's rows, the
-//! progress bar and the texts Classic's modal and page render.
+//! progress bar and the texts the modal and page render.
 
 use super::plural;
 use super::{
@@ -7,7 +7,7 @@ use super::{
     LutrisProgressBar, LutrisSelection, EMPTY_LIST_MESSAGE,
 };
 
-/// Classic shows a progress bar once this many profiles are imported.
+/// A progress bar shows once this many profiles are imported.
 const PROGRESS_BAR_MINIMUM: usize = 3;
 
 impl LutrisImportModel {
@@ -23,7 +23,7 @@ impl LutrisImportModel {
         &self.importable
     }
 
-    /// The indices of the rows Classic lists as "Not importable", ascending.
+    /// The indices of the rows listed as "Not importable", ascending.
     #[must_use]
     pub fn skipped_indices(&self) -> &[usize] {
         &self.skipped
@@ -66,7 +66,7 @@ impl LutrisImportModel {
     }
 
     /// Whether Import may be pressed: the selection is shown and at least
-    /// one row is selected (Classic `selectedCount === 0 || isImporting`).
+    /// one row is selected.
     #[must_use]
     pub fn can_import(&self) -> bool {
         self.stage == S::Selecting && !self.selected.is_empty()
@@ -82,7 +82,7 @@ impl LutrisImportModel {
         format!("Import {}", plural(self.selected.len(), "Profile"))
     }
 
-    /// Classic's line while importing: `Importing 2 profiles…`.
+    /// The line while importing: `Importing 2 profiles…`.
     #[must_use]
     pub fn importing_text(&self) -> String {
         format!(
@@ -93,8 +93,8 @@ impl LutrisImportModel {
 
     /// What the progress bar shows while importing: determinate once a
     /// snapshot with a total arrived, otherwise indeterminate for three or
-    /// more profiles (Classic) or once any snapshot arrived; hidden the rest
-    /// of the time.
+    /// more profiles or once any snapshot arrived; hidden the rest of the
+    /// time.
     #[must_use]
     pub fn progress_bar(&self) -> LutrisProgressBar {
         if self.stage != S::Importing {
@@ -128,7 +128,7 @@ impl LutrisImportModel {
         self.lutris_root().map(|root| format!("Source: {root}"))
     }
 
-    /// Classic's note under the lists when the preview has no rows.
+    /// The note under the lists when the preview has no rows.
     #[must_use]
     pub fn empty_list_message(&self) -> Option<&'static str> {
         (self.stage == S::Selecting && self.entries().is_empty()).then_some(EMPTY_LIST_MESSAGE)

@@ -168,9 +168,8 @@ fn a_blank_game_name_falls_back_to_the_profile_name() {
     );
 }
 
-/// Classic parity: `LibraryCard` (grid) draws the 2:3 portrait art and
-/// `LibraryListRow` (list) the landscape cover, each preferring its own
-/// custom file.
+/// A grid card draws the 2:3 portrait art and a list row the landscape
+/// cover, each preferring its own custom file.
 #[test]
 fn grid_cards_use_portrait_art_and_list_rows_use_cover_art() {
     use crosshook_view_model::profile::editor::ArtKind;

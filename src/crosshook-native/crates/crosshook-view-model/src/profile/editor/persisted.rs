@@ -34,13 +34,12 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         });
         if self.form.value() == saved {
             // Nothing changed since the snapshot: show what the writer
-            // normalized, as Classic's post-save reload does.
+            // normalized.
             self.form.reset(loaded.draft);
         } else {
-            // Edits made while the write ran stay dirty against disk
-            // (Classic `keepDraftEditedSince`); every other field shows what
-            // was written, which may include an outside change the write
-            // merged ("Keep my changes").
+            // Edits made while the write ran stay dirty against disk; every
+            // other field shows what was written, which may include an
+            // outside change the write merged ("Keep my changes").
             let mut merged = loaded.draft.clone();
             for &field in ALL_FIELDS {
                 if saved.field_changed(self.form.value(), field) {

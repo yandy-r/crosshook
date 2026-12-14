@@ -1,7 +1,7 @@
-//! Every route at every viewport size (YAN-797): the native replacement for Classic's Playwright
-//! route and breakpoint sweeps. One window over the fixture host (the real Library, Hero Detail
-//! and Settings; the other pages draw the hostless placeholder, since the fixture does not give
-//! their hosts) is resized through the viewports while each route is opened.
+//! Every route at every viewport size (YAN-797): the route and breakpoint sweeps. One window
+//! over the fixture host (the real Library, Hero Detail and Settings; the other pages draw the
+//! hostless placeholder, since the fixture does not give their hosts) is resized through the
+//! viewports while each route is opened.
 
 use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, px, size, AppContext as _, TestAppContext, VisualTestContext};
@@ -13,7 +13,7 @@ use crate::shell::layout::LayoutKey;
 use crate::shell::route::Route;
 use crate::testing;
 
-/// Classic's responsive breakpoint sweep sizes, and the 1024x800 deck window of its smoke suite.
+/// The responsive breakpoint sweep sizes, and the 1024x800 deck window.
 const VIEWPORTS: [(f32, f32); 5] = [
     (1024.0, 800.0),
     (1280.0, 800.0),
@@ -42,8 +42,7 @@ fn selected_tabs(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Classic: smoke.spec.ts › "browser dev mode smoke › route: ${route}" (9 routes) and
-/// "responsive breakpoint sweep › ${w}x${h} › route": each route opens at each viewport with
+/// Each route opens at each viewport with
 /// its sidebar entry selected, its declared default focus (on a hosted page) drawn inside the
 /// window, the drawn regions inside the window, and a clean accessibility audit.
 #[gpui::test]

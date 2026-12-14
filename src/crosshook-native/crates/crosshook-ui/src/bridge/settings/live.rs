@@ -1,8 +1,7 @@
 //! Runtime-only lists of the Settings page: the Proton provider catalog,
-//! the trusted install roots and winetricks/protontricks detection
-//! (Classic `protonup_list_providers`, `protonup_resolve_install_roots`
-//! and `detect_protontricks_binary`). Each call fails on its own: a
-//! failed call becomes `None` and the view falls back like Classic.
+//! the trusted install roots and winetricks/protontricks detection. Each
+//! call fails on its own: a failed call becomes `None` and the view shows
+//! its fallback.
 
 use crosshook_core::prefix_deps::BinaryDetectionResult;
 use crosshook_core::protonup::install_root::InstallRootCandidate;

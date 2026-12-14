@@ -2,8 +2,8 @@
 //! the conflicting variables with the profile's value and ProtonDB's, with a
 //! per-key choice, Cancel and "Apply selected changes".
 //!
-//! Parity oracle: React `ProtonDbOverwriteConfirmation.tsx`. The body is the
-//! widgets crate's `OverwriteDialog`; this module owns the modal.
+//! The body is the widgets crate's `OverwriteDialog`; this module owns the
+//! modal.
 //!
 //! - **Owner-synced.** The view-model's `pending_overwrite()` is the one
 //!   source of truth. [`LaunchSubTabs::sync_protondb_modal`] runs whenever the

@@ -1,6 +1,6 @@
-//! Classic-compatible display formatting.
+//! Display formatting.
 //!
-//! Relative-time text and byte sizes are locale-independent in Classic and are ported literally.
+//! Relative-time text and byte sizes are locale-independent.
 //! Dates and times use chrono's glibc-derived locale data; en-US has explicit layouts matching
 //! JavaScript `Intl` fixtures. No process-global locale or timezone is mutated.
 
@@ -82,7 +82,7 @@ pub fn locale_from_env_with(
     FormatLocale::parse(selected)
 }
 
-/// Classic's `formatRelativeTime`, with an explicit clock for deterministic tests.
+/// Relative time (`today`, `3 days ago`, ...), with an explicit clock for deterministic tests.
 pub fn format_relative_time(value: &str, now: DateTime<FixedOffset>) -> String {
     let Some(then) = parse_iso(value) else {
         return "Invalid date".to_owned();
@@ -104,7 +104,7 @@ pub fn format_relative_time(value: &str, now: DateTime<FixedOffset>) -> String {
     }
 }
 
-/// Classic's settings byte formatter: binary units, TiB cap and threshold-based decimals.
+/// Byte sizes: binary units, TiB cap and threshold-based decimals.
 pub fn format_bytes(value: f64) -> String {
     if !value.is_finite() || value <= 0.0 {
         return "0 B".to_owned();
@@ -123,7 +123,7 @@ pub fn format_bytes(value: f64) -> String {
     } else {
         2
     };
-    // Classic uses JavaScript `toFixed`: positive exact ties round upward, not half-to-even.
+    // Positive exact ties round upward (like JavaScript `toFixed`), not half-to-even.
     // Binary-unit inputs make those ties exactly representable (for example 10.25 KiB).
     let factor = 10f64.powi(decimals as i32);
     let rounded = (current * factor).round() / factor;
@@ -137,7 +137,7 @@ pub fn format_optional_bytes(value: Option<f64>) -> Option<String> {
         .map(format_bytes)
 }
 
-/// Formats an ISO date/timestamp as Classic's UTC release date (`Apr 10, 2025`).
+/// Formats an ISO date/timestamp as a UTC release date (`Apr 10, 2025`).
 pub fn format_release_date(value: Option<&str>, locale: &FormatLocale) -> Option<String> {
     let value = value.filter(|value| !value.is_empty())?;
     let parsed = parse_iso(value)?.with_timezone(&Utc);
@@ -157,7 +157,7 @@ where
     }
 }
 
-/// Classic's settings timestamp wrapper. Valid values convert to the process's local timezone.
+/// Settings timestamps. Valid values convert to the process's local timezone.
 pub fn format_timestamp(value: Option<&str>, locale: &FormatLocale) -> String {
     let Some(value) = value.filter(|value| !value.is_empty()) else {
         return "Unknown".to_owned();

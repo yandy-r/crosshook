@@ -390,8 +390,8 @@ fn the_review_scans_and_applies_the_selected_rows_as_one_batch(cx: &mut TestAppC
 #[gpui::test]
 fn a_row_applies_alone_and_escape_closes_the_review(cx: &mut TestAppContext) {
     let (view, cx, backend) = open_review(cx);
-    // gamma needs manual review (index 2 in scan order), in the group Classic
-    // collapses: its row takes no focus until the group is opened.
+    // gamma needs manual review (index 2 in scan order), in the collapsed
+    // group: its row takes no focus until the group is opened.
     let apply = modal_id(&view, cx, &migration_review::row_suffix(2, "apply"));
     let hidden = FocusId::from(apply.clone());
     let reached = view.update_in(cx, |shell, window, cx| {

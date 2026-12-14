@@ -1,7 +1,6 @@
-//! The view modal's Export Preset (Classic `exportCollectionPreset`): the
-//! portal's SaveFile dialog (typed-path fallback when the portal is missing),
-//! then the checked write through the bridge. The modal stays open meanwhile so
-//! a failure shows in it, as in Classic.
+//! The view modal's Export Preset: the portal's SaveFile dialog (typed-path
+//! fallback when the portal is missing), then the checked write through the
+//! bridge. The modal stays open meanwhile so a failure shows in it.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +13,7 @@ use super::super::super::Shell;
 use crate::bridge::call;
 use crate::platform::dialogs::{self, FileDialogRequest, FileFilter};
 
-/// The file name the chooser proposes (Classic `defaultPath`).
+/// The file name the chooser proposes.
 pub(super) const SUGGESTED_NAME: &str = "collection.crosshook-collection.toml";
 
 impl Shell {

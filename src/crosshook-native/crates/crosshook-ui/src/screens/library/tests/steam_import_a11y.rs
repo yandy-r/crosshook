@@ -1,6 +1,5 @@
 //! Import from Steam for screen readers (YAN-3124): the dialog's status lines carry their text
-//! as the accessible name, and every stage is spoken through the shell's announcer (Classic
-//! renders them as `role="status"` live regions).
+//! as the accessible name, and every stage is spoken through the shell's announcer.
 
 use std::cell::RefCell;
 use std::rc::Rc;

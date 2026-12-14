@@ -1,8 +1,7 @@
 //! The editor's advisory extras (YAN-2690): the game metadata bar and the
 //! community runtime suggestion banner, drawn between the header and the
 //! form-error banner in every host, and the umu coverage note by the Runner
-//! select. Parity oracle: Classic `GameMetadataBar.tsx`,
-//! `HeroProfileEditorSuggestionBanner` and `RuntimeSection.tsx`'s coverage hint.
+//! select.
 //!
 //! Everything shown comes from the view-model's selectors: the bar is
 //! `game_metadata_bar()` (name, genres in store order, and `Cached` for a
@@ -50,13 +49,12 @@ pub(super) const SUGGESTION_DISMISS: &str = "profile-editor.runtime-suggestion.d
 /// Debug selector of the banner's install error.
 pub(super) const SUGGESTION_ERROR: &str = "profile-editor.runtime-suggestion.error";
 
-/// Accessible name of the Info control by the Runner select (Classic's
-/// `InfoTooltip`).
+/// Accessible name of the Info control by the Runner select.
 pub(super) const UMU_INFO_LABEL: &str = "Info";
 /// Focus id (and debug selector) of that control.
 pub(super) const UMU_INFO: &str = "profile-editor.umu-coverage-info";
 
-/// A small pill, as Classic's genre chips: `1px 8px` padding, full radius.
+/// A small pill: `1px 8px` padding, full radius.
 fn pill(theme: &Theme, text: &str) -> gpui::Div {
     div()
         .rounded(theme.spacing(999.0))
@@ -87,7 +85,7 @@ impl ProfileEditorView {
             })
             .collect();
         if bar.cached {
-            // Classic's `--stale` chip: muted text, no fill, a faint border.
+            // The stale chip: muted text, no fill, a faint border.
             genres.push(
                 styles::text(theme, TextRole::Caption)
                     .apply(pill(theme, METADATA_CACHED_LABEL))
@@ -223,7 +221,7 @@ impl ProfileEditorView {
         Some(observed(banner))
     }
 
-    /// The Runner field: the select, Classic's Info tooltip beside it and the
+    /// The Runner field: the select, an Info tooltip beside it and the
     /// umu coverage note as a second help line under it (`umu_coverage_note`),
     /// beside the field's own help, which stays.
     pub(super) fn umu_preference_field(
@@ -276,10 +274,10 @@ impl ProfileEditorView {
         frame.child(control).into_any_element()
     }
 
-    /// Classic's `InfoTooltip`: a focusable Info control beside the Runner
-    /// select whose accessible description is the coverage tooltip. With an
-    /// overlay host the tooltip itself shows on hover and keyboard focus;
-    /// without one (no host attached) the description alone remains.
+    /// A focusable Info control beside the Runner select whose accessible
+    /// description is the coverage tooltip. With an overlay host the tooltip
+    /// itself shows on hover and keyboard focus; without one (no host attached)
+    /// the description alone remains.
     fn coverage_info(
         &mut self,
         tooltip: &str,

@@ -1,5 +1,5 @@
 //! [`Announcer`]: speaks messages to screen readers through two live regions, without moving
-//! focus. It replaces Classic's `aria-live` regions.
+//! focus.
 //!
 //! The window's root view places [`Announcer::view`] once. It draws two zero-size nodes that
 //! hold no focus handle: a `Role::Status` node with `Live::Polite` and a `Role::Alert` node with

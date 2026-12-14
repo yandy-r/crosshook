@@ -1,6 +1,5 @@
-//! The refresh-failed alert, the hero panel (Classic
-//! `HostDelegationBanner` and `HostToolMetricsHero`) and the shared panel
-//! frame and tone colors of the page.
+//! The refresh-failed alert, the hero panel (host delegation note and
+//! metrics) and the shared panel frame and tone colors of the page.
 
 use crosshook_view_model::host_tools::{AvailabilityTone, Intent};
 use crosshook_widgets::focus::FocusLayer;
@@ -28,8 +27,7 @@ pub(super) fn tone_color(theme: &Theme, tone: AvailabilityTone) -> gpui::Hsla {
     })
 }
 
-/// A dashboard panel (Classic `DashboardPanelSection`): eyebrow, title,
-/// summary, then `body`.
+/// A dashboard panel: eyebrow, title, summary, then `body`.
 pub(super) fn panel(
     theme: &Theme,
     eyebrow: &'static str,
@@ -140,7 +138,7 @@ pub(super) fn build(screen: &Entity<HostToolsScreen>, theme: &Theme, cx: &App) -
     )
 }
 
-/// Classic `HostDelegationBanner`, shown in native and Flatpak alike.
+/// The host delegation note, shown in native and Flatpak alike.
 fn delegation_note(theme: &Theme) -> AnyElement {
     styles::tone(theme, Tone::Info)
         .apply(div())

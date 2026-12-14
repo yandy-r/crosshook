@@ -1,12 +1,10 @@
-//! Validation rules and messages, copied verbatim from Classic
-//! (`profileValidation.ts`, `useProfileCrud.ts`, `RuntimeSection.tsx`,
-//! `PrefixDependencyEditor.tsx`).
+//! Validation rules and messages.
 //!
 //! - **Blocking (on save):** a blank profile name or game path keeps the save
-//!   from starting ([`blocking_errors`]). Classic shows both in a banner; the
-//!   native editor shows them on their fields.
+//!   from starting ([`blocking_errors`]); the editor shows them on their
+//!   fields.
 //! - **Inline (as you type, non-blocking):** the `proton_run` Steam App ID
-//!   ([`inline_error`]). Classic saves anyway and the backend rejects a
+//!   ([`inline_error`]). A save still runs and the backend rejects a
 //!   malformed id as `Validation { field: "runtime.steam_app_id" }`, which
 //!   the editor maps onto the field.
 //! - **Prefix dependency add:** checked when a verb is added
@@ -29,7 +27,7 @@ pub const PREFIX_DEPENDENCY_INVALID: &str =
 /// Longest Steam App ID, in digits (`MAX_STEAM_APP_ID_DIGITS` in core).
 pub const MAX_STEAM_APP_ID_DIGITS: usize = 12;
 
-/// Prefix dependency verbs Classic suggests while typing.
+/// Prefix dependency verbs suggested while typing.
 pub const KNOWN_PREFIX_DEPENDENCIES: &[&str] = &[
     "dotnet48",
     "dotnet40",
@@ -75,8 +73,8 @@ pub fn blocking_errors(draft: &ProfileDraft) -> Vec<(ProfileField, &'static str)
     errors
 }
 
-/// Non-blocking error shown on `field` while typing. Classic checks the
-/// untrimmed `proton_run` Steam App ID only.
+/// Non-blocking error shown on `field` while typing. Only the untrimmed
+/// `proton_run` Steam App ID is checked.
 pub fn inline_error(draft: &ProfileDraft, field: ProfileField) -> Option<&'static str> {
     match field {
         ProfileField::RuntimeSteamAppId

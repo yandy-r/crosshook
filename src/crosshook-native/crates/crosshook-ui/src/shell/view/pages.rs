@@ -109,7 +109,7 @@ impl Shell {
 
     /// The Install & Run screen, built on first use: its route, or the
     /// Community page's Lutris import, which drives the same Lutris flow
-    /// on the shared overlays (Classic opens it from Community).
+    /// on the shared overlays.
     pub(super) fn install_screen(
         &mut self,
         window: &mut Window,

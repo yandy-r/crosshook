@@ -15,8 +15,7 @@ use crate::form::{Form, FormError, FormModel, SubmitState};
 /// Notice shown while the trainer gamescope config is generated from the
 /// game's.
 pub const TRAINER_GAMESCOPE_DERIVED: &str = "Trainer gamescope is auto-generated from the game config. Edit any value here and save the profile to create a trainer-specific override.";
-/// The trainer gamescope panel's hint under its enable checkbox (Classic
-/// `enableHint`).
+/// The trainer gamescope panel's hint under its enable checkbox.
 pub const TRAINER_GAMESCOPE_ENABLE_HINT: &str = "Required when the game also launches under gamescope. The trainer runs in its own compositor window so it can display alongside the game.";
 /// Network isolation tooltip when the trainer allows it.
 pub const NETWORK_ISOLATION_HELP: &str = "Isolates the trainer in a network namespace via unshare --net, blocking outbound connections like telemetry and update checks. This function may not work on all platforms.";
@@ -155,7 +154,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
             .map_or(UmuPreference::Auto, |c| c.global_umu_preference)
     }
 
-    /// Trainer catalog error text, Classic style, if the catalog failed.
+    /// Trainer catalog error text, if the catalog failed.
     pub fn trainer_types_error(&self) -> Option<String> {
         let error = self.context.as_ref()?.trainer_types_error.as_ref()?;
         Some(format!(
@@ -184,9 +183,9 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         }
     }
 
-    /// The derived-config notice while the shown trainer gamescope config
-    /// is generated from the game's (Classic shows it exactly then; an edit
-    /// that leaves the trainer's own config on hides it).
+    /// The derived-config notice while the shown trainer gamescope config is
+    /// generated from the game's (and only then; an edit that leaves the
+    /// trainer's own config on hides it).
     pub fn trainer_gamescope_notice(&self) -> Option<&'static str> {
         self.draft()
             .trainer
@@ -204,9 +203,9 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         self.dependency_error.as_deref()
     }
 
-    /// Existing profile names for the Profile Name suggestions (Classic's
-    /// `datalist`): verbatim, in the context's order, empty until the
-    /// context loads or when none exist. Typing never re-loads them; only
+    /// Existing profile names for the Profile Name suggestions: verbatim, in
+    /// the context's order, empty until the context loads or when none
+    /// exist. Typing never re-loads them; only
     /// `EditorIntent::RefreshContext` does.
     pub fn profile_name_suggestions(&self) -> &[String] {
         self.context
@@ -215,7 +214,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
     }
 
     /// The known prefix dependency verbs for the dependency input's
-    /// suggestions (Classic's `datalist`), in Classic's order.
+    /// suggestions, in display order.
     pub fn prefix_dependency_suggestions(&self) -> &'static [&'static str] {
         validation::KNOWN_PREFIX_DEPENDENCIES
     }

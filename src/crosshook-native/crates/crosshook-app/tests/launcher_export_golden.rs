@@ -239,7 +239,7 @@ fn assert_bytes(label: &str, actual: &[u8], expected: &[u8]) {
 /// The native export panel's path (YAN-816): a saved profile holding the
 /// request's inputs, turned back into a request by
 /// `build_profile_request`. It must rebuild the same request, so the panel
-/// writes the frozen Classic bytes.
+/// writes the frozen golden bytes.
 fn through_profile(
     request: SteamExternalLauncherExportRequest,
 ) -> SteamExternalLauncherExportRequest {

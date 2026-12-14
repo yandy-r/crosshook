@@ -2,7 +2,7 @@
 //! section as a plain record (Optimizations, and the MangoHud and Gamescope
 //! panels). A [`RecordSpec`] names the section and its port calls; the tab
 //! keeps the profile, the optimistic draft ([`Optimistic`]) and the shared
-//! [`SectionAutosave`] runner, and drives Classic's section debounce.
+//! [`SectionAutosave`] runner, and drives the section debounce.
 //!
 //! - **Optimistic edits.** A control changes the draft on the same frame and
 //!   reports it; the write runs in the background. A failed write rolls the

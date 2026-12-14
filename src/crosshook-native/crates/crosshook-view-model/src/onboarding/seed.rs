@@ -1,12 +1,11 @@
 //! Seeding a new wizard draft from the game the user came from.
 //!
-//! Port of Classic `profileCreateSeed.ts` (`applyCreateSeed`) and its test
-//! `profileCreateSeed.test.ts`. The wizard reads the seed once, when it
-//! opens, after the draft was reset.
+//! The wizard reads the seed once, when it opens, after the draft was
+//! reset.
 //!
 //! # Draft mapping
 //!
-//! | Seed field         | Classic target                                    | Native [`ProfileDraft`] field                                 |
+//! | Seed field         | Profile target                                    | Native [`ProfileDraft`] field                                 |
 //! | ------------------ | ------------------------------------------------- | ------------------------------------------------------------- |
 //! | `suggested_name`   | wizard profile name (applied by the wizard)       | `identity.name`                                               |
 //! | `game_name`        | `game.name`                                       | `identity.game_name`                                          |

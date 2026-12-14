@@ -1,10 +1,8 @@
 //! The launch options sub-tab strip of Hero Detail's Launch options tab:
 //! which sub-tabs a launch method shows, their order, and the selected one.
 //!
-//! Parity oracle: React `useTabVisibility.ts` and the tab state of
-//! `LaunchSubTabs.tsx` (`useTabVisibility`, the active-tab reset, and the
-//! `OFFLINE_AUTO_SWITCH_PATTERN`). The strip covers all seven sub-tabs so the
-//! Gamescope, MangoHud and Optimizations bodies (M3-02) only add their views.
+//! The strip covers all seven sub-tabs so the Gamescope, MangoHud and
+//! Optimizations bodies (M3-02) only add their views.
 //!
 //! The selected tab is runtime-only: nothing persists. It resets to the first
 //! visible tab whenever the profile changes, and to the first visible tab
@@ -62,7 +60,7 @@ impl LaunchSubTab {
         }
     }
 
-    /// The tab's Classic id (`LaunchSubTabId`), used for focus ids and fixtures.
+    /// The tab's stable id, used for focus ids and fixtures.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
@@ -76,7 +74,7 @@ impl LaunchSubTab {
         }
     }
 
-    /// The tab with Classic id `id`.
+    /// The tab with id `id`.
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|tab| tab.id() == id)

@@ -1,16 +1,14 @@
-//! Game metadata bar (`GameMetadataBar.tsx` with `useGameMetadata.ts`): the
-//! Steam Store name and genres of the profile's app id, below the Game
-//! section.
+//! Game metadata bar: the Steam Store name and genres of the profile's app
+//! id, below the Game section.
 //!
-//! - **App id** ([`RuntimeDraft::metadata_app_id`]) is Classic
-//!   `resolveArtAppId`: the trimmed `steam.app_id`, else the trimmed
-//!   `runtime.steam_app_id`, kept only when it is ASCII digits
-//!   ([`normalize_app_id`]). Unlike the art app id it does not depend on the
-//!   method.
-//! - **No call per keystroke** (Classic debounces 400 ms): the lookup runs
-//!   on load, when an app-id field loses focus, when the method changes and
-//!   when auto-populate applies an app id. A settled answer is kept for its
-//!   app id; asking again for the same app id keeps its details on screen
+//! - **App id** ([`RuntimeDraft::metadata_app_id`]) is the trimmed
+//!   `steam.app_id`, else the trimmed `runtime.steam_app_id`, kept only when
+//!   it is ASCII digits ([`normalize_app_id`]). Unlike the art app id it
+//!   does not depend on the method.
+//! - **No call per keystroke**: the lookup runs on load, when an app-id
+//!   field loses focus, when the method changes and when auto-populate
+//!   applies an app id. A settled answer is kept for its app id; asking
+//!   again for the same app id keeps its details on screen
 //!   ([`loading_lookup`]).
 //! - **Stale answers** are dropped by `RequestId`. A failed lookup is
 //!   `Unavailable`, which hides the bar, and is tried again on the next
@@ -28,11 +26,10 @@ use super::super::intents::{EditorEffect, RequestId};
 use super::super::reduce::ProfileEditor;
 use crate::error::{ServiceError, ServiceErrorKind};
 
-/// Chip of a stale lookup (GameMetadataBar `--stale`).
+/// Chip of a stale lookup.
 pub const METADATA_CACHED_LABEL: &str = "Cached";
 
-/// State of a Steam metadata lookup: Classic's
-/// `SteamMetadataLookupState` plus the editor's own `Loading`.
+/// State of a Steam metadata lookup, with the editor's own `Loading`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SteamMetadataLookupState {
     /// No app id to look up.
@@ -86,12 +83,12 @@ pub struct SteamMetadataLookupResult {
 }
 
 impl SteamMetadataLookupResult {
-    /// Classic `idleLookup`: nothing looked up.
+    /// Nothing looked up.
     pub fn idle() -> Self {
         Self::default()
     }
 
-    /// Classic `unavailableLookup` for `app_id`.
+    /// The lookup for `app_id` is unavailable.
     pub fn unavailable(app_id: &str) -> Self {
         Self {
             app_id: app_id.to_owned(),
@@ -100,11 +97,11 @@ impl SteamMetadataLookupResult {
         }
     }
 
-    /// The bar this result renders (Classic `GameMetadataBar`): hidden for
-    /// `Idle` and `Unavailable`, and for any other state that has neither a
-    /// name nor genres unless it is `Stale`. So a loading lookup shows only
-    /// retained same-id details and never an empty bar, while a stale one
-    /// always shows, with the `Cached` chip.
+    /// The bar this result renders: hidden for `Idle` and `Unavailable`, and
+    /// for any other state that has neither a name nor genres unless it is
+    /// `Stale`. So a loading lookup shows only retained same-id details and
+    /// never an empty bar, while a stale one always shows, with the `Cached`
+    /// chip.
     pub fn bar(&self) -> Option<GameMetadataBar<'_>> {
         if matches!(
             self.state,
@@ -132,8 +129,7 @@ impl SteamMetadataLookupResult {
     }
 }
 
-/// Classic `normalizeAppId`: the trimmed app id when it is one or more ASCII
-/// digits, else empty.
+/// The trimmed app id when it is one or more ASCII digits, else empty.
 pub fn normalize_app_id(raw: &str) -> &str {
     let trimmed = raw.trim();
     if !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_digit()) {
@@ -143,9 +139,9 @@ pub fn normalize_app_id(raw: &str) -> &str {
     }
 }
 
-/// Classic `loadingLookup`: the result while `app_id` is looked up. A
-/// previous result for the same app id keeps its details and cache flags on
-/// screen; one for another app id lends nothing.
+/// The result while `app_id` is looked up. A previous result for the same
+/// app id keeps its details and cache flags on screen; one for another app
+/// id lends nothing.
 pub fn loading_lookup(
     app_id: &str,
     previous: &SteamMetadataLookupResult,

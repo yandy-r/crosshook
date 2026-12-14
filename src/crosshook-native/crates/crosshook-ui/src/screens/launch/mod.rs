@@ -287,8 +287,8 @@ impl LaunchPanel {
             return;
         };
         self.clipboard.write_text(&group.clipboard_text(), cx);
-        // No reset timer (Classic clears it after 2.5 s): the line stays
-        // until the next copy or a new preview.
+        // No reset timer: the line stays until the next copy or a new
+        // preview.
         self.copy_status = Some(detail::copied_status(group));
         cx.notify();
     }

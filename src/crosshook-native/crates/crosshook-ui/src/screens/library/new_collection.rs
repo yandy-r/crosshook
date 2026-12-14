@@ -1,5 +1,4 @@
-//! New collection… from the card menu's Add to collection (Classic `CollectionEditModal` in
-//! create mode, opened by `CollectionAssignMenu`): a name field checked as the user types
+//! New collection… from the card menu's Add to collection: a name field checked as the user types
 //! (empty, or a name another collection has), the store's refusal shown under the field, and on
 //! success the game is added to the new collection. The modal returns focus to the card.
 

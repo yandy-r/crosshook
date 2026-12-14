@@ -3,15 +3,15 @@
 //!
 //! # Tokens
 //!
-//! `tokens.rs` is the hand-maintained source of truth for the native palette. It started as a
-//! copy of Classic's `variables.css` and keeps its CSS shape: blocks applied in cascade order by
-//! [`TokenValues::resolve`], so high contrast, controller mode and the window-size breakpoints
-//! override the `:root` defaults as a browser would. `tests::blocks_are_well_formed` checks the
+//! `tokens.rs` is the hand-maintained source of truth for the native palette. It keeps a CSS
+//! shape: blocks applied in cascade order by [`TokenValues::resolve`], so high contrast,
+//! controller mode and the window-size breakpoints override the `:root` defaults as a browser
+//! would. `tests::blocks_are_well_formed` checks the
 //! table's shape.
 //!
 //! # Modifiers
 //!
-//! [`ThemeOptions`]: [`Contrast::High`] and `controller_mode` select Classic's override blocks
+//! [`ThemeOptions`]: [`Contrast::High`] and `controller_mode` select their override blocks
 //! (controller mode also widens the focus ring); `reduced_motion` makes every duration zero;
 //! [`Density`] scales spacing tokens (paddings, gaps, margins, offsets) and `ui_scale` scales
 //! every length and text size. The shell reads them from `[ui]` and the accessibility settings.
@@ -22,8 +22,7 @@
 //!   colours.
 //! - **Static container shadows only.** [`Theme::shadow`] gives one plain box shadow for cards,
 //!   modals and popovers; nothing animates a shadow, and list items, rows and controls get none.
-//! - **No gradients in style functions.** Classic's gradient buttons and panels become solid
-//!   token colours.
+//! - **No gradients in style functions.** Buttons and panels use solid token colours.
 //! - Animations change only opacity and position, and honour `reduced_motion`: the shell also
 //!   sets gpui's own `App::set_reduce_motion`, and animated widgets check [`Theme::animates`]
 //!   rather than animating over a zero [`Theme::duration`].
@@ -60,7 +59,7 @@ pub use value::ShadowLit;
 pub enum Contrast {
     #[default]
     Standard,
-    /// Classic's high-contrast palette (`data-crosshook-theme='high-contrast'`).
+    /// The high-contrast palette.
     High,
 }
 
@@ -92,7 +91,7 @@ pub const UI_SCALE_RANGE: (f32, f32) = (0.5, 3.0);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThemeOptions {
     pub contrast: Contrast,
-    /// Classic's controller-mode overrides: larger hit targets, paddings and focus rings.
+    /// Controller-mode overrides: larger hit targets, paddings and focus rings.
     pub controller_mode: bool,
     /// Every duration becomes zero.
     pub reduced_motion: bool,
@@ -128,8 +127,7 @@ impl ThemeOptions {
     }
 }
 
-/// Text sizes, in logical pixels before UI scale; taken from Classic's most-used sizes on a
-/// 16px root.
+/// Text sizes, in logical pixels before UI scale (rem sizes on a 16px root).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextSize {
     /// 11.5px (0.72rem): badges and fine print.
@@ -173,8 +171,8 @@ impl TextSize {
     }
 }
 
-/// Focus ring width in logical pixels: Classic's 2px; controller mode widens it to 3px (a native
-/// choice: Classic keeps 2px plus a glow, and the native ring has no glow).
+/// Focus ring width in logical pixels: 2px; controller mode widens it to 3px, since the ring has
+/// no glow.
 const RING_WIDTH: f32 = 2.0;
 const RING_WIDTH_CONTROLLER: f32 = 3.0;
 /// Corner radius of the focus ring, in logical pixels.
@@ -235,9 +233,9 @@ impl Theme {
         }
     }
 
-    /// The same theme for a window whose content is `size`: the breakpoints (Classic's
-    /// `max-width`/`max-height` blocks) follow it, in UI units (see [`Theme::ui_viewport`]). The breakpoint owner is kept, as in
-    /// [`Theme::with_options`]; [`Theme::sync_viewport`] sets it.
+    /// The same theme for a window whose content is `size`: the breakpoints (the token table's
+    /// `max-width`/`max-height` blocks) follow it, in UI units (see [`Theme::ui_viewport`]). The
+    /// breakpoint owner is kept, as in [`Theme::with_options`]; [`Theme::sync_viewport`] sets it.
     pub fn with_viewport(&self, size: Size<Pixels>) -> Self {
         Self {
             owner: self.owner,
@@ -272,8 +270,7 @@ impl Theme {
     }
 
     /// A window size in UI units, the units every breakpoint is in: the UI scale leaves less
-    /// room, as a smaller window would (Classic's page zoom shrinks its CSS viewport the same
-    /// way).
+    /// room, as a smaller window would (like a browser's page zoom).
     pub fn ui_viewport(&self, size: Size<Pixels>) -> (f32, f32) {
         self.options
             .ui_viewport(f32::from(size.width), f32::from(size.height))
@@ -345,7 +342,7 @@ impl Theme {
     }
 
     /// Follows the main window's size: re-resolves the global theme when the viewport crosses one
-    /// of Classic's breakpoints, and refreshes windows only then. Call it from the root view's
+    /// of the token breakpoints, and refreshes windows only then. Call it from the root view's
     /// `render`; between breakpoints it costs one signature check and touches nothing.
     ///
     /// The theme is app-wide, so only one window drives it: the first to call this. Calls from

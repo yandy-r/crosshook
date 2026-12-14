@@ -205,7 +205,7 @@ impl Shell {
             .child(control)
     }
 
-    /// Classic's "Import from Lutris" beside "Import JSON": opens the
+    /// "Import from Lutris" beside "Import JSON": opens the
     /// Lutris import (the Install page's flow and modal) in place, over
     /// the Community page. Drawn only when the install host has a Lutris
     /// port; it stays focusable while busy (the modal saves this focus,
@@ -225,8 +225,8 @@ impl Shell {
             });
         let id = "community.import.lutris";
         let me = self.me.clone();
-        // A JSON import in progress holds the import slot (Classic disables
-        // the button while importing).
+        // A JSON import in progress holds the import slot (the button is
+        // disabled while importing).
         let disabled = self.community_import.pending || self.community_import.wizard.is_some();
         let face = styles::button(
             theme,

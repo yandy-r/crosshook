@@ -39,8 +39,8 @@ impl Shell {
             .and_then(|view| view.members_error.clone())
     }
 
-    /// Reads the open collection's members, joined with the Library's game names. Like Classic,
-    /// a member the Library does not list is not shown once the Library has its profiles.
+    /// Reads the open collection's members, joined with the Library's game names. A member the
+    /// Library does not list is not shown once the Library has its profiles.
     pub(super) fn reload_collection_members(&mut self, cx: &mut Context<Self>) {
         let Some(port) = self.host.collections.clone() else {
             return;

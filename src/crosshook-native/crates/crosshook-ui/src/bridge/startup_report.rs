@@ -79,8 +79,7 @@ pub struct OnboardingPrompt {
 }
 
 impl OnboardingPrompt {
-    /// Whether to open the wizard on start: not dismissed and no profile yet
-    /// (Classic `AppShell.tsx`).
+    /// Whether to open the wizard on start: not dismissed and no profile yet.
     pub fn should_open(&self) -> bool {
         self.show && !self.has_profiles
     }

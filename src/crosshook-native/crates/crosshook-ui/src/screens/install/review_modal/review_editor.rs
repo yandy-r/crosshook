@@ -1,6 +1,6 @@
-//! The install review's full profile editing (Classic `ProfileFormSections`
-//! in review mode): the profile editor's sections, embedded under the
-//! review's own name, final executable and candidate controls.
+//! The install review's full profile editing: the profile editor's sections,
+//! embedded under the review's own name, final executable and candidate
+//! controls.
 //!
 //! The editor is seeded with the review base when the review first draws
 //! (it needs the window) and lives with the session. Every edit in it

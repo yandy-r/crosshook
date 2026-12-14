@@ -8,8 +8,8 @@ use crate::steam::ProtonInstall;
 /// A pure selection over the rows as given (no ordering is applied): the first
 /// row whose `game_name` equals `game_name` once both are trimmed like
 /// JavaScript's `trim()` (`trim_like_ecmascript`) and lowercased with
-/// Unicode lowercase mapping (JavaScript's `toLowerCase()`, which Classic
-/// used; not full Unicode case folding), and whose `proton_version` is
+/// Unicode lowercase mapping (like JavaScript's `toLowerCase()`; not full
+/// Unicode case folding), and whose `proton_version` is
 /// non-blank, wins; its trimmed `proton_version` is returned. A blank
 /// `game_name`, or no such row, has no recommendation. Advisory only.
 pub fn recommended_proton_version_for_game(
@@ -37,8 +37,8 @@ fn is_ecmascript_trim_char(character: char) -> bool {
     (character.is_whitespace() && character != '\u{0085}') || character == '\u{FEFF}'
 }
 
-/// `value` without its leading and trailing ECMAScript trim characters, so a
-/// Classic frontend and the backend agree on what "trimmed" means.
+/// `value` without its leading and trailing ECMAScript trim characters, so
+/// "trimmed" means the same as JavaScript's `trim()`.
 fn trim_like_ecmascript(value: &str) -> &str {
     value.trim_matches(is_ecmascript_trim_char)
 }
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn non_ascii_game_names_fold_case_and_trim_unicode_whitespace() {
         // U+00A0 (no-break space) is trimmed and É (U+00C9) lowercases to é
-        // (U+00E9) on both sides, exactly like Classic's trim().toLowerCase();
+        // (U+00E9) on both sides, exactly like JavaScript's trim().toLowerCase();
         // an ASCII-only comparison would not match.
         let rows = vec![indexed_row(
             Some("\u{00a0}ÉLDEN RING\u{00a0}"),

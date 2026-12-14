@@ -1,7 +1,5 @@
 //! Health dashboard effects (M4-04, YAN-783): batch and single validation, the
-//! cached snapshots and the startup batch, through `crosshook_app::services::health`
-//! (the calls Classic's `batch_validate_profiles`, `get_profile_health` and
-//! `get_cached_health_snapshots` commands make).
+//! cached snapshots and the startup batch, through `crosshook_app::services::health`.
 //!
 //! The batch is the app's supervised `health-batch` job; nothing here scans on the
 //! UI thread. Results arrive as intents; the page's app-event subscription maps
@@ -41,19 +39,18 @@ pub trait HealthPort: 'static {
     fn startup_version_scan(&self) -> LocalFuture<Result<StartupVersionScan, ServiceError>>;
     /// The favorite profile names (metadata only).
     fn favorites(&self) -> LocalFuture<Result<Vec<String>, ServiceError>>;
-    /// Checks one profile's version status (Classic `check_version_status`) and returns
-    /// it (`game_updated`, …). The service does not store it.
+    /// Checks one profile's version status and returns it (`game_updated`, …). The service does not
+    /// store it.
     fn check_version(&self, name: String) -> LocalFuture<Result<String, ServiceError>>;
-    /// The cached offline readiness snapshots (Classic
-    /// `get_cached_offline_readiness_snapshots`).
+    /// The cached offline readiness snapshots.
     fn offline_cached(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>>;
     /// Whether the startup offline-readiness job has ended (any outcome).
     fn startup_offline(&self) -> LocalFuture<Result<bool, ServiceError>>;
-    /// Scores every profile's offline readiness (Classic `batch_offline_readiness`).
+    /// Scores every profile's offline readiness.
     fn offline_scan(&self) -> LocalFuture<Result<Vec<OfflineReport>, ServiceError>>;
     /// The trainer type catalog.
     fn trainer_types(&self) -> LocalFuture<Result<TrainerCatalog, ServiceError>>;
-    /// Verifies a profile's trainer file hash (Classic `verify_trainer_hash`).
+    /// Verifies a profile's trainer file hash.
     fn verify_hash(&self, name: String) -> LocalFuture<Result<HashCheck, ServiceError>>;
 }
 
@@ -225,7 +222,7 @@ impl<P: HealthPort + ?Sized> EffectRunner<HealthDashboard> for HealthEffects<P> 
                 Some(HealthIntent::BatchLoaded { seq, result })
             }),
             HealthEffect::CheckVersion { name } => Box::pin(async move {
-                // Errors are ignored, as in Classic: the scan moves to the next profile.
+                // Errors are ignored: the scan moves to the next profile.
                 let status = match port.check_version(name.clone()).await {
                     Ok(status) => Some(status),
                     Err(error) => {

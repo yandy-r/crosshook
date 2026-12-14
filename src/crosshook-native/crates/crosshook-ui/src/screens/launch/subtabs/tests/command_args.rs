@@ -69,7 +69,7 @@ fn a_toggle_saves_the_normalized_record_and_a_conflict_is_refused(cx: &mut TestA
         fake.0.borrow().arg_saves,
         [("alpha".to_owned(), args(&["dx11"], &[]))]
     );
-    // Enabling a conflicting argument is refused with Classic's chip copy.
+    // Enabling a conflicting argument is refused with the conflict chip copy.
     args_tab.update(cx, |tab, cx| tab.toggle("dx12", true, cx));
     let status = args_tab.read_with(cx, |tab, _| tab.autosave_status());
     assert_eq!(status.tone, AutosaveTone::Warning);

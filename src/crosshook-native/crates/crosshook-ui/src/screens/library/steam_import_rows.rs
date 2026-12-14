@@ -1,5 +1,5 @@
 //! The Import from Steam dialog's review (error, selection toolbar, game rows, the Skipped and
-//! Diagnostics disclosures) and its summary, as Classic `SteamImportModal.tsx` draws them.
+//! Diagnostics disclosures) and its summary.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -228,7 +228,7 @@ fn row(
         .into_any_element()
 }
 
-/// A collapsed list behind a toggle button (Classic `<details>`), closed on every opening.
+/// A collapsed list behind a toggle button, closed on every opening.
 #[allow(clippy::too_many_arguments)]
 fn disclosure(
     mcx: &ModalCx,
@@ -281,7 +281,7 @@ fn disclosure(
     out.into_any_element()
 }
 
-/// Classic's summary: the counts line, the created profiles, then the failures.
+/// The summary: the counts line, the created profiles, then the failures.
 pub(super) fn summary(theme: &Theme, model: &SteamImportModel, cx: &App) -> AnyElement {
     let Some(summary) = model.summary() else {
         return div().into_any_element();

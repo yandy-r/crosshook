@@ -10,8 +10,8 @@
 //! - **Edits.** Every draft change becomes `Edit { ProfileDraft, revision }`,
 //!   where the revision is the draft as the writer would store it, so an
 //!   edit typed back to the saved value is a no-op and every change while
-//!   dirty restarts the debounce (the YAN-1987 Classic bug cannot happen:
-//!   nothing depends on a dirty flag flipping).
+//!   dirty restarts the debounce (the YAN-1987 bug, no saves after the
+//!   first, cannot happen: nothing depends on a dirty flag flipping).
 //! - **Loads.** A completed editor load (a new profile, a reload the machine
 //!   asked for, the post-save reload of a new profile) becomes `Loaded`.
 //! - **Timer.** [`Step::timer`] is the machine's single wake-up, `None`
@@ -156,7 +156,7 @@ pub struct AutosaveDriver<B> {
 }
 
 impl<B: Clone> AutosaveDriver<B> {
-    /// An idle driver with the default policy (350 ms debounce, Classic's).
+    /// An idle driver with the default policy (350 ms debounce).
     pub fn new(revisions: Revisions<B>) -> Self {
         Self {
             machine: ProfileAutosave::new(AutosaveScope::default(), None),

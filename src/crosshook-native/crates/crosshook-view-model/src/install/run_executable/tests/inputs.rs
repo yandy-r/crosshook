@@ -326,7 +326,7 @@ fn a_failed_chooser_explains_the_typed_path_fallback() {
         }),
         vec![]
     );
-    // A general error replaces the field errors (Classic `applyCommandError`).
+    // A general error replaces the field errors.
     assert_eq!(
         model.general_error(),
         Some("The file chooser is not available. Type the path instead.")

@@ -1,5 +1,4 @@
-//! [`LaunchFlow`]: the game and trainer launch flows (Classic `HeroLaunchGate.tsx` with
-//! `useLaunchState` and `useLaunchDepGate`).
+//! [`LaunchFlow`]: the game and trainer launch flows, with the dependency gate.
 //!
 //! The flow owns the launch panel's state machine (through [`LaunchPanel`]), the prefix
 //! dependency gate ([`DepGate`]) and the post-launch warnings ([`LaunchWarnings`]), runs their
@@ -21,8 +20,8 @@
 //! - **Event-driven.** Effects answer once; streams sleep between events; nothing polls.
 //! - **Platform facts.** With the shell's nag board ([`LaunchFlow::with_nags`]) the launch area
 //!   draws the platform status, the gamescope notice and the launch nags, and the flow asks the
-//!   board to re-read the live platform facts at Classic's `check_gamescope_session` moments:
-//!   before every launch and when Hero Detail's Launch options tab opens.
+//!   board to re-read the live platform facts before every launch and when Hero Detail's
+//!   Launch options tab opens.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -248,9 +247,8 @@ impl LaunchFlow {
     }
 
     /// Hero Detail's shown tab, as the shell's hero observer reports it. The tab becoming
-    /// Launch options re-reads the platform facts (Classic's `check_gamescope_session` when
-    /// the launch panels open); any other change, and staying on the tab across renders,
-    /// reads nothing.
+    /// Launch options re-reads the platform facts; any other change, and staying on the tab
+    /// across renders, reads nothing.
     pub fn hero_tab_changed(&mut self, tab: Option<HeroTab>, cx: &mut Context<Self>) {
         let opened =
             tab == Some(HeroTab::LaunchOptions) && self.last_tab != Some(HeroTab::LaunchOptions);
@@ -447,8 +445,8 @@ impl LaunchFlow {
 
     /// The user pressed Launch Game or Launch Trainer: the gate checks the prefix first.
     ///
-    /// The platform facts are re-read first (Classic's `check_gamescope_session`), so the
-    /// gamescope notice and the status strip show the session as it is now.
+    /// The platform facts are re-read first, so the gamescope notice and the status strip
+    /// show the session as it is now.
     pub fn request_launch(&mut self, action: LaunchAction, cx: &mut Context<Self>) {
         if self.settle_before_launch(action, cx) {
             return;

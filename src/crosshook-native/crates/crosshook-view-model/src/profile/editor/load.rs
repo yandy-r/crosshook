@@ -43,10 +43,10 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         self.load_request = None;
         let after_save = self.reload_after_save.take() == Some(request);
         match result {
-            // A save's reload never replaces edits made while it ran
-            // (Classic `keepDraftEditedSince`) nor a save started since. It
-            // still adopts the saved profile as the base, so the next save
-            // writes every field that differs from what is on disk.
+            // A save's reload never replaces edits made while it ran nor a
+            // save started since. It still adopts the saved profile as the
+            // base, so the next save writes every field that differs from
+            // what is on disk.
             Ok(profile) if after_save && (self.form.is_form_dirty() || self.is_saving()) => {
                 let profile = *profile;
                 // The game's gamescope is read-only here (the trainer's

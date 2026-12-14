@@ -10,8 +10,7 @@
 //! [`RAISE_CONFIRM_TIMEOUT`], for the foreground task [`install`] spawned.
 //! The task is event-driven (it awaits the channel; no timer or poll) and
 //! answers only after [`raise`] ran on gpui's thread, so the second launch
-//! is told "activated" once the window was actually raised — the same
-//! contract Classic's `TauriActivation` implements.
+//! is told "activated" once the window was actually raised.
 //!
 //! The launcher's `XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID` arrive in
 //! the request, but gpui exposes no way to hand an externally created token
@@ -77,10 +76,9 @@ impl GpuiActivation {
 }
 
 impl ActivationHandler for GpuiActivation {
-    /// Runs on the relay's blocking pool, never gpui's thread: blocking on
-    /// the reply channel here is the Classic handler's pattern, bounded by
-    /// `confirm_timeout` so a wedged UI cannot hold the D-Bus reply past
-    /// the second launch's budget.
+    /// Runs on the relay's blocking pool, never gpui's thread: it blocks on
+    /// the reply channel, bounded by `confirm_timeout` so a wedged UI cannot
+    /// hold the D-Bus reply past the second launch's budget.
     #[allow(
         clippy::disallowed_methods,
         reason = "blocking-pool handler thread, never the UI thread; mirrors Classic's handler"

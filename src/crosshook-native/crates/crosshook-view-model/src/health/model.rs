@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-/// Profile name the batch uses for a profile it could not identify. Classic hides it
-/// from the table and the counts but reports it with an alert.
+/// Profile name the batch uses for a profile it could not identify. It is hidden
+/// from the table and the counts but reported with an alert.
 pub const UNKNOWN_PROFILE: &str = "<unknown>";
 
 /// Overall health of one profile.
@@ -20,7 +20,7 @@ pub enum Status {
 }
 
 impl Status {
-    /// Classic `STATUS_RANK`: broken 2, stale 1, healthy 0.
+    /// Sort rank: broken 2, stale 1, healthy 0.
     pub fn rank(self) -> u8 {
         match self {
             Self::Healthy => 0,
@@ -48,7 +48,7 @@ impl Status {
         }
     }
 
-    /// The badge glyph Classic draws before the label.
+    /// The badge glyph drawn before the label.
     pub fn glyph(self) -> &'static str {
         match self {
             Self::Healthy => "✓",
@@ -165,7 +165,7 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// Recounts the statuses (Classic `countProfileStatuses`), keeping `validated_at`.
+    /// Recounts the statuses, keeping `validated_at`.
     pub fn recount(&mut self) {
         let (mut healthy, mut stale, mut broken) = (0, 0, 0);
         for report in self.profiles.iter() {

@@ -5,8 +5,8 @@
 //! - **Classic**: `profile_save_gamescope_config` (`ProfileWriter::
 //!   save_gamescope_config`) for the game config, then the Hero editor's
 //!   draft autosave (`profile_save`, `ProfileWriter::save`) with
-//!   `launch.trainer_gamescope` replaced by the shown config plus each edit
-//!   (`GamescopeConfigPanel.onChange` over `resolveTrainerGamescopeForDisplay`).
+//!   `launch.trainer_gamescope` replaced by the shown config (the resolved
+//!   trainer config) plus each edit.
 //! - **Native**: the launch Gamescope sub-tab's section write, then the
 //!   profile editor's draft save with the trainer config its panel edited.
 //! - **Preview**: `LaunchService::preview` (what `preview_launch` runs) over

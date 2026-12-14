@@ -1,9 +1,9 @@
 //! The host home a launcher export targets, derived from the Steam client
-//! install path the way Classic does (`deriveTargetHomePath`).
+//! install path.
 
 /// The home directory holding `steam_client_install_path` when it ends in
 /// `/.local/share/Steam` or `/.steam/root` (backslashes read as `/`), else
-/// `""`. An empty home lets core fall back to `$HOME`, as in Classic.
+/// `""`. An empty home lets core fall back to `$HOME`.
 pub fn derive_target_home_path(steam_client_install_path: &str) -> String {
     let normalized = steam_client_install_path.trim().replace('\\', "/");
     ["/.local/share/Steam", "/.steam/root"]

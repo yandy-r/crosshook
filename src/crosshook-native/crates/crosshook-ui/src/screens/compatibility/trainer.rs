@@ -1,4 +1,4 @@
-//! The Trainer reports tab (Classic `CompatibilityViewer`): the filters and the result cards.
+//! The Trainer reports tab: the filters and the result cards.
 
 use crosshook_view_model::compatibility::{Intent, Query, Rating, Results, Shown};
 use crosshook_widgets::collapsible::CollapsibleSection;
@@ -20,7 +20,7 @@ use super::CompatibilityScreen;
 
 /// Height of the cards' viewport; the page scrolls around it.
 const LIST_HEIGHT: f32 = 520.0;
-/// Classic's results message when nothing is indexed (or nothing matches).
+/// The results message when nothing is indexed (or nothing matches).
 const EMPTY: &str = "No indexed community compatibility entries are available yet.";
 const LOADING: &str = "Loading compatibility data...";
 
@@ -224,7 +224,7 @@ fn results_body(
     }
 }
 
-/// An inline results message (Classic's `crosshook-compatibility-viewer__message`).
+/// An inline results message.
 fn message(theme: &Theme, line: AnyElement) -> AnyElement {
     styles::surface(theme, SurfaceKind::Panel)
         .apply(div())
@@ -232,7 +232,7 @@ fn message(theme: &Theme, line: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
-/// The badge tone of a rating, as Classic colours `crosshook-compatibility-badge--*`.
+/// The badge tone of a rating.
 pub(super) fn rating_tone(rating: Rating) -> Tone {
     match rating {
         Rating::Unknown => Tone::Neutral,
@@ -254,8 +254,7 @@ fn card(shown: &Shown, ctx: ItemContext, total: usize, theme: &Theme, cx: &App) 
     let game = one_line(&report.game, 120);
     let trainer = one_line(&report.trainer_line(), 160);
     let rating = report.rating;
-    // Empty chips and descriptions are not drawn (Classic's truthiness, also for text that
-    // flattens to nothing).
+    // Empty chips and descriptions are not drawn (also text that flattens to nothing).
     let tags: Vec<String> = report
         .platform_tags
         .iter()

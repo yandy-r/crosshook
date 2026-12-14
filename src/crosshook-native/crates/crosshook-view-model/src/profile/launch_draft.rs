@@ -3,13 +3,9 @@
 //! first save. Shared by the Install form (its review saves the profile) and
 //! the onboarding wizard's Review stage (its Save creates the profile).
 //!
-//! Parity oracle: React `wizard/WizardPresetPicker.tsx`,
-//! `CustomEnvironmentVariablesSection.tsx`, `InstallGamePanel.tsx` and
-//! `OnboardingWizard.tsx` (`applyBundledPresetToDraft`,
-//! `applySavedPresetToDraft`). Classic keeps these on its draft
-//! `GameProfile`; the native forms do not hold a `GameProfile`, so this model
-//! holds the launch fields and the bridge stamps them onto the saved
-//! profile's `launch` section before the write.
+//! The forms do not hold a `GameProfile`, so this model holds the launch
+//! fields and the bridge stamps them onto the saved profile's `launch`
+//! section before the write.
 //!
 //! All state is runtime-only; it is written only by the host's save, through
 //! `ProfileWriter`.
@@ -22,9 +18,9 @@ use crate::launch::options::optimizations::presets::{bundled_key, BUNDLED_PRESET
 use crate::launch::options::{BundledPreset, EnvironmentDraft, PresetChoice, PresetMenu};
 use crate::ViewModel;
 
-/// Classic's section title.
+/// The section title.
 pub const PRESET_SECTION_TITLE: &str = "Launch Preset";
-/// Classic's select label.
+/// The select label.
 pub const PRESET_LABEL: &str = "Preset";
 /// Help when at least one preset is listed.
 pub const PRESET_HELP: &str = "Optional. Apply a built-in or saved launch optimization preset before saving. You can change this later from the Launch page.";
@@ -64,14 +60,14 @@ pub enum LaunchDraftIntent {
     /// The host opened: load the bundled presets.
     Mount,
     /// The bundled catalog answered. A failure keeps the catalog already
-    /// held: empty on a fresh draft (Classic's context falls back to `[]`),
-    /// and a late failure never empties a catalog a later answer filled.
+    /// held: empty on a fresh draft, and a late failure never empties a
+    /// catalog a later answer filled.
     BundledLoaded(Result<Vec<BundledPreset>, ServiceError>),
     /// A preset select value was picked.
     ChoosePreset(String),
     /// An edit of the environment table.
     Env(EnvDraftIntent),
-    /// The host's form was reset (Classic `createDefaultProfile`).
+    /// The host's form was reset.
     Reset,
 }
 
@@ -105,9 +101,8 @@ impl LaunchDraftModel {
         &self.env
     }
 
-    /// The preset select (Classic `WizardPresetPicker`): built-in presets,
-    /// then saved names (keys under `bundled/` left out), with the active
-    /// key selected only when listed.
+    /// The preset select: built-in presets, then saved names (keys under
+    /// `bundled/` left out), with the active key selected only when listed.
     #[must_use]
     pub fn preset_menu(&self) -> PresetMenu {
         PresetMenu::new(

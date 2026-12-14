@@ -57,7 +57,7 @@ fn the_gate_requires_the_fields_and_the_default_prefix_is_debounced(cx: &mut Tes
     );
 
     o.set(InstallField::ProfileName, "game");
-    // The model asks at once; the screen waits Classic's 250 ms.
+    // The model asks at once; the screen waits 250 ms.
     assert!(!o.install.calls().iter().any(|call| call == "prefix"));
     o.cx.executor().advance_clock(Duration::from_millis(249));
     o.cx.run_until_parked();

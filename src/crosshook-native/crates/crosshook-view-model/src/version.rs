@@ -3,11 +3,8 @@
 //! Trainer tab's version panel ([`panel`]): check, set a trainer version and
 //! acknowledge a change.
 //!
-//! Parity oracle: Classic `useVersionCheck.ts`, `useSetTrainerVersion.ts`,
-//! `TrainerVersionSetField.tsx`, `useAcknowledgeVersionChange.ts` and the
-//! "Mark as verified" action of `HeroProfileActionsBar.tsx`. Runtime-only: the
-//! snapshots live in the metadata store, read and written through the
-//! `crosshook-app` version service.
+//! Runtime-only: the snapshots live in the metadata store, read and written
+//! through the `crosshook-app` version service.
 //!
 //! ```
 //! use crosshook_view_model::version::{VersionBadge, VersionStatus};

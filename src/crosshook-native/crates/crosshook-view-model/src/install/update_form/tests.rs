@@ -1,6 +1,5 @@
-//! `UpdateGameModel` against the Classic `useUpdateGame.ts` /
-//! `UpdateGamePanel.tsx` scenarios, with the cancel and detached-start
-//! cases made explicit.
+//! `UpdateGameModel` scenarios, with the cancel and detached-start cases
+//! made explicit.
 
 use crate::testing::Script;
 use crate::ViewModel;

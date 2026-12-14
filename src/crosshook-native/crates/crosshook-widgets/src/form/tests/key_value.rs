@@ -374,7 +374,7 @@ fn leak(selector: String) -> &'static str {
     Box::leak(selector.into_boxed_str())
 }
 
-/// A table set up the way the Environment sub-tab sets it: Classic's column labels and the
+/// A table set up the way the Environment sub-tab sets it: its column labels and the
 /// remove button's name.
 struct Labelled {
     focus: FocusLayer,

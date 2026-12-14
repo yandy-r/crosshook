@@ -1,6 +1,6 @@
-//! The section card the launch sub-tabs draw, Classic's `DashboardPanelSection`:
-//! an eyebrow, a title, a row after the title (status badges), an actions slot in
-//! the header (the single autosave chip) and the body.
+//! The section card the launch sub-tabs draw: an eyebrow, a title, a row after
+//! the title (status badges), an actions slot in the header (the single autosave
+//! chip) and the body.
 //!
 //! Every part a test or a screen reader needs is an identified element: the card is
 //! a region named after its title, status lines are `Status` nodes, errors are
@@ -20,8 +20,8 @@ pub(super) use crosshook_widgets::parts::{
     text_line,
 };
 
-/// A visually hidden heading (Classic `.crosshook-visually-hidden`): no room on
-/// screen, but a `Heading` node with its name for screen readers.
+/// A visually hidden heading: no room on screen, but a `Heading` node with its
+/// name for screen readers.
 pub(super) fn hidden_heading(id: &'static str, text: &'static str) -> AnyElement {
     observed(
         div()
@@ -56,7 +56,7 @@ pub(super) fn list(
     )
 }
 
-/// One `<li>` of a [`list`], with the Classic feedback item's vertical rhythm.
+/// One list item of a [`list`], with the feedback item's vertical rhythm.
 pub(super) fn list_item(theme: &Theme, id: String, children: Vec<AnyElement>) -> AnyElement {
     div()
         .id(id)
@@ -68,8 +68,8 @@ pub(super) fn list_item(theme: &Theme, id: String, children: Vec<AnyElement>) ->
         .into_any_element()
 }
 
-/// Classic's `DashboardPanelSection`: eyebrow, title, the row after the title,
-/// the header's actions slot and the body, on an inset surface.
+/// A dashboard panel section: eyebrow, title, the row after the title, the
+/// header's actions slot and the body, on an inset surface.
 pub(super) struct Section {
     id: &'static str,
     eyebrow: &'static str,

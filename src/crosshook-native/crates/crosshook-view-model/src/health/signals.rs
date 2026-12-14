@@ -1,7 +1,6 @@
-//! The dashboard's supporting rollups, ported from Classic's `health-dashboard/`
-//! panels and `useProfileHealth.ts` trends: issue categories, recent failures,
-//! launcher drift, community imports that need follow-up, and status trends against
-//! the cached snapshots.
+//! The dashboard's supporting rollups: issue categories, recent failures, launcher
+//! drift, community imports that need follow-up, and status trends against the cached
+//! snapshots.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,13 +10,13 @@ use super::model::{CachedSnapshot, Issue, Report, Severity, Status, Summary};
 /// One issue category and how many issues fall in it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Category {
-    /// Classic's label ("Missing executable", …).
+    /// Label ("Missing executable", …).
     pub label: &'static str,
     /// Issues in the category.
     pub count: usize,
 }
 
-/// Classic `categorizeIssue`: the first matching rule names the category.
+/// The category of `issue`: the first matching rule names it.
 pub fn categorize(issue: &Issue) -> &'static str {
     match issue.field.as_str() {
         "game.executable_path" => "Missing executable",
@@ -62,8 +61,8 @@ pub struct RecentFailure {
     pub last_success: Option<String>,
 }
 
-/// Classic `RecentFailuresPanel`: every profile of the batch (the unknown-profile
-/// sentinel included) with a failure, most failures first.
+/// Recent failures: every profile of the batch (the unknown-profile sentinel
+/// included) with a failure, most failures first.
 pub fn recent_failures(summary: &Summary) -> Vec<RecentFailure> {
     let mut rows: Vec<RecentFailure> = summary
         .profiles
@@ -81,7 +80,7 @@ pub fn recent_failures(summary: &Summary) -> Vec<RecentFailure> {
     rows
 }
 
-/// Classic `DRIFT_STATE_MESSAGES`, falling back to the raw state.
+/// Message for a launcher drift state, falling back to the raw state.
 pub fn drift_message(state: &str) -> String {
     match state {
         "missing" => "Exported launcher not found".to_owned(),
@@ -91,8 +90,8 @@ pub fn drift_message(state: &str) -> String {
     }
 }
 
-/// Classic `LauncherDriftPanel`: profiles whose exported launcher drifted, in table
-/// input order, as `(name, message)`.
+/// Launcher drift: profiles whose exported launcher drifted, in table input order, as
+/// `(name, message)`.
 pub fn launcher_drift(rows: &[Arc<Report>]) -> Vec<(String, String)> {
     rows.iter()
         .filter_map(|report| {
@@ -103,7 +102,7 @@ pub fn launcher_drift(rows: &[Arc<Report>]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Classic `CommunityImportHealthPanel`: community imports that are not healthy.
+/// Community imports that are not healthy.
 pub fn community_follow_up(rows: &[Arc<Report>]) -> Vec<Arc<Report>> {
     rows.iter()
         .filter(|report| {
@@ -126,8 +125,8 @@ pub enum Trend {
     Down,
 }
 
-/// Classic `cardTrends`: `summary`'s count of `status` against the cached snapshots'.
-/// `None` without snapshots or when unchanged.
+/// Card trend: `summary`'s count of `status` against the cached snapshots'. `None`
+/// without snapshots or when unchanged.
 pub fn card_trend(summary: &Summary, cached: &[CachedSnapshot], status: Status) -> Option<Trend> {
     if cached.is_empty() {
         return None;
@@ -145,8 +144,8 @@ pub fn card_trend(summary: &Summary, cached: &[CachedSnapshot], status: Status) 
     }
 }
 
-/// Classic `trendByName`: each profile whose status rank moved since its cached
-/// snapshot, `Up` meaning worse.
+/// Row trends: each profile whose status rank moved since its cached snapshot, `Up`
+/// meaning worse.
 pub fn row_trends(rows: &[Arc<Report>], cached: &[CachedSnapshot]) -> HashMap<String, Trend> {
     let before: HashMap<&str, Status> = cached
         .iter()
@@ -164,7 +163,7 @@ pub fn row_trends(rows: &[Arc<Report>], cached: &[CachedSnapshot]) -> HashMap<St
         .collect()
 }
 
-/// Profiles with a stale Proton path (Classic's `missingProtonCount`).
+/// Profiles with a stale Proton path.
 pub fn missing_proton_count(rows: &[Arc<Report>]) -> usize {
     rows.iter()
         .filter(|report| {

@@ -33,7 +33,7 @@ use gpui::{AnyWindowHandle, Entity, HeadlessAppContext};
 use super::m3_shell;
 
 /// The Run tab's preview debounce (the screen's private `PREVIEW_DELAY`,
-/// Classic's 400 ms), plus a margin so the timer has surely fired.
+/// 400 ms), plus a margin so the timer has surely fired.
 const PREVIEW_SETTLE: Duration = Duration::from_millis(500);
 
 const PROFILE: &str = "alpha-quest";

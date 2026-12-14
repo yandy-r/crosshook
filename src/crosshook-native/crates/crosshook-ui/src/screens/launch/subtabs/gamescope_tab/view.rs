@@ -1,8 +1,6 @@
-//! The Gamescope sub-tab's section (see `super`): Classic's header with the
-//! chip, the conflict choice, a load error or the switching notice, then the
-//! shared [`GamescopeForm`] over the tab's draft.
-//!
-//! Parity oracle: React `GamescopeTabContent.tsx`.
+//! The Gamescope sub-tab's section (see `super`): the header with the chip, the
+//! conflict choice, a load error or the switching notice, then the shared
+//! [`GamescopeForm`] over the tab's draft.
 
 use std::rc::Rc;
 

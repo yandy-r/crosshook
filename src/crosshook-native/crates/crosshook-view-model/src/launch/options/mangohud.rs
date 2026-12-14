@@ -1,11 +1,9 @@
 //! The MangoHud sub-tab's pure rules (M3-02): the record it edits
 //! (`launch.mangohud` without its unknown TOML keys), the overlay positions,
-//! the built-in display presets with Classic's active-preset detection, the
-//! FPS limit's text rules and the hint and note predicates.
+//! the built-in display presets with their active-preset detection, the FPS
+//! limit's text rules and the hint and note predicates.
 //!
-//! Parity oracle: React `MangoHudConfigPanel.tsx` (`POSITION_OPTIONS`,
-//! `parseMangoHudPosition`, `parseOptionalInt`, `detectActivePreset`,
-//! `applyPreset`) and `MangoHudTabContent.tsx`. All state is runtime-only.
+//! All state is runtime-only.
 
 #[cfg(feature = "app")]
 mod app;
@@ -15,7 +13,7 @@ mod tests;
 use super::capability::CapabilityGate;
 use crate::launch::LaunchMethod;
 
-/// The section's eyebrow (Classic `DashboardPanelSection`).
+/// The section's eyebrow.
 pub const EYEBROW: &str = "MangoHud";
 /// The section's title.
 pub const TITLE: &str = "MangoHud Configuration";
@@ -73,7 +71,7 @@ pub enum MangoHudPosition {
 }
 
 impl MangoHudPosition {
-    /// Every position, in Classic's select order.
+    /// Every position, in select order.
     pub const ALL: [Self; 6] = [
         Self::TopLeft,
         Self::TopCenter,
@@ -137,7 +135,7 @@ pub enum MangoHudStat {
 }
 
 impl MangoHudStat {
-    /// Every flag, in Classic's order.
+    /// Every flag, in display order.
     pub const ALL: [Self; 6] = [
         Self::Gpu,
         Self::Cpu,
@@ -326,8 +324,8 @@ pub fn fps_text(fps_limit: Option<u32>) -> String {
 
 /// The FPS limit `text` stands for: empty (or blank) is none, ASCII digits
 /// are a limit. Anything else (a sign, a fraction, letters, more than
-/// `u32::MAX`) is refused with [`FPS_INVALID`], and nothing is saved; Classic
-/// would send it and the save would fail.
+/// `u32::MAX`) is refused with [`FPS_INVALID`], and nothing is saved, so the
+/// save never fails on it.
 ///
 /// # Errors
 /// [`FPS_INVALID`] for text that is not a whole number that fits a `u32`.

@@ -1,5 +1,5 @@
 //! Dominant colour of cover art: a median-cut variant over a 32x32
-//! downsample, replacing Classic's `useImageDominantColor` canvas average.
+//! downsample.
 //!
 //! Median cut splits the colour space into boxes of similar colours; the box
 //! holding the most pixels is the dominant one, and its mean is the colour.
@@ -13,7 +13,7 @@ pub const SAMPLE_SIDE: u32 = 32;
 const MAX_BOXES: usize = 8;
 /// Pixels at or below this alpha are ignored (transparent borders).
 const MIN_ALPHA: u8 = 128;
-/// Classic's floor for accent luminance on the dark theme.
+/// The floor for accent luminance on the dark theme.
 const MIN_ACCENT_LUMINANCE: f32 = 80.0;
 
 /// An opaque 8-bit sRGB colour.
@@ -30,8 +30,8 @@ impl Rgb {
         0.299 * f32::from(self.r) + 0.587 * f32::from(self.g) + 0.114 * f32::from(self.b)
     }
 
-    /// The colour brightened to read as an accent on a dark surface (Classic
-    /// parity: every channel is scaled by `80 / luminance`, clamped at 255,
+    /// The colour brightened to read as an accent on a dark surface (every
+    /// channel is scaled by `80 / luminance`, clamped at 255,
     /// so saturated dark colours may end below 80). Colours at 80 or above
     /// are unchanged.
     pub fn accent(self) -> Rgb {

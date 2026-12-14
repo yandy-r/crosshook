@@ -2,11 +2,11 @@
 //! [`AppInstall`]) over `UpdateService::{validate, start, cancel}` and the
 //! profile store.
 //!
-//! Listing is Classic's `loadProfiles`: the saved names, each loaded and
-//! kept when its launch method is `proton_run`; a profile that fails to load
-//! is counted (`skipped`), never fatal. `start` returns the run before the
-//! updater can exit; its events are the updater's output, then one completion
-//! with the exit code or signal.
+//! Listing: the saved names, each loaded and kept when its launch method is
+//! `proton_run`; a profile that fails to load is counted (`skipped`), never
+//! fatal. `start` returns the run before the updater can exit; its events
+//! are the updater's output, then one completion with the exit code or
+//! signal.
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_app::services::RunEvent;
@@ -122,8 +122,8 @@ impl UpdatePort for AppInstall {
     }
 }
 
-/// Classic `loadProfiles`: the saved names whose profile launches with
-/// `proton_run`, and how many profiles could not be loaded.
+/// The saved names whose profile launches with `proton_run`, and how many
+/// profiles could not be loaded.
 async fn proton_run_profiles(app: BootstrappedApp) -> Result<UpdateProfileList, AppError> {
     let services = app.services();
     let names = services.profiles.list().await?;

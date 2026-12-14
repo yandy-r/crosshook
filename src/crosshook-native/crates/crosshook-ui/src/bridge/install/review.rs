@@ -1,9 +1,9 @@
 //! The install review's profile handling: the generated profile the
-//! installer produced (opaque to views), the review base Classic builds
-//! from the form's draft and that result (`mergeInstallGameResultIntoDraft`),
-//! the draft's two fields written back for the save, and the save itself
-//! through the profile editor port (`ProfileWriter`, which validates and
-//! trims the name and normalizes the profile — never `ProfileStore`).
+//! installer produced (opaque to views), the review base built from the
+//! form's draft and that result, the draft's two fields written back for
+//! the save, and the save itself through the profile editor port
+//! (`ProfileWriter`, which validates and trims the name and normalizes the
+//! profile — never `ProfileStore`).
 
 use crosshook_core::install::InstallGameRequest;
 use crosshook_core::profile::GameProfile;
@@ -51,13 +51,13 @@ impl GeneratedProfile {
 }
 
 /// The review base: the form's draft (`current`) merged with the generated
-/// profile (`next`), Classic's `mergeInstallGameResultIntoDraft`. The draft
-/// is what the request would save (`reviewable_profile`), so the user's
-/// edits to the form since the install — identity, art, trainer — win, and
-/// the install's runtime, Steam and confirmed executable apply.
+/// profile (`next`). The draft is what the request would save
+/// (`reviewable_profile`), so the user's edits to the form since the
+/// install — identity, art, trainer — win, and the install's runtime, Steam
+/// and confirmed executable apply.
 ///
 /// `launch` is the form's launch draft (preset and custom environment
-/// variables, Classic's draft `launch` section); the merge keeps it.
+/// variables); the merge keeps it.
 pub fn review_base(
     form: &InstallGameForm,
     launch: &LaunchDraft,

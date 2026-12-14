@@ -15,7 +15,7 @@ use crate::screens::health::{self, HealthLinks, HealthScreen};
 use crate::screens::library::DetailTab;
 use crate::shell::Route;
 
-/// Fix opens the profile's editor in Hero Detail (Classic `handleFixNavigation`); the
+/// Fix opens the profile's editor in Hero Detail; the
 /// other links switch routes.
 fn health_links(shell: WeakEntity<Shell>) -> HealthLinks {
     let open = shell.clone();

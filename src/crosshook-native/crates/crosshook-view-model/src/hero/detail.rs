@@ -1,11 +1,8 @@
 //! Hero Detail screen state: which game is open, its active profile, the tab
 //! (remembered per game), and the profile, health and store-metadata loads.
 //!
-//! Parity oracle: Classic `GameDetail.tsx`, `HeroDetailHeader.tsx`,
-//! `HeroDetailPanels.tsx` and `HeroDetailProfilesTab.tsx`.
-//!
-//! Hero state, including each game's remembered tab, lives for the session.
-//! The bridge reads profile TOML and SQLite metadata, and records the selected
+//! Hero state, including each game's remembered tab, lives for the session. The
+//! bridge reads profile TOML and SQLite metadata, and records the selected
 //! profile in the existing `last_used_profile` TOML setting.
 //!
 //! - **Per-game tab.** Every tab change is remembered under the game (the
@@ -16,8 +13,8 @@
 //!   opening another game, switching the active profile, reloading or closing
 //!   starts a new generation, so an older reply is ignored. Store metadata
 //!   belongs to the game (the card's Steam App ID, looked up at open in
-//!   parallel with the profile, as Classic does), so it has its own generation
-//!   and a profile switch keeps it.
+//!   parallel with the profile), so it has its own generation and a profile
+//!   switch keeps it.
 //! - **Reloads keep what is shown.** A reload of the same profile (an app
 //!   event, a save from the Profiles tab, a resync) keeps the loaded values on
 //!   screen until the new ones arrive; only another profile shows loading
@@ -25,8 +22,8 @@
 //!   them; the header reads favorites from the Library).
 //! - **Read-only summary.** A reload replaces only this read-only summary. The
 //!   profile editor mounted in the Profiles tab (M2-05) owns its own draft, and
-//!   nothing here ever writes into it (see Classic bug YAN-1987, where a reload
-//!   overwrote unsaved edits).
+//!   nothing here ever writes into it (YAN-1987: a reload must not overwrite
+//!   unsaved edits).
 //! - **Effects as data.** Launch ([`HeroEffect::Launch`], consumed by the
 //!   M2-07 launch flow) is an effect the host runs.
 //!
@@ -157,7 +154,7 @@ pub enum HealthLevel {
 }
 
 impl HealthLevel {
-    /// Label, as Classic shows the status.
+    /// Display label of the status.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -191,7 +188,8 @@ pub struct OfflineReadiness {
 }
 
 impl OfflineReadiness {
-    /// `needs network (40%)`, as Classic's `readinessLabel`.
+    /// State with underscores as spaces and the score, e.g.
+    /// `needs network (40%)`.
     #[must_use]
     pub fn label(&self) -> String {
         format!("{} ({}%)", self.state.replace('_', " "), self.score)
@@ -213,7 +211,7 @@ pub struct HeroHealth {
     pub offline: Option<OfflineReadiness>,
 }
 
-/// Most health issues the Overview lists (Classic `issues.slice(0, 5)`).
+/// Most health issues the Overview lists (the first five).
 pub const HEALTH_ISSUES_SHOWN: usize = 5;
 
 /// Steam store metadata for the game.

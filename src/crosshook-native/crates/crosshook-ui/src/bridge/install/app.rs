@@ -18,7 +18,7 @@ use super::{RunExecutablePort, RunFeed, RunUpdate, StartedRun};
 use crate::bridge::session::run_on;
 use crate::bridge::{LocalFuture, LogUpdate, Session};
 
-/// Classic's owner-conflict marker (`ActiveJobs`). Other Conflicts, notably a
+/// The app's owner-conflict marker (`ActiveJobs`). Other Conflicts, notably a
 /// busy prefix, remain ordinary runtime errors rather than this window's busy
 /// state.
 pub(super) const OWNER_BUSY: &str = "another run is already active for this window";
@@ -80,9 +80,9 @@ fn start_error(error: ServiceStartError) -> RunStartError {
     }
 }
 
-/// Classic `buildRunExecutablePreviewRequest`, including its disabled network
-/// isolation and game-only phase. The other request sections keep core's
-/// defaults, which match Classic's empty/default configurations.
+/// The run-executable preview request: `proton_run` with network isolation
+/// disabled and the game-only phase. The other request sections keep core's
+/// defaults.
 fn preview_request(form: RunExecutableForm, umu_preference: UmuPreference) -> LaunchRequest {
     LaunchRequest {
         method: "proton_run".to_owned(),

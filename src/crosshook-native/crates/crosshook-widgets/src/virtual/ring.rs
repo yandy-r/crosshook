@@ -10,7 +10,7 @@ use std::ops::RangeInclusive;
 
 use gpui::SharedString;
 
-/// Lines kept by default (Classic kept every line; the native console keeps the newest 10k).
+/// Lines kept by default: the console keeps the newest 10k.
 pub const DEFAULT_MAX_LINES: usize = 10_000;
 
 /// Bytes of line text kept by default. With [`MAX_LINE_BYTES`] this bounds the ring to a few MiB

@@ -1,13 +1,8 @@
 //! The install review step (YAN-901): what a successful installer leaves
 //! for the user to confirm — the discovered executable candidates, the
 //! final game executable, and the working directory derived from it — and,
-//! with the `app` feature, Classic's `mergeInstallGameResultIntoDraft` over
-//! `GameProfile` ([`merge_install_game_result_into_draft`]).
-//!
-//! Parity oracle: `components/install/InstallReviewSummary.tsx`,
-//! `InstallGamePanel.tsx` (`createCandidateOptions`,
-//! `setInstalledExecutablePath`) and
-//! `components/install/mergeInstallGameResultIntoDraft.ts`.
+//! with the `app` feature, the install-result merge over `GameProfile`
+//! ([`merge_install_game_result_into_draft`]).
 //!
 //! The review is pure: it holds the two profile fields it edits as text and
 //! never looks at a path (the backend's `installed_game_executable_path_*`
@@ -22,17 +17,15 @@ mod tests;
 #[cfg(feature = "app")]
 pub use app::{apply_review_draft, merge_install_game_result_into_draft, review_draft};
 
-/// The text of a missing final executable at the save gate (Classic's
-/// wizard gate names "Game executable path"; the install result always asks
-/// for the confirmation).
+/// The text of a missing final executable at the save gate (the install
+/// result always asks for the confirmation).
 pub const MISSING_EXECUTABLE: &str =
     "The final game executable path is required before the profile can be saved.";
 
-/// The fallback name of a candidate without one (Classic
-/// `fileNameFromPath`).
+/// The fallback name of a candidate without one.
 pub const UNNAMED_EXECUTABLE: &str = "Unnamed executable";
 
-/// One discovered executable (Classic `InstallGameExecutableCandidate`).
+/// One discovered executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallCandidate {
     /// The executable's path.
@@ -43,8 +36,7 @@ pub struct InstallCandidate {
     pub is_recommended: bool,
 }
 
-/// Classic `createCandidateOptions`: the backend's candidates in order, the
-/// first one recommended.
+/// The backend's candidates in order, the first one recommended.
 #[must_use]
 pub fn candidates_from_paths(paths: &[String]) -> Vec<InstallCandidate> {
     paths
@@ -58,9 +50,8 @@ pub fn candidates_from_paths(paths: &[String]) -> Vec<InstallCandidate> {
         .collect()
 }
 
-/// Classic `fileNameFromPath`: the last `/`- or `\`-separated segment of
-/// the trimmed path, or the whole trimmed path when it has no separator, or
-/// `fallback` when blank.
+/// The last `/`- or `\`-separated segment of the trimmed path, or the whole
+/// trimmed path when it has no separator, or `fallback` when blank.
 #[must_use]
 pub fn file_name_from_path<'a>(path: &'a str, fallback: &'a str) -> &'a str {
     let normalized = path.trim();
@@ -77,7 +68,7 @@ pub fn file_name_from_path<'a>(path: &'a str, fallback: &'a str) -> &'a str {
 }
 
 /// The candidate's label: its file name, with ` (recommended)` on the first
-/// one (Classic `candidateLabel`).
+/// one.
 #[must_use]
 pub fn candidate_label(candidate: &InstallCandidate) -> String {
     let name = file_name_from_path(&candidate.path, UNNAMED_EXECUTABLE);
@@ -88,9 +79,9 @@ pub fn candidate_label(candidate: &InstallCandidate) -> String {
     }
 }
 
-/// Classic `parentDirectory`: the directory part of a trimmed path, reading
-/// `\` as a separator too. Empty for a bare name, for a root-level path
-/// (`/game.exe`) and for blank input, exactly as Classic returns.
+/// The directory part of a trimmed path, reading `\` as a separator too.
+/// Empty for a bare name, for a root-level path (`/game.exe`) and for blank
+/// input.
 #[must_use]
 pub fn parent_directory(path: &str) -> &str {
     let normalized = path.trim();
@@ -99,7 +90,7 @@ pub fn parent_directory(path: &str) -> &str {
         .iter()
         .rposition(|byte| *byte == b'/' || *byte == b'\\')
     {
-        // Index 0 is a root-level path; Classic returns "" for it.
+        // Index 0 is a root-level path, which has no parent directory.
         Some(index) if index > 0 => &normalized[..index],
         _ => "",
     }
@@ -115,9 +106,8 @@ pub struct ReviewDraft {
 }
 
 impl ReviewDraft {
-    /// Classic `setInstalledExecutablePath`: sets the path and, when it is
-    /// not blank, derives the working directory from it. A blank path keeps
-    /// the directory.
+    /// Sets the path and, when it is not blank, derives the working
+    /// directory from it. A blank path keeps the directory.
     pub fn set_executable_path(&mut self, path: impl Into<String>) {
         let path = path.into();
         self.working_directory = if path.trim().is_empty() {
@@ -198,7 +188,7 @@ impl InstallReview {
     }
 
     /// The candidate the draft selects: the one whose path equals the final
-    /// executable, compared trimmed (Classic `isSelected`).
+    /// executable, compared trimmed.
     #[must_use]
     pub fn selected_candidate(&self) -> Option<&InstallCandidate> {
         let current = self.draft.executable_path.trim();
@@ -231,7 +221,8 @@ impl InstallReview {
         self.field_error = message;
     }
 
-    /// Classic `setInstalledExecutablePath`, with the error cleared.
+    /// Sets the final executable and derives the working directory, with
+    /// the error cleared.
     pub fn set_executable_path(&mut self, path: impl Into<String>) {
         self.draft.set_executable_path(path);
         self.field_error = None;

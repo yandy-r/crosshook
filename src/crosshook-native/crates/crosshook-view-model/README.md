@@ -160,21 +160,20 @@ finishes with its own result and a second `begin_submit` is still refused.
 
 ## Library example
 
-`library::LibraryViewModel` ports the React library page (`LibraryPage.tsx`,
-`useLibraryProfiles.ts`, `runningSessionsStore.ts`). The pipeline is
+`library::LibraryViewModel` is the library page's state. The pipeline is
 **search → filter → sort**; search and filter are independent row predicates
 and sort always runs last.
 
 - **Search**: the query is trimmed (`str::trim`) and lowercased; a card
   matches when its lowercase `name` or `game_name` contains it. Empty matches
-  all. `str::trim` strips U+0085 and keeps U+FEFF, the reverse of JS `trim`;
-  this only matters for queries made entirely of those characters.
+  all. `str::trim` strips U+0085 and keeps U+FEFF; this only matters for
+  queries made entirely of those characters.
 - **Filters**: `All`; `Favorites`; `Installed` (Steam App ID non-empty and not
   `"0"`, meaning "has an art app id", not "installed on disk"); and
   `CurrentlyRunning` (exact, case-sensitive name with a live game session).
 - **Sorts**: `Recent` keeps source order (the backend's name byte order);
-  `Name` uses `select::name_order`. The TS keys `recentlyLaunched`,
-  `lastPlayed` and `playtime` are dead in React and not ported.
+  `Name` uses `select::name_order`. There is no recently launched, last
+  played or playtime sort.
 - **Comparator**: key is `game_name` when non-empty, else `name`. Compare the
   lowercase key, then the key with ASCII case swapped (lowercase before
   uppercase), then `name` (unique, so the order is total and
@@ -224,11 +223,11 @@ and sort always runs last.
   needs no state change.
 - **Currently Playing count**: distinct profile names with a live **game**
   session. Trainer and anonymous (unsaved) sessions do not count, and the
-  count is not intersected with loaded profiles (React parity). The UI hides
+  count is not intersected with loaded profiles. The UI hides
   the badge at 0.
 - **Session seq contract** (`RunningProfiles`, matching `crosshook-app`
-  `services/launch/sessions.rs` and the `fetchToken` model of
-  `runningSessionsStore.ts`): the bridge subscribes to session events first,
+  `services/launch/sessions.rs`, with a fetch token per snapshot request):
+  the bridge subscribes to session events first,
   then sends `Start`, which emits the first
   `RequestRunningSessions { token }`. The bridge never requests a snapshot on
   its own and answers each request with
@@ -390,19 +389,18 @@ assert_eq!(LogFilter::parse("crosshook=debug"), None);
 
 ## Launch and Hero Detail
 
-Ported once from Classic TypeScript so every native screen shares one tested
-copy.
+One tested copy that every native screen shares.
 
-| Module                    | Classic source                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `launch::state`           | `useLaunchState.ts`                                                                                           |
-| `launch::dep_gate`        | `useLaunchDepGate.ts`, `LaunchDepGateModal.tsx`                                                               |
-| `launch::pipeline`        | `derivePipelineNodes.ts`                                                                                      |
-| `launch::pipeline_detail` | `derivePipelineDetail.ts`, `launchPreviewPresentation.ts`                                                     |
-| `launch::validation_map`  | `mapValidationToNode.ts`                                                                                      |
-| `hero::model`             | `hero-detail-model.ts`, `AppShell.tsx` tab fallback                                                           |
-| `hero::detail`            | `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailPanels.tsx`                                              |
-| `launch::options`         | `useTabVisibility.ts`, `CustomEnvironmentVariablesSection.tsx`, `OfflineStatusBadge.tsx`, `useLaunchState.ts` |
+| Module                    | Holds                                                               |
+| ------------------------- | ------------------------------------------------------------------- |
+| `launch::state`           | The launch state machine                                            |
+| `launch::dep_gate`        | The prefix dependency gate and its modal state                      |
+| `launch::pipeline`        | The pipeline nodes                                                  |
+| `launch::pipeline_detail` | The pipeline node details and the launch preview text               |
+| `launch::validation_map`  | Validation issues mapped to pipeline nodes                          |
+| `hero::model`             | Hero Detail tabs, the default tab and hero-image precedence         |
+| `hero::detail`            | The Hero Detail screen state                                        |
+| `launch::options`         | Launch options sub-tabs, the custom env table and the offline badge |
 
 - **Inputs** are plain data (`launch::preview`): the subset of core
   `LaunchPreview` the derivations read, and `PipelineProfile` (tier-1 profile
@@ -421,17 +419,17 @@ copy.
   cancel; `auto_install` installs without asking). Every service effect
   carries an `OpId`; a new request, `Cancel` or a different profile or prefix
   (`ScopeChanged`) makes older ids stale, so late results never launch.
-  Classic quirks kept on purpose: a failed dependency or repair-status lookup
+  Kept on purpose: a failed dependency or repair-status lookup
   allows the launch unless this session already saw a repair requirement for
   the prefix (remembered per prefix, also across profile changes);
   `CheckFailed` and `UserSkipped` packages do not block; duplicate required
   packages stay duplicated.
-- **Hero Detail** (`hero::model`): Classic shows all six tabs for every
-  launch method, with or without a trainer; an unknown requested id opens
+- **Hero Detail** (`hero::model`): all six tabs show for every launch
+  method, with or without a trainer; an unknown requested id opens
   `Overview`. `display_path` shows `Not set` for blank paths and
   `resolve_hero_image` picks custom background, SteamGridDB background,
   SteamGridDB hero, then Steam header image (a loading source shows a
-  skeleton). DOM test ids are not ported.
+  skeleton).
 - **Hero Detail screen** (`hero::detail`, `HeroDetailViewModel`): which game
   is open, its active profile, the tab, and the profile / health / store
   metadata loads (each `HeroEffect::Load*` carries a generation; opening,
@@ -444,36 +442,31 @@ copy.
   buttons) wins. `HeroEffect::Launch` (consumed by M2-07) is an effect. The
   summary is read-only; it never writes into the profile
   editor's draft. With the `app` feature, `HeroProfile::from_profile`
-  (Prefix/Proton fall back to the Steam paths when blank, where Classic only
-  fell back on a missing section) and `From` for health and Steam metadata
-  build the inputs. `LibraryViewModel::same_game_profiles` lists the Profiles
-  tab's cards; an unnamed game is its own group (Classic grouped every
-  unnamed profile together).
+  (Prefix/Proton fall back to the Steam paths when blank) and `From` for
+  health and Steam metadata build the inputs.
+  `LibraryViewModel::same_game_profiles` lists the Profiles tab's cards; a
+  profile without a game name is its own group.
 - **Bridge contract**: subscribe before starting the install, then give the gate
   the started job ID before delivering the completion. The install can finish
   before the start request returns. Keep one gate per launch panel across
   profile changes (`ScopeChanged`) and drop its pending tasks with it.
 
-### Deviations from Classic and from the YAN-842 wording
+### Design notes and deviations from the YAN-842 wording
 
 - `GateIntent` / `ViewModel::reduce` instead of `GateEvent` / `apply`: the
   crate's `ViewModel` contract fixes the names.
-- `RequestLaunch` is ignored while an install or a repair runs (Classic
-  started a new check and dropped the running one's result). `Retry` keeps
+- `RequestLaunch` is ignored while an install or a repair runs. `Retry` keeps
   the busy modal up until its answer arrives and ignores a second press.
-- A busy status after a repair or install shows the busy modal; Classic's
-  repair path showed it too, through the modal's `in_progress` check.
+- A busy status after a repair or install shows the busy modal.
 - The gate reads `required_packages` and `auto_install` when a result
-  arrives, so a same-profile settings change applies to a check in flight
-  (Classic captured them when the check started).
-- `HeroTab::from_id` accepts only the six ids; Classic's `in` check also
-  matched object prototype keys such as `constructor`.
-- `str::trim` strips U+0085 and keeps U+FEFF, the reverse of JS `trim`; this
-  only matters for paths made of those characters.
+  arrives, so a same-profile settings change applies to a check in flight.
+- `HeroTab::from_id` accepts only the six ids.
+- `str::trim` strips U+0085 and keeps U+FEFF; this only matters for paths
+  made of those characters.
 - After a successful install the gate re-checks the profile's current
-  packages before launching (Classic launched straight away), and never
-  auto-installs a second time: packages still missing show the modal. A
-  changed package list re-checks an open missing-packages prompt.
+  packages before launching, and never auto-installs a second time: packages
+  still missing show the modal. A changed package list re-checks an open
+  missing-packages prompt.
 - `OpId`s carry a process-unique gate id (a static counter; the only shared
   state in the crate), so a reply meant for an earlier gate never matches a
   new one.
@@ -483,8 +476,8 @@ copy.
 `LaunchState` (a `ViewModel`, `launch::state`) tracks one launch panel:
 `Idle | Ready → Validating → Blocked{issues} | Starting → Running{game,
 trainer} → Exited{code, signal, diagnostic}`. `phase()` projects it onto the
-`LaunchPhase` the pipeline overlays; `status_text`/`hint_text` are Classic's
-strings word for word.
+`LaunchPhase` the pipeline overlays; `status_text`/`hint_text` give its fixed
+status and hint strings.
 
 - **Inputs only**: results of its own effects (`CheckOfflineReadiness`,
   `Validate`, `Start`, `RequestSessionSnapshot`), events of its own sessions'
@@ -503,12 +496,10 @@ strings word for word.
   launched without a game tracks the profile's game session; if none was
   seen, its exit returns to `Ready`.
 
-Deviations from Classic: `LaunchGame` is ignored while the profile's game
-already runs (Classic relied on the disabled button); trainer exits are
-tracked (Classic stayed in `SessionActive`), so the trainer can be launched
-again; diagnostics match by own session id instead of the helper log path;
-`ResetSession` resets locally at once and fires the registry teardown
-without waiting for it.
+Design notes: `LaunchGame` is ignored while the profile's game already runs;
+trainer exits are tracked, so the trainer can be launched again; diagnostics
+match by own session id, not by the helper log path; `ResetSession` resets
+locally at once and fires the registry teardown without waiting for it.
 
 ### Console and warnings
 
@@ -518,7 +509,7 @@ attaches, so output is separated by session id. Attaching a newer session of
 the same kind evicts the older ring (`ConsoleEffect::Evict`); a stream that
 ends without an exit is `Lost` (the UI shows an inline row). Only the user's
 collapse toggle is persisted (`ConsoleEffect::PersistCollapsed`); a launch
-leaves the drawer as the user left it (Classic parity).
+leaves the drawer as the user left it.
 
 `LaunchWarnings` (`launch::warnings`) holds the advisories of the latest
 started launch until the user confirms them; a list of an older launch
@@ -529,8 +520,7 @@ it.
 
 `launch::command_preview` holds the highlighted command's data (`CommandToken`,
 `TokenTone`). The tokens come from core's `highlight_launch_preview`, the one
-Rust port of Classic's `commandTokens`; the UI bridge maps them, so there is
-no second port here.
+tokenizer; the UI bridge maps them, so there is no second copy here.
 
 `launch::diagnostic::DiagnosticReport` is the post-exit report the modal
 shows: matches sorted fatal first, three until expanded (`shown_matches`), and
@@ -544,31 +534,29 @@ tab:
 - **Strip** (`LaunchSubTabState`, `visible_launch_tabs`): which sub-tabs a
   method shows, the selected one, and the one-shot offline auto-switch.
 - **Environment** (`EnvironmentDraft`, a `ViewModel`): the custom env table.
-  Row errors keep Classic's texts and precedence (duplicate key, then `=`,
+  Row errors have fixed texts and a fixed precedence (duplicate key, then `=`,
   NUL, reserved key on the key field, then NUL in the value, then a value
   without a name); `pending_record()` is `Some` only while every row is
-  valid, and `reduce` emits `UpdateRecord` after each valid edit (Classic
-  `applyRows`). `reseed` keeps the rows while the draft already stands for
+  valid, and `reduce` emits `UpdateRecord` after each valid edit. `reseed`
+  keeps the rows while the draft already stands for
   the incoming record and otherwise allocates fresh ids. The reserved-key
   mirror is checked against core's `protondb::is_reserved_env_key` under the
   `app` feature. Autosave is not here: `ProfileAutosave` owns
   `AutosaveSection::Environment`.
 - **Offline** (`OfflineTabState`, a `ViewModel`): the readiness check, the
   stored trainer-hash update and the launch-path warnings; `badge()` is
-  Classic `badgeStyle` (`OfflineBadge::derive`, 80 / 50 thresholds) and
+  the score band (`OfflineBadge::derive`, 80 / 50 thresholds) and
   `concern()` feeds the strip's auto-switch. Each effect carries the
   `generation` to echo; a profile change bumps it, so stale results are
   dropped. A re-check of the same profile keeps its report on screen, and a
-  `Clear` does not cancel a check in flight (Classic).
+  `Clear` does not cancel a check in flight.
 
 ## Nag registry
 
 `nags` (YAN-904, M3-12) is the one place that decides which readiness nags and
 platform banners are active on each surface; screens ask it and never check
-the snapshot themselves. Classic oracle: `useOnboarding.ts` and
-`components/wizard/WizardReviewSummary.tsx` (umu install guidance, Steam Deck
-caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
-`useLaunchPrefixDependencyGate.ts` (the gamescope session check).
+the snapshot themselves: umu install guidance, Steam Deck caveats, per-tool
+reminders and the gamescope session check.
 
 - **Inputs** (`NagInputs`): the readiness probe (`Readiness`: umu guidance,
   Deck caveats, the missing tools, Steam client and umu-run presence; built by
@@ -577,8 +565,8 @@ caveats), `components/pages/HostToolsPage.tsx` (per-tool reminders) and
   with a `GuidanceText` that fits commands and prose to the banner; YAN-2814), the
   platform facts (`PlatformFacts`: Flatpak, Steam Deck, gamescope session,
   `unshare --net`, background protection) and the persisted dismissal keys.
-  The service has already removed guidance dismissed in settings or SQLite,
-  exactly as it does for Classic; the registry layers the session-only
+  The service has already removed guidance dismissed in settings or SQLite;
+  the registry layers the session-only
   dismissals on top and, for tools, the persisted keys too: the service strips
   a dismissed tool's guidance but keeps its row, and a required tool shows
   without guidance, so a 90-day dismissal must survive a restart.
@@ -630,17 +618,17 @@ assert!(registry.reduce(Intent::Dismiss(NagId::GamescopeSession)).is_empty());
 
 ## Profile autosave
 
-`profile::autosave::ProfileAutosave` ports Classic's per-section debounce,
-flush, single-flight serialization, self-write suppression, and status chip
-merging into one pure state machine:
+`profile::autosave::ProfileAutosave` folds per-section debounce, flush,
+single-flight serialization, self-write suppression, and status chip merging
+into one pure state machine:
 
-| Classic source                                                      | Section / behaviour                                               |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `useHeroProfilesAutosave.ts`, `useProfileCrud.ts`                   | `ProfileDraft` (350 ms, `FullProfile`, single-flight + revision)  |
-| `useHeroLaunchHooksAutosave.ts`, `useHeroTrainerAutosave.ts`        | `LaunchHooks` and `Trainer` (350 ms, `FullProfile`)               |
-| `useLaunchEnvironmentAutosave.ts`                                   | `Environment` (400 ms blur debounce, `FullProfile`)               |
-| `useProfileLaunchAutosave.ts`, `useProfileLaunchAutosaveEffects.ts` | Five dedicated `SectionSaveKind` writers (`350 ms`, method-gated) |
-| `useAutoSaveChip.ts`                                                | `combine_statuses` priority order + 3,000 ms `"Saved"` hold       |
+| Edits                                   | Section / behaviour                                               |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| Hero Detail profile fields              | `ProfileDraft` (350 ms, `FullProfile`, single-flight + revision)  |
+| Launch hooks, trainer and DLL injection | `LaunchHooks` and `Trainer` (350 ms, `FullProfile`)               |
+| Custom environment variables            | `Environment` (400 ms blur debounce, `FullProfile`)               |
+| Launch optimizations and other sections | Five dedicated `SectionSaveKind` writers (`350 ms`, method-gated) |
+| The status chip                         | `combine_statuses` priority order + 3,000 ms `"Saved"` hold       |
 
 - **Grouping**: dedicated launch sections (`LaunchOptimizations`,
   `Gamescope`, `TrainerGamescope`, `MangoHud`, `CommandArguments`) persist via
@@ -721,7 +709,7 @@ assert_eq!(vm.state(), &AutosaveState::Idle);
 assert_eq!(vm.scheduled_tick(), None);
 ```
 
-### Deviations from Classic and from the YAN-850 wording
+### Design notes and deviations from the YAN-850 wording
 
 - **`AutosaveInstant` instead of `std::time::Instant`**: `clippy.toml` bans
   `Instant::now` and `Instant::elapsed` across `--all-targets`, so tests could
@@ -730,30 +718,25 @@ assert_eq!(vm.scheduled_tick(), None);
 - **`AutosaveIntent` + `ViewModel::reduce` alongside `apply`**: `ProfileAutosave`
   exposes `apply(&mut self, AutosaveEvent, AutosaveInstant) -> Vec<AutosaveEffect>`
   as requested and also implements `ViewModel<Intent = AutosaveIntent>`.
-- **`max_wait` and `retry_backoff` defaults**: Classic does not cap continuous
-  typing or auto-retry failed writes on a backoff timer. `AutosavePolicy::default`
-  enables a 2,000 ms `max_wait` cap and `[1s, 2s, 4s, 8s]` backoff for
-  retryable errors (`Io`, `Unavailable`, `Internal`).
-- **Independent section deadlines**: Classic's `useProfileLaunchAutosaveEffects`
-  shared `[profile]` across all five `useEffect`s, so editing MangoHud reset
-  Gamescope's timer. `ProfileAutosave` tracks each section's deadline
-  independently while preserving identical save-target grouping.
+- **`max_wait` and `retry_backoff` defaults**: `AutosavePolicy::default` caps
+  continuous typing with a 2,000 ms `max_wait` and retries retryable errors
+  (`Io`, `Unavailable`, `Internal`) on a `[1s, 2s, 4s, 8s]` backoff.
+- **Independent section deadlines**: `ProfileAutosave` tracks each section's
+  deadline independently, so editing MangoHud never resets Gamescope's timer,
+  while the save-target grouping stays the same.
 - **Process-unique `SaveId` mount**: `SaveId` adds an atomic `mount` counter
   alongside `OpId` so replies from an earlier instance never match a new one.
 
 ### Dependency gate tests
 
-The dependency gate's Vitest cases were async React-hook scenarios, not
-input/output pairs, so each one is a named intent/effect script in
-`src/launch/dep_gate/tests.rs` (`vitest_*`). Unmount cases become "a remounted
-gate ignores results it did not request"; subscription races become stale
-`OpId`s.
+Each dependency gate scenario is a named intent/effect script in
+`src/launch/dep_gate/tests.rs` (`vitest_*`). A remount is "a remounted gate
+ignores results it did not request"; subscription races are stale `OpId`s.
 
-## Adding a view-model for a ported screen
+## Adding a view-model for a screen
 
-1. Read the React oracle (component, hooks, stores) and list its user actions,
-   service calls and derived state. Port only what the UI exposes; no dead
-   keys.
+1. List the screen's user actions, service calls and derived state. Model
+   only what the UI exposes; no dead keys.
 2. Add `src/<screen>.rs` with tests in `src/<screen>/tests.rs`, and
    `pub mod <screen>;` in `lib.rs`. Document every public item
    (`missing_docs` is denied).
@@ -865,8 +848,8 @@ save effect.
 
 - **Fields.** `ProfileField` lists every editor field with its backend id
   (`"profile"` for the name, `"runtime.steam_app_id"`, otherwise the TOML
-  path), section, label, placeholder, help and picker, copied from the Classic
-  sections. `EditorSection::fields(method)` gives the fields shown per launch
+  path), section, label, placeholder, help and picker.
+  `EditorSection::fields(method)` gives the fields shown per launch
   method; the Trainer section is hidden for `native`.
 - **Validation.** A blank name or game path blocks the save
   (`Profile name is required.`,
@@ -886,7 +869,7 @@ save effect.
   the profile unless it was edited meanwhile.
 - **Media.** The three art slots are `ArtKind` (`Cover`, `Portrait`,
   `Background`), mapped to and from `ProfileField` (`ArtKind::field`,
-  `ProfileField::art_kind`); `ArtKind::picker` is Classic's art chooser
+  `ProfileField::art_kind`); `ArtKind::picker` is the art chooser
   (`Select <Slot> Art`, Images `png/jpg/jpeg/webp`) and leaves every other
   field's picker alone. `ImportArt(field)` opens that chooser
   (`EditorEffect::ImportArt`) and an answer with a path goes into the draft
@@ -909,16 +892,16 @@ save effect.
   stale answers dropped by `RequestId`, and requested when a profile or the
   context loads, on commit-style edits (method, runner, auto-populate apply,
   a picked prefix) and when the field they read loses focus.
-  - _umu coverage_: the app id is Classic `resolveUmuAppId` (trimmed
-    `runtime.umu_game_id`, else `steam.app_id`, else `runtime.steam_app_id`;
-    `umu_game_id` is loaded draft context, not a field) and the runner the
+  - _umu coverage_: the app id is the trimmed
+    `runtime.umu_game_id`, else `steam.app_id`, else `runtime.steam_app_id`
+    (`umu_game_id` is loaded draft context, not a field), and the runner the
     per-profile override else the context default. `EditorEffect::CheckUmuCoverage`
     is asked once per `(runner, app id)`; `umu_coverage_note` shows only for
-    `proton_run` + `umu` + `CsvCoverage::Missing`, with Classic's exact
+    `proton_run` + `umu` + `CsvCoverage::Missing`, with a fixed
     tooltip and hint (`UMU_COVERAGE_TOOLTIP`, `UMU_COVERAGE_HINT`). A failed
     check is `Unknown` and hides.
-  - _game metadata_: the app id is Classic `resolveArtAppId` (trimmed
-    `steam.app_id`, else `runtime.steam_app_id`), kept only as ASCII digits
+  - _game metadata_: the app id is the trimmed `steam.app_id`, else the
+    trimmed `runtime.steam_app_id`, kept only as ASCII digits
     (`normalize_app_id`). `EditorEffect::FetchGameMetadata` is asked once per
     app id; loading again for the same id keeps its details on screen
     (`loading_lookup`). `game_metadata_bar` hides `Idle`/`Unavailable` and
@@ -932,7 +915,7 @@ save effect.
     community profile and its Proton version to the installs. Editing the
     game name or the root resets suggestion, dismissal and error without a
     call; blur asks again. `runtime_suggestion_banner` shows only a
-    `Missing` suggestion that was not dismissed, with the exact Classic
+    `Missing` suggestion that was not dismissed, with a fixed
     title, body and actions; `InstallSuggestedProton` emits
     `EditorEffect::InstallProtonVersion` when there is a recommended version,
     the editor context reports a writable trusted install root and no
@@ -941,7 +924,7 @@ save effect.
     banner and is announced while the banner is visible; a success dismisses
     it and forces the Proton install list to reload. The dismissed state
     never changes on an answer (a banner dismissed during the install stays
-    hidden and silent if it fails, as in Classic), and an install that
+    hidden and silent if it fails), and an install that
     outlives a reset never dismisses a newer suggestion.
   - `hints_in_flight` is the settled condition for hosts: an unknown coverage
     or absent suggestion looks the same pending or settled.
@@ -955,9 +938,9 @@ save effect.
     context already held).
   - With the `app` feature, core's `SteamMetadataLookupResult` and
     `ProtonUpSuggestion` convert into the view-model types one to one.
-- **Parity.** `empty_profile()` normalizes to the same profile as Classic's
-  `createEmptyProfile()`, and the Steam App ID rule is property-tested against
-  core's `validate_steam_app_id`.
+- **Defaults.** `empty_profile()` normalizes to the same profile as the
+  new-profile JSON fixture in its tests, and the Steam App ID rule is
+  property-tested against core's `validate_steam_app_id`.
 
 ### Backdrop contrast
 
@@ -966,7 +949,7 @@ high_contrast)` is the pure WCAG check behind the pre-blurred art backdrop;
 `backdrop_contrast_with_text_alpha` also composites each text token's real alpha
 before measuring it. The art colour comes from the dominant colour while pending
 and from the actual pre-blurred texture's conservative darkest/brightest pixel
-once ready. The scrim starts at Classic's opacity (`0.84`, opaque in high-contrast
+once ready. The scrim starts at the standard opacity (`0.84`, opaque in high-contrast
 mode) and the composited colour must reach 4.5:1 for the body text and 3:1 for
 the large text. When it does not, the opacity rises in four steps to `1.0` and
 then the scrim moves in sixteen steps toward black or white, whichever contrasts
@@ -993,13 +976,12 @@ assert_eq!((high.alpha, high.composite), (1.0, grey(18)));
 `onboarding::OnboardingWizard` is the state machine behind the first-run
 wizard (YAN-870). It owns the stage, the readiness result and the save flow;
 the draft lives in the profile editor, and the stage bodies reuse its
-sections (`OnboardingStage::editor_section`). Pure parts, all ports of the
-Classic `components/wizard/*` helpers:
+sections (`OnboardingStage::editor_section`). Pure parts:
 
 - `OnboardingStage`: order, native skip of the trainer both ways, titles,
   `Step N of M` eyebrow (4 steps for `native`, 5 otherwise), footer labels.
 - `required_fields(&ProfileDraft, LaunchMethod)`: the review's required rows
-  with Classic ids and labels, `first_missing`, `all_satisfied`.
+  with their ids and labels, `first_missing`, `all_satisfied`.
 - `apply_seed(&mut ProfileDraft, &ProfileCreateSeed)`: fills a new draft from
   the game the wizard opened from (app id only if 1 to 12 digits).
 - `readiness`: plain snapshot types, severity badges, host tool grouping
@@ -1026,8 +1008,8 @@ by `RequestId` (a superseded probe is not cancelled), and so is a cache read
 of an earlier opening (`LoadCachedSnapshot` and `CachedLoaded` carry the
 opening's id); a failed probe keeps the snapshot and adds `STALE_NOTE`. `Save` carries `ready` (all required
 fields satisfied) and does nothing otherwise. Skip and a successful save both
-dismiss onboarding and close, even if the dismiss fails (Classic left Skip
-open without a message); there is no completed stage. Catalog text is
+dismiss onboarding and close, even if the dismiss fails; there is no
+completed stage. Catalog text is
 untrusted: the `app` conversions (`From` for `CheckSeverity`,
 `ReadinessCheck`, `HostToolRow`, `UmuGuidance`, `DeckCaveats` and
 `ReadinessSnapshot`, from a live result or the cached snapshot) keep only a

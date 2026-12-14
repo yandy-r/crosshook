@@ -37,8 +37,8 @@ const PROFILE: &str = "bench-game-0000";
 #[path = "profile_workspace/library_actions.rs"]
 mod library_actions;
 
-/// The fixture profiles have no executable, which blocks every save
-/// (Classic `validateProfileForSave`); tests set this one first.
+/// The fixture profiles have no executable, which blocks every save;
+/// tests set this one first.
 const EXE: &str = "/games/bench/game.exe";
 
 struct Harness {
@@ -467,7 +467,7 @@ fn a_file_edited_outside_crosshook_is_not_overwritten(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(&path).unwrap(), edited);
 }
 
-/// Puts `name` among the favorites (metadata), the way Classic's star does.
+/// Puts `name` among the favorites (metadata) through `profile_set_favorite`.
 fn favorite(app: &BootstrappedApp, name: &str) {
     let app2 = app.clone();
     let name = name.to_owned();

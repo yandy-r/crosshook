@@ -1,5 +1,5 @@
 //! The data of the Lutris import view-model: the preview rows as the UI sees
-//! them (Classic's display fields, never the mapped profile), the import's
+//! them (display fields only, never the mapped profile), the import's
 //! progress and result, the stage, and the intents and effects of
 //! [`super::LutrisImportModel`].
 
@@ -7,31 +7,30 @@ use super::plural;
 use crate::profile::editor::{PickerSpec, PickerTarget};
 use crate::ServiceError;
 
-/// The directory chooser a missing Lutris root asks for (Classic
-/// `chooseDirectory('Select Lutris config directory', 'sandbox')`).
+/// The directory chooser a missing Lutris root asks for.
 pub const DIRECTORY_PICKER: PickerSpec = PickerSpec {
     title: "Select Lutris config directory",
     target: PickerTarget::Directory,
     recent: None,
 };
 
-/// Classic's text when the directory prepare still found no library and its
+/// The text when the directory prepare still found no library and its
 /// preview carried no diagnostics.
 pub const ROOT_NOT_FOUND: &str = "Lutris library directory was not found.";
 
-/// Classic's text for a preview without entries.
+/// The text for a preview without entries.
 pub const EMPTY_LIST_MESSAGE: &str = "No Lutris games were found in the selected directory.";
 
-/// Classic's text for a failed row whose result carries no error.
+/// The text for a failed row whose result carries no error.
 pub const UNKNOWN_ERROR: &str = "Unknown error";
 
-/// Classic's `formatMappedSummary` when no mapped field is set.
+/// The mapped summary when no mapped field is set.
 pub const NO_MAPPED_FIELDS: &str = "No mapped fields";
 
-/// The separator Classic joins mapped fields and warnings with.
+/// The separator that joins mapped fields and warnings.
 const SEPARATOR: &str = " \u{b7} ";
 
-/// One Lutris game as the preview lists it: Classic's display fields of the
+/// One Lutris game as the preview lists it: the display fields of the
 /// backend entry. The mapped `GameProfile` stays opaque in the bridge, which
 /// maps the row's index back to the backend entry when the import starts.
 /// Every path is the backend's text, shown verbatim; empty means unset.
@@ -61,8 +60,8 @@ pub struct LutrisImportEntry {
 }
 
 impl LutrisImportEntry {
-    /// Classic `formatMappedSummary`: the set mapped fields as
-    /// `Label: value`, joined with a middle dot, or `No mapped fields`.
+    /// The set mapped fields as `Label: value`, joined with a middle dot, or
+    /// `No mapped fields`.
     #[must_use]
     pub fn mapped_summary(&self) -> String {
         let fields = [
@@ -89,14 +88,14 @@ impl LutrisImportEntry {
         summary
     }
 
-    /// The row's second line: suggested name and runner (Classic
-    /// `{suggested_name} · {runner}`).
+    /// The row's second line: suggested name and runner, joined with a
+    /// middle dot.
     #[must_use]
     pub fn subtitle(&self) -> String {
         format!("{}{SEPARATOR}{}", self.suggested_name, self.runner)
     }
 
-    /// The warnings on one line, as Classic shows them.
+    /// The warnings on one line.
     #[must_use]
     pub fn warnings_text(&self) -> String {
         self.warnings.join(SEPARATOR)
@@ -118,10 +117,8 @@ pub struct LutrisImportPreview {
 }
 
 impl LutrisImportPreview {
-    /// The error of a preview without a root (Classic
-    /// `preview.diagnostics.join(' ') || 'Lutris library directory was not
-    /// found.'`): the diagnostics joined by spaces, or the fallback text when
-    /// there is none.
+    /// The error of a preview without a root: the diagnostics joined by
+    /// spaces, or the fallback text when there is none.
     #[must_use]
     pub fn missing_root_error(&self) -> String {
         if self.diagnostics.is_empty() {
@@ -158,7 +155,7 @@ impl LutrisImportProgress {
 /// What the import's progress bar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LutrisProgressBar {
-    /// No bar (Classic hides it for fewer than three profiles).
+    /// No bar (hidden for fewer than three profiles).
     Hidden,
     /// A bar without a known total.
     Indeterminate,
@@ -174,7 +171,7 @@ pub enum LutrisSelection {
     None,
     /// Some, but not all.
     Partial,
-    /// Every importable row (Classic requires at least one).
+    /// Every importable row (at least one is required).
     All,
 }
 
@@ -221,8 +218,8 @@ pub struct LutrisImportResult {
 }
 
 impl LutrisImportResult {
-    /// The results stage's summary (Classic's status block): the headline,
-    /// the optional failed and skipped counts, and the failed rows.
+    /// The results stage's summary (the status block): the headline, the
+    /// optional failed and skipped counts, and the failed rows.
     #[must_use]
     pub fn summary(&self) -> LutrisImportSummary {
         LutrisImportSummary {
@@ -244,7 +241,7 @@ impl LutrisImportResult {
         }
     }
 
-    /// Classic's page notice when the modal closes on this result:
+    /// The page notice when the modal closes on this result:
     /// `Imported 2 Lutris profiles (1 skipped) (1 failed).`, the skipped and
     /// failed parts only when non-zero.
     #[must_use]
@@ -261,10 +258,10 @@ impl LutrisImportResult {
     }
 }
 
-/// The results stage's summary, as Classic's status block shows it.
+/// The results stage's summary, as the status block shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LutrisImportSummary {
-    /// `2 profiles imported.` (Classic prefixes a check mark).
+    /// `2 profiles imported.` (the screen may prefix a check mark).
     pub headline: String,
     /// `1 failed.`, when any entry failed.
     pub failed: Option<String>,
@@ -337,7 +334,7 @@ pub enum LutrisImportIntent {
         checked: bool,
     },
     /// Select All changed: selects every importable row, or clears them all
-    /// when they are all selected (Classic `handleSelectAll`).
+    /// when they are all selected.
     ToggleSelectAll,
     /// Import was pressed: starts the import of the selected rows.
     ConfirmImport,

@@ -2,7 +2,7 @@
 
 use crate::onboarding::HostToolRow;
 
-/// How much of a capability the host covers (Classic `CapabilityState`).
+/// How much of a capability the host covers.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CapabilityState {
     /// Every required and optional tool is present.
@@ -24,7 +24,7 @@ impl CapabilityState {
         }
     }
 
-    /// Classic `STATE_PRIORITY`: unavailable tiles first, available last.
+    /// Sort priority: unavailable tiles first, available last.
     #[must_use]
     pub fn priority(self) -> u8 {
         match self {
@@ -64,7 +64,7 @@ pub struct CapabilityTile {
     pub optional_total: usize,
     /// Optional tools missing on the host.
     pub optional_missing: usize,
-    /// The first install hint (Classic `install_hints[0]`).
+    /// The first install hint.
     pub install_hint: Option<InstallHint>,
     /// The first `https://` docs link among the missing tools.
     pub docs_url: Option<String>,
@@ -105,7 +105,7 @@ pub struct HostToolsSnapshot {
     pub stale: bool,
 }
 
-/// The Category filter (Classic `HostToolFilterBar`).
+/// The Category filter.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum CategoryFilter {
     /// Every category.

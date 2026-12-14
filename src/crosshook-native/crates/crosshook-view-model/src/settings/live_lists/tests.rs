@@ -1,5 +1,5 @@
-//! Selector tests mirror Classic `ProtonManagerDefaultsSection`,
-//! `PrefixDependenciesSection`, `RecentFilesSection` and `format.ts`.
+//! Selector tests for the Proton Manager defaults, prefix dependency
+//! and recent files lists.
 
 use super::*;
 

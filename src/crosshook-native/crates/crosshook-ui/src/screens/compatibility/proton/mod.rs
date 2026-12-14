@@ -1,6 +1,5 @@
-//! The Proton tab (Classic `ProtonVersionsPanel`): its own entity, built with the page and loaded
-//! the first time the tab shows, so a visit that stays on Trainer reports never reads the
-//! catalog.
+//! The Proton tab: its own entity, built with the page and loaded the first time the tab shows,
+//! so a visit that stays on Trainer reports never reads the catalog.
 //!
 //! State lives in [`ProtonVersionsViewModel`]; every effect runs through the Proton Manager's
 //! runner (the bridge's `ProtonManagerEffects` in production), so installs are the same

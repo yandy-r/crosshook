@@ -1,6 +1,5 @@
-//! The view modal's launch-defaults editor (Classic
-//! `CollectionLaunchDefaultsEditor`): method, network isolation and the
-//! additive env vars, saved through the bridge (the store keeps the
+//! The view modal's launch-defaults editor: method, network isolation and
+//! the additive env vars, saved through the bridge (the store keeps the
 //! collection's other overrides), and a member's effective values with a
 //! collection / inherited tag on each.
 
@@ -13,7 +12,7 @@ use gpui::Context;
 use super::super::super::Shell;
 use crate::bridge::call;
 
-/// Shown above the fields (Classic wording).
+/// Shown above the fields.
 pub(super) const HINT: &str = "Collection defaults override the profile's launch settings, but local machine paths always win on top. Empty fields inherit the profile.";
 
 /// The editor's state inside the open view modal.
@@ -79,7 +78,7 @@ impl DefaultsEditor {
         }
     }
 
-    /// The disclosure's accessible name (Classic marks active defaults).
+    /// The disclosure's accessible name (it marks active defaults).
     pub(super) fn heading(&self) -> &'static str {
         if self.saved.as_ref().is_some_and(LaunchDefaults::is_active) {
             "Collection launch defaults (active)"

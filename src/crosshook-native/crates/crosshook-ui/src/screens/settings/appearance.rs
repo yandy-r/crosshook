@@ -1,6 +1,5 @@
-//! Appearance: UI scale/density, renderer, log level, layout reset
-//! and recent files (Classic `LoggingAndUiSection` + recent column).
-//! Scale/density apply live; the renderer applies on restart.
+//! Appearance: UI scale/density, renderer, log level, layout reset and recent
+//! files. Scale/density apply live; the renderer applies on restart.
 
 use crosshook_view_model::settings::live_lists::{recent_empty_help, recent_meta, truncate_path};
 use crosshook_view_model::settings::{
@@ -117,8 +116,8 @@ impl SettingsScreen {
                 cx,
             ),
         ];
-        // Recent files (Classic `RecentFilesColumn`): per list, the meta
-        // line and the truncated paths up to the limit, or the empty help.
+        // Recent files: per list, the meta line and the truncated paths up to
+        // the limit, or the empty help.
         let recent = &snapshot.recent_files;
         let limit = snapshot.recent_files_limit;
         rows.push(
@@ -142,8 +141,8 @@ impl SettingsScreen {
                 rows.push(text_line(theme, TextRole::Caption, &help).into_any_element());
             }
             for (index, path) in paths.iter().take(limit as usize).enumerate() {
-                // Classic's `title={path}`: the full path stays readable
-                // (accessible name) when the shown one is truncated.
+                // The full path stays readable (accessible name) when the
+                // shown one is truncated.
                 let shown = truncate_path(path);
                 rows.push(observed(
                     div()

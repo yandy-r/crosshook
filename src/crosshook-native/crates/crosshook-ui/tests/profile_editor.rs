@@ -438,7 +438,7 @@ fn a_new_profile_saves_like_classic_create_empty_profile(cx: &mut TestAppContext
 }
 
 impl Harness {
-    /// Classic's new-profile save: `createEmptyProfile()` plus the typed
+    /// Classic's new-profile save: an empty profile plus the typed
     /// executable, through `profile_save`.
     fn classic_save_new(&self, name: &str) {
         let mut profile = crosshook_view_model::profile::editor::empty_profile();

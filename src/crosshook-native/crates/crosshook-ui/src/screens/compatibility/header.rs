@@ -1,4 +1,4 @@
-//! The hub header, the workspace panel and its tab strip (Classic `DashboardPanelSection`).
+//! The hub header, the workspace panel and its tab strip.
 
 use crosshook_view_model::compatibility::{Intent, Tab};
 use crosshook_widgets::focus::FocusLayer;
@@ -13,9 +13,9 @@ use gpui::{
 
 use super::CompatibilityScreen;
 
-/// Where Classic's header says profiles live.
+/// Where the header says profiles live.
 const PROFILES_DIRECTORY: &str = "~/.config/crosshook/profiles";
-/// Where Classic's header says Proton builds are installed.
+/// Where the header says Proton builds are installed.
 const COMPAT_TOOLS_DIRECTORY: &str = "~/.local/share/Steam/compatibilitytools.d";
 
 /// A titled panel: an eyebrow, a title and a summary over optional trailing controls, then a

@@ -50,9 +50,7 @@ fn loading_covers_and_thumbnails_request_animation_frames_when_motion_is_allowed
     }
 }
 
-/// Classic: smoke.spec.ts › reduced-motion smoke › library renders without console errors under
-/// prefers-reduced-motion (Classic checks the transition durations collapse; the native
-/// equivalent is that nothing animates, so an idle Library requests no frames at all).
+/// Under reduced motion nothing animates, so an idle Library requests no frames at all.
 #[gpui::test]
 fn an_idle_library_requests_no_animation_frames_under_reduced_motion(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));

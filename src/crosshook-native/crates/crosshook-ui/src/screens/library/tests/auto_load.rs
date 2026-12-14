@@ -1,5 +1,4 @@
-//! The startup auto-load (YAN-3103, Classic `startup-report.spec.ts` › "auto-load selects
-//! report.auto_load_profile"): the report's profile is selected once the list has loaded; a
+//! The startup auto-load (YAN-3103): the report's profile is selected once the list has loaded; a
 //! name the library no longer holds, or one that arrives after the user picked a card, changes
 //! nothing.
 

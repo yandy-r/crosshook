@@ -1,6 +1,6 @@
-//! The profile review dialog (Classic `ProfileReviewModal` parity): a
-//! read-only summary of a profile before it is written, with a status chip,
-//! label/value rows (`Not set` when empty) and Cancel / confirm buttons.
+//! The profile review dialog: a read-only summary of a profile before it is
+//! written, with a status chip, label/value rows (`Not set` when empty) and
+//! Cancel / confirm buttons.
 //!
 //! Reusable: the profile workspace shows it before a new profile replaces
 //! a saved one of the same name; the M3 install and community-import flows

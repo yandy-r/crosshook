@@ -44,7 +44,7 @@ const ROOT: &str = "/home/u/.steam/root/compatibilitytools.d";
 
 impl ProtonManagerPort for Services {
     fn defaults(&self) -> LocalFuture<Result<ProtonDefaults, ServiceError>> {
-        // A stored default the panel must not follow (Classic always opens on GE-Proton).
+        // A stored default the panel must not follow (it always opens on GE-Proton).
         Box::pin(ready(Ok(ProtonDefaults {
             provider: "proton-cachyos".into(),
             root: String::new(),
@@ -394,7 +394,8 @@ fn the_tab_lists_the_same_installs_as_classic_for_the_fixture_steam_library(
         std::fs::create_dir_all(&tool).unwrap(); // allow: ui-layering fixture Steam library
         std::fs::write(tool.join("proton"), b"#!/bin/sh\n").unwrap(); // allow: ui-layering fixture Steam library
     }
-    // What Classic's `list_proton_installs` answers for this library (system roots included).
+    // What the Steam service's `list_proton_installs` answers for this library (system roots
+    // included).
     let steam_service = fixture.app().services().steam.clone();
     let classic = fixture
         .block_on(
@@ -429,7 +430,7 @@ fn the_tab_lists_the_same_installs_as_classic_for_the_fixture_steam_library(
     same.sort();
     assert_eq!(same, expected, "the same installs as Classic");
 
-    // Classic's order for the fixture's own tools: official first, then by name.
+    // The order of the fixture's own tools: official first, then by name.
     let fixture_only: Vec<&str> = listed
         .iter()
         .map(|(name, _)| name.as_str())

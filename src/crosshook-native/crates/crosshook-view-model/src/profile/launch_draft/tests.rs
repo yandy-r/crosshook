@@ -1,5 +1,5 @@
-//! Install launch draft flows (Classic `InstallGamePanel` preset handlers,
-//! `WizardPresetPicker` and the install env table).
+//! Install launch draft flows (the preset handlers, the preset picker and
+//! the install env table).
 
 use super::*;
 use crate::error::ServiceErrorKind;

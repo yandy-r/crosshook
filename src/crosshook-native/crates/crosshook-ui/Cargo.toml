@@ -31,7 +31,7 @@ anyhow = "1"
 # portal parent (xdg-foreign export on Wayland, XID on X11); gpui's own
 # `wayland` feature already builds ashpd's wayland support, so no new crate.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "open_uri", "raw_handle", "wayland"] }
-# Classic-compatible localized date/time names without an ICU dependency. The
+# Localized date/time names without an ICU dependency. The
 # `unstable-locales` data is pure Rust and MIT/Apache-2.0 licensed.
 chrono = { version = "0.4", features = ["unstable-locales"] }
 crosshook-app = { path = "../crosshook-app" }
@@ -52,7 +52,7 @@ libc = "0.2"
 # The raw window/display handle traits gpui's `Window` implements, read to
 # parent portal dialogs (YAN-2683); already in the tree through gpui.
 raw-window-handle = "0.6"
-# Copy Report writes the diagnostic report as JSON (Classic parity); already in the tree via
+# Copy Report writes the diagnostic report as JSON; already in the tree via
 # crosshook-core and crosshook-app.
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "signal", "sync", "time"] }

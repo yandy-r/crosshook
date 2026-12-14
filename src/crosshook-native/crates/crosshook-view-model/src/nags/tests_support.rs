@@ -28,7 +28,7 @@ pub(super) fn tool(id: &str, required: bool, with_guidance: bool) -> ToolNag {
     }
 }
 
-/// What the probe reports for the Classic matrix (`readiness/system.rs`):
+/// What the probe reports for the readiness matrix (`readiness/system.rs`):
 /// umu guidance only when umu-run is missing under Flatpak, the caveats only
 /// on a Steam Deck. A dismissal is modelled the way the service applies it:
 /// the guidance is gone from the result.

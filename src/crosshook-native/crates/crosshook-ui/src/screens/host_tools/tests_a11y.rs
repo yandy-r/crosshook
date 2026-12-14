@@ -19,7 +19,7 @@ fn expanded(vcx: &mut VisualTestContext, key: &str) -> Option<bool> {
     node(&update, &keys, key)?.is_expanded()
 }
 
-/// Classic: routes.a11y.test.tsx › HostToolsPage accessibility › has no axe violations.
+/// The Host Tools page has no accessibility violations.
 #[gpui::test]
 fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -33,8 +33,8 @@ fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
     assert_eq!(named(&nodes, super::REFRESH_ID).0, Role::Button);
 }
 
-/// Classic: routes.a11y.test.tsx › HostToolsPage accessibility (the Guidance and Details
-/// disclosure buttons are not announced as plain buttons: they expose whether they are open).
+/// The Guidance and Details disclosure buttons are not announced as plain buttons: they
+/// expose whether they are open.
 #[gpui::test]
 fn guidance_and_details_toggles_expose_their_expanded_state(cx: &mut TestAppContext) {
     cx.update(record);

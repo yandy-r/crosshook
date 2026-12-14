@@ -81,7 +81,7 @@ fn menu_triggers_restore_grid_focus_and_actions_target_the_opening_profile(
 
     send(&view, cx, LibraryIntent::SetViewMode(LibraryViewMode::List));
     focus(&view, cx, super::super::list::LIST_ID);
-    // Classic `handleLaunch`: Launch is the first item and opens Hero Detail's launch tab.
+    // Launch is the first item and opens Hero Detail's launch tab.
     cx.simulate_keystrokes("shift-f10 home enter");
     cx.run_until_parked();
     assert_eq!(
@@ -140,8 +140,8 @@ fn dismissing_a_pointer_menu_returns_focus_to_the_originating_card(cx: &mut Test
     }
 }
 
-/// Classic's card, menu and inspector Launch all call `handleLaunch`, which only opens Hero
-/// Detail's launch-options tab; nothing starts until Launch Game is pressed there (YAN-2791).
+/// The card, menu and inspector Launch all only open Hero Detail's launch-options tab;
+/// nothing starts until Launch Game is pressed there (YAN-2791).
 #[gpui::test]
 fn menu_launch_opens_the_launch_options_tab_even_for_a_running_profile(cx: &mut TestAppContext) {
     let (view, cx, harness) = open(cx, library_backend(), true);

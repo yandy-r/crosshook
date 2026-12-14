@@ -44,8 +44,8 @@ pub(super) fn build(
     scroll_body(screen, &theme, children, cx)
 }
 
-/// The intro names the selected profile and its cover source (Classic's
-/// hero), or the generic copy before one is selected.
+/// The intro names the selected profile and its cover source, or the generic
+/// copy before one is selected.
 fn hero(screen: &Entity<InstallScreen>, theme: &Theme, cx: &App) -> AnyElement {
     let model = screen.read(cx).update_model();
     let (selected, cover) = (

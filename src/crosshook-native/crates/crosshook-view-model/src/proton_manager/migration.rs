@@ -1,7 +1,6 @@
-//! The migration review (Classic `MigrationReviewModal.tsx` and `components/migration-review/`):
-//! profiles whose Proton path no longer exists, each with a suggested replacement, applied one
-//! at a time or as a batch of the selected rows. Writes go through the app's migration service,
-//! which commits through `ProfileWriter`.
+//! The migration review: profiles whose Proton path no longer exists, each with a suggested
+//! replacement, applied one at a time or as a batch of the selected rows. Writes go through the
+//! app's migration service, which commits through `ProfileWriter`.
 //!
 //! The review is its own small state machine inside the page's view-model, reached through
 //! [`ProtonManagerIntent::Migration`](super::ProtonManagerIntent::Migration) and answered with
@@ -22,7 +21,7 @@ pub enum ProtonField {
 }
 
 impl ProtonField {
-    /// Classic's `FIELD_LABELS`.
+    /// The field's label.
     pub fn label(self) -> &'static str {
         match self {
             Self::SteamProton => "Steam Proton",
@@ -55,7 +54,7 @@ pub struct Suggestion {
     pub crosses_major_version: bool,
 }
 
-/// The confidence badge Classic shows.
+/// The confidence badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confidence {
     /// A newer build of the same family.
@@ -86,12 +85,13 @@ impl Suggestion {
         (self.profile_name.clone(), self.field)
     }
 
-    /// Safe rows are pre-selected; the rest need manual review (Classic `isSafe`).
+    /// Safe rows are pre-selected; the rest need manual review.
     pub fn is_safe(&self) -> bool {
         !self.crosses_major_version && self.confidence >= 0.75
     }
 
-    /// Classic `getConfidenceInfo`.
+    /// The confidence badge: below 0.75 a different family, then a major change, then an upgrade
+    /// at 0.9 or more, else an older build.
     pub fn confidence(&self) -> Confidence {
         if self.confidence < 0.75 {
             Confidence::DifferentFamily
@@ -366,8 +366,8 @@ impl MigrationReview {
                 self.scan_token = None;
                 match result {
                     Ok(scan) => {
-                        // Safe rows start selected (Classic); a rescan keeps the user's choice
-                        // for rows that are still listed.
+                        // Safe rows start selected; a rescan keeps the user's choice for rows
+                        // that are still listed.
                         let listed: BTreeSet<RowKey> =
                             scan.suggestions.iter().map(Suggestion::key).collect();
                         self.selected.retain(|key| listed.contains(key));

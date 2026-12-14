@@ -1,7 +1,6 @@
 //! The Review stage's launch rows (YAN-2816): the bundled preset picker and the custom
-//! environment variables, edited on the unsaved profile as Classic's create mode does
-//! (`OnboardingReviewStageBody.tsx`: `WizardPresetPicker`, then
-//! `CustomEnvironmentVariablesSection` with `idPrefix="onboarding-wizard"`).
+//! environment variables, edited on the unsaved profile (the preset picker, then the
+//! environment variables table).
 //!
 //! The state is the view-model's launch draft (`OnboardingWizard::launch`); the rows are the
 //! shared [`launch_draft_rows`] the Install form draws too, registered in the modal's scope so

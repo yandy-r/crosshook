@@ -1,11 +1,10 @@
 //! The MangoHud sub-tab's service calls: the built-in display presets
-//! (`CatalogService::mangohud_presets`, Classic `get_mangohud_presets`), the
-//! profile's `launch.mangohud` as the tab loads it, and its section save
-//! (`ProfileWriter::save_mangohud_config_with_origin`, Classic
-//! `profile_save_mangohud_config`) behind the shared revision check
-//! ([`super::record`]). The record never carries the section's unknown TOML
-//! keys: the prediction keeps the loaded profile's, and the writer takes them
-//! from disk.
+//! (`CatalogService::mangohud_presets`), the profile's `launch.mangohud` as
+//! the tab loads it, and its section save
+//! (`ProfileWriter::save_mangohud_config_with_origin`) behind the shared
+//! revision check ([`super::record`]). The record never carries the section's
+//! unknown TOML keys: the prediction keeps the loaded profile's, and the
+//! writer takes them from disk.
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::profile::{GameProfile, MangoHudConfig};

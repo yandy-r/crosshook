@@ -1,5 +1,4 @@
-//! Status and hint lines of the launch panel (`useLaunchState.ts`
-//! `statusText` / `hintText`, word for word).
+//! Status and hint lines of the launch panel.
 
 use super::LaunchState;
 use crate::launch::{LaunchMethod, LaunchPhase};

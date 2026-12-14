@@ -6,8 +6,8 @@
 //! UI). The editor never looks inside it: it carries it from the load to the
 //! save so every value the editor does not show (launch optimizations,
 //! hooks, injection) is written back unchanged. Unknown TOML keys never
-//! cross into the editor (the load clears them, as Classic's `profile_load`
-//! does); `ProfileWriter::save` restores them from the file on disk.
+//! cross into the editor (the load clears them); `ProfileWriter::save`
+//! restores them from the file on disk.
 //!
 //! The advisory hints (`super::hints`) add four effects and their answers:
 //! the umu coverage check, the game metadata lookup, the community runtime
@@ -36,7 +36,7 @@ pub struct RequestId(pub(super) u64);
 pub enum OpenTarget {
     /// A saved profile by name.
     Existing(String),
-    /// A new, unsaved profile (Classic `createEmptyProfile`).
+    /// A new, unsaved profile.
     New,
 }
 
@@ -100,11 +100,11 @@ pub enum EditorIntent<B> {
     /// Network isolation checkbox changed.
     SetNetworkIsolation(bool),
     /// The trainer gamescope panel wrote `launch.trainer_gamescope`: the
-    /// shown config with one edit applied (Classic's `onChange`), which
-    /// replaces the trainer's own config.
+    /// shown config with one edit applied, which replaces the trainer's own
+    /// config.
     SetTrainerGamescope(GamescopeRecord),
     /// A detected Proton install was chosen for the active method's Proton
-    /// path (blank paths are ignored, like Classic).
+    /// path (blank paths are ignored).
     ChooseProtonInstall(String),
     /// The prefix dependency input changed.
     DependencyInput(String),

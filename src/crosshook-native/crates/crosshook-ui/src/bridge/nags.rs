@@ -194,7 +194,7 @@ impl NagsPort for AppNags {
                         .dismiss_legacy_nag(LegacyNag::SteamDeckCaveats)
                         .await
                 }
-                // Classic's 90-day default.
+                // The 90-day default.
                 NagId::Tool(tool_id) => service.dismiss_readiness_nag(tool_id, None).await,
                 NagId::GamescopeSession => Ok(()),
             }
@@ -241,7 +241,7 @@ async fn persisted_dismissals(app: &BootstrappedApp) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
     match app.services().settings.load().await {
         Ok(snapshot) => {
-            // The keys are `NagId::key`, which Classic reads too.
+            // The keys are `NagId::key`.
             if snapshot.data.install_nag_dismissed_at.is_some() {
                 keys.insert("umu_run".to_owned());
             }

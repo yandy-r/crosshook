@@ -148,8 +148,7 @@ impl InstallGameForm {
         }
     }
 
-    /// The required-field gate of the current values (Classic
-    /// `installValidation`).
+    /// The required-field gate of the current values.
     #[must_use]
     pub fn required_fields(&self) -> RequiredFields {
         evaluate_install_required_fields(self.required_args())
@@ -263,8 +262,7 @@ pub fn install_start_failure(error: ServiceError) -> InstallStartError {
     }
 }
 
-/// Where the suggested default prefix stands (Classic
-/// `InstallGamePrefixPathState`).
+/// Where the suggested default prefix stands.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum DefaultPrefixState {
     /// No profile name to resolve from.
@@ -278,8 +276,8 @@ pub enum DefaultPrefixState {
     Failed,
 }
 
-/// Where the install flow is (Classic `InstallGameStage`, with the cancel
-/// request, the cancelled end and the window's busy slot made explicit).
+/// Where the install flow is, with the cancel request, the cancelled end
+/// and the window's busy slot made explicit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum InstallStage {
     /// Nothing ran, or the form is being edited after a run.
@@ -303,17 +301,17 @@ pub enum InstallStage {
     Failed,
 }
 
-/// Why the review is opened (Classic `ProfileReviewSource`).
+/// Why the review is opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InstallReviewSource {
-    /// The installer just finished (Classic opens the review once).
+    /// The installer just finished (the review opens once).
     InstallComplete,
     /// The user pressed "Open Review".
     ManualVerify,
 }
 
 impl InstallReviewSource {
-    /// Classic's wire id.
+    /// The wire id.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
@@ -323,9 +321,8 @@ impl InstallReviewSource {
     }
 }
 
-/// What the review handoff needs (Classic `InstallProfileReviewPayload`
-/// without the generated profile, which the bridge attaches from the
-/// result it kept).
+/// What the review handoff needs, without the generated profile, which the
+/// bridge attaches from the result it kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallReviewPayload {
     /// The result's profile name, or the form's when the result's is blank.
@@ -415,8 +412,8 @@ pub enum InstallIntent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallEffect {
     /// Resolves the suggested default prefix of a profile name. The screen
-    /// debounces the latest one as Classic does (250 ms after the last
-    /// edit); a superseded request's answer is ignored.
+    /// debounces the latest one (250 ms after the last edit); a superseded
+    /// request's answer is ignored.
     ResolveDefaultPrefix {
         /// Identifies the request so a late answer is ignored.
         request: u64,

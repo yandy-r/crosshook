@@ -4,12 +4,12 @@
 //! - **Lucide** (ISC; MIT for its Feather-derived icons) for UI icons, copied unmodified from
 //!   the pinned `gpui-kit-assets` crate and selected in `assets/icons/lucide.txt`.
 //! - **Custom** SVGs: the filled heart and star (Lucide paths with a fill), the nine route
-//!   banner illustrations and the brand mark (`Art*`, exported from Classic).
+//!   banner illustrations and the brand mark (`Art*`).
 //! - **Kenney Input Prompts** (CC0) for Xbox, PlayStation and Steam Deck controller glyphs.
 //! - **Neutral positional glyphs** drawn with widget primitives for unknown controllers.
 //!
-//! Only icons a screen uses are embedded; `docs/internal/native-parity/icon-map.md` maps each
-//! one to its Classic origin, and a test keeps the map and the enum in step. Run
+//! Only icons a screen uses are embedded; `docs/internal/native-parity/icon-map.md` lists each
+//! one with its source, and a test keeps the map and the enum in step. Run
 //! `scripts/gen-widget-icons.sh` after adding an SVG.
 //!
 //! gpui draws an `svg()` element as an alpha mask tinted with its text colour, so every icon is

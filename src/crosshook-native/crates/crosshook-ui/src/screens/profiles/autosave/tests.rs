@@ -1,4 +1,4 @@
-//! [`AutosaveDriver`] sequences: debounce coalescing, the YAN-1987 Classic
+//! [`AutosaveDriver`] sequences: debounce coalescing, the YAN-1987
 //! data-loss sequence, edits during a write, failure and retry, external
 //! changes and conflicts. The backend profile is a [`ProfileDraft`] (the
 //! revision of a draft is its `Debug` text), so tests need no app.
@@ -130,7 +130,7 @@ fn a_burst_of_edits_writes_once_after_the_debounce_with_the_last_draft() {
     assert!(!step.saves[0].keep_mine);
 }
 
-/// YAN-1987: Classic stopped saving after the first autosave while showing
+/// YAN-1987: autosave once stopped saving after the first write while showing
 /// "Profile saved". Edit, save, edit again: the second edit must be written.
 #[test]
 fn edits_after_the_first_save_are_written_too() {

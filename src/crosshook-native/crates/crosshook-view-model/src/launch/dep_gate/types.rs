@@ -128,7 +128,7 @@ pub enum DependencyState {
 
 impl DependencyState {
     /// Whether the gate treats the package as missing. `CheckFailed` and
-    /// `UserSkipped` do not block (Classic parity).
+    /// `UserSkipped` do not block.
     #[must_use]
     pub const fn blocks_launch(self) -> bool {
         matches!(self, Self::Unknown | Self::Missing | Self::InstallFailed)

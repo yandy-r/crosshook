@@ -1,7 +1,7 @@
 //! Turns `SIGINT`/`SIGTERM`/`SIGHUP` into a normal exit: gpui's loop quits,
-//! then `Started::finish` saves pending layout and pane sizes and cancels jobs
-//! within its bounds (as Classic does). The handler only wakes a tokio task;
-//! no work runs in signal context.
+//! then `Started::finish` saves pending layout and pane sizes and cancels
+//! jobs within its bounds. The handler only wakes a tokio task; no work runs
+//! in signal context.
 
 use tokio::signal::unix::{signal, Signal, SignalKind};
 

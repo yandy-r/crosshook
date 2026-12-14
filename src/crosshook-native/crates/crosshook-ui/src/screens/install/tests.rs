@@ -1,7 +1,7 @@
 //! Headless interaction tests for the Run EXE/MSI tab in the real shell.
 //!
-//! The page opens on its Install tab (Classic's initial tab), so `open`
-//! switches to the Run tab hostlessly; the other tabs have their own suites.
+//! The page opens on its Install tab, so `open` switches to the Run tab
+//! hostlessly; the other tabs have their own suites.
 
 use std::cell::RefCell;
 use std::future::ready;

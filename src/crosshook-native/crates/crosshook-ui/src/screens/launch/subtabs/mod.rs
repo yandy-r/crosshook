@@ -1,21 +1,17 @@
-//! The launch options sub-tabs (YAN-885): the strip of Classic's
-//! `LaunchSubTabs.tsx` and the Offline ([`OfflineTab`]), Environment
-//! ([`EnvironmentTab`], with the ProtonDB guidance card [`ProtonDbCard`]),
-//! Command Arguments ([`CommandArgsTab`]), Steam Options
-//! ([`SteamOptionsTab`]), Optimizations ([`OptimizationsTab`]), MangoHud
-//! ([`MangoHudTab`]) and Gamescope ([`GamescopeTab`], over the shared
+//! The launch options sub-tabs (YAN-885): the strip and the Offline
+//! ([`OfflineTab`]), Environment ([`EnvironmentTab`], with the ProtonDB
+//! guidance card [`ProtonDbCard`]), Command Arguments ([`CommandArgsTab`]),
+//! Steam Options ([`SteamOptionsTab`]), Optimizations ([`OptimizationsTab`]),
+//! MangoHud ([`MangoHudTab`]) and Gamescope ([`GamescopeTab`], over the shared
 //! [`gamescope_form`]) bodies, the last three on [`record_tab::RecordTab`].
 //!
-//! Parity oracles: React `LaunchSubTabs.tsx` with `useTabVisibility.ts` and
-//! `useAutoSaveChip.ts` (the strip and the chip), `OfflineTabContent.tsx`
-//! and `EnvironmentTabContent.tsx` (the bodies). The strip state is the
-//! view-model's [`LaunchSubTabState`]: the selected tab resets to the first
-//! visible one on a profile change, and an offline concern switches to the
-//! Offline tab once per concern (a manual change arms the guard).
+//! The strip state is the view-model's [`LaunchSubTabState`]: the selected tab
+//! resets to the first visible one on a profile change, and an offline concern
+//! switches to the Offline tab once per concern (a manual change arms the
+//! guard).
 //!
 //! The chip is one instance (`AutosaveChip`, prefix `launch.options`) drawn in
-//! the active tab's header actions slot, as Classic's
-//! `AUTOSAVE_CHIP_MERGE_PATTERN` has it. It speaks through the host's polite
+//! the active tab's header actions slot. It speaks through the host's polite
 //! announcer when one is attached.
 //!
 //! # Mount contract (YAN-878, M3-08)
@@ -33,12 +29,11 @@
 //!    shell's nag board (`LaunchFlow::nags`, the gamescope session flag).
 //! 2. Every frame, call [`LaunchSubTabs::sync_profile`] with the shown
 //!    profile's name, launch method, trainer host path (blank without a
-//!    trainer), Steam App ID (Classic `resolveArtAppId`: `steam.app_id`, else
-//!    `runtime.steam_app_id`) and trainer version (the health metadata's), or
-//!    `None` when Hero Detail shows no game. Each tab reloads for
-//!    a new profile; a profile switch lets nothing late land (the
-//!    view-models' generations drop stale results, and the Environment tab
-//!    waits for the outgoing profile's writes to settle).
+//!    trainer), Steam App ID (`steam.app_id`, else `runtime.steam_app_id`) and
+//!    trainer version (the health metadata's), or `None` when Hero Detail shows
+//!    no game. Each tab reloads for a new profile; a profile switch lets
+//!    nothing late land (the view-models' generations drop stale results, and
+//!    the Environment tab waits for the outgoing profile's writes to settle).
 //! 3. Feed the app events in with [`LaunchSubTabs::on_ui_event`]
 //!    (`UiEvent::ProfilesChanged` for the shown profile and `UiEvent::Resync`
 //!    refetch a clean Environment record and re-run the readiness check). A
@@ -48,9 +43,9 @@
 //! 4. Forward a started launch's advisories with
 //!    [`LaunchSubTabs::on_launch_warnings`] and a sessions reset with
 //!    [`LaunchSubTabs::on_sessions_reset`].
-//! 5. Before leaving the profile, switching tabs or handing off to Classic,
-//!    call [`LaunchSubTabs::flush`] or [`LaunchSubTabs::settle_then`], as the
-//!    shell does for the Trainer tab.
+//! 5. Before leaving the profile or switching tabs, call
+//!    [`LaunchSubTabs::flush`] or [`LaunchSubTabs::settle_then`], as the shell
+//!    does for the Trainer tab.
 //! 6. Draw it with [`LaunchSubTabs::build`] inside the Kit Root and the
 //!    CrossHook keymaps (`testing::initialize` in tests): the strip's tabs
 //!    are `launch.tab.{i}` in `Zone::Content`, so Left/Right/Home/End and the
@@ -114,7 +109,7 @@ use chip::ChipOwner;
 pub const TABS_PREFIX: &str = "launch.tab";
 /// Focus id prefix of the chip (`launch.options.autosave`) and its action.
 pub const CHIP_PREFIX: &str = "launch.options";
-/// Accessible name of the strip (Classic `Tabs.List`).
+/// Accessible name of the strip.
 pub const TABS_LABEL: &str = "Launch configuration sections";
 /// The visually hidden heading above the strip.
 pub const HEADING: &str = "Launch configuration";
@@ -384,7 +379,7 @@ impl LaunchSubTabs {
     }
 
     /// Tells the strip whether the Offline tab has a concern, whenever that
-    /// changes (Classic's `OFFLINE_AUTO_SWITCH_PATTERN`).
+    /// changes.
     fn sync_offline_concern(&mut self, cx: &mut Context<Self>) {
         let concern = self.offline.read(cx).state().concern();
         if concern == self.offline_concern {

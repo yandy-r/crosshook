@@ -49,8 +49,8 @@ pub enum KeyValueCell {
     Value,
 }
 
-/// A key or value input lost focus, after the edit it reported was applied. Classic saves
-/// environment variables on blur, not on each keystroke.
+/// A key or value input lost focus, after the edit it reported was applied. Environment
+/// variables save on blur, not on each keystroke.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyValueBlur {
     /// The row of the input that lost focus.

@@ -2,10 +2,7 @@
 //! stored trainer-hash update and the launch-path warnings, over the
 //! view-model's [`OfflineTabState`] and the [`LaunchOptionsPort`].
 //!
-//! Parity oracle: React `OfflineTabContent.tsx` with `useLaunchState.ts` (the
-//! readiness effect, `updateStoredTrainerHash`,
-//! `dismissTrainerHashCommunityWarning` and `reset`). The drawing is in
-//! [`view`].
+//! The drawing is in [`view`].
 //!
 //! - **Readiness.** A check runs when the shown profile has a trainer host
 //!   path and launches through Proton or Steam (the view-model gates it);
@@ -107,7 +104,7 @@ impl OfflineTab {
 
     /// Shows `profile_name` with its trainer host path (`trainer_host_path`,
     /// blank when it has none) launching with `method`. The first call, and
-    /// every call whose three values changed, runs Classic's profile effect:
+    /// every call whose three values changed, runs the profile effect:
     /// a readiness check when the profile qualifies.
     pub fn sync_profile(
         &mut self,

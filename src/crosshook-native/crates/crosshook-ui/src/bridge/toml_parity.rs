@@ -1,6 +1,6 @@
-//! Key-level comparison of TOML files for the Classic round-trip tests
-//! (YAN-905): flattens a document into dotted leaf paths so a test can assert
-//! that a save lost no key and changed no value it did not mean to.
+//! Key-level comparison of TOML files for the round-trip tests (YAN-905):
+//! flattens a document into dotted leaf paths so a test can assert that a
+//! save lost no key and changed no value it did not mean to.
 
 use std::collections::BTreeMap;
 

@@ -1,6 +1,6 @@
 // The native UI's design tokens, maintained by hand. This file is their source of truth: edit
 // the values here (see `docs/internal-docs/design-tokens.md` § Native theme tokens). The
-// table started as a copy of Classic's `variables.css`; Classic tokens with no native token:
+// names are CSS custom properties; those of the original stylesheet with no native token:
 //   --crosshook-color-accent-rgb: channel triplet for CSS rgba(); native code uses ColorToken::Accent
 //   --crosshook-community-toolbar-columns: CSS grid template; the native Community layout (M4-01) owns it
 //   --crosshook-custom-env-fields-columns: CSS grid template; the native environment editor (M3-01) owns it
@@ -279,7 +279,7 @@ impl ColorToken {
         ColorToken::PaletteBgDark90,
     ];
 
-    /// The Classic CSS custom property this token mirrors.
+    /// The CSS custom property name of this token.
     pub const fn css_name(self) -> &'static str {
         match self {
             ColorToken::Bg => "--crosshook-color-bg",
@@ -492,7 +492,7 @@ impl LengthToken {
         LengthToken::MediaSlotPreviewRadius,
     ];
 
-    /// The Classic CSS custom property this token mirrors.
+    /// The CSS custom property name of this token.
     pub const fn css_name(self) -> &'static str {
         match self {
             LengthToken::ProtonupCatalogProviderToggleGap => {
@@ -581,7 +581,7 @@ impl DurationToken {
         DurationToken::SkeletonDuration,
     ];
 
-    /// The Classic CSS custom property this token mirrors.
+    /// The CSS custom property name of this token.
     pub const fn css_name(self) -> &'static str {
         match self {
             DurationToken::TransitionFast => "--crosshook-transition-fast",
@@ -610,7 +610,7 @@ impl ShadowToken {
         ShadowToken::Strong,
     ];
 
-    /// The Classic CSS custom property this token mirrors.
+    /// The CSS custom property name of this token.
     pub const fn css_name(self) -> &'static str {
         match self {
             ShadowToken::ProtonManagerHeaderShadow => "--crosshook-proton-manager-header-shadow",

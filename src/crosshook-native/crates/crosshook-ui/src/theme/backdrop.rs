@@ -176,7 +176,7 @@ pub const CLASSIC_BLUR_USES: [ClassicBlurUse; 22] = [
 ];
 
 /// Solid token fill for a non-image substitute. Art uses the same scrim over a cached pre-blur.
-/// High-contrast scrims are opaque; standard contrast retains Classic's translucent separation.
+/// High-contrast scrims are opaque; standard contrast keeps a translucent separation.
 pub fn substitute_fill(theme: &Theme, substitute: BackdropSubstitute) -> Option<Hsla> {
     let color = match substitute {
         OpaquePanel | OpaqueCard => theme.color(ColorToken::Surface1),

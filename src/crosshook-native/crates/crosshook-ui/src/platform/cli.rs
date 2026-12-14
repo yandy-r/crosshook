@@ -72,8 +72,8 @@ Other arguments are logged and ignored.",
     )
 }
 
-/// Classic's start-route flag. The native UI has no start routes yet, so it is ignored with
-/// its value (`--route <value>` or `--route=<value>`).
+/// The start-route flag existing shortcuts and scripts may pass. The native UI has no start
+/// routes yet, so it is ignored with its value (`--route <value>` or `--route=<value>`).
 const CLASSIC_ROUTE_FLAG: &str = "--route";
 
 impl CliArgs {

@@ -1,5 +1,4 @@
-//! Identity section: profile name, game name and game executable
-//! (`ProfileIdentitySection.tsx`, `GameSection.tsx`).
+//! Identity section: profile name, game name and game executable.
 
 use super::super::fields::ProfileField;
 
@@ -36,9 +35,9 @@ impl IdentityDraft {
     }
 }
 
-/// Parent directory of `path` as Classic's `parentDirectory` computes it:
-/// trimmed, `\` turned into `/`, cut at the last `/`; empty when the only
-/// `/` is the first character or there is none.
+/// Parent directory of `path`: trimmed, `\` turned into `/`, cut at the
+/// last `/`; empty when the only `/` is the first character or there is
+/// none.
 pub fn parent_directory(path: &str) -> String {
     let normalized = path.trim().replace('\\', "/");
     match normalized.rfind('/') {
@@ -48,9 +47,9 @@ pub fn parent_directory(path: &str) -> String {
 }
 
 /// The working directory after the executable changes from `previous_exe`
-/// to `next_exe` (Classic `updateGameExecutablePath`): it follows the
-/// executable's directory while it is empty or still equal to the old
-/// executable's directory, and is kept otherwise.
+/// to `next_exe`: it follows the executable's directory while it is empty
+/// or still equal to the old executable's directory, and is kept
+/// otherwise.
 pub fn derived_working_directory(previous_exe: &str, next_exe: &str, current: &str) -> String {
     let trimmed = current.trim();
     if trimmed.is_empty() || trimmed == parent_directory(previous_exe) {

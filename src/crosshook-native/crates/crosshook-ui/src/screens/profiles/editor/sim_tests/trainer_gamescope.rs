@@ -1,5 +1,5 @@
 //! The Trainer gamescope panel on the real editor: the derived config with
-//! Classic's notice and hint, an edit that materializes the trainer's own
+//! its notice and hint, an edit that materializes the trainer's own
 //! config and saves through the draft, keyboard reach over every control
 //! ("Advanced" collapsed until Enter opens it),
 //! and no panel for native launches.
@@ -123,7 +123,7 @@ fn switching_a_derived_config_off_keeps_it_derived(cx: &mut TestAppContext) {
         view.apply_trainer_gamescope(GamescopeEdit::Enabled(false), cx);
     });
     h.sim.render(cx);
-    // Classic writes the derived values switched off, then re-derives.
+    // The derived values are written switched off, then re-derived.
     let draft = h.read(cx, |view| view.editor().draft().trainer.gamescope.clone());
     assert_eq!(
         draft,

@@ -1,15 +1,14 @@
 //! Conversions between [`ProfileDraft`] and `crosshook_core::profile::GameProfile`
 //! (`app` feature).
 //!
-//! [`ProfileDraft::from_profile`] reads the editor values from a profile
-//! loaded the way Classic's `profile_load` + `normalizeProfileForEdit` does.
-//! [`apply_draft`] writes back **only the fields that changed** against the
-//! draft read from the same base, the way Classic's `onUpdateProfile` only
-//! touches what the user edited. Everything else in the base (launch
+//! [`ProfileDraft::from_profile`] reads the editor values from a loaded,
+//! normalized profile. [`apply_draft`] writes back **only the fields that
+//! changed** against the draft read from the same base, so only what the
+//! user edited is touched. Everything else in the base (launch
 //! optimizations, hooks, injection, gamescope details, values the editor
 //! shows differently such as a blank `trainer_type`) is kept byte for byte;
-//! `ProfileWriter::save` then normalizes, so native and Classic saves of the
-//! same edits write the same TOML.
+//! `ProfileWriter::save` then normalizes, so the same edits always write the
+//! same TOML.
 
 use crosshook_core::offline::TrainerTypeEntry;
 use crosshook_core::profile::{resolve_launch_method, GameProfile};
@@ -205,8 +204,8 @@ fn write_field(profile: &mut GameProfile, draft: &ProfileDraft, field: ProfileFi
             .required_protontricks
             .clone_from(&t.required_protontricks),
         F::NetworkIsolation => profile.launch.network_isolation = t.network_isolation,
-        // The panel already wrote the shown config plus the edit (Classic's
-        // `onChange`); its unknown keys stay.
+        // The panel already wrote the shown config plus the edit; its
+        // unknown keys stay.
         F::TrainerGamescope => t.gamescope.apply_to(&mut profile.launch.trainer_gamescope),
         F::CoverArtPath => profile
             .game
@@ -228,7 +227,7 @@ fn write_field(profile: &mut GameProfile, draft: &ProfileDraft, field: ProfileFi
     }
 }
 
-/// Classic `createEmptyProfile` as a `GameProfile`: the defaults with
+/// A new, empty `GameProfile`: the defaults with
 /// `launch.method = "proton_run"`.
 pub fn empty_profile() -> GameProfile {
     let mut profile = GameProfile::default();

@@ -1,4 +1,4 @@
-//! Typed native counterparts of the Classic palette commands.
+//! The command palette's typed commands.
 
 use crate::bridge::PALETTE_RECENT_MAX;
 

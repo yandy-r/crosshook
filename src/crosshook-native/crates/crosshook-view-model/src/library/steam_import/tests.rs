@@ -1,7 +1,5 @@
-//! `SteamImportModel` against Classic `useSteamImportFlow.ts`,
-//! `useSteamLibraryImport.ts` and `SteamImportModal.test.tsx`, on the Classic
-//! mock library (`src/lib/mocks/handlers/steam-library.ts`), with the stale
-//! answer and close-lock cases made explicit.
+//! `SteamImportModel` on a fixed mock library, with the stale answer and
+//! close-lock cases made explicit.
 
 use crate::testing::Script;
 use crate::{ServiceError, ServiceErrorKind, ViewModel};
@@ -22,7 +20,7 @@ pub(super) fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGa
     }
 }
 
-/// Classic's mock library: three games in scan order and two skipped apps.
+/// The mock library: three games in scan order and two skipped apps.
 pub(super) fn fixture() -> SteamScan {
     SteamScan {
         games: vec![

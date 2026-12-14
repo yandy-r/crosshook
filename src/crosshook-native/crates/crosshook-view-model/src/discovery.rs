@@ -2,10 +2,6 @@
 //! catalog search with single-select facets, show-more paging, external
 //! search and external source management.
 //!
-//! Parity oracle: Classic `DiscoverPage.tsx`, `TrainerDiscoveryPanel.tsx`,
-//! `components/discovery/*`, `ExternalResultsSection.tsx` and
-//! `lib/loadingModes.ts` (labels in [`loading_mode_label`]).
-//!
 //! Storage: facet selection, query and paging are runtime-only; the external
 //! source list and `discovery_enabled` live in TOML settings (existing keys,
 //! written by the bridge through the settings service); the catalog cache is
@@ -17,12 +13,12 @@ use crate::{ServiceError, ViewModel};
 pub const PAGE_SIZE: u32 = 50;
 /// Game-title facet options shown before the selected one is pinned in.
 pub const TITLE_MENU_CAP: usize = 20;
-/// The degraded-catalog banner text (Classic `DiscoveryDegradedBanner`).
+/// The degraded-catalog banner text.
 pub const DEGRADED_MESSAGE: &str = "Trainer catalog is running in reduced mode (metadata database unavailable). Results are served from in-memory tap data.";
 
-/// One facet dimension. Classic is single-select per dimension: choosing a
-/// value replaces the dimension's selection, choosing it again (or the
-/// "All" option) clears it.
+/// One facet dimension. Facets are single-select per dimension: choosing a
+/// value replaces the dimension's selection, choosing it again (or the "All"
+/// option) clears it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FacetKey {
     /// Game title.
@@ -35,7 +31,7 @@ pub enum FacetKey {
     Tap,
 }
 
-/// Human label for a trainer loading mode (Classic `LOADING_MODE_LABELS`).
+/// Human label for a trainer loading mode.
 pub fn loading_mode_label(mode: Option<&str>) -> &'static str {
     match mode {
         Some("source_directory") => "Run from current directory",
@@ -75,7 +71,7 @@ pub fn band_label(band: &str) -> &'static str {
     }
 }
 
-/// Fixed facet order for loading modes (Classic `LOADING_MODE_ORDER`).
+/// Fixed facet order for loading modes.
 pub const LOADING_MODE_ORDER: [&str; 3] = ["source_directory", "copy_to_prefix", "unknown"];
 /// Fixed facet order for compatibility bands (core `COMPATIBILITY_BAND_ORDER`).
 pub const BAND_ORDER: [&str; 5] = ["platinum", "working", "partial", "broken", "unknown"];
@@ -136,7 +132,7 @@ pub struct CatalogEntry {
 }
 
 impl CatalogEntry {
-    /// Stable list key (`${tapUrl}::${relativePath}`, Classic `catalogEntryKey`).
+    /// Stable list key (`{tap_url}::{relative_path}`).
     pub fn key(&self) -> String {
         format!("{}::{}", self.tap_url, self.relative_path)
     }

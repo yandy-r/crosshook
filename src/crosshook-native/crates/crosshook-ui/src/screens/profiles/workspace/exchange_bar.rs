@@ -1,7 +1,7 @@
 //! The exchange group of the actions bar: Favorite (when the host supplies
 //! favorites), Export TOML, Community Export, Mark Known-Good and Import
 //! Legacy. A disabled action explains why in a tooltip and its accessible
-//! description (Classic's text for known-good without metadata).
+//! description (a fixed text for known-good without metadata).
 
 use crosshook_view_model::profile::exchange::ExchangeAction;
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};

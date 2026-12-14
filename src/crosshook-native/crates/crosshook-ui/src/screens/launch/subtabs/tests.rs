@@ -308,7 +308,7 @@ fn an_offline_concern_switches_to_the_offline_tab_once(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
     assert_eq!(fake.0.borrow().readiness_checks.len(), 3);
-    // Without a trainer no check runs (Classic gates it on the trainer path).
+    // Without a trainer no check runs (it is gated on the trainer path).
     tabs.update(cx, |t, cx| {
         t.sync_profile(profile("beta", LaunchMethod::ProtonRun, ""), cx);
     });

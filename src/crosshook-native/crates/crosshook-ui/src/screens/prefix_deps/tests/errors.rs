@@ -1,4 +1,4 @@
-//! A failed dependency check in the panel: Classic's fixed error text (never
+//! A failed dependency check in the panel: a fixed error text (never
 //! the service's message), and the actions are usable again.
 
 use crosshook_view_model::prefix_deps::Action;
@@ -73,7 +73,7 @@ fn a_check_refused_for_the_steam_app_id_names_the_fix(cx: &mut TestAppContext) {
 }
 
 // YAN-3199: a check refused because the profile has no usable Proton build
-// names the fix, like Classic, with a fixed text (never the service's).
+// names the fix with a fixed text (never the service's).
 #[gpui::test]
 fn a_check_refused_for_the_proton_build_names_the_fix(cx: &mut TestAppContext) {
     let (host, fake, cx) = open(cx);

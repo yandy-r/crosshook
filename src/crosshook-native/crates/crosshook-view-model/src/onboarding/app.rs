@@ -18,7 +18,7 @@ use super::readiness::{
 const HTTPS_SCHEME: &str = "https://";
 
 /// `Some(text)` unless the backend sent an empty or blank string for an
-/// optional value (Classic tests these with a truthy or trimmed check).
+/// optional value.
 pub(crate) fn non_blank(text: &str) -> Option<String> {
     (!text.trim().is_empty()).then(|| text.to_owned())
 }

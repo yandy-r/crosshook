@@ -1,15 +1,15 @@
 //! [`Disclosure`]: whether one collapsible section is open, kept by its owner between frames.
 //!
-//! Plain data with Classic's two open rules (`CollapsibleSection.tsx` and its callers):
+//! Plain data with two open rules:
 //!
 //! - [`Disclosure::latched`]: `defaultOpen`. The default is read once, when the owner first draws
-//!   its panel with data, and the user's toggles win from then on. Classic mounts a nested
-//!   section with its panel even while the parent is closed, so an owner reads a nested
-//!   section's default outside the parent's body closure, not inside it.
+//!   its panel with data, and the user's toggles win from then on. A nested section's default
+//!   is read with its panel even while the parent is closed, so an owner reads it outside the
+//!   parent's body closure, not inside it.
 //! - [`Disclosure::following`]: a controlled section that follows a value (the gamescope body
 //!   follows "enabled"). A user toggle overrides it until the followed value changes.
 //!
-//! Runtime-only, as in Classic (React state); never persisted.
+//! Runtime-only; never persisted.
 
 /// Whether one collapsible section is open: the user's choice once made, else the rule's default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl Disclosure {
         }
     }
 
-    /// Classic's `defaultOpen`: `default` the first time, then whatever it was left at. Call it
+    /// `default` the first time, then whatever it was left at. Call it
     /// only once the section's data is loaded, or the default of an empty record sticks.
     pub fn latched(&mut self, default: bool) -> bool {
         *self.open.get_or_insert(default)

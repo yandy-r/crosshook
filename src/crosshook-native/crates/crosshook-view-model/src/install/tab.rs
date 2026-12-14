@@ -1,5 +1,4 @@
-//! The Install & Run page's tabs (Classic `InstallPageTab` in
-//! `InstallPage.tsx`), in display order.
+//! The Install & Run page's tabs, in display order.
 //!
 //! The selected tab is runtime-only; the shell records it in its back and
 //! forward history ([`crate::navigation::history::RouteState::install_tab`]).
@@ -7,7 +6,7 @@
 /// One tab of the Install & Run page, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum InstallTab {
-    /// Install a game from its installer (Classic's initial tab).
+    /// Install a game from its installer (the initial tab).
     #[default]
     Install,
     /// Apply an update executable to an existing `proton_run` profile.

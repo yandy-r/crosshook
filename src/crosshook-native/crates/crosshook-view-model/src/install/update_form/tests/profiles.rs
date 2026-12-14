@@ -1,6 +1,5 @@
-//! The profile list and selection (Classic `loadProfiles`,
-//! `populateFromProfile`), field edits and the chooser, and the pure error
-//! classifiers.
+//! The profile list and selection, field edits and the chooser, and the pure
+//! error classifiers.
 
 use super::*;
 

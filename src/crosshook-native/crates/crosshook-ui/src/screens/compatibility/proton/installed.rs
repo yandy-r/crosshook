@@ -1,5 +1,5 @@
-//! The Proton tab's Installed versions: every installed tool (Classic's `useProtonInstalls`
-//! order) with its location. Directory names come from disk and are flattened with `one_line`.
+//! The Proton tab's Installed versions: every installed tool (official first, then by name)
+//! with its location. Directory names come from disk and are flattened with `one_line`.
 
 use crosshook_view_model::proton_manager::InstalledTool;
 use crosshook_widgets::focus::FocusLayer;

@@ -18,7 +18,7 @@ pub const INSPECTOR_HANDLE_ID: &str = "inspector.resize";
 pub const DRAWER_HANDLE_ID: &str = "console.resize";
 /// Focus id of the unguarded-instance warning's dismiss button (YAN-1939).
 pub const INSTANCE_WARNING_DISMISS_ID: &str = "instance.warning.dismiss";
-/// The unguarded-instance warning text (Classic's `InstanceGuardBanner`).
+/// The unguarded-instance warning text.
 pub const INSTANCE_WARNING_TEXT: &str = "CrossHook could not confirm it is the only running copy (the instance lock or the session bus was unavailable). Avoid opening a second CrossHook window.";
 /// One keyboard step of a resize handle, in logical pixels.
 pub const RESIZE_STEP: i64 = 16;

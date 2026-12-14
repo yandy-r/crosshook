@@ -1,7 +1,7 @@
 //! Glue between [`EnvironmentDraft`](crosshook_view_model::launch::options::EnvironmentDraft)
 //! and the key/value table widget, shared by every custom environment
 //! variables table (Launch › Environment, the Install form): the rows the
-//! table draws, Classic's per-row error placement, and the positional rows
+//! table draws, the per-row error placement, and the positional rows
 //! the table reports as edits of the draft's id-keyed rows.
 
 use crosshook_view_model::launch::options::{EnvDraftIntent, EnvRowError, EnvVarRow};
@@ -72,9 +72,9 @@ pub(crate) fn table_rows(rows: &[EnvVarRow]) -> Vec<KeyValueRow> {
         .collect()
 }
 
-/// Classic's `aria-invalid` and its one alert per row: a row's error marks
-/// the value input when the value holds a NUL, else the key input (Classic
-/// decides by the value, whichever error's message is shown).
+/// One error per row: a row's error marks the value input when the value
+/// holds a NUL, else the key input (decided by the value, whichever error's
+/// message is shown).
 pub(crate) fn cell_errors(rows: &[EnvVarRow], errors: &[Option<EnvRowError>]) -> Vec<CellErrors> {
     rows.iter()
         .zip(errors)

@@ -31,16 +31,16 @@ impl InstallGameModel {
     }
 
     /// Copies the review draft's two fields onto the form so a retry sends
-    /// what the review shows (Classic edits the same draft profile).
+    /// what the review shows (the review edits the same draft profile).
     fn sync_review_into_form(&mut self) {
         let draft = self.review.draft().clone();
         self.form.installed_game_executable_path = draft.executable_path;
         self.form.working_directory = draft.working_directory;
     }
 
-    /// The profile name changed: Classic asks for the suggested prefix on
-    /// every edit of a non-blank name (the screen debounces) and resets the
-    /// suggestion when the name is blank.
+    /// The profile name changed: ask for the suggested prefix on every edit
+    /// of a non-blank name (the screen debounces) and resets the suggestion
+    /// when the name is blank.
     fn profile_name_edited(&mut self) -> Vec<InstallEffect> {
         let name = self.form.resolved_profile_name().to_owned();
         if name.is_empty() {
@@ -64,8 +64,7 @@ impl InstallGameModel {
     fn edit(&mut self, field: InstallField, value: String) -> Vec<InstallEffect> {
         let effects = match field {
             InstallField::InstalledGameExecutablePath => {
-                // Classic `setInstalledExecutablePath`: the working
-                // directory follows the executable.
+                // The working directory follows the executable.
                 self.review.set_executable_path(value);
                 self.sync_review_into_form();
                 Vec::new()
@@ -135,8 +134,8 @@ impl InstallGameModel {
         self.has_output = false;
         self.stage = S::Preparing;
         if self.form.prefix_path.trim().is_empty() {
-            // Classic `startInstall`: resolve the default prefix first and
-            // validate whatever comes back.
+            // Resolve the default prefix first and validate whatever comes
+            // back.
             let request = self.next_request();
             self.pending = Some((self.generation, Step::ResolvingPrefix(request)));
             self.default_prefix_state = DefaultPrefixState::Loading;
@@ -163,10 +162,10 @@ impl InstallGameModel {
         }
     }
 
-    /// Classic `resolveDefaultPrefixPath`: the suggestion state follows the
-    /// answer; a start waiting on it validates what came back; a suggestion
-    /// request fills the form while the prefix is empty or still the
-    /// previous suggestion. Any other answer is stale.
+    /// The suggestion state follows the answer; a start waiting on it
+    /// validates what came back; a suggestion request fills the form while
+    /// the prefix is empty or still the previous suggestion. Any other
+    /// answer is stale.
     fn prefix_resolved(
         &mut self,
         request: u64,
@@ -369,7 +368,7 @@ impl InstallGameModel {
                 } else {
                     S::ReadyToSave
                 };
-                // Classic opens the review once per finished install.
+                // The review opens once per finished install.
                 self.review_payload()
                     .map(|payload| {
                         vec![E::OpenReview {

@@ -1,13 +1,12 @@
-//! Startup auto-load (Classic `ProfileContext.tsx`): the startup report names the profile to
-//! select on start (`auto_load_profile`, set only while the "auto-load last profile" setting is
-//! on and the last-used profile exists), and the Library selects it once its profile list has
-//! loaded.
+//! Startup auto-load: the startup report names the profile to select on start
+//! (`auto_load_profile`, set only while the "auto-load last profile" setting is on and the
+//! last-used profile exists), and the Library selects it once its profile list has loaded.
 //!
 //! The report is read once, at mount, through [`LibraryHost::auto_load`](super::LibraryHost).
 //! The name is applied only when the loaded list still holds that exact profile, so a profile
 //! deleted between the report and the load is ignored without an error, and only while nothing
-//! is selected yet, so it never overrides a pick the user made first (Classic's
-//! `selectionRequestedRef` guard). It is applied at most once per screen.
+//! is selected yet, so it never overrides a pick the user made first. It is applied at most
+//! once per screen.
 
 use std::rc::Rc;
 

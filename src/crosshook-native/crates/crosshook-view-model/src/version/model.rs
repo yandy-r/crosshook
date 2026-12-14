@@ -37,7 +37,7 @@ impl VersionStatus {
         })
     }
 
-    /// The label Classic's `getVersionStatusLabel` shows.
+    /// The status label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Matched => "Matched",
@@ -59,8 +59,7 @@ impl VersionStatus {
         }
     }
 
-    /// Whether this status is a change the user can acknowledge (Classic
-    /// `VERSION_MISMATCH_STATUSES`).
+    /// Whether this status is a change the user can acknowledge.
     pub fn is_mismatch(self) -> bool {
         self.badge() == VersionBadge::Mismatch
     }
@@ -120,10 +119,10 @@ pub struct VersionCheck {
 }
 
 impl VersionCheck {
-    /// The status the badge shows. A snapshot's stored status wins, as in
-    /// Classic (the health metadata's `version_status`), so an acknowledged
-    /// change stays cleared; a running Steam update, or no snapshot at all,
-    /// shows the live status.
+    /// The status the badge shows. A snapshot's stored status wins (the
+    /// health metadata's `version_status`), so an acknowledged change stays
+    /// cleared; a running Steam update, or no snapshot at all, shows the
+    /// live status.
     pub fn status(&self) -> VersionStatus {
         match (&self.snapshot, self.live_status) {
             (_, VersionStatus::UpdateInProgress) => VersionStatus::UpdateInProgress,

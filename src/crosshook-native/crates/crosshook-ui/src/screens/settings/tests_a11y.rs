@@ -11,8 +11,7 @@ use super::tests::{depth, open, page, press};
 use super::tests_traversal::{focus, name_of, names, tab_walk};
 use crate::screens::a11y_names::{assert_all_named, audit, recorded};
 
-/// Classic: routes.a11y.test.tsx › SettingsPage accessibility › has no axe violations, for
-/// every section of the page (Classic renders them all on one scrolling page).
+/// Every section of the Settings page has no accessibility violations.
 #[gpui::test]
 fn every_section_has_no_accessibility_violations_and_every_tab_stop_is_named(
     cx: &mut TestAppContext,
@@ -46,8 +45,8 @@ fn every_section_has_no_accessibility_violations_and_every_tab_stop_is_named(
     }
 }
 
-/// Classic: routes.a11y.test.tsx › SettingsPage accessibility (a confirmation dialog): the
-/// storage cleanup's confirmation is a named modal dialog and Tab and Shift+Tab stay inside it.
+/// The storage cleanup's confirmation is a named modal dialog and Tab and Shift+Tab stay
+/// inside it.
 #[gpui::test]
 fn the_cleanup_confirmation_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));

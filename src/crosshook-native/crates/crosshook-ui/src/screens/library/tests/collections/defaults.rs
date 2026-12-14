@@ -1,6 +1,5 @@
-//! The view modal's launch-defaults editor (Classic `CollectionLaunchDefaultsEditor`): edit
-//! and save by keyboard, validation blocking the save, Reset / Clear, and the effective values
-//! of a member tagged collection or inherited.
+//! The view modal's launch-defaults editor: edit and save by keyboard, validation blocking the
+//! save, Reset / Clear, and the effective values of a member tagged collection or inherited.
 
 use crosshook_view_model::library::collection_defaults::{
     DefaultsEdit, EffectiveLaunch, EnvRow, LaunchDefaults, INVALID_ENV_NAME,

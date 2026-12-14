@@ -1,6 +1,5 @@
-//! `LutrisImportModel` against the Classic `useLutrisImport.ts`,
-//! `LutrisImportModal.tsx` and the Lutris handlers of `CommunityBrowser.tsx`,
-//! with the stale-answer, progress and close-lock cases made explicit.
+//! `LutrisImportModel` scenarios, with the stale-answer, progress and
+//! close-lock cases made explicit.
 
 use crate::testing::Script;
 use crate::ViewModel;

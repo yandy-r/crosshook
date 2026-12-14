@@ -197,8 +197,8 @@ impl SecretInput {
         self
     }
 
-    /// An accessible description (Classic's `aria-describedby`), spoken politely when the
-    /// field takes focus (see [`crate::a11y`]'s field descriptions). Fixed text, never the value.
+    /// An accessible description, spoken politely when the field takes focus (see
+    /// [`crate::a11y`]'s field descriptions). Fixed text, never the value.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self

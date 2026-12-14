@@ -3,18 +3,13 @@
 //! (no health invalidation), and the presets: the bundled ones, the profile's
 //! saved ones and "Save preset". The drawing is in [`view`].
 //!
-//! Parity oracle: React `OptimizationsTabContent.tsx`,
-//! `LaunchOptimizationsPanel.tsx` and `useProfileLaunchAutosave.ts`
-//! (`toggleLaunchOptimization`, `switchLaunchOptimizationPreset`,
-//! `applyBundledOptimizationPreset`, `saveManualOptimizationPreset`).
-//!
 //! - **Catalog.** The catalog, the bundled presets and the host capabilities
 //!   (the cached readiness snapshot, never probed on render) load once, on
 //!   the first profile. Rows are drawn only once the catalog and the
 //!   profile's record are loaded; a catalog that fails shows its error and a
 //!   Retry, never an empty form.
 //! - **Toggles** that conflict with an enabled option are refused with
-//!   Classic's warning chip; any other toggle edits the draft on the same
+//!   a warning chip; any other toggle edits the draft on the same
 //!   frame (core's mirroring into the active preset included).
 //! - **Presets.** Choosing a preset that would replace enabled toggles not
 //!   held by a preset asks first (the overlay confirm, or an inline choice
@@ -213,7 +208,7 @@ impl OptimizationsTab {
     }
 
     /// The bundled presets and the capabilities: a failure leaves the list
-    /// empty (no built-in presets, no capability hints), as Classic's does.
+    /// empty (no built-in presets, no capability hints).
     fn ensure_lists(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.extra.lists_requested, true) {
             return;

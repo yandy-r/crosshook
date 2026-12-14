@@ -106,8 +106,8 @@ impl SettingsScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // A saved value missing from a loaded list shows the Auto entry,
-        // as Classic's HTML select falls back to its first option.
+        // A saved value missing from a loaded list shows the Auto entry
+        // (the first option).
         let selected = list
             .selected(saved.trim())
             .or((!list.options.is_empty()).then_some(0));
@@ -144,8 +144,7 @@ impl SettingsScreen {
         frame.into_any_element()
     }
 
-    /// A checkbox row with the label and help under the box (Classic's
-    /// `crosshook-settings-checkbox-row`).
+    /// A checkbox row with the label and help under the box.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn checkbox_row(
         &mut self,

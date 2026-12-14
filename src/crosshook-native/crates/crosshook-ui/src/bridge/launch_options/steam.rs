@@ -1,6 +1,5 @@
 //! The Steam Options sub-tab's preview: the launch options line from
-//! `LaunchService::steam_launch_options_command` (the call Classic's
-//! `build_steam_launch_options_command` makes) and the capability advisories,
+//! `LaunchService::steam_launch_options_command` and the capability advisories,
 //! for the profile as the other sub-tabs currently hold it.
 
 use crosshook_app::bootstrap::BootstrappedApp;
@@ -14,7 +13,7 @@ use super::super::profile_editor::load_for_edit;
 
 /// What the preview is built from: the profile, with the records the
 /// Environment, Command Arguments, Optimizations and Gamescope tabs hold (their
-/// unsaved edits included, as Classic's in-memory profile has them).
+/// unsaved edits included).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SteamPreviewRequest {
     /// Saved profile name.

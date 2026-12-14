@@ -81,7 +81,7 @@ impl UpdateGameModel {
                 self.profiles = Profiles::Idle;
             }
             Err(error) => {
-                // Classic keeps the list empty and prefixes the message.
+                // Keep the list empty and prefix the message.
                 self.profiles_error = None;
                 self.profiles = Profiles::Failed(format!("Failed to load profiles: {error}"));
             }

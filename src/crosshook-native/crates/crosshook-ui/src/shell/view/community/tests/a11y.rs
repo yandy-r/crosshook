@@ -9,8 +9,8 @@ use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded};
 use crate::testing;
 
-/// Classic: routes.a11y.test.tsx › CommunityPage accessibility › has no axe violations (the
-/// browse list, its search and the tap panel).
+/// The Community page has no accessibility violations (the browse list, its search and the tap
+/// panel).
 #[gpui::test]
 fn the_browse_list_and_the_tap_panel_have_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -32,8 +32,7 @@ fn the_browse_list_and_the_tap_panel_have_no_accessibility_violations(cx: &mut T
     assert!(assert_all_named(&nodes, "community.") >= 4);
 }
 
-/// Classic: routes.a11y.test.tsx › CommunityPage accessibility (the import wizard is a named,
-/// modal dialog, and Tab and Shift+Tab never leave it).
+/// The import wizard is a named, modal dialog, and Tab and Shift+Tab never leave it.
 #[gpui::test]
 fn the_import_wizard_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
     cx.update(record);

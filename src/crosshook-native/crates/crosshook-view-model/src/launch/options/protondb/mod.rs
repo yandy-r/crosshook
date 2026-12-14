@@ -3,10 +3,6 @@
 //! Vars" with its overwrite confirmation, and the smart suggestions
 //! (Enable / Apply / Overwrite / Dismiss).
 //!
-//! Parity oracles: React `ProtonDbLookupCard.tsx`,
-//! `ProtonDbOverwriteConfirmation.tsx`, `useProtonDbLookup.ts`,
-//! `useProtonDbSuggestions.ts`, `useProtonDbApply.ts` and `utils/protondb.ts`.
-//!
 //! ProtonDB text is untrusted: it is shown as plain text and copied, never
 //! run. A suggestion is applied only on an explicit user action, and the
 //! accept path re-validates it in `crosshook-app` (`ProfileWriter::
@@ -112,7 +108,7 @@ pub struct RecommendationGroup {
 }
 
 impl RecommendationGroup {
-    /// Classic's group key: the trimmed id, else the trimmed title, else
+    /// The group key: the trimmed id, else the trimmed title, else
     /// `group-<index>`.
     #[must_use]
     pub fn key(&self, index: usize) -> String {
@@ -228,8 +224,8 @@ impl SuggestionSet {
             .collect()
     }
 
-    /// Drops the suggestion `key` (a catalog id or a variable name), as
-    /// Classic's optimistic dismiss does.
+    /// Drops the suggestion `key` (a catalog id or a variable name), as an
+    /// optimistic dismiss.
     pub fn remove(&mut self, key: &str) {
         self.catalog.retain(|item| item.entry_id != key);
         self.env_vars.retain(|item| item.key != key);
@@ -259,8 +255,8 @@ pub enum Acceptance {
 pub struct CatalogEnvIndex(std::collections::BTreeMap<(String, String), String>);
 
 impl CatalogEnvIndex {
-    /// An index over `(entry id, env pairs)`; a later entry wins a shared pair,
-    /// as Classic's `Map` does.
+    /// An index over `(entry id, env pairs)`; a later entry wins a shared
+    /// pair.
     #[must_use]
     pub fn new(entries: impl IntoIterator<Item = (String, Vec<(String, String)>)>) -> Self {
         let mut index = std::collections::BTreeMap::new();

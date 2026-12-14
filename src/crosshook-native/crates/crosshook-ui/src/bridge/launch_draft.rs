@@ -2,7 +2,7 @@
 //! ([`LaunchDraft`]: the preset picker and the custom environment variables)
 //! onto the profile's launch section. Shared by the install review's save and
 //! the profile editor's new-profile save (the onboarding wizard), so both
-//! stamp the same fields the same way Classic's create-mode draft does.
+//! stamp the same fields the same way.
 
 use crosshook_core::profile::{GameProfile, LaunchOptimizationsSection};
 use crosshook_view_model::profile::launch_draft::LaunchDraft;

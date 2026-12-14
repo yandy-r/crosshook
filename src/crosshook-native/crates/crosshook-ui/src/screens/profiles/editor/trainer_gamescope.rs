@@ -3,20 +3,16 @@
 //! through the profile draft (so the draft autosave or Save writes it with
 //! `ProfileWriter::save`, never a section save).
 //!
-//! Parity oracle: React `HeroProfileEditorSections.tsx` (section 8),
-//! `GamescopeConfigPanel.tsx` and `resolveTrainerGamescopeForDisplay`.
-//!
 //! - **Shown config.** [`bridge::trainer_gamescope_display`] runs core's
 //!   `LaunchSection::resolved_trainer_gamescope` over the draft: the trainer's
-//!   own config while on, else a windowed copy of an enabled game config
-//!   (with the derived notice), else the defaults.
-//! - **Edits** apply to the shown config and the result replaces the
-//!   trainer's own config (Classic's `onChange`), so editing a derived
-//!   config materializes the override.
-//! - **No session warning**: Classic passes `isInsideGamescopeSession={false}`.
+//!   own config while on, else a windowed copy of an enabled game config (with
+//!   the derived notice), else the defaults.
+//! - **Edits** apply to the shown config and the result replaces the trainer's
+//!   own config, so editing a derived config materializes the override.
+//! - **No session warning**: the panel never warns about running inside a
+//!   gamescope session.
 //! - **Capabilities** come from the runner's cached readiness snapshot, asked
-//!   for once on the first draw (Classic `useCapabilityGate('gamescope')`); a
-//!   failed load is asked again on the next draw.
+//!   for once on the first draw; a failed load is asked again on the next draw.
 
 use std::rc::Rc;
 
@@ -36,7 +32,7 @@ use crate::platform::clipboard::{Clipboard, SystemClipboard};
 use crate::screens::launch::subtabs::capability::{CapabilityActions, HostCapabilities};
 use crate::screens::launch::subtabs::gamescope_form::{GamescopeForm, GamescopeFormState};
 
-/// The panel's eyebrow (Classic `DashboardPanelSection eyebrow`).
+/// The panel's eyebrow.
 pub const EYEBROW: &str = "Trainer";
 /// The panel's title.
 pub const TITLE: &str = "Gamescope";
@@ -137,8 +133,7 @@ impl ProfileEditorView {
         )
     }
 
-    /// The Trainer gamescope panel: Classic's section header, then the
-    /// shared form.
+    /// The Trainer gamescope panel: the section header, then the shared form.
     pub(super) fn trainer_gamescope_panel(
         &mut self,
         theme: &Theme,

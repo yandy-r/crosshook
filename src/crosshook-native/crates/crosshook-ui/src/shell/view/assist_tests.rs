@@ -55,7 +55,7 @@ fn the_skip_link_lands_on_each_routes_declared_default(cx: &mut TestAppContext) 
     focus(&view, cx, SKIP_LINK_ID);
     cx.simulate_keystrokes("space");
     // Settings is ported (M3-06): its declared default is the first
-    // section's nav entry, not the Classic button.
+    // section's nav entry.
     assert_eq!(
         focused(&view, cx).as_deref(),
         Some(crate::screens::settings::DEFAULT_FOCUS)
@@ -87,9 +87,8 @@ fn arrows_and_home_in_the_sidebar_never_land_on_the_skip_link(cx: &mut TestAppCo
     }
 }
 
-/// Classic: skip-link.a11y › "skip link has the hidden-until-focus class contract" (the
-/// accessible contract: a link named after its text, present while visually hidden; the hidden
-/// until focused drawing is covered above).
+/// The skip link's accessible contract: a link named after its text, present while visually
+/// hidden (the hidden until focused drawing is covered above).
 #[gpui::test]
 fn the_skip_link_is_a_named_link_even_while_hidden(cx: &mut TestAppContext) {
     use crate::screens::a11y_names::{named, recorded};

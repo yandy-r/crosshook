@@ -1,6 +1,6 @@
 //! Grid and list card actions. Pointer and keyboard/controller paths share the same menu.
 //!
-//! Launch is the card's Launch button (Classic `LibraryPage.tsx` `handleLaunch`): it opens
+//! Launch is the card's Launch button: it opens
 //! Hero Detail on the launch-options tab, and nothing starts until Launch Game is pressed
 //! there. The Library page has no way to start a game itself.
 
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn launch_and_details_are_always_enabled_and_the_rest_follow_the_stores() {
         // Launch opens the launch-options tab like the card's button, so it needs no launch
-        // host and a running game is no reason to disable it (Classic `handleLaunch`).
+        // host and a running game is no reason to disable it.
         let items = menu_items(true, false, true, true);
         assert_eq!(
             rows(&items),

@@ -1,16 +1,14 @@
 //! The Compatibility page (YAN-776): the hub header and its two tabs, the community Trainer
 //! reports and the Proton versions.
 //!
-//! Parity oracle: Classic `CompatibilityPage.tsx`, `CompatibilityViewer.tsx` and
-//! `ProtonVersionsPanel.tsx`. State lives in
-//! [`CompatibilityViewModel`]; this module draws it and turns input into intents. The reports are
-//! read through the bridge's [`ReportsPort`] on mount, on every route entry and on a lagged app
-//! bus (`UiEvent::Resync`); there is no polling. A filter change never filters on the keystroke:
-//! the view-model returns [`Effect::Filter`] and the pass runs on gpui's background executor over
-//! a snapshot (see [`CompatibilityScreen::send`]). Untrusted tap text goes through
-//! `crosshook_widgets::text::one_line`. Every tab keeps its state while the other one shows
-//! (runtime-only). The Proton tab is its own entity ([`proton::ProtonVersionsPanel`]), loaded
-//! the first time it shows.
+//! State lives in [`CompatibilityViewModel`]; this module draws it and turns input into intents.
+//! The reports are read through the bridge's [`ReportsPort`] on mount, on every route entry and
+//! on a lagged app bus (`UiEvent::Resync`); there is no polling. A filter change never filters on
+//! the keystroke: the view-model returns [`Effect::Filter`] and the pass runs on gpui's
+//! background executor over a snapshot (see [`CompatibilityScreen::send`]). Untrusted tap text
+//! goes through `crosshook_widgets::text::one_line`. Every tab keeps its state while the other
+//! one shows (runtime-only). The Proton tab is its own entity ([`proton::ProtonVersionsPanel`]),
+//! loaded the first time it shows.
 
 mod header;
 pub mod proton;
@@ -78,7 +76,7 @@ pub struct CompatibilityScreen {
     rows: VirtualListState,
     /// Game, trainer and platform.
     filters: [FilterField; 3],
-    /// Classic's "Filters" and "Results" sections start open; the user's toggles win.
+    /// The "Filters" and "Results" sections start open; the user's toggles win.
     filters_open: bool,
     results_open: bool,
     /// Whether the route is showing: only then does a lagged app bus read the reports again

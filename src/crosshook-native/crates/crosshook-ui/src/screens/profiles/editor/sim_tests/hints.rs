@@ -265,8 +265,8 @@ fn the_umu_coverage_note_shows_an_info_control_with_the_tooltip_and_a_second_hel
             [APP_ID.to_owned()],
             "asked once on load"
         );
-        // Classic's `InfoTooltip`: a focusable Info control whose accessible
-        // description is the exact tooltip, beside the Runner select.
+        // A focusable Info control whose accessible description is the exact
+        // tooltip, beside the Runner select.
         let info = h.sim.find(cx, UMU_INFO);
         assert_eq!(info.role(), Some(gpui::Role::Button));
         assert_eq!(info.label(), Some(UMU_INFO_LABEL));
@@ -286,7 +286,7 @@ fn the_umu_coverage_note_shows_an_info_control_with_the_tooltip_and_a_second_hel
         // description is there.
         assert_eq!(h.read(cx, |view| view.overlays.is_some()), attached);
         // The hint line sits under the field's own help, which stays (the
-        // `Field` widget's `field-help` line) with Classic's help text.
+        // `Field` widget's `field-help` line) with its help text.
         assert!(h.drawn(cx, RUNNER_HINT).is_some(), "the coverage hint line");
         assert!(
             h.drawn(cx, RUNNER_HELP_LINE).is_some(),
@@ -397,7 +397,7 @@ fn the_suggestion_banner_only_shows_for_a_missing_undismissed_suggestion(cx: &mu
         .runtime_suggestion_banner()
         .is_none()));
 
-    // Missing: the banner with Classic's title, body and buttons.
+    // Missing: the banner with its title, body and buttons.
     let h = open_with_suggestion(cx, missing(VERSION));
     assert_eq!(
         h.log.borrow().suggestions,
@@ -719,7 +719,7 @@ fn the_dependency_input_offers_the_known_verbs_and_accepting_one_does_not_add(
     let h = harness(cx, Script::new(profile(APP_ID, "")));
     h.open(cx);
     h.select(cx, EditorSection::Trainer);
-    // The rows are Classic's static verbs, in Classic's order.
+    // The rows are the static verbs, in their fixed order.
     let options = h.read(cx, |view| {
         view.editor()
             .prefix_dependency_suggestions()

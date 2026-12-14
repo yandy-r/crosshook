@@ -1,7 +1,7 @@
-//! Offline readiness state (Classic `useOfflineReadiness`): the cached snapshots paint
-//! first, and one live scan per page starts when the startup readiness job has ended.
-//! An uncached hash verify (no usable metadata store) scans again; scans never
-//! overlap, and requests made while one runs collapse into one trailing scan.
+//! Offline readiness state: the cached snapshots paint first, and one live scan per
+//! page starts when the startup readiness job has ended. An uncached hash verify (no
+//! usable metadata store) scans again; scans never overlap, and requests made while
+//! one runs collapse into one trailing scan.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,8 +11,7 @@ use crate::health::offline::{HashCheck, OfflineReport};
 use crate::{ServiceError, ViewModel};
 
 impl HealthDashboard {
-    /// Offline readiness for `name`: the live scan, else the cached snapshot (Classic
-    /// `reportForProfile`).
+    /// Offline readiness for `name`: the live scan, else the cached snapshot.
     pub fn offline_for(&self, name: &str) -> Option<&OfflineReport> {
         self.offline.get(name)
     }
@@ -26,7 +25,7 @@ impl HealthDashboard {
         &mut self,
         result: Result<Vec<OfflineReport>, ServiceError>,
     ) {
-        // Advisory, like Classic: a failed read shows no cached readiness.
+        // Advisory: a failed read shows no cached readiness.
         self.offline_cached = result.unwrap_or_default();
         self.rebuild_offline();
     }

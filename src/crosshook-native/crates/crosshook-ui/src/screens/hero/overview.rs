@@ -1,6 +1,5 @@
-//! The Overview tab (`HeroDetailPanels.tsx` `overview`): the primary Launch call to action,
-//! the runtime, active-profile, launch and hook cards, store metadata, and the health and
-//! offline-readiness summary.
+//! The Overview tab: the primary Launch call to action, the runtime, active-profile,
+//! launch and hook cards, store metadata, and the health and offline-readiness summary.
 
 use crosshook_view_model::hero::{
     display_path, HeroIntent, HeroProfile, HeroTab, Load, StoreMetadata,
@@ -188,7 +187,7 @@ fn optimizations_summary(enabled: Option<&[String]>) -> String {
 const MAX_COMMAND: usize = 600;
 
 /// The launch summary's command line: the launch flow's dry-run of the active profile
-/// (Classic's `previewLoading ? 'Building preview…' : effective_command ?? error`).
+/// ("Building preview…" while it runs, then the effective command or the error).
 fn command_line(ctx: &HeroContext, cx: &App) -> String {
     command_text(
         ctx.launch
@@ -226,7 +225,7 @@ fn warn(theme: &Theme, text: String) -> gpui::Div {
         .child(text)
 }
 
-/// Store metadata (`GameDetailsMetadataSection.tsx`).
+/// Store metadata.
 fn store_section(theme: &Theme, ctx: &HeroContext, metadata: &Load<StoreMetadata>) -> gpui::Div {
     let app_id = ctx
         .card
@@ -286,7 +285,7 @@ fn store_section(theme: &Theme, ctx: &HeroContext, metadata: &Load<StoreMetadata
     card
 }
 
-/// Health and offline readiness (`GameDetailsHealthSection.tsx`).
+/// Health and offline readiness.
 fn health_section(
     theme: &Theme,
     profile: &str,

@@ -1,4 +1,4 @@
-//! The data `tokens.rs` is made of: token expressions as Classic's CSS writes them, and the
+//! The data `tokens.rs` is made of: token expressions in CSS syntax, and the
 //! CSS blocks (with the condition each one applies under).
 
 use gpui::Rgba;

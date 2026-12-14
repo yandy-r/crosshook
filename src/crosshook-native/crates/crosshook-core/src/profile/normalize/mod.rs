@@ -1,10 +1,8 @@
-//! Canonical profile normalization matching Classic TypeScript (`profileNormalize.ts`).
+//! Canonical profile normalization.
 //!
-//! Classic normalizes draft profiles in TypeScript before calling `profile_save`.
-//! Running the exact same normalization rules in `crosshook-core` (and invoking
-//! [`normalize_profile`] from `crosshook_app::services::profiles::ProfileWriter`)
-//! guarantees that Classic and native UIs write byte-identical `profiles/*.toml`
-//! files when sharing one data directory.
+//! Every UI writes profiles through these rules ([`normalize_profile`] runs from
+//! `crosshook_app::services::profiles::ProfileWriter`), so all callers write
+//! byte-identical `profiles/*.toml` files when sharing one data directory.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -94,9 +92,8 @@ pub fn normalize_umu_runtime_hint(value: &str, lowercase: bool) -> String {
 
 /// Deduplicates launch optimization IDs preserving first-occurrence order.
 ///
-/// When `catalog` is `Some`, unknown IDs are filtered out (matching Classic's
-/// `catalogLoaded = true` mode). When `None`, IDs pass through leniently
-/// (matching `catalogLoaded = false`).
+/// When `catalog` is `Some`, unknown IDs are filtered out. When `None`, IDs
+/// pass through leniently.
 pub fn normalize_launch_optimization_ids(
     ids: &[String],
     catalog: Option<&OptimizationCatalog>,
@@ -185,8 +182,8 @@ fn normalize_launch_presets(
     (presets, active_preset.trim().to_string())
 }
 
-/// Normalizes a profile draft for editing (matching Classic's
-/// `normalizeProfileForEdit` with lenient optimization ID handling).
+/// Normalizes a profile draft for editing, with lenient optimization ID
+/// handling.
 pub fn normalize_profile_for_edit(profile: GameProfile) -> GameProfile {
     normalize_profile_for_edit_with_catalog(profile, None)
 }
@@ -238,11 +235,10 @@ pub fn normalize_profile_for_edit_with_catalog(
     profile
 }
 
-/// Normalizes a profile before persistence (matching Classic's
-/// `normalizeProfileForSave`).
+/// Normalizes a profile before persistence.
 ///
 /// Called by `crosshook_app::services::profiles::ProfileWriter::save` on every
-/// full save so native and Classic callers cannot write divergent TOML.
+/// full save so no caller can write divergent TOML.
 pub fn normalize_profile(profile: GameProfile) -> GameProfile {
     normalize_profile_with_catalog(profile, None)
 }

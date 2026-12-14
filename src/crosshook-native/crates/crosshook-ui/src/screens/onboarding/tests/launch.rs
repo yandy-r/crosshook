@@ -1,6 +1,5 @@
 //! The Review stage's launch rows (YAN-2816): the bundled preset picker and the custom
-//! environment variables, edited on the unsaved profile and stamped on it by the save (Classic
-//! `OnboardingReviewStageBody.tsx` in create mode).
+//! environment variables, edited on the unsaved profile and stamped on it by the save.
 
 use crosshook_view_model::launch::options::{BundledPreset, EnvRowError};
 use crosshook_view_model::onboarding::OnboardingWizard;

@@ -15,10 +15,10 @@
 //!   provider and the trusted root, the job is keyed like every Proton
 //!   install, and the call waits for it. No webview owner, job stream or
 //!   progress relay is involved; the banner only shows the outcome.
-//! - **A failed install** is the error its banner shows, with Classic's text:
-//!   `error_message ?? error_kind ?? 'Install failed'`. Its kind is never
-//!   `Cancelled`: the view-model drops a cancelled answer silently, and
-//!   Classic shows every failure (the legacy install cannot be cancelled by
+//! - **A failed install** is the error its banner shows: the result's error
+//!   message, else its error kind, else "Install failed". Its kind is never
+//!   `Cancelled`: the view-model drops a cancelled answer silently, and the
+//!   banner shows every failure (the legacy install cannot be cancelled by
 //!   the user; app shutdown surfaces as `Cancelled` from the runtime itself).
 //! - **Profile names** ([`profile_names`]) are listed once with the context,
 //!   in the backend's byte-sorted order. A failed listing degrades to no
@@ -34,12 +34,12 @@ use crosshook_view_model::{ServiceError, ServiceErrorKind};
 
 use super::{AppProfileEditor, LocalFuture};
 
-/// Classic's text when an install result names neither a message nor a kind.
+/// The text when an install result names neither a message nor a kind.
 pub(super) const INSTALL_FAILED: &str = "Install failed";
 
 /// The outcome of an install result as the suggestion banner shows it:
-/// `Ok` for a success, else the error whose message is Classic's
-/// `error_message ?? error_kind ?? 'Install failed'`.
+/// `Ok` for a success, else the error whose message is the result's error
+/// message, else its error kind, else [`INSTALL_FAILED`].
 pub(super) fn install_outcome(result: ProtonUpInstallResult) -> Result<(), ServiceError> {
     if result.success {
         return Ok(());
@@ -104,7 +104,7 @@ pub(super) fn check_umu_coverage(
     Box::pin(async move { Ok(work.await??) })
 }
 
-/// Steam Store details of `app_id`, cache first as Classic asks.
+/// Steam Store details of `app_id`, cache first.
 pub(super) fn fetch_game_metadata(
     editor: &AppProfileEditor,
     app_id: String,
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(error.message, "offline mode is enabled");
         assert_eq!(error.kind, ServiceErrorKind::Unavailable);
 
-        // Without a message, the kind in its wire form (Classic's `error_kind`).
+        // Without a message, the kind in its wire form.
         let error = install_outcome(failure(
             Some(ProtonUpInstallErrorKind::ChecksumFailed),
             None,
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(error.message, "checksum_failed");
         assert_eq!(error.kind, ServiceErrorKind::Internal);
 
-        // Neither: Classic's fallback text.
+        // Neither: the fallback text.
         let error = install_outcome(failure(None, None)).expect_err("failed install");
         assert_eq!(error.message, "Install failed");
         assert_eq!(error.kind, ServiceErrorKind::Internal);
@@ -245,8 +245,8 @@ mod tests {
 
     #[test]
     fn a_cancelled_install_result_is_never_a_cancelled_service_error() {
-        // The view-model drops a `Cancelled` answer silently; Classic shows
-        // the message, so the kind must not be `Cancelled`.
+        // The view-model drops a `Cancelled` answer silently; the banner
+        // shows the message, so the kind must not be `Cancelled`.
         let error = install_outcome(failure(
             Some(ProtonUpInstallErrorKind::Cancelled),
             Some("install cancelled"),
@@ -348,7 +348,7 @@ mod tests {
         // The coverage check runs the local CSV lookup, whatever the machine has.
         block_on_local(port.check_umu_coverage("9900001".to_owned())).expect("coverage answer");
 
-        // Offline: the legacy install refuses with Classic's text, and
+        // Offline: the legacy install refuses with the offline text, and
         // nothing started (the fixture app still shuts down cleanly).
         let error = block_on_local(port.install_proton_version("GE-Proton9-27".to_owned()))
             .expect_err("offline install fails");

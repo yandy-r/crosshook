@@ -398,9 +398,6 @@ fn assert_launcher_facts(cx: &mut TestAppContext, method: &str) {
     }
 }
 
-/// Classic: modals.a11y.test.tsx › LauncherPreviewModal accessibility › has no axe violations
-/// when open.
-///
 /// With the preview open over the export dialog, the recorded tree passes the audit (every
 /// interactive node named, every dialog named and modal) and holds a named modal dialog whose
 /// Copy, Save and Close buttons carry their names.

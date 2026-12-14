@@ -1,6 +1,5 @@
-//! Prefix Storage Health (Classic `PrefixStorageHealthSection`): scan the
-//! CrossHook-managed prefixes, pick cleanup targets, confirm, clean up and
-//! read the cleanup history.
+//! Prefix Storage Health: scan the CrossHook-managed prefixes, pick
+//! cleanup targets, confirm, clean up and read the cleanup history.
 //!
 //! Nothing is deleted without an explicit confirm: [`StorageIntent::RequestCleanup`]
 //! only opens a [`CleanupConfirm`] listing every selected path, and only
@@ -359,7 +358,7 @@ impl PrefixStorageModel {
                 // The old scan lists deleted paths: drop it until the rescan.
                 self.scan = None;
                 self.resort();
-                // Classic rescans after a cleanup; the history gains rows.
+                // Rescan after a cleanup; the history gains rows.
                 self.phase = ScanPhase::Scanning;
                 vec![StorageEffect::Scan, StorageEffect::LoadHistory]
             }

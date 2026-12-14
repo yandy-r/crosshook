@@ -1,5 +1,5 @@
 //! The Steam Deck caveats nag: the known limitations on SteamOS 3.7+ Game
-//! Mode, as Classic's review summary lists them.
+//! Mode.
 
 use crosshook_view_model::nags::{DeckCaveats, NagId};
 use crosshook_widgets::focus::FocusLayer;

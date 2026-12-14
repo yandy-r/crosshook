@@ -78,9 +78,9 @@ the shared Phase-A order checker. The full sequence (18 steps) is asserted in
   misses a completion. `StartupHandle::wait_finished(kind)` awaits a job's
   terminal `JobSnapshotKind` with no sleeps.
 
-The JSON shape is the frontend contract (`src/types/startup.ts`): snake_case
-keys, `JobState` internally tagged `"state"`; pinned byte-for-byte by the
-serde tests in `bootstrap/report/tests.rs`.
+The JSON shape is the frontend contract: snake_case keys, `JobState`
+internally tagged `"state"`; pinned byte-for-byte by the serde tests in
+`bootstrap/report/tests.rs`.
 
 ### Start route
 
@@ -95,8 +95,7 @@ Classic to `BootstrapOptions::with_start_route`. Runtime-only.
   `start_route` is `null` and Classic opens its Library; it is never an error.
 - The React shell opens it once per webview session and skips the auto-load on
   that page load, so two profile loads never race. A reload behaves like a
-  normal start: the Library, with the auto-load (`startRouteToOpen` in
-  `src/lib/startupReport.ts`).
+  normal start: the Library, with the auto-load.
 - A second Classic start with a route only raises the running window. The route
   is dropped: an activation must not move a window the user is working in.
 
@@ -231,8 +230,8 @@ file) return the settings error and write nothing, so a launcher is never
 written with an umu mode the user did not choose.
 
 Profile-based export, re-export by slug and freshness checks share the core
-request builder. All three trim text fields the same way as the Classic
-export panel. A launcher generated with padded paths can appear stale until
+request builder. All three trim leading and trailing whitespace from names,
+paths and IDs. A launcher generated with padded paths can appear stale until
 it is re-exported under the same slug.
 
 Rename keeps a launcher's umu and runtime fields: a profile rename removes
@@ -709,17 +708,15 @@ the `protonup:install:progress` event payload are unchanged.
   only a validated build is moved from private staging into the install path.
 - **Game suggestion.** `suggestion_for_game(game_name, steam_client_install_path)`
   looks the game up in the persisted community index off the async executor
-  (first row wins; the name is matched trimmed and Unicode-lowercased, as
-  Classic did) and hands the row's Proton version to `get_suggestion`. It
-  yields `Unknown` with no fields only for a blank name, no row naming the
+  (first row wins; the name is matched trimmed and Unicode-lowercased) and
+  hands the row's Proton version to `get_suggestion`. It yields `Unknown` with no fields only for a blank name, no row naming the
   game, or a store whose listing API returns no rows (a disabled store lists
   an empty index; it does not fail). An index read error is not hidden: it
   propagates as `Err`, which IPC maps to the plain error string. Callers
-  treat the suggestion as advisory: Classic's hook catches the error and
-  shows no suggestion, and the native bridge must hide it the same way.
+  treat the suggestion as advisory: on an error the UI shows no suggestion.
   `protonup_get_suggestion` (`get_suggestion`) stays on the wire as a
-  compatibility API and the inner step of `suggestion_for_game`, although
-  the Classic hook no longer calls it directly; do not remove the command.
+  compatibility API and the inner step of `suggestion_for_game`; do not
+  remove the command.
 - **Recommended install.** `install_recommended(version)` resolves the
   provider as the first registry entry whose catalog lists the trimmed
   version exactly (cache-first, never forced, with the prerelease setting;

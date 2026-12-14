@@ -38,8 +38,7 @@ fn select_first(o: &Opened, cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: routes.a11y.test.tsx › HealthDashboardPage accessibility › has no axe violations
-/// (the empty page).
+/// The empty dashboard has no accessibility violations.
 #[gpui::test]
 fn the_empty_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -56,8 +55,8 @@ fn the_empty_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) 
     );
 }
 
-/// Classic: routes.a11y.test.tsx › populated-fixture accessibility › HealthDashboardPage with
-/// populated health data has no axe violations (rows, sort headers, Fix, badge).
+/// The dashboard with populated health data has no accessibility violations (rows, sort
+/// headers, Fix, badge).
 #[gpui::test]
 fn the_populated_dashboard_has_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -91,8 +90,7 @@ fn the_populated_dashboard_has_no_accessibility_violations(cx: &mut TestAppConte
     assert!(assert_all_named(&nodes, "health.") >= 8);
 }
 
-/// Classic: routes.a11y.test.tsx › MetadataStatusBanner route integration (the degraded banner
-/// is a named status the screen reader announces, not an anonymous box).
+/// The degraded banner is a named status the screen reader announces, not an anonymous box.
 #[gpui::test]
 fn the_degraded_banner_is_a_named_status(cx: &mut TestAppContext) {
     cx.update(record);
@@ -115,8 +113,8 @@ fn the_degraded_banner_is_a_named_status(cx: &mut TestAppContext) {
     audit(&mut vcx, Some("health.")).assert_clean();
 }
 
-/// Classic: routes.a11y.test.tsx › HealthDashboardPage accessibility (the scan-failed banner is
-/// an alert the screen reader announces, named by its text, with a named Retry beside it).
+/// The scan-failed banner is an alert the screen reader announces, named by its text, with a
+/// named Retry beside it.
 #[gpui::test]
 fn the_scan_failed_alert_is_a_named_alert(cx: &mut TestAppContext) {
     cx.update(record);
@@ -145,9 +143,8 @@ fn the_scan_failed_alert_is_a_named_alert(cx: &mut TestAppContext) {
     audit(&mut vcx, Some("health.")).assert_clean();
 }
 
-/// Classic: components.a11y.test.tsx › HealthBadge accessibility › interactive badge passes axe
-/// and has authored name. The native badge is the offline readiness button: its name states the
-/// readiness and score and that it opens the trainer info, which is a named modal dialog.
+/// The interactive badge is the offline readiness button: its name states the readiness and
+/// score and that it opens the trainer info, which is a named modal dialog.
 #[gpui::test]
 fn the_offline_badge_has_an_authored_name_and_opens_a_named_dialog(cx: &mut TestAppContext) {
     cx.update(record);

@@ -1,5 +1,4 @@
-//! Ports of every Vitest `useLaunchState` case (`useLaunchState.test.ts`,
-//! `useLaunchState.events.test.ts`), plus every transition of the machine,
+//! Launch state machine scenarios, plus every transition of the machine,
 //! driven by scripted service results and session events.
 
 use super::*;
@@ -122,7 +121,8 @@ fn phase(expected: LaunchPhase) -> impl FnOnce(&LaunchState) {
     move |s| assert_eq!(s.phase(), expected, "status {:?}", s.status())
 }
 
-// --- useLaunchState.test.ts -------------------------------------------------
+// --- Launch flow
+// -------------------------------------------------------------
 
 #[test]
 fn reset_session_tears_down_the_profile_sessions_and_resets_locally() {
@@ -181,14 +181,15 @@ fn a_reset_during_an_in_flight_launch_is_not_resurrected_by_its_result() {
 
 #[test]
 fn mounting_schedules_nothing_but_the_snapshot_request() {
-    // Classic: "schedules no timers on mount". The machine has no clock; the
-    // only effect of mounting is the one-shot registry snapshot.
+    // Mounting schedules no timers. The machine has no clock; the only effect
+    // of mounting is the one-shot registry snapshot.
     let effects =
         LaunchState::new(ctx(PROFILE, LaunchMethod::ProtonRun)).reduce(LaunchIntent::Mount);
     assert_eq!(effects, [LaunchEffect::RequestSessionSnapshot { token: 1 }]);
 }
 
-// --- useLaunchState.events.test.ts ------------------------------------------
+// --- Session events
+// ----------------------------------------------------------
 
 #[test]
 fn a_diagnostic_of_the_own_session_is_shown() {
@@ -225,8 +226,8 @@ fn a_diagnostic_of_another_session_is_ignored() {
 
 #[test]
 fn the_own_sessions_registry_start_keeps_the_launch_phase() {
-    // Classic: `launch-complete` keeps WaitingForTrainer; the native stream
-    // has no completion event, and the registry start must not move it either.
+    // The registry start of the own session keeps WaitingForTrainer; the
+    // stream has no completion event that could move it either.
     game_running(mounted(ctx(PROFILE, LaunchMethod::ProtonRun)), "own")
         .step(started("own", Some(PROFILE), 1), [])
         .assert_state(phase(LaunchPhase::WaitingForTrainer))
@@ -352,9 +353,9 @@ fn the_own_session_exiting_before_its_start_result_ends_the_launch() {
 
 #[test]
 fn an_earlier_launchs_exit_is_ignored_and_an_absent_own_session_keeps_running() {
-    // Deviation: Classic calls `launchGame()` while the profile's game still
-    // runs; the machine refuses that (no double launch), so the scenario runs
-    // on an unsaved profile, where only the own session is tracked.
+    // The machine refuses a second launch while the profile's game still
+    // runs, so the scenario runs on an unsaved profile, where only the own
+    // session is tracked.
     let script = game_running(mounted(ctx("", LaunchMethod::ProtonRun)), "own")
         .step(started("own", None, 1), [])
         .step(LaunchIntent::Reset, []);

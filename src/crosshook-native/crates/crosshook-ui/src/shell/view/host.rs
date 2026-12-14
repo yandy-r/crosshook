@@ -66,7 +66,7 @@ pub struct ShellHost {
     pub onboarding: Option<OnboardingHost>,
     /// Whether neither single-instance guard protects this process (the startup report's
     /// `degraded.instance_unguarded`): the shell shows its dismissible warning while this
-    /// is true (YAN-1939, Classic's `InstanceGuardBanner` parity).
+    /// is true (YAN-1939).
     pub instance_unguarded: bool,
     /// The nag registry's link to the app (YAN-904). `None` (tests of the shell alone) shows
     /// no nag or platform banner.

@@ -276,8 +276,8 @@ impl ViewModel for SettingsPageModel {
             }
             PageIntent::SelectSection(section) | PageIntent::RestoreSection(section) => {
                 self.section = section;
-                // Classic refetches these lists whenever the section
-                // mounts: roots and detection change outside the page.
+                // Refetch these lists whenever the section is selected:
+                // roots and detection change outside the page.
                 if matches!(
                     section,
                     SettingsSection::ProtonDefaults | SettingsSection::PrefixDeps

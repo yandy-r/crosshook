@@ -4,16 +4,13 @@ use std::time::Duration;
 
 use super::state::AutosaveSection;
 
-/// Default debounce delay for profile draft and launch subsection writes
-/// (`src/hooks/profile/constants.ts::launchOptimizationsAutosaveDelayMs`).
+/// Default debounce delay for profile draft and launch subsection writes.
 pub const DEFAULT_SECTION_DEBOUNCE: Duration = Duration::from_millis(350);
 
-/// Default blur-autosave debounce delay for environment variables
-/// (`src/hooks/profile/useLaunchEnvironmentAutosave.ts:131`).
+/// Default blur-autosave debounce delay for environment variables.
 pub const DEFAULT_ENVIRONMENT_DEBOUNCE: Duration = Duration::from_millis(400);
 
-/// Default duration the "Saved" chip stays visible before returning to `Idle`
-/// (`src/components/launch-subtabs/useAutoSaveChip.ts:46`).
+/// Default duration the "Saved" chip stays visible before returning to `Idle`.
 pub const DEFAULT_SAVED_STATUS_HOLD: Duration = Duration::from_millis(3_000);
 
 /// Default maximum wait before continuous edits to the same section must flush.
@@ -83,8 +80,7 @@ impl Default for AutosavePolicy {
     }
 }
 
-/// Visual tone of the autosave status chip, ordered by merge priority
-/// (`useAutoSaveChip.ts:4`).
+/// Visual tone of the autosave status chip, ordered by merge priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum AutosaveTone {
     /// No pending or recent autosave activity.
@@ -101,7 +97,7 @@ pub enum AutosaveTone {
 }
 
 impl AutosaveTone {
-    /// Priority rank matching Classic `TONE_PRIORITY` (`0..=4`).
+    /// Merge priority rank (`0..=4`).
     #[must_use]
     pub const fn priority(self) -> u8 {
         self as u8
@@ -176,8 +172,7 @@ impl AutosaveStatus {
         Self::warning("External profile change", None)
     }
 
-    /// Whether the status chip should currently be visible
-    /// (`useAutoSaveChip.ts:43`).
+    /// Whether the status chip should currently be visible.
     #[must_use]
     pub const fn is_chip_visible(&self) -> bool {
         !matches!(self.tone, AutosaveTone::Idle)
@@ -190,9 +185,9 @@ impl Default for AutosaveStatus {
     }
 }
 
-/// Combines multiple autosave statuses using Classic `useAutoSaveChip` priority
-/// order (`Error > Saving > Warning > Success > Idle`, keeping the first status
-/// on a tie).
+/// Combines multiple autosave statuses by priority order
+/// (`Error > Saving > Warning > Success > Idle`, keeping the first status on a
+/// tie).
 #[must_use]
 pub fn combine_statuses<'a>(
     statuses: impl IntoIterator<Item = &'a AutosaveStatus>,

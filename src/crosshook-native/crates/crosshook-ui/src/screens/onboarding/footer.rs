@@ -1,9 +1,9 @@
-//! The wizard footer (Classic `OnboardingWizardFooter.tsx`): Back (hidden on the first stage),
-//! Run Checks with the last check time, and Next or Save Profile.
+//! The wizard footer: Back (hidden on the first stage), Run Checks with the
+//! last check time, and Next or Save Profile.
 //!
 //! Save Profile is disabled until every required field is filled; its accessible description
-//! then names the first missing field (Classic's `aria-describedby`). The view model decides
-//! each button's state; this only draws it.
+//! then names the first missing field. The view model decides each button's state; this only
+//! draws it.
 
 use std::rc::Rc;
 

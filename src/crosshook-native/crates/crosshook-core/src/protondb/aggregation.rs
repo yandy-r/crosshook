@@ -37,8 +37,8 @@ const MAX_GROUP_NOTES: usize = 3;
 /// (`BLOCKED_ENV_KEY_PREFIXES`).
 ///
 /// This is the one definition of "reserved". The ProtonDB report feed uses
-/// it, and the Classic and native custom environment tables mirror it
-/// (`customEnvVars.ts`, the view-model's `launch::options::environment`).
+/// it, and the custom environment table mirrors it (the view-model's
+/// `launch::options::environment`).
 pub fn is_reserved_env_key(key: &str) -> bool {
     let normalized = key.trim().to_uppercase();
     RESERVED_ENV_KEYS.contains(&normalized.as_str())

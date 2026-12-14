@@ -1,6 +1,6 @@
-//! The Install form's step sub-tabs (YAN-3041; Classic `InstallGamePanel`):
-//! the strip selects by keyboard, only the selected step's fields are drawn,
-//! the footer stays reachable on every step, and the step survives Reset.
+//! The Install form's step sub-tabs (YAN-3041): the strip selects by keyboard,
+//! only the selected step's fields are drawn, the footer stays reachable on
+//! every step, and the step survives Reset.
 
 use crosshook_view_model::install::{InstallField, InstallIntent, InstallStep};
 use crosshook_widgets::focus::FocusId;
@@ -124,7 +124,7 @@ fn the_required_hint_names_the_step_of_the_missing_field(cx: &mut TestAppContext
         "{shown}"
     );
     assert!(shown.ends_with(" step."), "{shown}");
-    // On the step that holds it, the hint is Classic's text alone.
+    // On the step that holds it, the hint is the fixed text alone.
     let missing = o.screen.read_with(o.cx, |screen, _| {
         screen
             .install_model()

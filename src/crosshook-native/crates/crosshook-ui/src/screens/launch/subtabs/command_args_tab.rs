@@ -3,13 +3,8 @@
 //! the shared [`SectionAutosave`] runner as a `launch.command_arguments`
 //! section save (no health invalidation). The drawing is in [`view`].
 //!
-//! Parity oracle: React `CommandArgumentsPanel.tsx` and
-//! `useProfileLaunchAutosave.ts` (`toggleCommandArgument`,
-//! `updateCommandArgumentsCustomArgs`, the command-arguments autosave
-//! effect with Classic's 350 ms section debounce).
-//!
 //! - **Editing.** A toggle that conflicts with an enabled argument is
-//!   refused with Classic's warning chip; any other toggle, and every token
+//!   refused with a warning chip; any other toggle, and every token
 //!   edit, add, remove or move, reports the record (normalized for save)
 //!   once it changed. An invalid token reports nothing, so the profile keeps
 //!   its last valid record while the user fixes the row.

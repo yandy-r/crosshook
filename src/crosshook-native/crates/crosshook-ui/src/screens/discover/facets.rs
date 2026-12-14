@@ -1,7 +1,7 @@
-//! The facet bar (Classic `DiscoveryFacetBar`): four single-select
+//! The facet bar: four single-select
 //! dimensions (game title, loading mode, compatibility, source tap) plus
 //! removable chips for the active selections. Counts come from the backend
-//! facet pass, so they match Classic for the same catalog.
+//! facet pass.
 
 use crosshook_view_model::discovery::{
     band_label, loading_mode_label, short_tap_label, DiscoveryIntent, FacetKey, FacetValue,
@@ -241,7 +241,7 @@ pub(super) fn build(
             .build(focus, window, cx);
             row = row.child(remove);
         }
-        // Classic shows Clear all from two active filters.
+        // Clear all shows from two active filters.
         let show_clear = {
             let vm = &screen.read(cx).vm;
             [

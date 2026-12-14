@@ -1,19 +1,17 @@
-//! Validation mirrors of the install and update services (YAN-901), ported
-//! from Classic's TypeScript tables: the backend's
-//! `InstallGameValidationError` (25 variants) and `UpdateGameValidationError`
-//! (13) with their fixed texts and request fields (`types/install.ts`,
-//! `types/update.ts`), the exact-match-then-keyword fallback of
-//! `hooks/install/installValidationMapping.ts` and `useUpdateGame.ts`, the
+//! Validation mirrors of the install and update services (YAN-901): the
+//! backend's `InstallGameValidationError` (25 variants) and
+//! `UpdateGameValidationError` (13) with their fixed texts and request
+//! fields, the exact-match-then-keyword message fallback, the
 //! `AppError::Validation { field }` shortcut that needs no parsing, and the
-//! required-field gate of `components/install/installValidation.ts` (the
-//! wizard gate plus the installer; see [`required`]).
+//! install screen's required-field gate (the wizard gate plus the installer;
+//! see [`required`]).
 //!
 //! The backend stays authoritative: nothing here looks at a path. The texts
 //! are the backend's own (the `app`-feature tests pin them against core), so
-//! a native field shows the error Classic would. Where a backend error shows
-//! is decided by [`install_validation_target`] / [`update_validation_target`]:
-//! the structured field id when it names a form field, else the message
-//! tables, else the general banner.
+//! a field shows the backend's error verbatim. Where a backend error shows
+//! is decided by [`install_validation_target`] /
+//! [`update_validation_target`]: the structured field id when it names a
+//! form field, else the message tables, else the general banner.
 
 use crate::{ServiceError, ServiceErrorKind};
 
@@ -308,12 +306,11 @@ impl UpdateValidationError {
     }
 }
 
-/// Classic `mapValidationErrorToField` (install): the field a validation
-/// message belongs to, or `None` when it belongs to none (the general
-/// banner). A message that is exactly one of the backend's texts maps by the
-/// table; anything else is matched case-insensitively on its keywords, in
-/// Classic's order, so an unprefixed backend message maps the same either
-/// way.
+/// The install field a validation message belongs to, or `None` when it
+/// belongs to none (the general banner). A message that is exactly one of
+/// the backend's texts maps by the table; anything else is matched
+/// case-insensitively on its keywords, in a fixed order, so an unprefixed
+/// backend message maps the same either way.
 #[must_use]
 pub fn map_install_validation_message(message: &str) -> Option<InstallField> {
     if let Some(variant) = InstallValidationError::ALL
@@ -347,8 +344,9 @@ pub fn map_install_validation_message(message: &str) -> Option<InstallField> {
     }
 }
 
-/// Classic `mapValidationErrorToField` (update). Note its order: `windows
-/// .exe` maps to the updater even in a sentence about the Proton path.
+/// The update field a validation message belongs to. Note the keyword order:
+/// `windows .exe` maps to the updater even in a sentence about the Proton
+/// path.
 #[must_use]
 pub fn map_update_validation_message(message: &str) -> Option<UpdateField> {
     if let Some(variant) = UpdateValidationError::ALL
@@ -372,9 +370,9 @@ pub fn map_update_validation_message(message: &str) -> Option<UpdateField> {
 
 /// Where an install service error shows: the field named by a structured
 /// `Validation { field }` when it is a form field (no parsing), else the
-/// field Classic's message mapping finds, else `None` for the general
-/// banner. Any error kind is parsed, as Classic does, so a re-validated start
-/// failure lands on its field too.
+/// field the message mapping finds, else `None` for the general banner. Any
+/// error kind is parsed, so a re-validated start failure lands on its field
+/// too.
 #[must_use]
 pub fn install_validation_target(error: &ServiceError) -> Option<InstallField> {
     if let ServiceErrorKind::Validation { field } = error.kind {
@@ -397,9 +395,9 @@ pub fn update_validation_target(error: &ServiceError) -> Option<UpdateField> {
 }
 
 /// Where validation errors show: at most one per field, plus one general
-/// error. A field error and the general error never show at once (Classic
-/// clears the whole state before each start, then sets exactly one). Edits
-/// clear their field's error through [`ValidationState::clear_field`].
+/// error. A field error and the general error never show at once (the whole
+/// state is cleared before each start, then exactly one is set). Edits clear
+/// their field's error through [`ValidationState::clear_field`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationState<F> {
     field_errors: Vec<(F, String)>,

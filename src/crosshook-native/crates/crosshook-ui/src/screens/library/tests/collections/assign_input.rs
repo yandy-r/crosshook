@@ -1,6 +1,5 @@
-//! The assign popover (Classic `CollectionAssignMenu`) driven by one input device only:
-//! keyboard roving with Escape (the ported `collections.spec.ts` scenario), and a controller
-//! with no keyboard or pointer at all.
+//! The assign popover driven by one input device only: keyboard roving with
+//! Escape, and a controller with no keyboard or pointer at all.
 
 use gpui::AppContext as _;
 use tokio::sync::mpsc;
@@ -45,9 +44,9 @@ fn open_assign_by_keyboard(view: &Entity<Shell>, cx: &mut VisualTestContext) {
     assert_eq!(depth(view, cx), 1, "the assign popover is open");
 }
 
-/// Classic: collections.spec.ts › assign menu opens on library card context menu and keyboard
-/// navigates: arrows rove over the collection
-/// rows and New collection… and wrap; Escape closes and focus returns to the card.
+/// The assign menu opens from a library card's context menu and the keyboard navigates it:
+/// arrows rove over the collection rows and New collection… and wrap; Escape closes and focus
+/// returns to the card.
 #[gpui::test]
 fn the_assign_popover_roves_wraps_and_closes_with_escape(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);
@@ -136,10 +135,9 @@ fn the_assign_popover_is_operable_by_controller_only(cx: &mut TestAppContext) {
     assert_eq!(store.0.borrow().writes.len(), 1);
 }
 
-/// Classic: collections.spec.ts › assign menu opens on library card context menu and keyboard
-/// navigates (the accessible half): the popover is a named menu whose stops are one menu item
-/// per collection ("Add to ..." or "Remove from ...") and "New collection...", each named, and
-/// focus walks exactly those stops in order.
+/// The assign menu, for screen readers: the popover is a named menu whose stops are one menu
+/// item per collection ("Add to ..." or "Remove from ...") and "New collection...", each
+/// named, and focus walks exactly those stops in order.
 #[gpui::test]
 fn the_assign_popover_stops_are_named_menu_items(cx: &mut TestAppContext) {
     use crate::screens::a11y_names::{audit, recorded};

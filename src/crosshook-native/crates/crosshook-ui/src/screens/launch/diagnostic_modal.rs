@@ -1,5 +1,5 @@
-//! The diagnostic report modal (Classic `LaunchPanelFeedback.tsx`, diagnostic branch): the
-//! report of the launch's last session, with Show Details and Copy Report.
+//! The diagnostic report modal: the report of the launch's last session, with Show Details
+//! and Copy Report.
 //!
 //! Report text comes from the game's log, so every line is flattened and bounded before it
 //! is drawn. Copy Report writes the report as JSON through the

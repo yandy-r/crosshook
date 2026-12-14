@@ -1,10 +1,10 @@
-//! The install review (Classic `ProfileReviewModal` over the install page's
-//! review session): the generated profile's final executable, its
-//! candidates, and the name the profile is saved under. Focus is trapped by
-//! the overlay layer; Escape, B and Cancel ask before hiding a dirty draft,
-//! a newer install result asks before replacing one, and a failed save
-//! stays in the dialog. The session outlives the modal ("Open Review"
-//! reopens it) until it is saved, replaced or discarded.
+//! The install review (a profile review over the install page's review
+//! session): the generated profile's final executable, its candidates, and the
+//! name the profile is saved under. Focus is trapped by the overlay layer;
+//! Escape, B and Cancel ask before hiding a dirty draft, a newer install result
+//! asks before replacing one, and a failed save stays in the dialog. The
+//! session outlives the modal ("Open Review" reopens it) until it is saved,
+//! replaced or discarded.
 
 mod candidates;
 mod review_content;
@@ -67,7 +67,7 @@ pub(super) struct ReviewSlot {
     next_save: u64,
 }
 
-/// One review session (Classic `ProfileReviewSession`).
+/// One review session.
 pub(super) struct ReviewSession {
     pub(super) draft: InstallReview,
     modal: Option<ModalId>,
@@ -89,8 +89,8 @@ pub(super) struct ReviewSession {
 }
 
 impl ReviewSession {
-    /// Classic `isProfileReviewSessionDirty`: the name or the profile
-    /// differs from what the install produced.
+    /// Whether the name or the profile differs from what the install
+    /// produced.
     fn dirty(&self) -> bool {
         self.name.trim() != self.original_name.trim()
             || self.draft.is_dirty()
@@ -99,7 +99,7 @@ impl ReviewSession {
     }
 
     /// The name field's live error (the store's name rules); an empty name
-    /// is reported by Save, like Classic.
+    /// is reported by Save.
     fn name_error(&self) -> Option<String> {
         if self.name.trim().is_empty() {
             return None;
@@ -268,9 +268,9 @@ impl InstallScreen {
             }
         };
         if dirty {
-            // Classic: a dirty session asks before a newer result replaces
-            // it, or before a different result is opened; reopening the same
-            // result just shows it.
+            // A dirty session asks before a newer result replaces it, or before
+            // a different result is opened; reopening the same result just
+            // shows it.
             let ask: Option<(&str, String, &str, bool)> = match source {
                 InstallReviewSource::InstallComplete => Some((
                     "Replace the current review draft?",
@@ -450,8 +450,8 @@ impl InstallScreen {
         cx.notify();
     }
 
-    /// Escape, B, Cancel or an outside click: a dirty draft asks first
-    /// (Classic "Hide the review?").
+    /// Escape, B, Cancel or an outside click: a dirty draft asks first ("Hide
+    /// the review?").
     fn review_close_requested(&mut self, cx: &mut Context<Self>) {
         if !self.install.review.is_dirty() {
             self.hide_review(cx);

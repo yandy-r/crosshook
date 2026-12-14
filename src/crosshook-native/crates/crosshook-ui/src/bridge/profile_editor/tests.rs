@@ -671,9 +671,9 @@ fn core_hint_answers_convert_to_the_view_model_shapes_the_view_renders() {
     );
 }
 
-/// The install result mapping the production port applies (Classic's
-/// `error_message ?? error_kind ?? 'Install failed'`), through the pure
-/// helper the port uses.
+/// The install result mapping the production port applies (error message,
+/// else error kind, else "Install failed"), through the pure helper the port
+/// uses.
 #[test]
 fn a_failed_install_result_is_the_banners_error() {
     use super::extras::install_outcome;

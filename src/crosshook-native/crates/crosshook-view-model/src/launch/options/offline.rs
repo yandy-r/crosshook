@@ -2,10 +2,7 @@
 //! the tab shows it, the readiness badge, the verified trainer hash, and the
 //! tab's state machine ([`OfflineTabState`]).
 //!
-//! Parity oracle: React `OfflineStatusBadge.tsx` (`badgeStyle`),
-//! `OfflineTabContent.tsx`, `OfflineReadinessPanel.tsx` and `useLaunchState.ts`
-//! (the readiness effect, the stored-hash update and the launch-path
-//! warnings), over the `check_offline_readiness` and `verify_trainer_hash`
+//! Built over the `check_offline_readiness` and `verify_trainer_hash`
 //! results. Runtime-only: nothing persists.
 
 mod tab;
@@ -25,7 +22,7 @@ pub use tab::{
 };
 
 /// Readiness score under which a profile is flagged
-/// (`MIN_OFFLINE_READINESS_SCORE`; Classic `constants/offline.ts`).
+/// (`MIN_OFFLINE_READINESS_SCORE`).
 ///
 /// Mirrors `crosshook_core::offline::readiness::MIN_OFFLINE_READINESS_SCORE`;
 /// a test under the `app` feature checks both are equal.
@@ -104,7 +101,7 @@ pub struct VerifiedTrainerHash {
     pub uncached: bool,
 }
 
-/// Which readiness state the badge shows (Classic `classSuffix`).
+/// Which readiness state the badge shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OfflineBadgeKind {
     /// A check is running and no report is shown yet.
@@ -131,9 +128,8 @@ pub struct OfflineBadge {
 }
 
 impl OfflineBadge {
-    /// Classic `badgeStyle`: a running check wins, then no score or the
-    /// `unconfigured` state, then 80, then 50. While computing, no score is
-    /// shown.
+    /// A running check wins, then no score or the `unconfigured` state, then
+    /// 80, then 50. While computing, no score is shown.
     #[must_use]
     pub fn derive(score: Option<u8>, readiness_state: Option<&str>, loading: bool) -> Self {
         let state = readiness_state.unwrap_or("");
@@ -192,7 +188,7 @@ impl OfflineBadge {
         }
     }
 
-    /// The accessible label (Classic `aria`, also the badge's tooltip).
+    /// The accessible label (also the badge's tooltip).
     #[must_use]
     pub fn a11y_label(&self) -> String {
         let score = self.score.unwrap_or_default();

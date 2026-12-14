@@ -1,5 +1,5 @@
 //! `SteamImportModel::announcement`: the status a screen reader hears at each stage
-//! (YAN-3124), the text Classic's `role="status"` line holds. Errors are `error()`.
+//! (YAN-3124), the text the status line holds. Errors are `error()`.
 
 use crate::testing::Script;
 use crate::ServiceErrorKind;

@@ -3,11 +3,6 @@
 //! presets), what choosing an entry does, when applying one needs a
 //! confirmation, and the "Save preset" name rules.
 //!
-//! Parity oracle: React `LaunchOptimizationsPanel.tsx` (the preset groups,
-//! the orphan entry and the select value), `launchOptimizationPresets.ts`
-//! and `useProfileLaunchAutosave.ts` (`saveManualOptimizationPreset`). The
-//! confirmation is new in the native UI (YAN-891): Classic applies at once.
-//!
 //! Runtime-only; presets persist in the profile's `[launch.presets.*]` tables
 //! through `crosshook-app`'s preset services.
 
@@ -85,7 +80,7 @@ impl PresetMenu {
     /// with `active` (`launch.active_preset`) selected when listed.
     ///
     /// Saved keys under `bundled/` are left out, except the active one when
-    /// the catalog no longer has it (Classic's orphan entry).
+    /// the catalog no longer has it (the orphan entry).
     #[must_use]
     pub fn new<'a>(
         bundled: &[BundledPreset],
@@ -275,7 +270,7 @@ pub fn overwrite_prompt(preset: &str, enabled: usize) -> (String, String, &'stat
 /// The "Save preset" name as written (trimmed).
 ///
 /// # Errors
-/// Classic's chip warning for a blank name or one under `bundled/`.
+/// The chip warning for a blank name or one under `bundled/`.
 pub fn manual_preset_name(raw: &str) -> Result<String, ToggleBlocked> {
     let name = raw.trim();
     if name.is_empty() {

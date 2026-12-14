@@ -1,5 +1,5 @@
-//! The console (Classic `ConsoleDrawer.tsx` / `ConsoleView.tsx`): launch output in the shell's
-//! drawer, or one status line when the window is too small or the drawer is collapsed.
+//! The console: launch output in the shell's drawer, or one status line when the window is too
+//! small or the drawer is collapsed.
 //!
 //! [`Console`] keeps the [`ConsoleModel`] (sessions, tab, collapse) and one bounded
 //! [`LogViewState`] ring per shown session (10,000 lines, 8 MiB). Output is queued with

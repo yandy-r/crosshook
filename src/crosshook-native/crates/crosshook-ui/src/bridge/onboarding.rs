@@ -1,9 +1,7 @@
 //! Onboarding wizard effects (YAN-870, M3-07): the cached host snapshot, the
 //! readiness probe and `dismiss_onboarding`, through
-//! `crosshook_app::services::onboarding` (the calls Classic's
-//! `get_cached_host_readiness_snapshot`, `check_generalized_readiness` and
-//! `dismiss_onboarding` commands make), plus the bundled optimization presets
-//! of the Review stage's picker (YAN-2816, `ProfileWriter`).
+//! `crosshook_app::services::onboarding`, plus the bundled optimization
+//! presets of the Review stage's picker (YAN-2816, `ProfileWriter`).
 //!
 //! [`OnboardingEffects`] answers the wizard's service effects through an
 //! [`OnboardingPort`]; [`AppOnboarding`] is the production port and tests

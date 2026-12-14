@@ -42,7 +42,7 @@ fn expected_ids(method: LaunchMethod) -> Vec<&'static str> {
     ids
 }
 
-/// Every id with the field it reads and its label (Classic order).
+/// Every id with the field it reads and its label (display order).
 const RULES: [(&str, &str, ProfileField); 8] = [
     ("profile-name", "Profile name", ProfileField::ProfileName),
     ("game-name", "Game name", ProfileField::GameName),

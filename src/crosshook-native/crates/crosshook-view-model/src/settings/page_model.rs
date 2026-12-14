@@ -222,7 +222,7 @@ pub struct SettingsDraft {
     /// See [`SettingsSnapshot::log_filter`].
     pub log_filter: LogFilter,
     /// Start with the console drawer expanded (inverse of the stored
-    /// `console_drawer_collapsed_default`, matching Classic's label).
+    /// `console_drawer_collapsed_default`, as the label reads).
     pub console_expanded_default: bool,
     /// Recent-files limit as typed; parsed to `1..=100`.
     pub recent_files_limit_text: String,
@@ -510,8 +510,8 @@ pub enum PageIntent {
     SteamKeyFinished(Result<bool, ServiceError>, Secret),
     /// Clear the recent-files lists.
     ClearRecentFiles,
-    /// Classic's Refresh button: reload the recent files and the live
-    /// lists. Drafts and baselines are untouched.
+    /// The Refresh button: reload the recent files and the live lists.
+    /// Drafts and baselines are untouched.
     Refresh,
     /// Result of [`PageEffect::LoadRecentFiles`].
     RecentRefreshed(Result<RecentFiles, ServiceError>),

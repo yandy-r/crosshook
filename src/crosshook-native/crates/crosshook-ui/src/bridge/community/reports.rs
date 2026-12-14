@@ -1,5 +1,4 @@
-//! The Compatibility page's Trainer reports: the manifests of the subscribed tap workspaces, the
-//! list Classic reads with `community_list_profiles`.
+//! The Compatibility page's Trainer reports: the manifests of the subscribed tap workspaces.
 
 use crosshook_core::community::{CommunityProfileIndexEntry, CompatibilityRating};
 use crosshook_view_model::compatibility::{Loaded, Rating, Report};
@@ -56,7 +55,7 @@ fn report(entry: CommunityProfileIndexEntry) -> Report {
     }
 }
 
-/// Classic skips a field whose text is empty.
+/// An empty field text is skipped.
 fn non_empty(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }

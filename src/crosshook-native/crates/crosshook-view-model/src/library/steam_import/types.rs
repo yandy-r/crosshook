@@ -4,13 +4,13 @@
 
 use crate::ServiceError;
 
-/// The dialog's title (Classic `Import from Steam`).
+/// The dialog's title.
 pub const TITLE: &str = "Import from Steam";
-/// Classic's line while the scan runs.
+/// The line shown while the scan runs.
 pub const SCANNING_TEXT: &str = "Scanning Steam libraries\u{2026}";
-/// Classic's note when the scan found nothing at all.
+/// The note when the scan found nothing at all.
 pub const NO_GAMES_FOUND: &str = "No installed Steam games were found.";
-/// Classic's note when the scan only found apps it skipped.
+/// The note when the scan only found apps it skipped.
 pub const NO_IMPORTABLE_GAMES: &str = "No importable Steam games were found.";
 
 /// Why the scan left an installed Steam app out (the backend's
@@ -30,7 +30,7 @@ pub enum SteamSkipReason {
 }
 
 impl SteamSkipReason {
-    /// Classic's `SKIP_REASON_LABELS` text.
+    /// The reason's label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -66,13 +66,13 @@ impl SteamGame {
         self.existing_profile.is_none()
     }
 
-    /// The App ID line (Classic `App ID 620`).
+    /// The App ID line (`App ID 620`).
     #[must_use]
     pub fn app_id_text(&self) -> String {
         format!("App ID {}", self.app_id)
     }
 
-    /// The executable status chip (Classic).
+    /// The executable status chip.
     #[must_use]
     pub const fn executable_text(&self) -> &'static str {
         if self.has_executable {
@@ -82,7 +82,7 @@ impl SteamGame {
         }
     }
 
-    /// The Proton status chip (Classic).
+    /// The Proton status chip.
     #[must_use]
     pub const fn proton_text(&self) -> &'static str {
         if self.has_proton {
@@ -100,9 +100,8 @@ impl SteamGame {
             .map(|name| format!("Already imported as {name}"))
     }
 
-    /// The row's details as one line, for its accessible description: the
-    /// App ID and either the existing profile or the two statuses (Classic
-    /// `aria-describedby`).
+    /// The row's details as one line, for its accessible description: the App
+    /// ID and either the existing profile or the two statuses.
     #[must_use]
     pub fn description(&self) -> String {
         match self.existing_text() {
@@ -169,7 +168,7 @@ pub struct SteamImportResult {
     pub failed: Vec<SteamImportFailure>,
 }
 
-/// The results stage as Classic's summary block shows it.
+/// The results stage as the summary block shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SteamImportSummary {
     /// `Created 1 profile, skipped 0, failed 0.`

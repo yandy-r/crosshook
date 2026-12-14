@@ -209,8 +209,8 @@ impl OptimizationsTab {
             return;
         }
         if !settled {
-            // Classic's flush failure: the preset is not applied over toggles
-            // that are not on disk.
+            // A failed flush: the preset is not applied over toggles that are
+            // not on disk.
             self.extra.busy = false;
             self.set_notice(
                 AutosaveStatus::error(

@@ -72,7 +72,7 @@ fn full_fixture_metadata_is_byte_identical() {
 fn full_fixture_feeds_the_300_row_health_table() {
     // The live health table lists every profile except `<unknown>` under its default `all`
     // filter. 300 is the probe's threshold: keep it in step with `HEALTH_MIN_ROWS` in
-    // `healthTable.ts`.
+    // the native UI's health bench probe (`crosshook-ui` `bench/health.rs`).
     const HEALTH_MIN_ROWS: usize = 300;
     let d = tmp();
     let out = gen_into(d.path(), &BenchConfig::full(42));

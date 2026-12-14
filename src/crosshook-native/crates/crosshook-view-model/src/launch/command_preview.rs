@@ -1,9 +1,9 @@
-//! The highlighted launch command of the preview modal (Classic `HighlightedCommandBlock`): a
-//! comment line naming the method and executable, the profile's custom environment, the
-//! wrappers, the Proton runner, the executable and up to eight flags of the effective command.
+//! The highlighted launch command of the preview modal: a comment line naming the method and
+//! executable, the profile's custom environment, the wrappers, the Proton runner, the
+//! executable and up to eight flags of the effective command.
 //!
-//! Data only: the bridge builds the tokens with core's `highlight_launch_preview`, the one Rust
-//! port of Classic's `commandTokens`, and maps its roles to [`TokenTone`]s. Runtime-only.
+//! Data only: the bridge builds the tokens with core's `highlight_launch_preview` and maps its
+//! roles to [`TokenTone`]s. Runtime-only.
 
 /// How a token is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

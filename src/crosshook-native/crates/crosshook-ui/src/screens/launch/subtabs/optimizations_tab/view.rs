@@ -2,9 +2,8 @@
 //! method warning, the preset select and "Save preset", the Recommended /
 //! Advanced catalog with its groups, and the inline confirmation.
 //!
-//! Parity oracle: React `OptimizationsTabContent.tsx` and
-//! `LaunchOptimizationsPanel.tsx`. Rows come from the catalog through the
-//! view-model; no option id is named here.
+//! Rows come from the catalog through the view-model; no option id is named
+//! here.
 
 use std::rc::Rc;
 
@@ -373,7 +372,7 @@ fn group(
         .build(focus, window, cx)
 }
 
-/// How option `id` is drawn: Classic's pills and tooltip.
+/// How option `id` is drawn: its pills and tooltip.
 fn row(catalog: &OptimizationCatalog, id: &str, frame: &Frame, locked: bool) -> Option<OptionRow> {
     let entry = catalog.entry(id)?;
     let state = catalog.row(id, &frame.enabled, frame.method, &frame.capabilities)?;

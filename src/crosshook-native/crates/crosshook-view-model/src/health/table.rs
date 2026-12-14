@@ -1,5 +1,4 @@
-//! Sort, status filter and name search for the health table, ported from
-//! Classic `useHealthDashboardState.ts` and `health-dashboard/utils.ts`.
+//! Sort, status filter and name search for the health table.
 
 use std::borrow::Borrow;
 use std::cmp::Ordering;
@@ -52,12 +51,12 @@ impl SortField {
 pub enum SortDirection {
     /// Smallest first.
     Ascending,
-    /// Largest first (Classic's default, on status).
+    /// Largest first (the default, on status).
     #[default]
     Descending,
 }
 
-/// The table's sort: Classic starts on status, descending.
+/// The table's sort: it starts on status, descending.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Sort {
     /// Sorted column.
@@ -67,7 +66,7 @@ pub struct Sort {
 }
 
 impl Sort {
-    /// Classic `handleSort`: the active column flips, a new column starts ascending.
+    /// Sort by `field`: the active column flips, a new column starts ascending.
     pub fn toggled(self, field: SortField) -> Self {
         if field == self.field {
             let direction = match self.direction {
@@ -95,7 +94,7 @@ pub enum StatusFilter {
 }
 
 impl StatusFilter {
-    /// The pills, in Classic order, with their labels.
+    /// The pills, in display order, with their labels.
     pub const PILLS: [(Self, &'static str); 4] = [
         (Self::All, "All"),
         (Self::Only(Status::Healthy), "Healthy"),
@@ -111,7 +110,7 @@ impl StatusFilter {
     }
 }
 
-/// Classic `VERSION_STATUS_RANK`; unknown values rank -1.
+/// Sort rank of a version status; unknown values rank -1.
 pub fn version_rank(status: Option<&str>) -> i8 {
     match status.unwrap_or("unknown") {
         "both_changed" => 3,
@@ -122,16 +121,15 @@ pub fn version_rank(status: Option<&str>) -> i8 {
     }
 }
 
-/// Classic `getVersionStatusLabel`: unrecognized or missing values read as "Untracked".
+/// Version status label: unrecognized or missing values read as "Untracked".
 pub fn version_label(status: Option<&str>) -> &'static str {
     status
         .and_then(crate::version::VersionStatus::parse)
         .map_or("Untracked", crate::version::VersionStatus::label)
 }
 
-/// An approximation of JavaScript `localeCompare` in the default ICU collation for
-/// the names CrossHook stores: case-insensitive first, lowercase before uppercase on
-/// a tie.
+/// An approximation of the default ICU collation (`localeCompare`) for the names
+/// CrossHook stores: case-insensitive first, lowercase before uppercase on a tie.
 pub fn locale_cmp(a: &str, b: &str) -> Ordering {
     folded_cmp(&fold(a), a, &fold(b), b)
 }
@@ -172,7 +170,7 @@ impl Keys {
     }
 }
 
-/// The last-success timestamp, `""` when unknown (Classic's `?? ''`).
+/// The last-success timestamp, `""` when unknown.
 fn last_success(report: &Report) -> &str {
     report
         .metadata
@@ -185,7 +183,7 @@ fn metadata_cmp<T: Ord>(a: &Report, b: &Report, key: impl Fn(&Report) -> T) -> O
     key(a).cmp(&key(b))
 }
 
-/// Classic's comparator: favorites first whatever the direction, then the column
+/// The table comparator: favorites first whatever the direction, then the column
 /// (with its tie-breaks), flipped for descending. It sees no offline readiness, so
 /// [`SortField::OfflineScore`] orders by name here; [`visible`] sorts with it.
 pub fn compare(a: &Report, b: &Report, sort: Sort) -> Ordering {
@@ -227,7 +225,7 @@ fn compare_keyed((a, ka): (&Report, &Keys), (b, kb): (&Report, &Keys), sort: Sor
 }
 
 /// Whether `report` passes the status filter and the name search (case-insensitive
-/// substring of the trimmed query, Classic `filteredProfiles`).
+/// substring of the trimmed query).
 pub fn matches(report: &Report, filter: StatusFilter, query: &str) -> bool {
     if !filter.matches(report) {
         return false;

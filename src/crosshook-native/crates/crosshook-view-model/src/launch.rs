@@ -1,10 +1,7 @@
 //! Launch view-models: the launch state machine, the prefix dependency gate, the launch pipeline and
 //! its detail panel, and the validation-issue to pipeline-node mapping.
 //!
-//! Parity oracle: React `useLaunchDepGate.ts`, `derivePipelineNodes.ts`,
-//! `derivePipelineDetail.ts`, `mapValidationToNode.ts` and
-//! `launchPreviewPresentation.ts` (see the crate `README.md`, § _Launch and
-//! Hero Detail_).
+//! See the crate `README.md`, § _Launch and Hero Detail_.
 //!
 //! All state is runtime-only (nothing persists).
 

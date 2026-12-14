@@ -1,7 +1,4 @@
-//! The Lutris import flow's state machine ([`LutrisImportModel`]), the native
-//! counterpart of Classic `useLutrisImport.ts`, `LutrisImportModal.tsx` and
-//! the `handleImportFromLutris` / `handleCloseLutrisImportModal` handlers of
-//! `CommunityBrowser.tsx` (parity oracle).
+//! The Lutris import flow's state machine ([`LutrisImportModel`]).
 //!
 //! ```text
 //! Idle ─Open─▶ Preparing{auto} ─root─▶ Selecting ─Confirm─▶ Importing ─result─▶ Results ─Close─▶ Idle
@@ -17,8 +14,8 @@
 //!   root. A preview without a root asks for the directory once; a cancelled
 //!   chooser is a silent return to idle, a picked directory prepares again,
 //!   and a second missing root is the page error (the joined diagnostics, or
-//!   Classic's fallback). A preview with a root opens the modal with every
-//!   importable row selected (Classic `useState(() => importable)`).
+//!   the fallback text). A preview with a root opens the modal with every
+//!   importable row selected.
 //! - **Rows** are addressed by their index in the preview. Only importable
 //!   rows can be selected; Select All flips between all and none of them.
 //!   Confirm emits [`LutrisImportEffect::StartImport`] with the selected
@@ -32,8 +29,8 @@
 //!   frozen; a failed start returns to the selection with the error shown,
 //!   so the user can retry. A `Cancelled` error shows nothing (crate rule).
 //! - **Closing** on a result emits [`LutrisImportEffect::CloseModal`] and
-//!   keeps Classic's page notice; closing the selection keeps an import
-//!   error as the page error.
+//!   keeps the page notice; closing the selection keeps an import error as
+//!   the page error.
 //!
 //! All state is runtime-only; nothing persists.
 
@@ -55,12 +52,11 @@ use std::collections::BTreeSet;
 
 use types::LutrisImportStage as S;
 
-/// The page button's texts (Classic `CommunityProfilesSection`): the idle
-/// label, then the busy one.
+/// The page button's texts: the idle label, then the busy one.
 pub const BUTTON_LABEL: &str = "Import from Lutris";
 const BUSY_BUTTON_LABEL: &str = "Scanning Lutris\u{2026}";
 
-/// `count` followed by `noun`, pluralized the Classic way (`1`, else `s`).
+/// `count` followed by `noun`, pluralized with `s` unless `count` is 1.
 fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("{count} {noun}")
@@ -209,8 +205,8 @@ impl LutrisImportModel {
         self.error.as_deref()
     }
 
-    /// Classic's page notice after the modal closed on a result, until the
-    /// next Open.
+    /// The page notice after the modal closed on a result, until the next
+    /// Open.
     #[must_use]
     pub fn notice(&self) -> Option<&str> {
         self.notice.as_deref()

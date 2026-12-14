@@ -5,12 +5,11 @@
 //! status, install, repair). [`AppLaunch`] is the production port for both, over
 //! `crosshook-app`'s `LaunchService` and `PrefixDepsService`; simulator tests inject fakes.
 //!
-//! - **One launch path.** Every game and trainer launch goes through
-//!   `LaunchService::start_game` / `start_trainer`, so trainer parity, session registration,
-//!   the gamescope watchdog, the `cancel_linked_children` cascade and the history finalizer are
-//!   the service's, exactly as for Classic. The UI has no kill path: reset calls
-//!   `LaunchService::reset_sessions`, which cancels only the sessions this process's registry
-//!   holds for the profile.
+//! - **One launch path.** Every game and trainer launch goes through `LaunchService::start_game` /
+//!   `start_trainer`, so trainer parity, session registration, the gamescope watchdog, the
+//!   `cancel_linked_children` cascade and the history finalizer are the service's. The UI has no
+//!   kill path: reset calls `LaunchService::reset_sessions`, which cancels only the sessions this
+//!   process's registry holds for the profile.
 //! - **Handle-first streams.** A started launch returns its session's event stream, subscribed
 //!   before the child spawned ([`SessionFeed`]); a started install returns its job's stream
 //!   ([`InstallFeed`]), which ends with the install's completion. Nothing polls.
@@ -50,7 +49,7 @@ pub struct LaunchTarget {
 pub struct DryRun {
     /// The resolved command, environment and wrapper chain.
     pub preview: LaunchPreview,
-    /// The highlighted command (core's `highlight_launch_preview`, Classic's `commandTokens`).
+    /// The highlighted command (core's `highlight_launch_preview`).
     pub command: Vec<CommandToken>,
 }
 
@@ -98,8 +97,8 @@ pub trait LaunchPort: 'static {
         name: String,
         action: LaunchAction,
     ) -> LocalFuture<Result<StartedLaunch, String>>;
-    /// The dry-run preview of the profile's full launch request (Classic's Dry-run): the
-    /// resolved command, environment and wrapper chain. Spawns nothing.
+    /// The dry-run preview of the profile's full launch request: the resolved command, environment
+    /// and wrapper chain. Spawns nothing.
     fn preview(&self, name: String) -> LocalFuture<Result<DryRun, ServiceError>>;
     /// Cancels the sessions this process registered for the profile; returns how many.
     fn reset_sessions(&self, name: String) -> LocalFuture<Result<usize, ServiceError>>;

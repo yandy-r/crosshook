@@ -15,32 +15,30 @@
 /// One entry in the Settings section list, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SettingsSection {
-    /// Startup + new-profile defaults (Classic `StartupSection` +
-    /// `NewProfileDefaultsSection`).
+    /// Startup + new-profile defaults.
     General,
-    /// Global runner (Classic `RunnerSection`).
+    /// Global runner.
     Runner,
-    /// Proton Manager defaults (Classic `ProtonManagerDefaultsSection`).
+    /// Proton Manager defaults.
     ProtonDefaults,
-    /// UI scale/density, renderer, log level, layout reset, recent files
-    /// (Classic `LoggingAndUiSection` + `RecentFilesColumn`).
+    /// UI scale/density, renderer, log level, layout reset, recent
+    /// files.
     Appearance,
-    /// High contrast, motion, controller mode (Classic
-    /// `AccessibilitySection` + `[ui] controller_mode`).
+    /// High contrast, motion, controller mode (`[ui] controller_mode`).
     Accessibility,
-    /// Winetricks/protontricks defaults (Classic `PrefixDependenciesSection`).
+    /// Winetricks/protontricks defaults.
     PrefixDeps,
-    /// Profile storage directory (Classic `ProfilesSection`).
+    /// Profile storage directory.
     Profiles,
-    /// SteamGridDB API key (Classic `SteamGridDbSection`).
+    /// SteamGridDB API key.
     SteamGridDb,
     /// Advanced shell; content lands in M3-10.
     Advanced,
-    /// Exported launchers (Classic `ManageLaunchersSection`).
+    /// Exported launchers.
     ManageLaunchers,
-    /// Prefix storage scan and cleanup (Classic `PrefixStorageHealthSection`).
+    /// Prefix storage scan and cleanup.
     StorageHealth,
-    /// Diagnostic bundle export (Classic `DiagnosticExportSection`).
+    /// Diagnostic bundle export.
     DiagnosticExport,
 }
 
@@ -61,8 +59,7 @@ impl SettingsSection {
         Self::DiagnosticExport,
     ];
 
-    /// Stable id (focus ids, history, logs). Matches the Classic section
-    /// slug where one exists.
+    /// Stable id (focus ids, history, logs).
     pub fn id(self) -> &'static str {
         match self {
             Self::General => "general",
@@ -80,7 +77,7 @@ impl SettingsSection {
         }
     }
 
-    /// Section list label, matching Classic's section titles.
+    /// Section list label.
     pub fn title(self) -> &'static str {
         match self {
             Self::General => "General",
@@ -377,7 +374,7 @@ impl RunnerChoice {
             Self::Proton => "proton",
         }
     }
-    /// Display label (Classic `RunnerSection` copy).
+    /// Display label.
     pub fn label(self) -> &'static str {
         match self {
             Self::Auto => "Auto (umu when available, else Proton)",

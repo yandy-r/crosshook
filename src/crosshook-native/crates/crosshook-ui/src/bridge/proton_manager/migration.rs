@@ -1,6 +1,6 @@
 //! The migration review's calls on [`AppProtonManager`]: the read-only scan and the writes,
 //! through `ProtonMigrationService` (which commits through the shared `ProfileWriter`, so a
-//! migrated profile gets its config revision and `profiles-changed` event like Classic's).
+//! migrated profile gets its config revision and `profiles-changed` event).
 
 use crosshook_app::AppError;
 use crosshook_core::profile::migration::{

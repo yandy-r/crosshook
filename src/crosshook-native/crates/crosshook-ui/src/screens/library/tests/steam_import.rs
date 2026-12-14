@@ -1,7 +1,6 @@
-//! Import from Steam in the real shell, driven by keys, on Classic's mock Steam library
-//! (`src/lib/mocks/handlers/steam-library.ts`): the gpui counterpart of the Classic smoke test
-//! `library steam import › Import from Steam opens the dialog, imports one game, and shows the
-//! summary`, plus the empty library's button, the import lock and a failed scan.
+//! Import from Steam in the real shell, driven by keys, on a mock Steam library: the dialog
+//! opens, imports one game and shows the summary, plus the empty library's button, the import
+//! lock and a failed scan.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -37,7 +36,7 @@ fn game(app_id: &str, name: &str, exe: bool, proton: bool) -> SteamGame {
     }
 }
 
-/// Classic's mock scan: three games in backend order and two skipped apps.
+/// The mock scan: three games in backend order and two skipped apps.
 fn classic_fixture() -> SteamScan {
     SteamScan {
         games: vec![
@@ -73,7 +72,7 @@ pub(super) struct SteamBackend {
     pub(super) held: Option<oneshot::Sender<Result<SteamImportResult, ServiceError>>>,
 }
 
-/// A fake `SteamLibraryService`: answers scans from a queue (the Classic fixture by default)
+/// A fake `SteamLibraryService`: answers scans from a queue (the mock scan by default)
 /// and writes one profile per imported App ID, as the real service does.
 #[derive(Clone, Default)]
 pub(super) struct SteamFake(pub(super) Rc<RefCell<SteamBackend>>);
@@ -172,8 +171,8 @@ pub(super) fn press(
     done
 }
 
-/// Classic smoke parity: open from the toolbar, review the fixture, Clear all, check one game,
-/// import it, read the summary and close back to the toolbar button.
+/// Open from the toolbar, review the fixture, Clear all, check one game, import it, read the
+/// summary and close back to the toolbar button.
 #[gpui::test]
 fn import_from_steam_opens_the_dialog_imports_one_game_and_shows_the_summary(
     cx: &mut TestAppContext,
@@ -418,7 +417,7 @@ fn the_controller_opens_reviews_and_cancels_the_dialog(cx: &mut TestAppContext) 
 
 /// Importing from the empty library replaces the empty state with the new card, so the button
 /// that opened the dialog is gone when it closes; focus must still land on a live Library
-/// control (Classic falls back to the toolbar's Import from Steam).
+/// control (the toolbar's Import from Steam).
 #[gpui::test]
 fn closing_after_an_import_from_the_empty_library_keeps_focus_on_the_page(cx: &mut TestAppContext) {
     let fake = SteamFake::default();

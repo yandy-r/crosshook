@@ -14,8 +14,8 @@ use super::tests::{open, DEFAULTS};
 use crate::screens::a11y_names::{audit, named, recorded};
 use crate::shell::route::Route;
 
-/// Classic: skip-link.a11y › "AppShell chrome passes axe"; components.a11y › "Inspector
-/// accessibility › has no axe violations for a route without inspector body".
+/// The shell chrome, and the inspector of a route without an inspector body, pass the
+/// accessibility audit.
 #[gpui::test]
 fn the_shell_chrome_is_named_and_passes_the_audit(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));

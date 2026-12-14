@@ -162,10 +162,9 @@ pub fn fresh_a11y_tree(
     crate::a11y_support::fresh_tree(cx)
 }
 
-/// Audits a fresh frame's accessibility tree, the native replacement for Classic's jest-axe
-/// checks (YAN-797): every interactive node has a role and a name, every dialog is named and
-/// modal, and every list box, tab list and grid is named. `scope` limits it to recorded keys
-/// with that prefix. Needs [`record_accessibility`] first.
+/// Audits a fresh frame's accessibility tree (YAN-797): every interactive node has a role and a
+/// name, every dialog is named and modal, and every list box, tab list and grid is named.
+/// `scope` limits it to recorded keys with that prefix. Needs [`record_accessibility`] first.
 pub fn a11y_audit(cx: &mut VisualTestContext, scope: Option<&str>) -> audit::Report {
     crate::a11y_support::audit(cx, scope)
 }

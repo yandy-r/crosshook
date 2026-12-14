@@ -66,7 +66,7 @@ fn install_requires_the_gate_and_no_pending_prefix() {
     assert!(!model.can_start());
 
     // A typed prefix satisfies the gate, but the pending resolution still
-    // blocks the button (Classic `isResolvingDefaultPrefixPath`).
+    // blocks the button.
     assert!(model
         .reduce(set(InstallField::PrefixPath, "/typed"))
         .is_empty());

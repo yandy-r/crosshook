@@ -1,5 +1,5 @@
-//! The installed tools (Classic `InstalledVersionsSection.tsx`): official builds first, then
-//! the newest release, with the catalog's release date and size when the tool matches a row.
+//! The installed tools: official builds first, then the newest release, with the catalog's
+//! release date and size when the tool matches a row.
 
 use crosshook_view_model::proton_manager::{InstalledRow, ProtonManagerIntent};
 use crosshook_widgets::focus::FocusLayer;

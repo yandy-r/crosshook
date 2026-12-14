@@ -1,5 +1,4 @@
-//! How the OS appearance and the Settings choices reach the live theme (YAN-797): the native
-//! replacement for Classic's `useHighContrastTheme` / `useMotionAttributeSync` tests. The
+//! How the OS appearance and the Settings choices reach the live theme (YAN-797). The
 //! portal itself (D-Bus) is not driven; its snapshots are fed through the same glue the
 //! listener runs ([`apply_portal_snapshot`]).
 
@@ -84,8 +83,8 @@ fn portal(cx: &mut TestAppContext, session: &Session, high: bool, reduced: bool)
     cx.update(|cx| apply_portal_snapshot(session, appearance, cx));
 }
 
-/// Classic: preferences.a11y › "useHighContrastTheme sets theme attribute for manual on" and
-/// "useMotionAttributeSync writes resolved attribute".
+/// Applying a theme sets the live high-contrast and reduced-motion state, and the default theme
+/// clears both.
 #[gpui::test]
 fn apply_theme_reaches_the_theme_and_gpuis_reduce_motion(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -104,9 +103,8 @@ fn apply_theme_reaches_the_theme_and_gpuis_reduce_motion(cx: &mut TestAppContext
     assert_eq!(live(cx), OFF);
 }
 
-/// Classic: preferences.a11y › "useHighContrastTheme sets theme attribute for manual on" (the
-/// Settings side: an appearance change through the settings host leaves the global theme in
-/// high contrast and reduced motion, and a later OS snapshot does not undo it).
+/// An appearance change through the settings host leaves the global theme in high contrast and
+/// reduced motion, and a later OS snapshot does not undo it.
 #[gpui::test]
 fn a_settings_appearance_change_sets_the_global_theme_and_survives_os_snapshots(
     cx: &mut TestAppContext,
@@ -151,9 +149,7 @@ fn a_settings_appearance_change_sets_the_global_theme_and_survives_os_snapshots(
     assert_eq!(live(cx), OFF);
 }
 
-/// Classic: preferences.a11y › "useHighContrastTheme auto follows forced-colors", "auto flips
-/// on live change event", "useMotionAttributeSync writes resolved attribute" and "matchMedia
-/// absent degrades to contrast off and motion full".
+/// `auto` preferences follow each portal snapshot, including a live change.
 ///
 /// Portal unavailable: a fresh session whose portal never answered (or could not be reached, so
 /// nothing was published) has the default appearance, and `auto` resolves to standard contrast
@@ -211,8 +207,7 @@ fn auto_preferences_follow_each_portal_snapshot_live(cx: &mut TestAppContext) {
     assert_eq!(live(cx), OFF);
 }
 
-/// Classic: preferences.a11y › "useHighContrastTheme manual off beats prefers-contrast" and
-/// "manual full beats OS reduce".
+/// An explicit contrast or motion preference beats the OS appearance.
 #[gpui::test]
 fn explicit_preferences_ignore_portal_snapshots(cx: &mut TestAppContext) {
     let (_fixture, session) = start(

@@ -1,6 +1,5 @@
-//! Pure selectors: Classic's filter, grouping, metric and label formulas
-//! (`HostToolsPage.tsx`, `HostToolInventory`, `HostToolMetricsHero`,
-//! `CapabilityTile`, `HostToolCard`).
+//! Pure selectors: the page's filter, grouping, metric and label formulas
+//! (inventory, metrics hero, capability tiles and tool cards).
 
 use std::collections::BTreeMap;
 
@@ -8,8 +7,8 @@ use crate::onboarding::HostToolRow;
 
 use super::types::{AvailabilityFilter, CapabilityTile, Filters, ToolDetails};
 
-/// Classic `formatCategoryLabel`: the five known keys, `Other` for a blank
-/// category, else each `_`-separated word capitalized.
+/// A category's label: the five known keys, `Other` for a blank category,
+/// else each `_`-separated word capitalized.
 #[must_use]
 pub fn category_label(category: &str) -> String {
     let key = category.trim().to_lowercase();
@@ -49,9 +48,9 @@ fn matches_availability(tool: &HostToolRow, filters: &Filters) -> bool {
     }
 }
 
-/// Classic `matchesSearch`: a case-insensitive substring of the name, id,
-/// category key, docs link, version, path, install command or alternatives.
-/// The category label is not searched (`prefix tools` finds nothing).
+/// Search match: a case-insensitive substring of the name, id, category
+/// key, docs link, version, path, install command or alternatives. The
+/// category label is not searched (`prefix tools` finds nothing).
 fn matches_search(tool: &HostToolRow, details: Option<&ToolDetails>, query: &str) -> bool {
     if query.is_empty() {
         return true;
@@ -122,7 +121,8 @@ impl<'a> ToolGroups<'a> {
         Self { required, optional }
     }
 
-    /// Classic `requiredTone`.
+    /// The Required group's tone: muted when empty, available when every
+    /// tool is installed, else unavailable.
     #[must_use]
     pub fn required_tone(&self) -> GroupTone {
         if self.required.is_empty() {
@@ -134,7 +134,8 @@ impl<'a> ToolGroups<'a> {
         }
     }
 
-    /// Classic `optionalTone`.
+    /// The Optional group's tone: muted when empty, available when every
+    /// tool is installed, unavailable when none is, else degraded.
     #[must_use]
     pub fn optional_tone(&self) -> GroupTone {
         let available = self
@@ -166,8 +167,8 @@ pub enum AvailabilityTone {
     Subtle,
 }
 
-/// The four hero metrics (Classic `HostToolMetricsHero`), over the whole
-/// snapshot: filters never change them.
+/// The four hero metrics, over the whole snapshot: filters never change
+/// them.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Metrics {
     /// Every tool row.
@@ -275,7 +276,7 @@ pub fn sorted_capabilities(capabilities: &[CapabilityTile]) -> Vec<&CapabilityTi
     sorted
 }
 
-/// Classic `formatCount`: a tile's required or optional coverage line.
+/// A tile's required or optional coverage line.
 #[must_use]
 pub fn capability_count_line(missing: usize, total: usize, kind: &str) -> String {
     let noun = if total == 1 { "tool" } else { "tools" };

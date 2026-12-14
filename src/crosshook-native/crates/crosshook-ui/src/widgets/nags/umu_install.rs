@@ -1,5 +1,5 @@
 //! The umu install nag: how to install umu-launcher on the host, with the
-//! command to copy (Classic's onboarding wizard and review summary).
+//! command to copy.
 
 use crosshook_view_model::nags::{InstallGuidance, NagId};
 use crosshook_widgets::focus::FocusLayer;

@@ -4,15 +4,15 @@
 use super::*;
 
 impl EnvironmentTab {
-    /// Whether the draft stands for `record` (Classic's order-independent
-    /// signature: rows with a blank key are a work in progress and do not count).
+    /// Whether the draft stands for `record`, regardless of row order (rows with a blank key
+    /// are a work in progress and do not count).
     pub(super) fn stands_for(draft: &EnvironmentDraft, record: &EnvVarRecord) -> bool {
         &draft.to_env_vars() == record
     }
 
-    /// Applies the table's edited rows to the draft. A change in the row
-    /// count (an add or a remove) reports the record when it changed; a typed
-    /// edit waits for its blur, as Classic does.
+    /// Applies the table's edited rows to the draft. A change in the row count
+    /// (an add or a remove) reports the record when it changed; a typed edit
+    /// waits for its blur.
     pub(crate) fn rows_changed(&mut self, rows: Vec<KeyValueRow>, cx: &mut Context<Self>) {
         let Some(draft) = self.draft.as_mut() else {
             return;
@@ -27,8 +27,8 @@ impl EnvironmentTab {
         }
     }
 
-    /// A key or value input lost focus: a valid, named row reports the record
-    /// (Classic's `onAutoSaveBlur`); a draft row or an invalid one does not.
+    /// A key or value input lost focus: a valid, named row reports the record;
+    /// a draft row or an invalid one does not.
     pub(crate) fn cell_blurred(&mut self, blur: KeyValueBlur, cx: &mut Context<Self>) {
         self.rows_changed(blur.rows, cx);
         let valid = self.draft.as_ref().is_some_and(|draft| {
@@ -53,8 +53,8 @@ impl EnvironmentTab {
             .filter(|record| self.pending.as_ref() != Some(record))
     }
 
-    /// Reports the draft's record to the autosave, once per change, only
-    /// while every row is valid (Classic skips the profile update otherwise).
+    /// Reports the draft's record to the autosave, once per change, only while
+    /// every row is valid.
     pub(super) fn report(&mut self, cx: &mut Context<Self>) {
         let (Some(base), Some(record)) = (&self.base, self.unreported_record()) else {
             return;

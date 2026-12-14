@@ -1,9 +1,6 @@
 //! The [`Route`] enum and its registration table: one [`RouteInfo`] per route, the single source
 //! of truth for the sidebar, the header, the page banner, the focus zones a route offers and its
 //! gamepad contract (default focus and B, see [`GamepadRouteContract`]).
-//!
-//! The text matches Classic's `routeMetadata.ts`, so both UIs name and describe pages the same
-//! way while Classic ships.
 
 use crosshook_widgets::focus::{RouteKey, Zone};
 use crosshook_widgets::icons::Icon;
@@ -82,8 +79,7 @@ pub struct GamepadRouteContract {
 /// What the shell needs to know about a route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteInfo {
-    /// Stable identifier: focus memory key, focus id suffix and log field. Matches Classic's
-    /// route string.
+    /// Stable identifier: focus memory key, focus id suffix and log field.
     pub id: &'static str,
     /// Sidebar label and header title.
     pub nav_label: &'static str,

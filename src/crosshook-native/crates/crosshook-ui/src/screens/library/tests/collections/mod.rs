@@ -145,7 +145,7 @@ fn new_collection_checks_the_name_creates_and_adds_the_game(cx: &mut TestAppCont
     );
 }
 
-/// Classic: collections.spec.ts › create collection flow via sidebar CTA.
+/// The sidebar creates and renames collections.
 #[gpui::test]
 fn sidebar_creates_and_renames_collections(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);

@@ -4,7 +4,7 @@
 //! - The skip link is a sidebar-zone link drawn as the root's first child, so it registers
 //!   before every other control and is the first Tab stop (registration follows the element
 //!   tree). The focusable itself is an empty zero-size element; while it is focused a pill
-//!   painted above the regions shows it (Classic's `.crosshook-skip-link`). It is Tab-only
+//!   painted above the regions shows it. It is Tab-only
 //!   (`Focusable::tab_only`): arrows, the D-pad, Home/End, F6 and the bumpers never land on it,
 //!   and it is never a zone's remembered item. Activating it runs
 //!   [`Shell::skip_to_content`].
@@ -30,7 +30,7 @@ use crate::shell::layout::Rect;
 
 /// Focus id of the skip link.
 pub const SKIP_LINK_ID: &str = "shell.skip-to-content";
-/// The skip link's text and accessible name (Classic's wording).
+/// The skip link's text and accessible name.
 pub const SKIP_LINK_LABEL: &str = "Skip to main content";
 /// Height of the legend strip, in logical pixels.
 pub const LEGEND_HEIGHT: f32 = 48.0;
@@ -65,7 +65,7 @@ pub(super) fn skip_link_anchor(link: AnyElement) -> Div {
         .child(link)
 }
 
-/// What the focused skip link looks like (Classic's `.crosshook-skip-link`): a pill at the
+/// What the focused skip link looks like: a pill at the
 /// window's top-left corner, painted above the regions. Clicking it skips to content too.
 pub(super) fn skip_link_pill(shell: &Shell, theme: &Theme) -> Div {
     let me = shell.me.clone();

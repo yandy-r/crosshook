@@ -1,5 +1,5 @@
-//! The collection view modal (Classic `CollectionViewModal.tsx`): the header's
-//! count line, the member search, and the empty-state text.
+//! The collection view modal: the header's count line, the member search, and
+//! the empty-state text.
 //!
 //! Pure selectors over plain data: the shell reads the members fresh when the
 //! modal opens and after each collections change.
@@ -13,14 +13,14 @@ pub struct CollectionMember {
     pub game: Option<String>,
 }
 
-/// Shown when the collection has no members (Classic wording).
+/// Shown when the collection has no members.
 pub const NO_MEMBERS: &str =
     "No profiles in this collection yet. Use a library card's menu to add one.";
-/// Shown when no member matches the search (Classic wording).
+/// Shown when no member matches the search.
 pub const NO_MATCHES: &str = "No profiles match your search.";
 
 /// The header line under the title: `N profile(s)`, then ` · description`
-/// when there is one (Classic `CollectionViewModal` header).
+/// when there is one.
 #[must_use]
 pub fn count_line(profile_count: usize, description: Option<&str>) -> String {
     let plural = if profile_count == 1 { "" } else { "s" };
@@ -31,8 +31,7 @@ pub fn count_line(profile_count: usize, description: Option<&str>) -> String {
 }
 
 /// The members matching `query`: case-insensitive substring of the profile
-/// name or the game name; a blank query keeps every member (Classic
-/// `useLibraryProfiles`).
+/// name or the game name; a blank query keeps every member.
 #[must_use]
 pub fn filter_members(members: &[CollectionMember], query: &str) -> Vec<CollectionMember> {
     let query = query.trim().to_lowercase();

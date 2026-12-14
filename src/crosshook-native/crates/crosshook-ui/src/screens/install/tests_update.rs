@@ -448,8 +448,8 @@ fn foreign_events_and_a_reset_run_are_ignored(cx: &mut TestAppContext) {
     o.cx.run_until_parked();
     assert_eq!(o.update_stage(), UpdateStage::Idle);
     assert_eq!(o.run_tasks(), 0);
-    // The profile list and selection survive a reset only as Classic keeps
-    // the list; the form is empty.
+    // A reset keeps the profile list and clears the selection; the form is
+    // empty.
     assert_eq!(
         o.screen
             .read_with(o.cx, |screen, _| screen.update_model().profiles().to_vec())

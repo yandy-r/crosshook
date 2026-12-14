@@ -1,8 +1,5 @@
-//! Per-row validation of the Environment table, ported from Classic's
-//! `src/utils/customEnvVars.ts` (`isReservedEnvKey`,
-//! `customEnvKeyFieldError`, `customEnvDuplicateRowIds` and
-//! `customEnvRowError`): the message text and which error wins are the
-//! Classic ones.
+//! Per-row validation of the Environment table: the reserved keys, the key
+//! field's errors, duplicate keys, and which error wins.
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,8 +26,8 @@ pub const RESERVED_ENV_KEYS: &[&str] = &[
 pub const BLOCKED_ENV_KEY_PREFIXES: &[&str] = &["STEAM_COMPAT_", "LD_"];
 
 /// Whether `c` is whitespace to JavaScript's `String.prototype.trim`, which
-/// Classic's checks use: Unicode `White_Space` without U+0085 (NEL), plus
-/// U+FEFF (ZWNBSP). Rust's `str::trim` differs on exactly those two.
+/// the checks use: Unicode `White_Space` without U+0085 (NEL), plus U+FEFF
+/// (ZWNBSP). Rust's `str::trim` differs on exactly those two.
 const fn is_classic_whitespace(c: char) -> bool {
     match c {
         '\u{FEFF}' => true,
@@ -39,9 +36,9 @@ const fn is_classic_whitespace(c: char) -> bool {
     }
 }
 
-/// `text` trimmed as Classic's `trim()` does (see [`is_classic_whitespace`]).
-/// Blank checks, duplicate detection and the reserved-key check use it; keys
-/// are still saved as typed.
+/// `text` trimmed as JavaScript's `trim()` does (see
+/// [`is_classic_whitespace`]). Blank checks, duplicate detection and the
+/// reserved-key check use it; keys are still saved as typed.
 #[must_use]
 pub fn classic_trim(text: &str) -> &str {
     text.trim_matches(is_classic_whitespace)
@@ -62,7 +59,7 @@ pub fn is_reserved_env_key(key: &str) -> bool {
             .any(|prefix| normalized.starts_with(prefix))
 }
 
-/// Why one row of the table is invalid (Classic `customEnvRowError`).
+/// Why one row of the table is invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EnvRowError {
     /// The trimmed key is also the trimmed key of another row.
@@ -80,7 +77,7 @@ pub enum EnvRowError {
 }
 
 impl EnvRowError {
-    /// The message Classic shows under the row, verbatim.
+    /// The message shown under the row.
     #[must_use]
     pub const fn message(self) -> &'static str {
         match self {
@@ -96,8 +93,8 @@ impl EnvRowError {
     }
 }
 
-/// The rows whose trimmed key is the trimmed key of more than one row
-/// (Classic `customEnvDuplicateRowIds`). Blank keys never count.
+/// The rows whose trimmed key is the trimmed key of more than one row. Blank
+/// keys never count.
 pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for row in rows {
@@ -115,8 +112,8 @@ pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
         .collect()
 }
 
-/// The key field's own error (Classic `customEnvKeyFieldError`): `None` for
-/// a blank key, otherwise the first of `=`, NUL, reserved.
+/// The key field's own error: `None` for a blank key, otherwise the first of
+/// `=`, NUL, reserved.
 fn key_field_error(key: &str) -> Option<EnvRowError> {
     let trimmed = classic_trim(key);
     if trimmed.is_empty() {
@@ -131,9 +128,9 @@ fn key_field_error(key: &str) -> Option<EnvRowError> {
     is_reserved_env_key(trimmed).then_some(EnvRowError::KeyReserved)
 }
 
-/// Why `row` is invalid, in Classic's order: a duplicate key, then the key
-/// field, then a NUL in the value, then a value without a name. A fully
-/// blank row is valid.
+/// Why `row` is invalid, in this order: a duplicate key, then the key field,
+/// then a NUL in the value, then a value without a name. A fully blank row
+/// is valid.
 pub(super) fn row_error(row: &EnvVarRow, duplicates: &HashSet<EnvRowId>) -> Option<EnvRowError> {
     if duplicates.contains(&row.id) {
         return Some(EnvRowError::DuplicateKey);

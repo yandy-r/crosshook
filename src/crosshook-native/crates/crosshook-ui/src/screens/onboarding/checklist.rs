@@ -1,14 +1,12 @@
-//! The host tools list of the review stage (Classic `HostToolsReadinessSection` in
-//! `ReadinessChecklist.tsx`): tools grouped by category with an OK / Missing / Optional badge,
-//! and an Install help toggle (one open at a time) that shows the distro's install command with
-//! Copy command, the alternatives and Open docs.
+//! The host tools list of the review stage: tools grouped by category with an OK / Missing /
+//! Optional badge, and an Install help toggle (one open at a time) that shows the distro's
+//! install command with Copy command, the alternatives and Open docs.
 //!
 //! Draws the display model ([`super::display`]), whose text is already flattened and bounded.
 //! A tool's controls are named by its row index (`tool.<index>.help`), so two tools that share
 //! an id never share a focus id, and by the tool's name for a screen reader (`Copy command for
 //! Gamescope`). A missing tool also offers Dismiss reminder (`tool.<index>.dismiss`) through
-//! the shared nag board (YAN-2863); a dismissed tool keeps its row but drops its install help,
-//! as Classic does when the service strips a dismissed tool's guidance.
+//! the shared nag board (YAN-2863); a dismissed tool keeps its row but drops its install help.
 
 use crosshook_view_model::nags::NagId;
 use crosshook_view_model::onboarding::ToolBadge;
@@ -48,7 +46,7 @@ fn docs_suffix(index: usize) -> String {
     format!("tool.{index}.docs")
 }
 
-/// The Host Tools section; `None` when the snapshot lists no tools (Classic renders nothing).
+/// The Host Tools section; `None` when the snapshot lists no tools.
 #[allow(clippy::too_many_arguments)] // The modal's drawing context travels together.
 pub(super) fn tools_section(
     display: &ReadinessDisplay,
@@ -150,8 +148,8 @@ fn tool_row(
                         .child(format!("{} ({})", tool.name, badge.label())),
                 ),
         );
-    // A dismissed missing tool keeps its row but drops its install help (Classic strips the
-    // guidance), so it offers neither Install help nor Dismiss reminder again.
+    // A dismissed missing tool keeps its row but drops its install help, so it offers
+    // neither Install help nor Dismiss reminder again.
     let dismissed = dismissals.tool(&tool.id);
     let help = tool.help.as_ref().filter(|_| !dismissed);
     let open = open && help.is_some();

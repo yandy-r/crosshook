@@ -1,6 +1,6 @@
-//! Collection assignment from a Library card's context menu (Classic
-//! `CollectionAssignMenu.tsx`): which collections a game is in, the toggle each
-//! row stands for, and the check on a new collection's name.
+//! Collection assignment from a Library card's context menu: which collections
+//! a game is in, the toggle each row stands for, and the check on a new
+//! collection's name.
 //!
 //! Pure selectors over plain data. The Library reads the collections and the
 //! game's memberships fresh each time the menu opens, so nothing here is cached
@@ -15,7 +15,7 @@ pub struct CollectionSummary {
     pub name: String,
 }
 
-/// A collection as the sidebar shows it (Classic `CollectionRow`).
+/// A collection as the sidebar shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollectionRow {
     /// Stable id (`collections.collection_id`).
@@ -28,12 +28,11 @@ pub struct CollectionRow {
     pub profile_count: usize,
 }
 
-/// Longest collection name the sidebar shows whole (Classic
-/// `CollectionsSidebar`).
+/// Longest collection name the sidebar shows whole.
 pub const SIDEBAR_NAME_CHARS: usize = 24;
 
 /// The one-letter avatar of a sidebar row: the uppercased first character of
-/// the trimmed name, or `?` for a blank name (Classic `collectionInitial`).
+/// the trimmed name, or `?` for a blank name.
 #[must_use]
 pub fn collection_initial(name: &str) -> String {
     match name.trim().chars().next() {
@@ -43,7 +42,7 @@ pub fn collection_initial(name: &str) -> String {
 }
 
 /// The sidebar's visible name: trimmed, truncated to [`SIDEBAR_NAME_CHARS`]
-/// with an ellipsis (Classic `formatCollectionLabel`).
+/// with an ellipsis.
 #[must_use]
 pub fn sidebar_label(name: &str) -> String {
     let trimmed = name.trim();
@@ -54,7 +53,7 @@ pub fn sidebar_label(name: &str) -> String {
     format!("{}...", head.trim_end())
 }
 
-/// Normalizes an edited description: blank becomes `None` (Classic trims).
+/// Normalizes an edited description: trimmed, and blank becomes `None`.
 #[must_use]
 pub fn normalized_description(value: &str) -> Option<String> {
     let trimmed = value.trim();
@@ -62,10 +61,8 @@ pub fn normalized_description(value: &str) -> Option<String> {
 }
 
 /// Checks a create/edit name against the store rules, ignoring the row with
-/// `self_id` when editing. Empty is refused; duplicates are case-sensitive
-/// in the store but Classic's import apply compared case-insensitively, so
-/// create/edit keeps the store rule (case-sensitive) via
-/// [`check_new_collection_name`].
+/// `self_id` when editing. Empty is refused; duplicates are case-sensitive, as
+/// in the store ([`check_new_collection_name`]).
 #[must_use]
 pub fn check_collection_name(
     value: &str,

@@ -1,6 +1,4 @@
-//! The Update flow's state machine ([`UpdateGameModel`]), the native
-//! counterpart of Classic `useUpdateGame.ts` (parity oracle, with
-//! `UpdateGamePanel.tsx`).
+//! The Update flow's state machine ([`UpdateGameModel`]).
 //!
 //! ```text
 //! Idle ─Apply─▶ confirm ─▶ Preparing{Validating} ─ok─▶ Preparing{Starting} ─started─▶ Running ─exit 0─▶ Complete
@@ -10,12 +8,10 @@
 //! ```
 //!
 //! - **Profiles.** The select lists the `proton_run` profiles; choosing one
-//!   loads it and fills the profile name, Proton and prefix paths (Classic
-//!   `populateFromProfile`). Only the newest list and the newest chosen
-//!   profile apply.
+//!   loads it and fills the profile name, Proton and prefix paths. Only the
+//!   newest list and the newest chosen profile apply.
 //! - **Apply Update** may be pressed once a profile is selected and the
-//!   updater path holds text (Classic `canStart`); the backend stays
-//!   authoritative.
+//!   updater path holds text; the backend stays authoritative.
 //! - **Generation.** Every start and every reset bumps it; a result of an
 //!   older generation never applies, and a run that started after a reset is
 //!   cancelled by the model (see the Run model).
@@ -89,7 +85,7 @@ pub struct UpdateGameModel {
     /// Whether some profiles of the last list could not be loaded.
     profiles_error: Option<String>,
     profiles_request: Option<u64>,
-    /// The profile whose fields fill the form (Classic `selectedProfile`).
+    /// The profile whose fields fill the form.
     selected_profile: String,
     /// The chosen profile being loaded, if any.
     profile_request: Option<(u64, String)>,
@@ -183,8 +179,7 @@ impl UpdateGameModel {
         matches!(self.profiles, Profiles::Loading(_))
     }
 
-    /// Why the profile list is incomplete or failed (Classic
-    /// `profilesError`).
+    /// Why the profile list is incomplete or failed.
     #[must_use]
     pub fn profiles_error(&self) -> Option<&str> {
         match (&self.profiles, &self.profiles_error) {
@@ -194,7 +189,7 @@ impl UpdateGameModel {
         }
     }
 
-    /// The select's placeholder (Classic `UpdateGamePanel`).
+    /// The select's placeholder.
     #[must_use]
     pub fn profile_placeholder(&self) -> &'static str {
         match &self.profiles {
@@ -255,7 +250,7 @@ impl UpdateGameModel {
 
     /// Whether Apply Update may be pressed: nothing is starting or running,
     /// a profile is selected, and the updater path holds something other
-    /// than whitespace (Classic `canStart`). The backend stays authoritative.
+    /// than whitespace. The backend stays authoritative.
     #[must_use]
     pub fn can_start(&self) -> bool {
         matches!(self.stage, S::Idle | S::Cancelled | S::Complete | S::Failed)
@@ -296,9 +291,8 @@ impl UpdateGameModel {
         self.has_output
     }
 
-    /// The status line under the form (Classic `statusText`). A failure's
-    /// detail lives in [`Self::error`]; the line repeats it there because
-    /// Classic does.
+    /// The status line under the form. A failure's detail lives in
+    /// [`Self::error`]; the line repeats it.
     #[must_use]
     pub fn status_text(&self) -> String {
         match self.stage {
@@ -321,7 +315,7 @@ impl UpdateGameModel {
         }
     }
 
-    /// The hint under the status line (Classic `hintText`).
+    /// The hint under the status line.
     #[must_use]
     pub const fn hint_text(&self) -> &'static str {
         match self.stage {
@@ -336,7 +330,7 @@ impl UpdateGameModel {
         }
     }
 
-    /// The Apply Update button's label (Classic `actionLabel`).
+    /// The Apply Update button's label.
     #[must_use]
     pub const fn action_label(&self) -> &'static str {
         match self.stage {
@@ -347,7 +341,7 @@ impl UpdateGameModel {
         }
     }
 
-    /// The stage badge (Classic `stageLabel`).
+    /// The stage badge.
     #[must_use]
     pub const fn stage_label(&self) -> &'static str {
         match self.stage {
@@ -362,13 +356,13 @@ impl UpdateGameModel {
         }
     }
 
-    /// The confirmation's title (Classic `update-game-confirm-title`).
+    /// The confirmation's title.
     #[must_use]
     pub fn confirm_title(&self) -> String {
         format!("Apply update to {}?", self.selected_profile)
     }
 
-    /// The confirmation's body (Classic `update-game-confirm-body`).
+    /// The confirmation's body.
     #[must_use]
     pub fn confirm_body(&self) -> String {
         format!(

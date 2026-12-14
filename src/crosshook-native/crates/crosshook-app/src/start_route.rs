@@ -18,7 +18,7 @@ const HERO: &str = "hero";
 /// Longest accepted route value in bytes: a profile is a file name (at most 255 bytes).
 const VALUE_MAX: usize = 320;
 
-/// A Hero Detail tab of Classic (`HeroDetailTabId` in `hero-detail-model.ts`).
+/// A Hero Detail tab of Classic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StartTab {

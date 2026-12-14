@@ -128,7 +128,7 @@ impl<R: Clone + PartialEq> Optimistic<R> {
         *self = Self::default();
     }
 
-    /// The chip status of a rolled-back write, Classic's "Failed to save".
+    /// The chip status of a rolled-back write, "Failed to save".
     #[must_use]
     pub fn status(&self) -> Option<AutosaveStatus> {
         self.rolled_back

@@ -1,13 +1,6 @@
 //! Launch options sub-tabs: the strip and the per-tab view state of Hero
 //! Detail's Launch options tab (M3-01).
 //!
-//! Parity oracles: React `useTabVisibility.ts` and `LaunchSubTabs.tsx` (the
-//! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
-//! `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
-//! readiness), `LaunchOptimizationsPanel.tsx` (the optimization catalog
-//! and presets, M3-02), `MangoHudConfigPanel.tsx` (the MangoHud panel,
-//! M3-02) and `GamescopeConfigPanel.tsx` (the gamescope panel, M3-02).
-//!
 //! All state is runtime-only (nothing persists).
 
 #[cfg(feature = "app")]

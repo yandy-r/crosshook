@@ -1,7 +1,6 @@
-//! Game metadata bar: Classic's app-id normalization and priority, request
-//! cadence (never per keystroke, once per id), the bar's states (loading
-//! with and without retained details, stale with none), errors and stale
-//! answers.
+//! Game metadata bar: app-id normalization and priority, request cadence
+//! (never per keystroke, once per id), the bar's states (loading with and
+//! without retained details, stale with none), errors and stale answers.
 
 use super::*;
 
@@ -361,8 +360,8 @@ fn reopening_the_same_app_id_reloads_with_its_details_retained() {
         "silent, like Classic's console error"
     );
     assert!(!editor.hints_in_flight());
-    // Like Classic, a failed lookup is not retried for the same id until it
-    // changes or another profile is opened.
+    // A failed lookup is not retried for the same id until it changes or
+    // another profile is opened.
     assert_eq!(editor.reduce(Intent::Blur(APP_ID)), []);
     assert_eq!(editor.game_metadata_bar(), None);
     assert_eq!(

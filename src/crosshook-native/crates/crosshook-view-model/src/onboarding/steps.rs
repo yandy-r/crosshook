@@ -1,14 +1,12 @@
 //! The wizard's stage model: order, skip rule, titles, step numbering and the
 //! footer labels.
 //!
-//! Port of Classic `wizardSteps.ts`, the stage order and skip rule of
-//! `useOnboarding.ts` (`STAGE_SEQUENCE`, `advanceOrSkip`, `goBack`) and the
-//! footer labels of `OnboardingWizardFooter.tsx`. Pure data, runtime-only.
+//! Pure data, runtime-only.
 
 use crate::launch::LaunchMethod;
 use crate::profile::editor::{EditorSection, ProfileField};
 
-/// One stage of the onboarding wizard, in Classic's sequence order.
+/// One stage of the onboarding wizard, in sequence order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum OnboardingStage {
     /// Profile name, game name and executable, and the runner method.
@@ -153,7 +151,7 @@ impl OnboardingStage {
         self != Self::IdentityGame
     }
 
-    /// The confirm action's label (Classic's controller-prompt label).
+    /// The confirm action's label (also the controller-prompt label).
     pub fn confirm_label(self) -> &'static str {
         match self {
             Self::Review => super::SAVE_PROFILE_LABEL,

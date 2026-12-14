@@ -262,7 +262,7 @@ fn reduce_writes_the_record_after_each_valid_edit_and_nothing_while_invalid() {
     let b_only = record(&[("B", "2")]);
     Script::new(EnvironmentDraft::from_env_vars(&alpha))
         // Adding a blank row keeps the table valid, so the (unchanged)
-        // record is written, as Classic's `applyRows` does.
+        // record is written.
         .step(
             EnvDraftIntent::AddRow,
             [EnvDraftEffect::UpdateRecord(alpha.clone())],
@@ -317,8 +317,8 @@ fn reduce_writes_the_record_after_each_valid_edit_and_nothing_while_invalid() {
 
 #[test]
 fn reseed_keeps_rows_for_an_equal_record_and_replaces_them_otherwise() {
-    // Classic's sync effect: an in-progress blank row survives a reload of
-    // the record the draft already stands for.
+    // An in-progress blank row survives a reload of the record the draft
+    // already stands for.
     let mut draft = typed(&[("A", "1"), ("", "")]);
     let before = draft.clone();
     draft.reseed(&record(&[("A", "1")]));
@@ -368,12 +368,12 @@ fn whitespace_follows_classic_trim_for_zwnbsp_and_nel() {
     );
     assert!(draft.to_env_vars().is_empty());
 
-    // A NEL key is a name to Classic: it is kept as typed.
+    // A NEL key is a name, not whitespace: it is kept as typed.
     let draft = typed(&[("\u{0085}", "1")]);
     assert_eq!(draft.row_error(draft.rows[0].id), None);
     assert_eq!(draft.to_env_vars(), record(&[("\u{0085}", "1")]));
 
-    // Duplicates compare Classic-trimmed keys.
+    // Duplicates compare keys trimmed like JavaScript's `trim()`.
     let draft = typed(&[("A", "1"), ("\u{FEFF}A", "2")]);
     assert_eq!(
         draft.row_error(draft.rows[1].id),

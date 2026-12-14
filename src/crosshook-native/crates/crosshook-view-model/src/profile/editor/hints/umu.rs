@@ -1,11 +1,10 @@
-//! umu coverage hint (`RuntimeSection.tsx` with `useUmuCoverage.ts`): when
-//! the profile launches through `umu` and the umu database has no row for
-//! its app id, Classic shows an info tooltip by the Runner label and a help
-//! line under the select. Both say the same thing: the database only lists
-//! titles that need protonfixes.
+//! umu coverage hint: when the profile launches through `umu` and the umu
+//! database has no row for its app id, the editor shows an info tooltip by
+//! the Runner label and a help line under the select. Both say the same
+//! thing: the database only lists titles that need protonfixes.
 //!
-//! - **App id** ([`RuntimeDraft::umu_app_id`]) is Classic `resolveUmuAppId`:
-//!   the trimmed `runtime.umu_game_id`, else `steam.app_id`, else
+//! - **App id** ([`RuntimeDraft::umu_app_id`]) is the trimmed
+//!   `runtime.umu_game_id`, else `steam.app_id`, else
 //!   `runtime.steam_app_id`.
 //! - **Effective runner** ([`ProfileEditor::effective_umu_preference`]) is
 //!   the per-profile override, else the global default of the context.
@@ -14,7 +13,7 @@
 //!   loses focus. A `(runner, app id)` pair is asked once; a cancelled answer
 //!   is asked again on the next trigger.
 //! - **Only `proton_run` + `umu` + `Missing` shows the note.** A failed
-//!   check is `Unknown`, which hides it, like Classic.
+//!   check is `Unknown`, which hides it.
 //!
 //! [`RuntimeDraft::umu_app_id`]: super::super::sections::RuntimeDraft::umu_app_id
 
@@ -27,10 +26,10 @@ use crate::error::{ServiceError, ServiceErrorKind};
 use crate::launch::preview::CsvCoverage;
 use crate::launch::LaunchMethod;
 
-/// Tooltip by the Runner label, with `{id}` the checked app id (Classic
-/// `InfoTooltip`); [`UmuCoverageNote::tooltip`] fills it in.
+/// Tooltip by the Runner label, with `{id}` the checked app id;
+/// [`UmuCoverageNote::tooltip`] fills it in.
 pub const UMU_COVERAGE_TOOLTIP: &str = "umu has no known entry for Steam app id {id} in the current umu database. The database only tracks titles needing protonfixes \u{2014} most titles work fine without an entry.";
-/// Help line under the Runner select (Classic `crosshook-runner-coverage-info__hint`).
+/// Help line under the Runner select.
 pub const UMU_COVERAGE_HINT: &str = "umu has no known entry for this app id in the current umu database. The database only tracks titles needing protonfixes \u{2014} most titles work fine without an entry.";
 
 /// The umu coverage note as the Runtime section shows it.

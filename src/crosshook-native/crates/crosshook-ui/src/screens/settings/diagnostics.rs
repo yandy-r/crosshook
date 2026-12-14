@@ -1,6 +1,6 @@
-//! Diagnostic Export (Classic `DiagnosticExportSection`): redact toggle,
-//! then the portal save dialog (typed-path fallback when the portal is
-//! missing), the export off the UI thread, and Open folder / Copy path.
+//! Diagnostic Export: redact toggle, then the portal save dialog (typed-path
+//! fallback when the portal is missing), the export off the UI thread, and Open
+//! folder / Copy path.
 //!
 //! State lives in [`DiagnosticsModel`]. The save dialog, Open folder and
 //! Copy path need gpui, so this module runs those effects itself and hands

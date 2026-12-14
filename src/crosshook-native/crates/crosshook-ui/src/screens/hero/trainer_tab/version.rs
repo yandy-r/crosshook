@@ -1,11 +1,9 @@
-//! The Trainer tab's Version section (M4-15): the version badge, the
-//! snapshot detail with Copy, the manual trainer version and "Mark as
-//! verified", over [`VersionPanel`].
+//! The Trainer tab's Version section (M4-15): the version badge, the snapshot
+//! detail with Copy, the manual trainer version and "Mark as verified", over
+//! [`VersionPanel`].
 //!
-//! Parity oracle: Classic `TrainerVersionSetField.tsx`, the "Mark as
-//! verified" action of `HeroProfileActionsBar.tsx` and the version cell of
-//! `HealthDashboardPage.tsx`. The badge follows the stored snapshot status,
-//! as Classic's health metadata does, so acknowledging clears it at once.
+//! The badge follows the stored snapshot status, so acknowledging clears it
+//! at once.
 //! Refreshes are event-driven (the hero forwards profile changes, game
 //! exits, the startup version scan and resyncs); nothing polls.
 
@@ -94,7 +92,7 @@ impl TrainerVersion {
         self.raise_alert(cx);
     }
 
-    /// Raises a failure the panel reported as an error toast (sticky; Classic's alert).
+    /// Raises a failure the panel reported as an error toast (sticky).
     fn raise_alert(&mut self, cx: &mut Context<Self>) {
         if let (Some(alert), Some(overlays)) = (self.vm.take_alert(), &self.overlays) {
             overlays.toast(ToastSpec::error(alert), cx);

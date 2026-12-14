@@ -1,5 +1,4 @@
-//! The available releases (Classic `AvailableVersionsSection.tsx` and `VersionRow.tsx`): a
-//! virtualized list, newest first, of catalog rows not installed yet.
+//! The available releases: a virtualized list, newest first, of catalog rows not installed yet.
 //!
 //! The list is one focus stop: arrows move the cursor, Enter (A on a controller) installs the
 //! cursor row; the row's Install button does the same for the pointer. An install only ever

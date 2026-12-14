@@ -66,9 +66,9 @@ fn resolve_error(collection_id: Option<&str>, error: MetadataStoreError) -> AppE
     }
 }
 
-/// The launch defaults a collection's inline editor sets (Classic
-/// `CollectionLaunchDefaultsEditor`): method, network isolation and the
-/// additive environment variables. Every other stored field is kept.
+/// The launch defaults a collection's inline editor sets: method, network
+/// isolation and the additive environment variables. Every other stored field
+/// is kept.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaunchDefaultsEdit {
     /// Launch method override; `None` (or blank) inherits the profile's.

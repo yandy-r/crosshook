@@ -1,8 +1,7 @@
-//! The Install form's launch rows: the launch preset picker (Classic
-//! `WizardPresetPicker`) and the custom environment variables table
-//! (Classic `CustomEnvironmentVariablesSection`, `idPrefix="install-env"`).
-//! Both edit [`LaunchDraftModel`]; the review stamps its launch fields on
-//! the saved profile. The rows are the shared [`launch_draft_rows`].
+//! The Install form's launch rows: the launch preset picker and the custom
+//! environment variables table. Both edit [`LaunchDraftModel`]; the review
+//! stamps its launch fields on the saved profile. The rows are the shared
+//! [`launch_draft_rows`].
 
 use crosshook_view_model::profile::launch_draft::{
     LaunchDraftEffect, LaunchDraftIntent, LaunchDraftModel, PRESET_SECTION_TITLE,
@@ -83,8 +82,8 @@ pub(super) fn sections(
     ]
 }
 
-/// The preset select with its help (Classic's "Launch Preset" block). The
-/// select is disabled when no preset is listed.
+/// The preset select with its help. The select is disabled when no preset is
+/// listed.
 fn preset(
     screen: &Entity<InstallScreen>,
     focus: &mut FocusLayer,
@@ -119,7 +118,7 @@ fn preset(
     )
 }
 
-/// The custom environment variables table with Classic's per-row errors.
+/// The custom environment variables table with its per-row errors.
 fn env_table(
     screen: &Entity<InstallScreen>,
     theme: &Theme,

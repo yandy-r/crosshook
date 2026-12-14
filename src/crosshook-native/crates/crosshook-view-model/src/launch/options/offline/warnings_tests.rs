@@ -84,7 +84,7 @@ fn the_hash_update_resolves_the_trainer_hash_warnings() {
             }],
         )
         .assert_state(|s| assert!(s.is_hash_busy()))
-        // Refused while one runs (Classic disabled the button).
+        // Refused while one runs.
         .step(OfflineIntent::UpdateStoredHash, [])
         .assert_state(|s| assert!(s.is_hash_busy()))
         .step(
@@ -261,8 +261,8 @@ fn clear_empties_everything_but_the_profile() {
             );
             assert!(!s.concern());
         })
-        // Classic does not cancel a check in flight on reset: its result
-        // still lands.
+        // A reset does not cancel a check in flight: its result still
+        // lands.
         .step(
             changed("Game", "/t.exe", LaunchMethod::ProtonRun),
             [check(2, "Game")],

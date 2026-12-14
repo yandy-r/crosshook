@@ -2,7 +2,7 @@
 //!
 //! On the first frame after READY the probe opens the Health route, then waits (up to
 //! [`HEALTH_WAIT`]) for the live table to hold [`HEALTH_MIN_ROWS`] rows: the cached table
-//! does not count, as in Classic's probe. Then it focuses the table's rows once a frame has
+//! does not count. Then it focuses the table's rows once a frame has
 //! drawn them, scrolls them into view, and sends `health_ready` and `BENCH_BEGIN`; the runner
 //! waits for the page to go idle and scrolls. Too few rows at the deadline send
 //! `health_rows_too_few` and no begin. The probe only observes the page and emits markers; it
@@ -20,9 +20,9 @@ use crate::bridge::bench::{self, HEALTH_SCROLL};
 use crate::screens::health::{HealthScreen, TABLE_ID};
 use crate::shell::{Route, Shell};
 
-/// Classic `HEALTH_MIN_ROWS`, mirrored in `bench_events.py`.
+/// The live rows the probe waits for, mirrored in `bench_events.py`.
 pub(crate) const HEALTH_MIN_ROWS: usize = 300;
-/// Classic `HEALTH_WAIT_MS`.
+/// How long the probe waits for the live rows.
 pub(crate) const HEALTH_WAIT: Duration = Duration::from_secs(60);
 
 /// What the probe does next.

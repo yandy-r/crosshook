@@ -1,5 +1,5 @@
 //! Pipeline detail panel: environment groups, the wrapper chain and the
-//! summary line (`derivePipelineDetail.ts`, `launchPreviewPresentation.ts`).
+//! summary line.
 
 use super::preview::{last_path_segment, EnvVarSource, LaunchPreview, UmuDecision, WrapperSource};
 use super::LaunchMethod;

@@ -212,7 +212,7 @@ fn item(
     observed(element)
 }
 
-/// Classic's `formatAssetSize`: whole mebibytes.
+/// An asset size in whole mebibytes.
 fn asset_size(bytes: u64) -> String {
     format!("{} MB", (bytes + (1 << 19)) >> 20)
 }

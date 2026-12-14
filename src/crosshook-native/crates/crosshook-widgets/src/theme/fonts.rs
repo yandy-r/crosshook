@@ -1,8 +1,8 @@
 //! Embedded fonts: Inter for the UI and JetBrains Mono for monospace (SIL OFL 1.1).
 //!
-//! Classic's CSS stack falls back to the runtime's `system-ui`, so its text changes between the
-//! GNOME and freedesktop runtimes. The native UI embeds its faces instead and names them
-//! explicitly, so text looks the same everywhere. The faces are static (gpui's Linux text system
+//! A `system-ui` fallback would change the text between the GNOME and freedesktop runtimes. The
+//! native UI embeds its faces instead and names them explicitly, so text looks the same
+//! everywhere. The faces are static (gpui's Linux text system
 //! picks a face by weight and loads variable fonts only at their default instance) and subset
 //! to Latin, Greek, Cyrillic and common symbols by `scripts/gen-theme-fonts.sh`; CJK and emoji
 //! come from the system's fontconfig fallback. Licences: `packaging/licenses/`.

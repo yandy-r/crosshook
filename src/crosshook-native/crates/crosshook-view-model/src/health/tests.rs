@@ -32,8 +32,7 @@ fn with_meta(mut report: Report, edit: impl FnOnce(&mut Metadata)) -> Report {
     report
 }
 
-/// The parity fixture: the order each Classic sort produces was worked out from
-/// `useHealthDashboardState.ts` by hand.
+/// The sort fixture: the order each sort produces was worked out by hand.
 fn fixture() -> Vec<Report> {
     vec![
         with_meta(report("bravo", Status::Stale, 2), |m| {

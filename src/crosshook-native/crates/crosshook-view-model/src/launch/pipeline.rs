@@ -1,4 +1,4 @@
-//! Launch pipeline derivation (`derivePipelineNodes.ts`).
+//! Launch pipeline derivation.
 //!
 //! Tier 1 (no preview) checks only the profile config; tier 2 (with a
 //! preview) uses the dry run's resolved paths and validation. A non-idle
@@ -223,15 +223,15 @@ fn tier2_state(id: PipelineNodeId, preview: &LaunchPreview) -> (Option<String>, 
 }
 
 /// Last path segment of a non-empty path. A whitespace-only path gives
-/// `Some("")`, as the TypeScript `p ? lastPathSegment(p) : undefined` does.
+/// `Some("")`.
 fn segment(path: Option<&str>) -> Option<String> {
     path.filter(|p| !p.is_empty())
         .map(|p| last_path_segment(p).to_owned())
 }
 
 fn tier2_node(id: PipelineNodeId, preview: &LaunchPreview) -> PipelineNode {
-    // Only fatal issues mark a node as an error; warnings are not shown in the
-    // pipeline yet (Classic parity).
+    // Only fatal issues mark a node as an error; warnings are not shown in
+    // the pipeline yet.
     if let Some(issue) = first_fatal(&preview.validation.issues, id) {
         return PipelineNode::new(id, PipelineNodeStatus::Error, Some(issue.message.clone()));
     }

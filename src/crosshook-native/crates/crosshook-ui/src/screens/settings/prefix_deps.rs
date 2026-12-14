@@ -1,5 +1,5 @@
-//! Prefix Dependencies defaults (Classic `PrefixDependenciesSection`):
-//! winetricks/protontricks binary and first-launch auto-install.
+//! Prefix Dependencies defaults: winetricks/protontricks binary and
+//! first-launch auto-install.
 
 use crosshook_view_model::settings::live_lists::protontricks_status;
 use crosshook_view_model::settings::{PageIntent, SettingsEdit, SettingsSection};
@@ -51,15 +51,15 @@ impl SettingsScreen {
             .child(browse)
             .into_any_element();
         let mut rows = vec![path_row];
-        // Classic's detection line: shown once detection answers, hidden
-        // when it failed.
+        // The detection line: shown once detection answers, hidden when it
+        // failed.
         if let Some((found, text)) = protontricks_status(self.vm.live()) {
             let token = if found {
                 ColorToken::Success
             } else {
                 ColorToken::Warning
             };
-            // `aria-live="polite"` in Classic: a named Status line.
+            // A named Status line, announced politely.
             let line = div()
                 .id("settings.prefix-deps.detection")
                 .text_color(theme.color(token))

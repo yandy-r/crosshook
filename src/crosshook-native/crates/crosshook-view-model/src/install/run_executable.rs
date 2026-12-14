@@ -1,6 +1,4 @@
-//! The Run EXE/MSI flow's state machine ([`RunExecutableModel`]), the native
-//! counterpart of Classic `useRunExecutable.ts` (parity oracle, with
-//! `RunExecutablePanel.tsx` and `runExecutablePreview.ts`).
+//! The Run EXE/MSI flow's state machine ([`RunExecutableModel`]).
 //!
 //! ```text
 //! Idle ─Run─▶ confirm ─▶ Preparing{Validating} ─ok─▶ Preparing{Starting} ─started─▶ Running ─exit─▶ Succeeded | Failed
@@ -13,8 +11,8 @@
 //!   older generation never applies. A run that started after a reset (its
 //!   start was in flight) is cancelled by the model unless a newer run is
 //!   tracked or starting, so the window's run slot is freed without touching
-//!   a newer run (Classic `recentCompletionsRef`, without the completion
-//!   buffer the handle-first streams make unnecessary).
+//!   a newer run (no completion buffer: the handle-first streams make it
+//!   unnecessary).
 //! - **One tracked run.** The model tracks one run by id: output and the end
 //!   of any other run are ignored, so a late event of a reset run never lands
 //!   on the next one.
@@ -27,7 +25,7 @@
 //!   until the next start or reset.
 //! - **The preview** is asked for when the trimmed inputs change and both
 //!   required inputs are set; only the newest answer applies, and a failed
-//!   preview shows no pipeline detail (Classic).
+//!   preview shows no pipeline detail.
 //!
 //! All state is runtime-only; nothing persists.
 
@@ -187,7 +185,7 @@ impl RunExecutableModel {
 
     /// Whether Run may be pressed: nothing is starting or running, and both
     /// required inputs hold something other than whitespace. The backend
-    /// stays authoritative (Classic `canStart`).
+    /// stays authoritative.
     #[must_use]
     pub fn can_start(&self) -> bool {
         matches!(
@@ -245,7 +243,7 @@ impl RunExecutableModel {
         self.has_output
     }
 
-    /// The live phase the pipeline overlays (Classic `pipelinePhase`).
+    /// The live phase the pipeline overlays.
     #[must_use]
     pub const fn pipeline_phase(&self) -> LaunchPhase {
         if matches!(self.stage, S::Preparing | S::Running) {
@@ -255,8 +253,8 @@ impl RunExecutableModel {
         }
     }
 
-    /// The status line under the form (Classic `statusText`). A failure's
-    /// detail lives in [`Self::error`], so the line is empty then.
+    /// The status line under the form. A failure's detail lives in
+    /// [`Self::error`], so the line is empty then.
     #[must_use]
     pub fn status_text(&self) -> String {
         match self.stage {
@@ -275,7 +273,7 @@ impl RunExecutableModel {
         }
     }
 
-    /// The hint under the status line (Classic `hintText`).
+    /// The hint under the status line.
     #[must_use]
     pub const fn hint_text(&self) -> &'static str {
         match self.stage {
@@ -289,7 +287,7 @@ impl RunExecutableModel {
         }
     }
 
-    /// The Run button's label (Classic `actionLabel`).
+    /// The Run button's label.
     #[must_use]
     pub const fn action_label(&self) -> &'static str {
         match self.stage {
@@ -301,7 +299,7 @@ impl RunExecutableModel {
         }
     }
 
-    /// The stage badge (Classic `stageLabel`).
+    /// The stage badge.
     #[must_use]
     pub const fn stage_label(&self) -> &'static str {
         match self.stage {
@@ -318,7 +316,7 @@ impl RunExecutableModel {
     }
 
     /// The prefix the confirmation names: the form's trimmed prefix, or the
-    /// throwaway one when it is blank (Classic `prefixHint`).
+    /// throwaway one when it is blank.
     #[must_use]
     pub fn prefix_hint(&self) -> &str {
         let prefix = self.form.prefix_path.trim();
@@ -329,7 +327,7 @@ impl RunExecutableModel {
         }
     }
 
-    /// The confirmation's title (Classic `fileNameFromPath`).
+    /// The confirmation's title, naming the executable's file.
     #[must_use]
     pub fn confirm_title(&self) -> String {
         format!(
@@ -398,8 +396,8 @@ impl RunExecutableModel {
     }
 }
 
-/// Classic `fileNameFromPath`: the last `/`- or `\`-separated segment of the
-/// trimmed path, or `executable` when there is none.
+/// The last `/`- or `\`-separated segment of the trimmed path, or
+/// `executable` when there is none.
 fn file_name_from_path(path: &str) -> &str {
     let normalized = path.trim();
     let name = normalized

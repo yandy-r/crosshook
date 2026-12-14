@@ -1,7 +1,7 @@
 //! IPC types of the Steam library scan and bulk import.
 //!
-//! The serde shapes mirror `src/types/steam-library.ts` exactly (snake_case
-//! fields and values); paths cross the boundary as lossy UTF-8 strings.
+//! The serde shapes are the frontend contract (snake_case fields and values);
+//! paths cross the boundary as lossy UTF-8 strings.
 
 use std::path::Path;
 

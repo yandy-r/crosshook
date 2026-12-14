@@ -1,9 +1,6 @@
 //! Hero Detail view-model: tab ids, visibility and default tab, the
-//! hero-image precedence ([`model`]), and the screen state with its loads and
-//! per-game tab memory ([`detail`]).
-//!
-//! Parity oracle: React `hero-detail-model.ts`, `AppShell.tsx` (tab
-//! fallback) and `GameDetail.tsx`. Runtime-only.
+//! hero-image precedence ([`model`]), and the screen state with its
+//! loads and per-game tab memory ([`detail`]). Runtime-only.
 //!
 //! ```
 //! use crosshook_view_model::hero::HeroTab;

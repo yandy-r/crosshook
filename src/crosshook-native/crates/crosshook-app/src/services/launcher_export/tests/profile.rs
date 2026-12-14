@@ -1,6 +1,5 @@
-//! Classic parity of the profile helpers (`deriveLauncherName`,
-//! `buildLauncherExportRequest`, `canExport`, the metadata rows) and the
-//! service calls over a saved profile.
+//! The profile helpers (launcher name, export request, `request_can_export`,
+//! the facts rows) and the service calls over a saved profile.
 
 use std::fs;
 

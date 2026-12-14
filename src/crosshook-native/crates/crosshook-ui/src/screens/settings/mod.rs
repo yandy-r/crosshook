@@ -2,17 +2,15 @@
 //! segmented at deck width) with the selected section's pane, saved
 //! through the bridge's typed partial updates.
 //!
-//! Parity oracle: Classic `SettingsPage.tsx`, `SettingsPanel.tsx` and
-//! `components/settings/*`. State lives in [`SettingsPageModel`];
-//! this module draws it and turns input into intents. The framework is
-//! the reusable part later issues plug into: a section is one
-//! [`SettingsSection`] entry, one `*_section` builder and its patch
-//! fields. Storage Health and Diagnostic Export (M3-09) own their
-//! view-models ([`PrefixStorageModel`], [`DiagnosticsModel`]) next to the
-//! page model, and Manage Launchers (M4-08) owns [`LaunchersModel`].
-//! Appearance/accessibility changes apply live through
-//! the theme; renderer and profiles-directory changes show the restart
-//! banner. The SteamGridDB key only ever travels as a [`Secret`].
+//! State lives in [`SettingsPageModel`]; this module draws it and turns input
+//! into intents. The framework is the reusable part later issues plug into: a
+//! section is one [`SettingsSection`] entry, one `*_section` builder and its
+//! patch fields. Storage Health and Diagnostic Export (M3-09) own their
+//! view-models ([`PrefixStorageModel`], [`DiagnosticsModel`]) next to the page
+//! model, and Manage Launchers (M4-08) owns [`LaunchersModel`].
+//! Appearance/accessibility changes apply live through the theme; renderer and
+//! profiles-directory changes show the restart banner. The SteamGridDB key only
+//! ever travels as a [`Secret`].
 
 mod accessibility;
 mod advanced;
@@ -277,8 +275,8 @@ impl SettingsScreen {
             }
         })
         .detach();
-        // The runtime-only lists (Classic loads the Proton lists and the
-        // detection when their sections mount).
+        // The runtime-only lists (the Proton lists and the protontricks
+        // detection).
         self.dispatch(PageIntent::LoadLive, cx);
     }
 

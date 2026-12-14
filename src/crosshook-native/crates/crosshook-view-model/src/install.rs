@@ -2,14 +2,6 @@
 //! Install flow, the Update flow, the Lutris import and the contracts their
 //! native screens consume.
 //!
-//! Parity oracles: the Classic React `RunExecutablePanel.tsx`, its hook
-//! `useRunExecutable.ts` and `runExecutablePreview.ts` for Run;
-//! `InstallGamePanel.tsx`, `useInstallGame.ts`, `components/install/*` and
-//! `hooks/install/*` for Install; `UpdateGamePanel.tsx` and `useUpdateGame.ts`
-//! for Update; `useLutrisImport.ts`, `LutrisImportModal.tsx` and the Lutris
-//! handlers of `CommunityBrowser.tsx` for the Lutris import. Classic keeps
-//! its TypeScript copies.
-//!
 //! - [`run_executable`]: the Run EXE/MSI state machine.
 //! - [`tab`]: the page's tabs ([`InstallTab`]), in display order; the shell
 //!   records the selected one in its history.

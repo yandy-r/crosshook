@@ -24,7 +24,7 @@ pub struct CommunityImportReview {
 
 impl CommunityImportReview {
     fn new(mut preview: CommunityImportPreview, catalog_path: Option<PathBuf>) -> Self {
-        // Project the original values before the Classic preview's hydration
+        // Project the original values before the import preview's hydration
         // can fold local overrides into editable paths and dependencies.
         // Keep the original manifest intact for the catalog recheck on save.
         let mut source = preview.manifest.profile.clone();

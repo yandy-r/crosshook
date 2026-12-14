@@ -1,10 +1,9 @@
 //! The Gamescope sub-tab's service calls: the profile's `launch.gamescope` as
 //! the tab loads it, and its section save
-//! (`ProfileWriter::save_gamescope_config_with_origin`, Classic
-//! `profile_save_gamescope_config`) behind the shared revision check
-//! ([`super::record`]). The record never carries the section's unknown TOML
-//! keys: the prediction keeps the loaded profile's, and the writer takes them
-//! from disk.
+//! (`ProfileWriter::save_gamescope_config_with_origin`) behind the shared
+//! revision check ([`super::record`]). The record never carries the section's
+//! unknown TOML keys: the prediction keeps the loaded profile's, and the
+//! writer takes them from disk.
 
 use crosshook_app::bootstrap::BootstrappedApp;
 use crosshook_core::profile::{GameProfile, GamescopeConfig};

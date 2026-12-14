@@ -1,9 +1,8 @@
-//! Launcher export from a saved profile (Classic `LauncherExport` panel):
-//! the default launcher name, the export request and the read-only facts the
-//! panel shows, plus the preview save.
+//! Launcher export from a saved profile: the default launcher name, the export
+//! request and the read-only facts the panel shows, plus the preview save.
 //!
 //! The panel uses the same request builder as re-export by slug and freshness
-//! checks, with the resolved trainer gamescope and Classic's text trimming.
+//! checks, with the resolved trainer gamescope and trimmed text fields.
 
 use std::path::PathBuf;
 
@@ -45,9 +44,9 @@ pub struct ProfileLauncher {
     pub request: SteamExternalLauncherExportRequest,
     /// The name the panel starts with and Reset restores.
     pub default_name: String,
-    /// Read-only `(label, value)` facts (Classic metadata rows).
+    /// Read-only `(label, value)` facts.
     pub facts: Vec<(&'static str, String)>,
-    /// Whether the request has every input export needs (Classic `canExport`).
+    /// Whether the request has every input export needs.
     pub can_export: bool,
 }
 
@@ -58,8 +57,8 @@ enum SettingsUse {
     Write,
 }
 
-/// Classic `canExport` (without the in-flight check): trainer, prefix and
-/// Proton paths, and a Steam App ID for `steam_applaunch`.
+/// Whether every input export needs is set (without an in-flight check):
+/// trainer, prefix and Proton paths, and a Steam App ID for `steam_applaunch`.
 pub fn request_can_export(request: &SteamExternalLauncherExportRequest) -> bool {
     !request.trainer_path.is_empty()
         && !request.prefix_path.is_empty()
@@ -87,7 +86,7 @@ fn enabled(flag: bool) -> String {
     if flag { "Enabled" } else { "Disabled" }.to_owned()
 }
 
-/// Classic's metadata rows for `method`, in Classic order.
+/// The read-only facts rows for `method`, in display order.
 pub fn profile_facts(profile: &GameProfile, method: &str) -> Vec<(&'static str, String)> {
     let trainer = ("Trainer Path", or_not_set(&profile.trainer.path));
     let mode = (

@@ -158,7 +158,7 @@ fn reload_after_save_keeps_edits_made_meanwhile() {
                 result: loaded(Some("Alpha"), saved_draft()),
             },
             // The reload is a load: the suggestion follows the edited
-            // (unsaved) game name, as Classic's effect follows `gameName`.
+            // (unsaved) game name.
             [suggestion_effect(5, "Edited again", Some("/steam"))],
         )
         .assert_state(|e| {

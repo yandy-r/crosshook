@@ -1,6 +1,5 @@
-//! The ordered custom argv tokens of the Command Arguments tab, with Classic's
-//! per-row validation (`customArgRowError`) and its rule that an invalid table
-//! reports nothing (`applyCustomRows`).
+//! The ordered custom argv tokens of the Command Arguments tab, with their
+//! per-row validation and the rule that an invalid table reports nothing.
 
 use super::super::environment::classic_trim;
 
@@ -21,13 +20,13 @@ pub struct CustomTokenRow {
     pub value: String,
 }
 
-/// Classic's message for an invalid token; `None` for a valid or empty one.
+/// The message for an invalid token; `None` for a valid or empty one.
 ///
-/// Classic's checks come first, with its text. Two more refuse what core's
-/// save would refuse anyway, so an autosave never fails on them: any
-/// `char::is_control` character (C1 controls too), and a token over
-/// [`MAX_TOKEN_LEN`] UTF-8 bytes once trimmed (core counts bytes, Classic
-/// UTF-16 units).
+/// The form checks come first: blank, ASCII control characters, and over
+/// [`MAX_TOKEN_LEN`] UTF-16 units. Two more refuse what core's save would
+/// refuse anyway, so an autosave never fails on them: any `char::is_control`
+/// character (C1 controls too), and a token over [`MAX_TOKEN_LEN`] UTF-8 bytes
+/// once trimmed (core counts bytes).
 #[must_use]
 pub fn custom_token_error(value: &str) -> Option<String> {
     if value.is_empty() {
@@ -85,7 +84,7 @@ pub enum CustomTokensIntent {
         up: bool,
     },
     /// The saved tokens: the rows are replaced unless they already hold
-    /// exactly these values (Classic keeps its rows, and their ids, then).
+    /// exactly these values (then the rows, and their ids, are kept).
     Reseed(Vec<String>),
 }
 
@@ -223,8 +222,7 @@ impl crate::ViewModel for CustomTokensDraft {
     }
 }
 
-/// Classic's `normalizeCommandArgumentsForSave` for the custom tokens: each
-/// trimmed, blank ones dropped.
+/// The custom tokens as saved: each trimmed, blank ones dropped.
 #[must_use]
 pub fn normalize_custom_args(args: &[String]) -> Vec<String> {
     args.iter()

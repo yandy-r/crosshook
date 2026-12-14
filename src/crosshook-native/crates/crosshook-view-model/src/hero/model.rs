@@ -1,4 +1,4 @@
-//! Hero Detail tabs and hero-image precedence (`hero-detail-model.ts`).
+//! Hero Detail tabs and hero-image precedence.
 
 use crate::launch::LaunchMethod;
 
@@ -57,17 +57,16 @@ impl HeroTab {
         }
     }
 
-    /// The tab with exactly this id (`isHeroDetailTabId`; case-sensitive, no
-    /// trimming).
+    /// The tab with exactly this id (case-sensitive, no trimming).
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|tab| tab.id() == id)
     }
 
     /// Tab to open for a requested id: that tab when the id is valid and
-    /// visible, else the default (Classic `AppShell` falls back to
-    /// `overview`). Every tab is visible today (see [`visible_tabs`]), so the
-    /// visibility filter only matters once the rules diverge from Classic.
+    /// visible, else the default (`overview`). Every tab is visible today
+    /// (see [`visible_tabs`]), so the visibility filter only matters once
+    /// some tab is hidden.
     #[must_use]
     pub fn resolve(requested: Option<&str>, method: LaunchMethod, has_trainer: bool) -> Self {
         requested
@@ -77,15 +76,15 @@ impl HeroTab {
     }
 }
 
-/// Tabs shown for a profile. Classic shows all six for every launch method,
-/// with or without a trainer (the Trainer tab then offers to set one up).
+/// Tabs shown for a profile: all six for every launch method, with or without
+/// a trainer (the Trainer tab then offers to set one up).
 #[must_use]
 pub const fn visible_tabs(method: LaunchMethod, has_trainer: bool) -> &'static [HeroTab] {
     let _ = (method, has_trainer);
     &HeroTab::ALL
 }
 
-/// A configured path for display, or `Not set` when blank (`displayPath`).
+/// A configured path for display, or `Not set` when blank.
 #[must_use]
 pub fn display_path(value: Option<&str>) -> &str {
     value
@@ -128,8 +127,8 @@ pub struct HeroImage<'a> {
 }
 
 /// Hero image by precedence: custom background, then SteamGridDB background,
-/// then SteamGridDB hero, then Steam `header_image`, then none
-/// (`resolveGameDetailsHero`). A source still loading shows a skeleton.
+/// then SteamGridDB hero, then Steam `header_image`, then none. A source
+/// still loading shows a skeleton.
 #[must_use]
 pub fn resolve_hero_image<'a>(input: &HeroImageInputs<'a>) -> HeroImage<'a> {
     let url = |url| HeroImage {

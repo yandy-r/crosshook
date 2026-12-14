@@ -14,7 +14,7 @@ pub fn export_method(profile: &GameProfile) -> Option<&'static str> {
 }
 
 /// Builds a request for the export panel, re-export by slug, and freshness
-/// checks. All three trim names, paths and IDs like Classic's export panel.
+/// checks. All three trim names, paths and IDs.
 /// Pass the method resolved by [`export_method`] for this profile.
 /// A blank profile name omits the metadata association from the request.
 pub fn build_profile_request(

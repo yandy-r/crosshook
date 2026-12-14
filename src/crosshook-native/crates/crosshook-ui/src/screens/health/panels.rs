@@ -1,6 +1,5 @@
-//! The supporting signals under the table (Classic `IssueBreakdownPanel`,
-//! `RecentFailuresPanel`, `LauncherDriftPanel`, `CommunityImportHealthPanel`), each a
-//! collapsible section.
+//! The supporting signals under the table (issue breakdown, recent failures, launcher drift,
+//! community import health), each a collapsible section.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,7 +26,7 @@ use crate::format::format_relative_time;
 
 /// The panels, in page order.
 pub const COUNT: usize = 4;
-/// Classic opens only the issue breakdown.
+/// Only the issue breakdown starts open.
 pub const OPEN_BY_DEFAULT: [bool; COUNT] = [true, false, false, false];
 const IDS: [&str; COUNT] = [
     "health.panel.issues",
@@ -57,7 +56,7 @@ pub struct Rollups {
 
 impl Rollups {
     /// The rollups of `summary` (the failures panel includes the unknown-profile
-    /// sentinel, like Classic) and of the table `rows`.
+    /// sentinel) and of the table `rows`.
     pub fn of(summary: Option<&Summary>, rows: &[Arc<Report>]) -> Self {
         let (categories, total_issues) = issue_breakdown(rows);
         Self {

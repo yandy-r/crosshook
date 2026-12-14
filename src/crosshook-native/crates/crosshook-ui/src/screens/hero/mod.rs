@@ -1,9 +1,6 @@
 //! Hero Detail (M2-03): the per-game mode of the Library. A header (portrait cover, title,
 //! status chips, quick actions), the tab strip, and the shown tab's panel.
 //!
-//! Parity oracle: Classic `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailTabs.tsx`,
-//! `HeroDetailPanels.tsx`, `HeroDetailProfilesTab.tsx` and `HeroProfileCardList.tsx`.
-//!
 //! State lives in [`HeroDetailViewModel`] (open game, active profile, per-game tab, loads);
 //! this module draws it and turns input into intents. Load effects run through the
 //! [`HeroHost`]'s runner (the bridge's `HeroEffects`); launching, the
@@ -473,7 +470,7 @@ pub fn selected_tab_focus_id(screen: &HeroScreen) -> Option<FocusId> {
     Some(tab_focus_id(index))
 }
 
-/// A titled card section (`.crosshook-hero-detail__section--card`).
+/// A titled card section.
 fn section(theme: &Theme, title: &'static str) -> gpui::Div {
     styles::surface(theme, styles::SurfaceKind::Inset)
         .apply(div())
@@ -490,7 +487,7 @@ fn section(theme: &Theme, title: &'static str) -> gpui::Div {
         )
 }
 
-/// One key/value line (`.crosshook-hero-detail__kv-item`).
+/// One key/value line.
 fn kv(theme: &Theme, key: &'static str, value: impl Into<SharedString>, mono: bool) -> gpui::Div {
     let value_role = if mono { TextRole::Mono } else { TextRole::Body };
     div()

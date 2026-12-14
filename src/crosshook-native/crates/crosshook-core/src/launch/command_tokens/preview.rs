@@ -1,7 +1,6 @@
 //! UI-agnostic launch-preview command highlighter.
 //!
-//! Direct Rust equivalent of Classic's `HighlightedCommandBlock.tsx::commandTokens`,
-//! producing [`HighlightedSpan`]s tagged with [`CommandHighlightRole`] for native
+//! Produces [`HighlightedSpan`]s tagged with [`CommandHighlightRole`] for native
 //! UI widgets.
 //!
 //! The line reads like the launch: the active gamescope invocation (its flags
@@ -15,11 +14,11 @@ use crate::platform::normalize_flatpak_host_path;
 use super::CommandHighlightRole;
 
 /// Maximum number of game argument tokens taken from `effective_command` in
-/// [`highlight_launch_preview`] (matches Classic `MAX_FLAG_TOKENS`).
+/// [`highlight_launch_preview`].
 pub const MAX_PREVIEW_FLAG_TOKENS: usize = 8;
 
 /// Maximum printable length of comment display fields in
-/// [`highlight_launch_preview`] (matches Classic `MAX_DISPLAY_FIELD_LEN`).
+/// [`highlight_launch_preview`].
 pub const MAX_PREVIEW_DISPLAY_FIELD_LEN: usize = 64;
 
 /// One highlighted display span produced by [`highlight_launch_preview`].
@@ -31,8 +30,7 @@ pub struct HighlightedSpan {
     pub role: CommandHighlightRole,
 }
 
-/// Strictly matches Classic's `HighlightedCommandBlock.tsx::isFlagToken`
-/// (`/^-{1,2}[a-zA-Z0-9][\w\-=.]*$/`, excluding `--`).
+/// Strictly matches `/^-{1,2}[a-zA-Z0-9][\w\-=.]*$/`, excluding `--`.
 fn is_strict_preview_flag_token(token: &str) -> bool {
     if token == "--" {
         return false;
@@ -54,8 +52,7 @@ fn is_strict_preview_flag_token(token: &str) -> bool {
 }
 
 /// Strips characters outside printable ASCII (`0x20..=0x7E`) and caps to
-/// [`MAX_PREVIEW_DISPLAY_FIELD_LEN`] characters with an ellipsis suffix
-/// (matching Classic `HighlightedCommandBlock.tsx::sanitizeDisplayField`).
+/// [`MAX_PREVIEW_DISPLAY_FIELD_LEN`] characters with an ellipsis suffix.
 fn sanitize_display_field(value: &str) -> String {
     let printable: String = value
         .chars()
@@ -90,8 +87,7 @@ fn push_word_spans(spans: &mut Vec<HighlightedSpan>, words: &[String], role: Com
     }
 }
 
-/// Produces UI-agnostic highlighted display spans for a [`LaunchPreview`],
-/// matching Classic's `HighlightedCommandBlock.tsx::commandTokens`.
+/// Produces UI-agnostic highlighted display spans for a [`LaunchPreview`].
 pub fn highlight_launch_preview(preview: &LaunchPreview) -> Vec<HighlightedSpan> {
     let mut spans = Vec::new();
 

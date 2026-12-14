@@ -1,12 +1,10 @@
-//! The console drawer's model (Classic `ConsoleDrawer.tsx` and `ConsoleView.tsx`): which
-//! launch sessions it shows, which stream tab is selected, and whether the drawer is
-//! collapsed.
+//! The console drawer's model: which launch sessions it shows, which stream tab is selected,
+//! and whether the drawer is collapsed.
 //!
 //! The lines themselves live in one bounded ring per session in the UI (the virtualized log
 //! view); this model decides which rings exist. Game and trainer output are kept apart by
 //! session id, never by arrival order: each session belongs to exactly one tab, chosen from
-//! its kind when it attaches, so a trainer line can never land in the game stream (Classic's
-//! `launch-log` carried no session id and mixed them).
+//! its kind when it attaches, so a trainer line can never land in the game stream.
 //!
 //! - **Bounded.** Each tab keeps its latest session only. Attaching a newer session of the
 //!   same kind evicts the older one ([`ConsoleEffect::Evict`]), so at most two rings exist.
@@ -15,8 +13,8 @@
 //!   itself keeps running.
 //! - **Collapse.** Only the user's toggle changes or persists the collapsed state
 //!   ([`ConsoleEffect::PersistCollapsed`]). A launch leaves the drawer as the user left it
-//!   and the status line reports the new session: Classic keeps the drawer collapsed after
-//!   log output arrives (`smoke.spec.ts`), so the saved preference is never overridden.
+//!   and the status line reports the new session: the drawer stays collapsed after log
+//!   output arrives, so the saved preference is never overridden.
 //!
 //! The collapsed preference is TOML (`[ui.panes.console]`); everything else is runtime-only.
 

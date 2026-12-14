@@ -1,5 +1,4 @@
-//! The Health dashboard's state machine, ported from Classic `useProfileHealth.ts`
-//! and `useHealthDashboardState.ts`.
+//! The Health dashboard's state machine.
 //!
 //! First paint uses the cached snapshots and the startup batch. A recheck (all
 //! profiles, or one) is a service call whose result comes back as an intent; only the
@@ -177,7 +176,7 @@ impl HealthDashboard {
             .map(AsRef::as_ref)
     }
 
-    /// Cached snapshots in Classic's cached-table order: status rank descending, then name.
+    /// Cached snapshots in cached-table order: status rank descending, then name.
     pub fn cached_rows(&self) -> Vec<CachedSnapshot> {
         let mut rows = self.cached.as_ref().clone();
         rows.sort_by(|a, b| {
@@ -272,9 +271,9 @@ impl HealthDashboard {
                 self.batch_applied = true;
                 self.startup_handled = true;
                 self.error = None;
-                // Like Classic, the live favorites stay overlaid: the batch read its flags
-                // before it scanned, so a toggle during the scan is newer. They are re-read
-                // now, so a rename the batch picked up keeps its star.
+                // The live favorites stay overlaid: the batch read its flags before it
+                // scanned, so a toggle during the scan is newer. They are re-read now, so
+                // a rename the batch picked up keeps its star.
                 if self.favorites.is_some() {
                     effects.push(HealthEffect::LoadFavorites);
                 }

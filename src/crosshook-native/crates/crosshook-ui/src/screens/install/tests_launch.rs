@@ -1,6 +1,5 @@
 //! The Install form's launch preset picker and custom environment variables
-//! (YAN-3041): both reach the review's saved profile, and Reset clears them
-//! (Classic `WizardPresetPicker`, `CustomEnvironmentVariablesSection`).
+//! (YAN-3041): both reach the review's saved profile, and Reset clears them.
 
 use crosshook_view_model::install::{InstallIntent, InstallStep};
 use crosshook_view_model::launch::options::{BundledPreset, EnvRowError};
@@ -131,8 +130,8 @@ fn a_reserved_key_shows_its_error_and_is_not_saved(cx: &mut TestAppContext) {
             launch.env().row_errors()[0].map(EnvRowError::message),
         )
     });
-    // Typing writes each valid prefix of the key (as Classic does); the
-    // reserved key itself never reaches the record.
+    // Typing writes each valid prefix of the key; the reserved key itself never
+    // reaches the record.
     assert!(!record.contains_key("WINEPREFIX"));
     assert_eq!(
         error,

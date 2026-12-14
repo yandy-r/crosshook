@@ -94,7 +94,7 @@ fn required_gate_lists_the_checks_in_classic_order() {
         );
         assert!(!field.label.is_empty(), "{}", field.id);
     }
-    // Classic's labels.
+    // The labels.
     let labels: Vec<&str> = steam.fields().iter().map(|f| f.label).collect();
     assert_eq!(
         labels,

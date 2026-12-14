@@ -45,7 +45,7 @@ pub struct AppProtonManager {
     pub(super) app: BootstrappedApp,
     entries: Rc<RefCell<HashMap<VersionKey, ProtonUpAvailableVersion>>>,
     /// The Steam client root installs are discovered from; `None` (production) lets the service
-    /// resolve it, as Classic's `list_proton_installs` without `steamClientInstallPath`.
+    /// resolve it.
     steam_root: Option<String>,
 }
 
@@ -70,7 +70,7 @@ impl AppProtonManager {
     }
 
     /// A port over a test fixture's app that discovers installs under the fixture Steam
-    /// library at `steam_root` (Classic's `steamClientInstallPath`).
+    /// library at `steam_root`.
     #[cfg(feature = "test-support")]
     pub fn for_fixture_steam(
         fixture: &crate::bridge::fixture::FixtureApp,

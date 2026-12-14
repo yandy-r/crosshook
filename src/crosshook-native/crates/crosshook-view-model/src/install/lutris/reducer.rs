@@ -54,7 +54,7 @@ impl LutrisImportModel {
     }
 
     /// The preview is ready: open the modal with every importable row
-    /// selected (Classic `useState(() => importableEntries.map(entryKey))`).
+    /// selected.
     fn show(&mut self, preview: LutrisImportPreview) -> Vec<LutrisImportEffect> {
         self.importable = indices_where(&preview, true);
         self.skipped = indices_where(&preview, false);
@@ -177,9 +177,9 @@ impl LutrisImportModel {
             return Vec::new();
         }
         let effects = vec![E::CloseModal];
-        // Classic: a result becomes the page notice. Closing the selection
-        // instead keeps an import error as the page error, so it is not
-        // cleared here.
+        // A result becomes the page notice. Closing the selection instead
+        // keeps an import error as the page error, so it is not cleared
+        // here.
         if let Some(result) = self.result.take() {
             self.notice = Some(result.page_notice());
             self.error = None;

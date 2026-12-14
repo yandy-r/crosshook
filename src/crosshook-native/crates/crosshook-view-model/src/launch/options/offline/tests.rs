@@ -129,7 +129,7 @@ fn badge_labels_follow_classic_thresholds() {
         assert_eq!(badge.compact_label(), compact);
         assert_eq!(badge.a11y_label(), a11y);
         // A running check hides the score; otherwise it is kept, also for
-        // `unconfigured` (Classic shows "Unknown 0").
+        // `unconfigured` ("Unknown 0").
         assert_eq!(
             badge.score(),
             if kind == OfflineBadgeKind::Computing {

@@ -62,7 +62,7 @@ fn the_payload_profile_name_falls_back_to_the_form() {
 fn the_final_executable_follows_the_result_and_the_stage_follows_it() {
     let mut model = reviewed();
     // The backend confirmed the first candidate; the stage still asks for
-    // the confirmation (Classic `deriveResultStage`).
+    // the confirmation.
     assert_eq!(model.final_executable_path(), CANDIDATES[0]);
     assert_eq!(
         model.field_text(InstallField::WorkingDirectory),

@@ -134,13 +134,13 @@ impl ReloadId {
 /// Logical profile editor sections tracked for debouncing and save grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AutosaveSection {
-    /// Core profile fields edited in Hero Detail Profiles (`useHeroProfilesAutosave`).
+    /// Core profile fields edited in Hero Detail Profiles.
     ProfileDraft,
-    /// Pre-launch and post-exit hooks (`useHeroLaunchHooksAutosave`).
+    /// Pre-launch and post-exit hooks.
     LaunchHooks,
-    /// Trainer and DLL injection fields (`useHeroTrainerAutosave`).
+    /// Trainer and DLL injection fields.
     Trainer,
-    /// Custom environment variables (`useLaunchEnvironmentAutosave`, 400 ms blur debounce).
+    /// Custom environment variables (400 ms blur debounce).
     Environment,
     /// Enabled launch optimizations (`profile_save_launch_optimizations`).
     LaunchOptimizations,
@@ -184,7 +184,7 @@ impl AutosaveSection {
     }
 
     /// Whether edits to this section only autosave for `proton_run` or
-    /// `steam_applaunch` profiles (`useProfileLaunchAutosaveEffects.ts`).
+    /// `steam_applaunch` profiles.
     #[must_use]
     pub const fn requires_proton_or_steam(self) -> bool {
         matches!(self, Self::LaunchOptimizations | Self::CommandArguments)
@@ -221,9 +221,9 @@ pub enum SaveTarget {
 /// Active profile selection and save eligibility context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutosaveScope {
-    /// Currently selected saved profile name (`selectedProfile` in Classic).
+    /// Currently selected saved profile name.
     pub selected_profile: String,
-    /// Current draft name in the editor (`profileName` in Classic).
+    /// Current draft name in the editor.
     pub draft_name: String,
     /// Whether `selected_profile` exists on disk.
     pub profile_exists: bool,
