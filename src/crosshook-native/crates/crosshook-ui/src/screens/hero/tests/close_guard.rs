@@ -12,7 +12,7 @@ use crate::screens::launch::subtabs::LaunchSubTabs;
 
 /// The hero on alpha's Launch options with an unblurred Environment edit
 /// `A=1`, so only the close's flush writes it.
-fn with_pending_edit(
+pub(super) fn with_pending_edit(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, subtab_tests::Fake) {
     let (view, cx, fake) = open_with_options(cx);
@@ -30,7 +30,7 @@ fn request_close(cx: &mut VisualTestContext) {
     settle(cx);
 }
 
-fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
+pub(super) fn depth(view: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
     view.read_with(cx, |shell, cx| shell.overlays().depth(cx))
 }
 
@@ -50,7 +50,7 @@ fn press(view: &Entity<Shell>, cx: &mut VisualTestContext, suffix: &str) {
     cx.run_until_parked();
 }
 
-fn window_open(cx: &VisualTestContext) -> bool {
+pub(super) fn window_open(cx: &VisualTestContext) -> bool {
     !cx.windows().is_empty()
 }
 

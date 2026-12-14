@@ -23,10 +23,15 @@
 //! Discard cancels queued edits and gives a running profile editor write a
 //! bounded wait to finish. gpui keeps one close handler per window, so this
 //! one covers every editor.
+//!
+//! A close requested while a configuration history write runs waits for it
+//! and then runs again. A termination signal skips this guard; the window's
+//! [exit flush](exit_flush) writes the same editors instead.
 
+mod exit_flush;
 mod targets;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -35,10 +40,11 @@ use crosshook_widgets::text::one_line;
 use crosshook_widgets::theme::styles::ButtonVariant;
 use crosshook_widgets::theme::Theme;
 use futures_util::future::{select, Either};
-use gpui::{AnyWindowHandle, App, Context, Task, Window};
+use gpui::{AnyWindowHandle, App, Context, Entity, Subscription, Task, WeakEntity, Window};
 use tokio::sync::oneshot;
 
 use super::Shell;
+use crate::screens::hero::HeroScreen;
 use crate::screens::profiles::dialogs;
 use targets::Targets;
 
@@ -329,40 +335,95 @@ fn button(
     )
 }
 
+/// One window's close handler and the state it keeps between requests.
+struct Guard {
+    shell: WeakEntity<Shell>,
+    overlays: Overlays,
+    phase: Rc<Cell<Phase>>,
+    attempts: Rc<Cell<u64>>,
+    /// Observes the configuration history write a close waits for.
+    history_wait: RefCell<Option<Subscription>>,
+    window: AnyWindowHandle,
+}
+
+impl Guard {
+    /// Whether the window may close now; `false` while it waits or asks.
+    fn should_close(self: &Rc<Self>, cx: &mut App) -> bool {
+        let Some(hero) = self.shell.upgrade().and_then(|s| s.read(cx).hero.clone()) else {
+            return true;
+        };
+        if hero.read(cx).history_writing(cx) {
+            self.close_after_history_write(&hero, cx);
+            return false;
+        }
+        match self.phase.get() {
+            Phase::Discarding => return true,
+            Phase::Asking(id) if self.overlays.is_open(id, cx) => return false,
+            Phase::Idle | Phase::Settling | Phase::Asking(_) => {}
+        }
+        let targets = Targets::of(&hero, cx);
+        if !targets.must_wait(cx) {
+            return true;
+        }
+        tracing::info!("window close waits for pending launch option and profile edits");
+        let close = Rc::new(Close {
+            targets: Rc::new(targets),
+            overlays: self.overlays.clone(),
+            phase: self.phase.clone(),
+            attempts: self.attempts.clone(),
+            window: self.window,
+        });
+        close.attempt(cx);
+        false
+    }
+
+    /// Runs the close again once the configuration history write ends: the
+    /// request is kept rather than refused. One wait per window; a repeated
+    /// request while it runs adds nothing.
+    fn close_after_history_write(self: &Rc<Self>, hero: &Entity<HeroScreen>, cx: &mut App) {
+        if self.history_wait.borrow().is_some() {
+            return;
+        }
+        let Some(panel) = hero.read(cx).history_panel(cx) else {
+            return;
+        };
+        tracing::info!("window close waits for the configuration history write");
+        let guard = Rc::downgrade(self);
+        let subscription = cx.observe(&panel, move |panel, cx| {
+            if panel.read(cx).is_writing() {
+                return;
+            }
+            let Some(guard) = guard.upgrade() else {
+                return;
+            };
+            // Dropped on the next turn, outside its own callback.
+            let ended = guard.history_wait.borrow_mut().take();
+            cx.defer(move |cx| {
+                drop(ended);
+                if guard.should_close(cx) {
+                    guard
+                        .window
+                        .update(cx, |_, window, _| window.remove_window())
+                        .ok();
+                }
+            });
+        });
+        *self.history_wait.borrow_mut() = Some(subscription);
+    }
+}
+
 impl Shell {
     /// Guards the window's close (see the module docs).
     pub(super) fn install_close_guard(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let shell = cx.weak_entity();
-        let handle = window.window_handle();
-        let overlays = self.overlays().clone();
-        let phase = Rc::new(Cell::new(Phase::Idle));
-        let attempts = Rc::new(Cell::new(0));
-        window.on_window_should_close(cx, move |_, cx| {
-            let Some(hero) = shell.upgrade().and_then(|s| s.read(cx).hero.clone()) else {
-                return true;
-            };
-            if hero.read(cx).history_writing(cx) {
-                return false;
-            }
-            match phase.get() {
-                Phase::Discarding => return true,
-                Phase::Asking(id) if overlays.is_open(id, cx) => return false,
-                Phase::Idle | Phase::Settling | Phase::Asking(_) => {}
-            }
-            let targets = Targets::of(&hero, cx);
-            if !targets.must_wait(cx) {
-                return true;
-            }
-            tracing::info!("window close waits for pending launch option and profile edits");
-            let close = Rc::new(Close {
-                targets: Rc::new(targets),
-                overlays: overlays.clone(),
-                phase: phase.clone(),
-                attempts: attempts.clone(),
-                window: handle,
-            });
-            close.attempt(cx);
-            false
+        exit_flush::register(cx.weak_entity(), cx);
+        let guard = Rc::new(Guard {
+            shell: cx.weak_entity(),
+            overlays: self.overlays().clone(),
+            phase: Rc::new(Cell::new(Phase::Idle)),
+            attempts: Rc::new(Cell::new(0)),
+            history_wait: RefCell::new(None),
+            window: window.window_handle(),
         });
+        window.on_window_should_close(cx, move |_, cx| guard.should_close(cx));
     }
 }

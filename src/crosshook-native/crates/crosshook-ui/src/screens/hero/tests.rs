@@ -41,6 +41,8 @@ mod close_guard;
 #[cfg(feature = "test-support")]
 mod config_history;
 #[cfg(feature = "test-support")]
+mod exit_flush;
+#[cfg(feature = "test-support")]
 mod history_tab;
 #[cfg(feature = "test-support")]
 mod launch_options;

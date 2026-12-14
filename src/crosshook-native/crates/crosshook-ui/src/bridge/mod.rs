@@ -181,7 +181,9 @@ pub use relaunch::{after_window_failure, exit_without_display};
 pub use renderer_breaker::{arm_crash_simulation, arm_health_timer, remember_renderer_notice};
 pub use session::Session;
 pub use settings::{restart_app, settings_host, AppSettings, SettingsEffects, SettingsPort};
-pub use signals::quit_on_termination;
+#[cfg(all(test, feature = "test-support"))]
+pub(crate) use signals::run_termination_flushes;
+pub use signals::{flush_on_termination, quit_on_termination};
 pub use startup::{
     activate_running_instance, start, StartError, StartOptions, Started, BOOTSTRAP_DONE_MARK,
     PLATFORM_DONE_MARK,
