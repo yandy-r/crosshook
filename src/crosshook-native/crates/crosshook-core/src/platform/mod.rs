@@ -72,7 +72,7 @@ pub(crate) use gateway::{
     host_command_with_env_and_directory_inner, host_command_with_isolated_env_lifecycle_inner,
     host_std_command_lifecycle_with, is_safe_host_path_lookup_name,
 };
-pub(crate) use host_fs::{host_read_file_bytes_bounded, run_bounded};
+pub(crate) use host_fs::{host_read_file_bytes_bounded, is_executable_file_sync, run_bounded};
 #[cfg(test)]
 pub(crate) use host_view::{FakeHostPathProbe, HOST_DIRECTORY_CREATION_FAILED};
 pub(crate) use steam_deck::read_host_os_release_body;

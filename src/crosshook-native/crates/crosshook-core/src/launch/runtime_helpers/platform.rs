@@ -53,7 +53,7 @@ pub(crate) fn probe_flatpak_host_umu_candidates(
     flatpak_host_umu_candidates(home, user)
         .into_iter()
         .find_map(|candidate| {
-            let exists = is_executable_file(&candidate)
+            let exists = platform::is_executable_file_sync(&candidate)
                 || crate::platform::normalized_path_is_executable_file_on_host(
                     &candidate.to_string_lossy(),
                 );
@@ -76,7 +76,7 @@ pub fn resolve_umu_run_path() -> Option<String> {
     fn first_executable_umu_on_path(path_value: &std::ffi::OsStr) -> Option<String> {
         for directory in env::split_paths(path_value) {
             let candidate = directory.join("umu-run");
-            if is_executable_file(&candidate) {
+            if platform::is_executable_file_sync(&candidate) {
                 return Some(candidate.to_string_lossy().into_owned());
             }
         }
@@ -125,24 +125,6 @@ pub fn resolve_umu_run_path() -> Option<String> {
     let path_value =
         env::var_os("PATH").unwrap_or_else(|| std::ffi::OsString::from(DEFAULT_HOST_PATH));
     first_executable_umu_on_path(path_value.as_os_str())
-}
-
-pub(crate) fn is_executable_file(path: &Path) -> bool {
-    let metadata = match fs::metadata(path) {
-        Ok(metadata) => metadata,
-        Err(_) => return false,
-    };
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-    }
-
-    #[cfg(not(unix))]
-    {
-        metadata.is_file()
-    }
 }
 
 /// Returns `true` if `unshare --net` is available for the current user.

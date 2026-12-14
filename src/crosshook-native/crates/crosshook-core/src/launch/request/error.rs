@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 
 use super::issues::{LaunchValidationIssue, ValidationSeverity};
+use crate::launch::command_arguments::CommandArgumentResolveError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationError {
@@ -228,3 +229,29 @@ impl fmt::Display for ValidationError {
 }
 
 impl Error for ValidationError {}
+
+impl From<CommandArgumentResolveError> for ValidationError {
+    fn from(error: CommandArgumentResolveError) -> Self {
+        match error {
+            CommandArgumentResolveError::Unknown(argument_id) => {
+                ValidationError::UnknownCommandArgument(argument_id)
+            }
+            CommandArgumentResolveError::Duplicate(argument_id) => {
+                ValidationError::DuplicateCommandArgument(argument_id)
+            }
+            CommandArgumentResolveError::NotSupportedForMethod {
+                argument_id,
+                method,
+            } => ValidationError::CommandArgumentNotSupportedForMethod {
+                argument_id,
+                method,
+            },
+            CommandArgumentResolveError::Incompatible { first, second } => {
+                ValidationError::IncompatibleCommandArguments { first, second }
+            }
+            CommandArgumentResolveError::UnsupportedLaunchMethod(method) => {
+                ValidationError::CommandArgumentsUnsupportedForMethod(method)
+            }
+        }
+    }
+}

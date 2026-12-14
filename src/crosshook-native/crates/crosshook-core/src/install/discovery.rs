@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::discovery::matching::tokenize;
 use crate::launch::runtime_helpers::resolve_wine_prefix_path;
 
 const MAX_SCAN_DEPTH: usize = 8;
@@ -287,20 +288,6 @@ fn target_tokens(profile_name: &str, display_name: &str) -> Vec<String> {
     tokens.sort();
     tokens.dedup();
     tokens
-}
-
-fn tokenize(value: &str) -> Vec<String> {
-    value
-        .split(|character: char| !character.is_ascii_alphanumeric())
-        .filter_map(|token| {
-            let token = token.trim().to_lowercase();
-            if token.len() >= 2 {
-                Some(token)
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 
 fn is_generic_install_token(token: &str) -> bool {

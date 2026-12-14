@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::launch::catalog::{merge_catalogs, CatalogEntry};
+
 /// The default command-argument catalog TOML, embedded at compile time.
 pub const DEFAULT_CATALOG_TOML: &str =
     include_str!("../../../../../assets/default_command_argument_catalog.toml");
@@ -145,25 +147,6 @@ pub fn parse_catalog_toml(
     (valid, warnings)
 }
 
-/// Merge default entries with user overrides.
-///
-/// User entries whose `id` matches a default entry replace it in-place,
-/// preserving its original position. User entries with novel IDs are appended.
-pub fn merge_catalogs(
-    default_entries: Vec<CommandArgumentEntry>,
-    override_entries: Vec<CommandArgumentEntry>,
-) -> Vec<CommandArgumentEntry> {
-    let mut result = default_entries;
-    for over in override_entries {
-        if let Some(pos) = result.iter().position(|e| e.id == over.id) {
-            result[pos] = over;
-        } else {
-            result.push(over);
-        }
-    }
-    result
-}
-
 /// Load the command-argument catalog from:
 ///  1. Embedded default TOML (compile-time fallback, always present)
 ///  2. User override file at `config_dir/command_argument_catalog.toml` (optional, highest priority)
@@ -216,4 +199,10 @@ pub fn global_catalog() -> &'static CommandArgumentCatalog {
         let (entries, _) = parse_catalog_toml(DEFAULT_CATALOG_TOML, "fallback default");
         CommandArgumentCatalog::from_entries(entries)
     })
+}
+
+impl CatalogEntry for CommandArgumentEntry {
+    fn catalog_id(&self) -> &str {
+        &self.id
+    }
 }

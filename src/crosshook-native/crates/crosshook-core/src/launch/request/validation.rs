@@ -8,9 +8,7 @@ use super::path_probe::{
     path_exists_visible_or_host, path_is_file_visible_or_host, require_directory,
     require_executable_file,
 };
-use crate::launch::command_arguments::{
-    resolve_command_arguments_for_method, CommandArgumentResolveError,
-};
+use crate::launch::command_arguments::resolve_command_arguments_for_method;
 use crate::launch::optimizations::{
     is_command_available, resolve_launch_directives, resolve_launch_directives_for_method,
 };
@@ -87,30 +85,6 @@ fn validate_custom_command_argument_token(token: &str) -> Result<(), ValidationE
     validate_command_argument_token_length(token)
 }
 
-fn command_argument_resolve_error(error: CommandArgumentResolveError) -> ValidationError {
-    match error {
-        CommandArgumentResolveError::Unknown(argument_id) => {
-            ValidationError::UnknownCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::Duplicate(argument_id) => {
-            ValidationError::DuplicateCommandArgument(argument_id)
-        }
-        CommandArgumentResolveError::NotSupportedForMethod {
-            argument_id,
-            method,
-        } => ValidationError::CommandArgumentNotSupportedForMethod {
-            argument_id,
-            method,
-        },
-        CommandArgumentResolveError::Incompatible { first, second } => {
-            ValidationError::IncompatibleCommandArguments { first, second }
-        }
-        CommandArgumentResolveError::UnsupportedLaunchMethod(method) => {
-            ValidationError::CommandArgumentsUnsupportedForMethod(method)
-        }
-    }
-}
-
 fn validate_resolved_command_argument_tokens(tokens: &[String]) -> Result<(), ValidationError> {
     if tokens.len() > MAX_COMMAND_ARGUMENT_TOKENS {
         return Err(ValidationError::CommandArgumentTokenCountExceeded {
@@ -146,7 +120,7 @@ fn validate_command_arguments(request: &LaunchRequest) -> Result<(), ValidationE
         &request.command_arguments.custom_args,
         method,
     )
-    .map_err(command_argument_resolve_error)?;
+    .map_err(ValidationError::from)?;
 
     validate_resolved_command_argument_tokens(&resolved.tokens)
 }
@@ -183,7 +157,7 @@ fn collect_command_argument_issues(
                 issues.push(err.issue());
             }
         }
-        Err(err) => issues.push(command_argument_resolve_error(err).issue()),
+        Err(err) => issues.push(ValidationError::from(err).issue()),
     }
 }
 

@@ -142,17 +142,32 @@ pub fn parse_catalog_toml(
     (valid, warnings)
 }
 
+/// An entry of a TOML catalog, identified by its stable `id`.
+pub trait CatalogEntry {
+    /// The entry's `id`, which a user override with the same `id` replaces.
+    fn catalog_id(&self) -> &str;
+}
+
+impl CatalogEntry for OptimizationEntry {
+    fn catalog_id(&self) -> &str {
+        &self.id
+    }
+}
+
 /// Merge default entries with user overrides.
 ///
 /// User entries whose `id` matches a default entry replace it in-place,
 /// preserving its original position. User entries with novel IDs are appended.
-pub fn merge_catalogs(
-    default_entries: Vec<OptimizationEntry>,
-    override_entries: Vec<OptimizationEntry>,
-) -> Vec<OptimizationEntry> {
+pub fn merge_catalogs<T: CatalogEntry>(
+    default_entries: Vec<T>,
+    override_entries: Vec<T>,
+) -> Vec<T> {
     let mut result = default_entries;
     for over in override_entries {
-        if let Some(pos) = result.iter().position(|e| e.id == over.id) {
+        if let Some(pos) = result
+            .iter()
+            .position(|e| e.catalog_id() == over.catalog_id())
+        {
             result[pos] = over;
         } else {
             result.push(over);
