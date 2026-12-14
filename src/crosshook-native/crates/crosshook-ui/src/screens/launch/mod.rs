@@ -252,6 +252,7 @@ impl LaunchPanel {
         );
     }
 
+    #[cfg(test)]
     /// Number of live session subscriptions.
     pub fn attached_sessions(&self) -> usize {
         self.sessions.len()

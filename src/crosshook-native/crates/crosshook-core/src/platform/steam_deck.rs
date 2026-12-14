@@ -101,6 +101,7 @@ impl HandheldEnv {
     }
 
     /// Pure form of [`HandheldEnv::detect`] over an env lookup and an os-release body.
+    #[cfg(test)]
     pub fn from_sources(
         env_lookup: impl Fn(&str) -> Option<String>,
         os_release: Option<&str>,
@@ -121,7 +122,7 @@ impl HandheldEnv {
     }
 }
 
-/// Why a session counts as handheld / controller-first.
+/// Why a session counts as handheld.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandheldSignal {
     /// The `SteamDeck`/`SteamOS` env flags or a SteamOS os-release: Game Mode and Desktop
@@ -135,8 +136,8 @@ pub enum HandheldSignal {
     SteamCompactDisplay,
 }
 
-/// The detection result: picks the default for controller mode `auto` and the Deck glyphs.
-/// Runtime-only; never persisted.
+/// The detection result: picks the Deck glyphs. Controller mode `auto` does not read it; it
+/// waits for the first deliberate input. Runtime-only; never persisted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Handheld {
     /// `None` on a desktop, and whenever detection is inconclusive.
@@ -144,13 +145,8 @@ pub struct Handheld {
 }
 
 impl Handheld {
-    /// Whether controller mode `auto` turns controller mode on.
-    pub fn controller_first(self) -> bool {
-        self.signal.is_some()
-    }
-
     /// Whether the session looks like a Steam Deck (its controller glyphs and layout). A
-    /// gamescope session elsewhere is controller-first but not a Deck.
+    /// gamescope session elsewhere is handheld but not a Deck.
     pub fn steam_deck(self) -> bool {
         matches!(
             self.signal,

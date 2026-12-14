@@ -126,6 +126,7 @@ pub fn nav_focus_id(section: SettingsSection) -> String {
     format!("settings.nav.{}", section.id())
 }
 
+#[cfg(test)]
 /// Default focus of the Settings route (its first nav entry).
 pub const DEFAULT_FOCUS: &str = "settings.nav.general";
 

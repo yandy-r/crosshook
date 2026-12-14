@@ -461,6 +461,7 @@ impl ToastQueue {
             .any(|entry| entry.id == id)
     }
 
+    #[cfg(test)]
     /// How many toasts wait behind the visible ones.
     pub fn queued_len(&self) -> usize {
         self.queued.len()

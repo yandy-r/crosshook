@@ -63,6 +63,7 @@ impl BackdropTexture {
         &self.image
     }
 
+    #[cfg(test)]
     pub fn decoded_bytes(&self) -> usize {
         self.bytes
     }

@@ -170,11 +170,6 @@ impl FileDialogRequest {
         Self::new(title, DialogKind::OpenFile { multiple: false })
     }
 
-    /// Picks one or more existing files.
-    pub fn open_files(title: impl Into<String>) -> Self {
-        Self::new(title, DialogKind::OpenFile { multiple: true })
-    }
-
     /// Picks one existing directory.
     pub fn open_directory(title: impl Into<String>) -> Self {
         Self::new(title, DialogKind::OpenDirectory)
@@ -193,12 +188,6 @@ impl FileDialogRequest {
     /// Adds a filter.
     pub fn filter(mut self, filter: FileFilter) -> Self {
         self.filters.push(filter);
-        self
-    }
-
-    /// Opens the dialog in `dir`.
-    pub fn start_in(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.start_dir = Some(dir.into());
         self
     }
 

@@ -120,6 +120,7 @@ impl DepGate {
         }
     }
 
+    #[cfg(test)]
     /// Packages the missing-packages modal lists.
     #[must_use]
     pub fn missing_packages(&self) -> Option<&[String]> {
