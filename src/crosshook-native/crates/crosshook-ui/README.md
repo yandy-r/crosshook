@@ -3,24 +3,30 @@
 CrossHook's native UI binary on gpui (`gpui-pre` and GPUI Kit), per
 [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md).
 
-**Status: preview (M1-13, M1-19).** It bootstraps the app, implements the
-renderer override and the CPU fallback, and opens the navigation shell.
-It is not shipped: the Flatpak and the launchers still start Classic until
-M1-26 adds a NativePreview launcher.
-
 ## Layout
 
-| Module      | Role                                                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `main.rs`   | Calls `crosshook_ui::run`.                                                                                               |
-| `lib.rs`    | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                                 |
-| `app.rs`    | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.           |
-| `bridge/`   | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio).        |
-| `input/`    | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.            |
-| `platform/` | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.               |
-| `shell/`    | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.               |
-| `widgets/`  | Banner widgets (YAN-904): readiness nags and the platform status strip, rendered from the shell's `NagBoard`. See below. |
-| `vendor/`   | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                           |
+Paths are relative to `src/`.
+
+| Module               | Role                                                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `main.rs`            | Calls `crosshook_ui::run`.                                                                                                        |
+| `lib.rs`             | Entry point: command line → `bridge::start` → `app::run`; exit statuses.                                                          |
+| `app.rs`             | gpui event loop: fonts and theme, main window (1280x800, min 960x600), fallback hook, shutdown after the loop.                    |
+| `bridge/`            | The **only** module that calls `crosshook-app` or `crosshook-core`, and the only place blocking I/O runs (tokio).                 |
+| `input/`             | Controller input (YAN-839): the bridge reader's pad events as navigation intents on the gpui side. See below.                     |
+| `platform/`          | Toolkit glue with no app calls: CLI, renderer decisions, GPUI Kit theme mapping, `log` → `tracing` bridge.                        |
+| `shell/`             | The navigation shell (root view): routes, layout, sidebar, header, inspector, console, history. See below.                        |
+| `screens/`           | The ported pages and overlays (Library, Hero Detail, Profiles, Launch, Install, Settings, Onboarding, …); each owns a view-model. |
+| `widgets/`           | Banner widgets shared by surfaces (YAN-904): readiness nags and the platform status strip. See below.                             |
+| `media/`             | Cover art (M1-21): decoded textures in a size-bounded LRU, dominant colours and the loading placeholder. No I/O.                  |
+| `theme/`             | Native backdrop substitutions and cached art processing.                                                                          |
+| `format.rs`          | Display formatting: relative times, byte sizes and locale-aware dates.                                                            |
+| `crash.rs`, `crash/` | The panic hook and crash report; the report is written through the bridge's sink. See below.                                      |
+| `crash_notice.rs`    | The restart notice for a crash from an earlier run.                                                                               |
+| `bench/`             | Benchmark-only Library, console and health probes on the native renderer.                                                         |
+| `testing/`           | Fixtures and input helpers for tests (`test-support` feature).                                                                    |
+| `a11y_support.rs`    | Reads the recorded accessibility tree in tests (unit tests and `test-support`).                                                   |
+| `../vendor/`         | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                                    |
 
 The `core_calls_stay_in_bridge` test fails if `crosshook_app` or
 `crosshook_core` appears outside `src/bridge/`. Once gpui runs, app work goes
