@@ -7,6 +7,11 @@ use super::{ActivationHandler, ActivationRelay, BusClaim, InstanceLock, Instance
 /// Holds the lock and the bus name for the whole process and relays
 /// activations to the UI.
 pub struct InstanceGuard {
+    /// Held for its `Drop`: the runtime-dir lock lasts until the process exits.
+    #[cfg_attr(
+        not(feature = "test-seams"),
+        expect(dead_code, reason = "held only so the lock lasts until exit")
+    )]
     lock: Option<InstanceLock>,
     bus: Mutex<Option<BusClaim>>,
     relay: Arc<ActivationRelay>,
@@ -38,11 +43,15 @@ impl InstanceGuard {
 
     /// Whether this process holds the runtime-dir lock. It stays held until
     /// the process exits.
+    #[cfg(feature = "test-seams")]
+    #[doc(hidden)]
     pub fn holds_lock(&self) -> bool {
         self.lock.is_some()
     }
 
     /// Whether this process owns the `dev.crosshook.CrossHook` bus name.
+    #[cfg(feature = "test-seams")]
+    #[doc(hidden)]
     pub fn owns_bus_name(&self) -> bool {
         locked(&self.bus).is_some()
     }

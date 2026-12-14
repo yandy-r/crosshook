@@ -140,6 +140,19 @@ impl SettingsStore {
         Ok(result)
     }
 
+    /// [`Self::update`] for a mutator that cannot fail: the file is always
+    /// written.
+    pub fn modify<T>(
+        &self,
+        mutator: impl FnOnce(&mut AppSettingsData) -> T,
+    ) -> Result<T, SettingsStoreError> {
+        self.update(|settings| Ok::<_, std::convert::Infallible>(mutator(settings)))
+            .map(|result| match result {
+                Ok(value) => value,
+                Err(never) => match never {},
+            })
+    }
+
     pub fn settings_path(&self) -> PathBuf {
         self.settings_path_override
             .clone()

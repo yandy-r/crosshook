@@ -14,6 +14,8 @@ use super::Renderer;
 pub const VK_DRIVER_FILES: &str = "VK_DRIVER_FILES";
 /// Vulkan loader: driver manifest list (older name, still honoured).
 pub const VK_ICD_FILENAMES: &str = "VK_ICD_FILENAMES";
+/// The Vulkan loader's driver-list variables, always set together.
+pub const VULKAN_KEYS: [&str; 2] = [VK_DRIVER_FILES, VK_ICD_FILENAMES];
 /// libglvnd: EGL vendor manifest list.
 pub const EGL_VENDOR_FILES: &str = "__EGL_VENDOR_LIBRARY_FILENAMES";
 /// Mesa: force the software rasterizer.
@@ -52,7 +54,7 @@ pub fn loader_env(
     probe: &impl FileProbe,
 ) -> Result<Vec<(&'static str, String)>, Unavailable> {
     let no_vulkan = || {
-        [VK_DRIVER_FILES, VK_ICD_FILENAMES]
+        VULKAN_KEYS
             .into_iter()
             .map(|key| (key, NO_VULKAN.to_owned()))
     };
@@ -71,7 +73,7 @@ pub fn loader_env(
             // vendor manifest, every GL vendor is hidden instead (YAN-2851).
             let egl_vendor = find(&roots, &[MESA_EGL_VENDOR.to_owned()], probe)
                 .unwrap_or_else(|| NO_GL.to_owned());
-            [VK_DRIVER_FILES, VK_ICD_FILENAMES]
+            VULKAN_KEYS
                 .into_iter()
                 .map(|key| (key, icd.clone()))
                 .chain([
@@ -157,7 +159,7 @@ mod tests {
             .unwrap()
             .is_empty());
         let gl = loader_env(Renderer::Gl, None, &none).unwrap();
-        assert_eq!(keys(&gl), [VK_DRIVER_FILES, VK_ICD_FILENAMES]);
+        assert_eq!(keys(&gl), VULKAN_KEYS);
         assert!(gl.iter().all(|(_, v)| v == NO_VULKAN));
     }
 

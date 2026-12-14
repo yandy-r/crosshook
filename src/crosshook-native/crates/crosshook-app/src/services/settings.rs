@@ -257,13 +257,11 @@ impl SettingsService {
     {
         let store = self.store.clone();
         run_blocking(move || {
-            let saved = store
-                .update(|settings| {
-                    mutate(settings);
-                    normalize(settings);
-                    Ok::<_, std::convert::Infallible>(settings.clone())
-                })?
-                .unwrap_or_else(|never| match never {});
+            let saved = store.modify(|settings| {
+                mutate(settings);
+                normalize(settings);
+                settings.clone()
+            })?;
             Ok(saved)
         })
         .await
@@ -314,12 +312,7 @@ impl SettingsService {
             .filter(|key| !key.is_empty());
         let store = self.store.clone();
         run_blocking(move || {
-            store
-                .update(|settings| {
-                    settings.steamgriddb_api_key = key;
-                    Ok::<_, std::convert::Infallible>(())
-                })?
-                .unwrap_or_else(|never| match never {});
+            store.modify(|settings| settings.steamgriddb_api_key = key)?;
             Ok(())
         })
         .await
