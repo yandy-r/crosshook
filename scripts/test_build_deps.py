@@ -42,7 +42,7 @@ class ScriptStubTestCase(unittest.TestCase):
         self.stub("sudo", 'exec "$@"')
         for tool in ("cargo", "rustc", "node", "npm", "npx", "cc", "c++", "make", "curl",
                      "file", "pkg-config", "flatpak", "flatpak-builder", "rsvg-convert",
-                     "desktop-file-validate", "appstreamcli", "magick"):
+                     "desktop-file-validate", "appstreamcli"):
             self.stub(tool, "exit 0")
 
     def stub(self, tool, body):

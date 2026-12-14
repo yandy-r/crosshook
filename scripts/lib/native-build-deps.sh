@@ -129,26 +129,26 @@ native_build_deps_install() {
   case "$manager" in
     pacman)
       rust_packages=(rust)
-      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg imagemagick desktop-file-utils appstream)
+      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg desktop-file-utils appstream)
       cmd=(pacman -S --needed)
       (( assume_yes )) && cmd+=(--noconfirm)
       ;;
     apt-get)
       rust_packages=(rustc cargo)
-      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg2-bin imagemagick desktop-file-utils appstream)
+      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg2-bin desktop-file-utils appstream)
       native_build_deps_privileged apt-get update || return 1
       cmd=(apt-get install)
       (( assume_yes )) && cmd+=(-y)
       (( no_recommends )) && cmd+=(--no-install-recommends)
       ;;
     dnf)
-      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg2-tools ImageMagick desktop-file-utils appstream)
+      (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg2-tools desktop-file-utils appstream)
       cmd=(dnf install)
       (( assume_yes )) && cmd+=(-y)
       (( no_recommends )) && cmd+=(--setopt=install_weak_deps=False)
       ;;
     zypper)
-      (( with_flatpak )) && packages+=(flatpak flatpak-builder rsvg-convert ImageMagick desktop-file-utils AppStream)
+      (( with_flatpak )) && packages+=(flatpak flatpak-builder rsvg-convert desktop-file-utils AppStream)
       cmd=(zypper)
       (( assume_yes )) && cmd+=(--non-interactive)
       cmd+=(install)
@@ -228,10 +228,6 @@ native_build_deps_check() {
         missing=1
       fi
     done
-  fi
-  if (( with_flatpak )) && ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
-    echo "Missing build tool: ImageMagick (magick or convert)" >&2
-    missing=1
   fi
   if (( missing )); then
     echo "Run npm run flatpak:setup (or scripts/install-native-build-deps.sh). If packages are installed, check PKG_CONFIG_PATH/PKG_CONFIG_LIBDIR and the selected build environment." >&2
