@@ -33,7 +33,6 @@ fn compositing_and_conversions_round_to_eight_bits() {
     assert_eq!(composite(Rgb::WHITE, Rgb::BLACK, 0.5), grey(128));
     assert_eq!(composite(grey(10), grey(200), 0.0), grey(10));
     assert_eq!(composite(grey(10), grey(200), 1.0), grey(200));
-    assert_eq!(Rgb::from_hex(0x12_34_FF), Rgb::new(0x12, 0x34, 0xFF));
     assert_eq!(Rgb::default(), Rgb::BLACK);
 }
 

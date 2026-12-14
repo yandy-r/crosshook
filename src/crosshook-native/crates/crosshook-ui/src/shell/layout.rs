@@ -263,6 +263,7 @@ impl Rect {
         Self { x, y, w, h }
     }
 
+    #[cfg(test)]
     /// Whether `other` is the same rectangle to within half a pixel (layout rounding).
     pub fn approx_eq(&self, other: &Rect) -> bool {
         [

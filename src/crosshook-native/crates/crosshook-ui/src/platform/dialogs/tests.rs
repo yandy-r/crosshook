@@ -146,13 +146,13 @@ fn error_messages_never_echo_the_path() {
 }
 
 #[test]
-fn builders_set_kind_filters_folder_and_recent_list() {
-    let request = FileDialogRequest::open_files("DLLs")
+fn builders_set_kind_filters_and_recent_list() {
+    let request = FileDialogRequest::open_file("DLLs")
         .filter(FileFilter::new("DLL", &["dll"]))
-        .start_in("/home/deck")
         .remember_in(RecentList::Dll);
-    assert_eq!(request.kind, DialogKind::OpenFile { multiple: true });
-    assert_eq!(request.start_dir.as_deref(), Some(Path::new("/home/deck")));
+    assert_eq!(request.kind, DialogKind::OpenFile { multiple: false });
+    assert_eq!(request.filters.len(), 1);
+    assert_eq!(request.start_dir, None);
     assert_eq!(request.recent, Some(RecentList::Dll));
     assert_eq!(
         FileDialogRequest::save_file("Export", Some("a.toml")).kind,

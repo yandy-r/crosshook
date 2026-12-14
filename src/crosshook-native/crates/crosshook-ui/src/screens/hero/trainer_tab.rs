@@ -573,26 +573,6 @@ impl TrainerTab {
         }
     }
 
-    /// Test seam: pushes a row through the same scoping as a live update.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn push_test_row(
-        &mut self,
-        session_id: &str,
-        row: crosshook_view_model::hero::InjectionRow,
-        cx: &mut Context<Self>,
-    ) {
-        let scope = TailScope {
-            profile_name: self.tail_profile.clone(),
-            session_id: self.trainer_session.clone(),
-            session_kind: Some(SessionKind::Trainer),
-        };
-        if self.tail.push(&scope, row.clone()) {
-            self.log.push(LogChunk::Lines(vec![row.line_text()]));
-            cx.notify();
-        }
-        let _ = session_id;
-    }
-
     /// The autosave chip text and tone (trainer labels).
     fn chip(&self) -> (Tone, String, Option<String>) {
         use crosshook_view_model::profile::autosave::AutosaveTone as T;

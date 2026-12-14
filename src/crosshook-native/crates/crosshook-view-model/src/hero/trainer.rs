@@ -205,21 +205,6 @@ pub struct InjectionConfig {
     pub fallback: InjectionFallback,
 }
 
-impl InjectionConfig {
-    /// The legacy mirrors of `loaded_hooks`: each hook's path and enabled
-    /// flag, in declaration order.
-    #[must_use]
-    pub fn legacy_mirrors(&self) -> (Vec<String>, Vec<bool>) {
-        (
-            self.loaded_hooks
-                .iter()
-                .map(|hook| hook.path.clone())
-                .collect(),
-            self.loaded_hooks.iter().map(|hook| hook.enabled).collect(),
-        )
-    }
-}
-
 /// Trainer values the Trainer tab edits, mirroring the M2-04 trainer
 /// section's fields the issue names (path, type, loading mode, trainer
 /// gamescope) plus the injection configuration.

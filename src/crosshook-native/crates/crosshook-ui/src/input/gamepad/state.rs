@@ -194,6 +194,7 @@ impl PadState {
         }
     }
 
+    #[cfg(test)]
     /// The device whose stick and D-pad are tracked.
     pub fn tracked_device(&self) -> Option<GamepadDeviceId> {
         self.tracked
