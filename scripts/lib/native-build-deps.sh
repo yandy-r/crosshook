@@ -6,7 +6,8 @@
 # it links. install-native-build-deps.sh is the entry point.
 #
 # Scopes: all (both binaries, the default), tauri (Classic only) and native
-# (crosshook-ui only).
+# (crosshook-ui only). CI installs through the same entry point, so every
+# workflow and local build share one package list per scope.
 
 native_build_deps_scope_ok() {
   case "$1" in all | tauri | native) return 0 ;; *) return 1 ;; esac
@@ -98,8 +99,10 @@ native_build_deps_native_ui_packages() {
   esac
 }
 
+# Arguments: assume_yes, with_flatpak, scope, no_recommends (skip weak or
+# recommended packages), with_node (0 when nothing in this build runs npm).
 native_build_deps_install() {
-  local assume_yes="$1" with_flatpak="$2" scope="${3:-all}" manager
+  local assume_yes="$1" with_flatpak="$2" scope="${3:-all}" no_recommends="${4:-0}" with_node="${5:-1}" manager
   native_build_deps_scope_ok "$scope" || {
     echo "Unknown dependency scope: $scope" >&2
     return 1
@@ -136,22 +139,25 @@ native_build_deps_install() {
       native_build_deps_privileged apt-get update || return 1
       cmd=(apt-get install)
       (( assume_yes )) && cmd+=(-y)
+      (( no_recommends )) && cmd+=(--no-install-recommends)
       ;;
     dnf)
       (( with_flatpak )) && packages+=(flatpak flatpak-builder librsvg2-tools ImageMagick desktop-file-utils appstream)
       cmd=(dnf install)
       (( assume_yes )) && cmd+=(-y)
+      (( no_recommends )) && cmd+=(--setopt=install_weak_deps=False)
       ;;
     zypper)
       (( with_flatpak )) && packages+=(flatpak flatpak-builder rsvg-convert ImageMagick desktop-file-utils AppStream)
       cmd=(zypper)
       (( assume_yes )) && cmd+=(--non-interactive)
       cmd+=(install)
+      (( no_recommends )) && cmd+=(--no-recommends)
       ;;
   esac
   command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1 || packages+=("${rust_packages[@]}")
   # Only the Tauri build runs Node.js.
-  if [[ "$scope" != native ]]; then
+  if [[ "$scope" != native ]] && (( with_node )); then
     command -v node >/dev/null 2>&1 || packages+=(nodejs)
     command -v npm >/dev/null 2>&1 || packages+=(npm)
   fi
@@ -180,15 +186,16 @@ native_build_deps_native_ui_libraries() {
     fontconfig freetype2 libudev
 }
 
+# Arguments: with_flatpak, scope, with_node (0 skips the Node.js tools).
 native_build_deps_check() {
-  local with_flatpak="${1:-0}" scope="${2:-all}" tool library missing=0
+  local with_flatpak="${1:-0}" scope="${2:-all}" with_node="${3:-1}" tool library missing=0
   native_build_deps_scope_ok "$scope" || {
     echo "Unknown dependency scope: $scope" >&2
     return 1
   }
   local -a tools=(cargo rustc cc c++ make pkg-config curl file)
   # Only the Tauri build runs Node.js.
-  if [[ "$scope" != native ]]; then
+  if [[ "$scope" != native ]] && (( with_node )); then
     tools+=(node npm)
   fi
   # Development packages above bring these in transitively. Check the complete

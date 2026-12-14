@@ -28,12 +28,12 @@ jobs:
           toolchain: 1.100.0
 
       - name: Install Flatpak and Classic build prerequisites
+        # Classic's toolkit libraries and the Flatpak tools come from the shared
+        # installer; only the tray, icon and bundling extras are listed here.
         run: |
-          sudo apt-get update
+          ./scripts/install-native-build-deps.sh --yes --no-recommends --only-tauri --flatpak
           sudo apt-get install -y --no-install-recommends \
-            appstream build-essential curl desktop-file-utils file flatpak flatpak-builder imagemagick \
-            libgtk-3-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-bin librsvg2-dev patchelf
+            libayatana-appindicator3-dev librsvg2-dev patchelf
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub \
             org.gnome.Platform//50 org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.rust-stable//25.08

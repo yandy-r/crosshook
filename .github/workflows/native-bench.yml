@@ -26,12 +26,12 @@ jobs:
           key: native-bench-ubuntu-26.04-${{ runner.arch }}-${{ hashFiles('src/crosshook-native/Cargo.lock') }}
           restore-keys: native-bench-ubuntu-26.04-${{ runner.arch }}-
       - name: Install software compositor, build dependencies and counters
+        # The native UI's libraries come from the shared installer; the
+        # compositor, counters and Wayland tools are benchmark extras.
         run: |
-          sudo apt-get update
+          ./scripts/install-native-build-deps.sh --yes --no-recommends --only-native
           sudo apt-get install -y --no-install-recommends \
-            cage hyperfine sysstat dbus libglib2.0-bin mesa-vulkan-drivers linux-tools-common "linux-tools-$(uname -r)" \
-            libudev-dev libssl-dev libwayland-dev libwayland-bin libxkbcommon-dev \
-            libxkbcommon-x11-dev libxcb1-dev libfontconfig1-dev libfreetype-dev
+            cage hyperfine sysstat dbus libglib2.0-bin linux-tools-common "linux-tools-$(uname -r)" libwayland-bin
           sudo -n perf stat -e sched:sched_wakeup -- true
       - name: Build the native UI and fixture generator
         working-directory: src/crosshook-native
