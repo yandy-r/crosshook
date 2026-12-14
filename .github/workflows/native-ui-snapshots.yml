@@ -40,11 +40,9 @@ jobs:
           restore-keys: ui-snapshots-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install headless dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libssl-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libfontconfig1-dev libfreetype-dev libudev-dev mesa-vulkan-drivers
+        # The native UI's libraries, Mesa's lavapipe included, come from the
+        # shared installer.
+        run: ./scripts/install-native-build-deps.sh --yes --no-recommends --only-native
 
       - name: Lint test support
         if: matrix.run == 1

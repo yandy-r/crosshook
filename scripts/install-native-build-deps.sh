@@ -8,6 +8,8 @@ source "$ROOT_DIR/scripts/lib/native-build-deps.sh"
 ASSUME_YES=0
 WITH_FLATPAK=0
 CHECK_ONLY=0
+NO_RECOMMENDS=0
+WITH_NODE=1
 # all (both binaries), native (crosshook-ui only) or tauri (crosshook-native only).
 SCOPE=all
 
@@ -15,6 +17,7 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/install-native-build-deps.sh [--yes] [--flatpak] [--check]
                                               [--only-native | --only-tauri]
+                                              [--no-recommends] [--skip-node]
 
 Install and verify host dependencies for the host-built release binaries:
 crosshook-native (Classic, Tauri) and crosshook-ui (the native UI on gpui).
@@ -29,6 +32,9 @@ Options:
   --only-tauri    Only crosshook-native's dependencies (Classic)
   --flatpak   Also install Flatpak, icon tools, and metadata validators
   --check     Check tools and pkg-config libraries without installing anything
+  --no-recommends  Skip recommended/weak packages (apt, dnf, zypper), as CI does
+  --skip-node      Neither install nor check Node.js and npm, for builds that
+                   only run cargo (CI lint and test jobs)
   --yes, -y   Run package installation non-interactively (sudo may prompt)
   --help, -h  Show this help text
 
@@ -47,6 +53,8 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) ASSUME_YES=1; shift ;;
     --flatpak) WITH_FLATPAK=1; shift ;;
     --check) CHECK_ONLY=1; shift ;;
+    --no-recommends) NO_RECOMMENDS=1; shift ;;
+    --skip-node) WITH_NODE=0; shift ;;
     --only-native)
       [[ "$SCOPE" == all ]] || die "--only-native and --only-tauri are mutually exclusive"
       SCOPE=native
@@ -63,7 +71,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if (( ! CHECK_ONLY )); then
-  native_build_deps_install "$ASSUME_YES" "$WITH_FLATPAK" "$SCOPE"
+  native_build_deps_install "$ASSUME_YES" "$WITH_FLATPAK" "$SCOPE" "$NO_RECOMMENDS" "$WITH_NODE"
 fi
-native_build_deps_check "$WITH_FLATPAK" "$SCOPE"
+native_build_deps_check "$WITH_FLATPAK" "$SCOPE" "$WITH_NODE"
 echo "Release-binary build dependencies are ready."
