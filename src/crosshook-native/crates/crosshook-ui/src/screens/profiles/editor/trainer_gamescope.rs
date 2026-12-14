@@ -210,10 +210,4 @@ impl ProfileEditorView {
             .child(form.build(theme, focus, window, cx))
             .into_any_element()
     }
-
-    /// Replaces the clipboard "Copy install command" writes to (tests).
-    #[cfg(feature = "test-support")]
-    pub fn set_trainer_gamescope_clipboard(&mut self, clipboard: Rc<dyn Clipboard>) {
-        self.trainer_gamescope.clipboard = clipboard;
-    }
 }
