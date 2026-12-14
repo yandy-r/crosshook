@@ -47,7 +47,12 @@ Notes:
 
 - `library_view_mode`, `window_width` and `window_height` are optional: an
   absent key means “not set” and is not written back until a value exists.
-  The window size is saved on resize end by the native shell, not by Classic.
+  The window size is saved on resize end by the native shell, not by Classic:
+  300 ms after the last resize step, and at once on quit. Only a plain
+  windowed size is saved, so maximising or going fullscreen keeps the size
+  the window returns to. The next launch opens centred at the saved size,
+  shrunk to fit a smaller display but never below the window's 960x600
+  minimum.
 - `renderer` steers the Vulkan and EGL loaders (gpui ignores `WGPU_BACKEND`):
   `vulkan` changes nothing, `gl` hides every Vulkan driver, `lavapipe` and
   `llvmpipe-gl` select Mesa's CPU drivers (`lavapipe` also makes OpenGL

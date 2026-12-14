@@ -27,6 +27,7 @@ pub mod shell;
 pub mod testing;
 pub mod theme;
 pub mod widgets;
+mod window_size;
 
 use std::process::ExitCode;
 

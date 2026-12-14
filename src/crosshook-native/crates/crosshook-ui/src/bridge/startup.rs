@@ -174,6 +174,7 @@ pub fn start<T>(
         high_contrast: Default::default(),
         reduced_motion: Default::default(),
         layout: read_startup_prefs_defaults(),
+        window_size: None,
         palette_recent: Vec::new(),
         panes: Default::default(),
         controller: Default::default(),
