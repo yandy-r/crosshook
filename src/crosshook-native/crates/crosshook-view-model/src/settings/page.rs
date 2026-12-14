@@ -34,7 +34,7 @@ pub enum SettingsSection {
     Profiles,
     /// SteamGridDB API key (Classic `SteamGridDbSection`).
     SteamGridDb,
-    /// Advanced shell; content lands in M3-10.
+    /// Advanced settings.
     Advanced,
     /// Exported launchers (Classic `ManageLaunchersSection`).
     ManageLaunchers,

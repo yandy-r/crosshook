@@ -251,7 +251,7 @@ src/crosshook-native/              # Primary source root
 │           ├── export/            # Launcher store, stale detection
 │           ├── onboarding/        # Guided first-run flows
 │           ├── install/           # Installation helpers
-│           └── update/            # Self-update logic
+│           └── update/            # Update Game (run a game updater in its prefix)
 └── src/                           # React/TypeScript frontend
     ├── hooks/                     # Custom React hooks wrapping invoke()
     ├── components/                # PascalCase React components
