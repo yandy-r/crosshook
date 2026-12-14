@@ -39,7 +39,6 @@
 pub mod fonts;
 mod resolve;
 pub mod styles;
-#[rustfmt::skip]
 mod tokens;
 mod value;
 

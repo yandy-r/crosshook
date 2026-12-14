@@ -172,16 +172,37 @@ fn blocks_are_well_formed() {
     }
 }
 
+/// No window, plus every width × height pair taken from the blocks' breakpoints (each limit and
+/// one pixel past it, and a large size), so every reachable combination of blocks is resolved.
+fn breakpoint_viewports() -> Vec<Option<(f32, f32)>> {
+    let sizes = |limit: fn(&Block) -> Option<u32>| {
+        let mut sizes: Vec<u32> = BLOCKS
+            .iter()
+            .filter_map(limit)
+            .flat_map(|l| [l, l + 1])
+            .chain([4096])
+            .collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        sizes
+    };
+    let (widths, heights) = (sizes(|b| b.when.max_width), sizes(|b| b.when.max_height));
+    let mut viewports = vec![None];
+    for &w in &widths {
+        for &h in &heights {
+            viewports.push(Some((w as f32, h as f32)));
+        }
+    }
+    viewports
+}
+
+/// Resolution debug-asserts on a `Var` cycle or a token without a `:root` value, so this fails
+/// on either under any combination of blocks.
 #[test]
 fn every_token_resolves_under_every_condition() {
     for hc in [false, true] {
         for cm in [false, true] {
-            for viewport in [
-                None,
-                Some((800.0, 600.0)),
-                Some((1200.0, 800.0)),
-                Some((2560.0, 1440.0)),
-            ] {
+            for viewport in breakpoint_viewports() {
                 let t = tokens(hc, cm, viewport);
                 for token in ColorToken::ALL {
                     let c = t.color(token);
