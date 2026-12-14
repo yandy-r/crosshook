@@ -12,8 +12,7 @@ use crate::profile::mangohud;
 
 /// Result of a successful profile duplication, returned across the Tauri IPC boundary.
 ///
-/// The frontend receives this as the TypeScript `DuplicateProfileResult` interface
-/// (see `src/types/profile.ts`) and uses `name` to navigate to the newly created profile.
+/// The frontend uses `name` to navigate to the newly created profile.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuplicateProfileResult {
     /// The generated name for the duplicate profile (e.g. "MyGame (Copy)" or "MyGame (Copy 2)").

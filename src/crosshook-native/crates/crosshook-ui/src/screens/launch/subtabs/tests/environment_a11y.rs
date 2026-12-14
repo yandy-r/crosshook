@@ -1,6 +1,6 @@
-//! YAN-2823: the Environment table's inputs carry Classic's precedence help
-//! (`aria-describedby` there): a cell that takes focus speaks it through the
-//! installed announcer, and the table passes the accessibility audit.
+//! YAN-2823: the Environment table's inputs carry the precedence help as their
+//! description: a cell that takes focus speaks it through the installed
+//! announcer, and the table passes the accessibility audit.
 
 use crosshook_view_model::launch::options::LaunchSubTab;
 use crosshook_view_model::launch::LaunchMethod;

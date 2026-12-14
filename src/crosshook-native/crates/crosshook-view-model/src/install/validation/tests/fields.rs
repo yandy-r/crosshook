@@ -1,4 +1,4 @@
-//! The field enums: backend ids and the Classic Browse choosers.
+//! The field enums: backend ids and the Browse choosers.
 
 use super::*;
 

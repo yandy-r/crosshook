@@ -50,8 +50,8 @@ pub trait ProfileEditorRuntime: EffectRunner<ProfileEditorModel> {
     fn art_host(&self) -> Option<ProfileEditorArtHost>;
 
     /// The host capabilities from the cached readiness snapshot (the trainer
-    /// gamescope panel's gate, Classic `useCapabilityGate`). None by default,
-    /// so every capability reads unavailable.
+    /// gamescope panel's gate). None by default, so every capability reads
+    /// unavailable.
     fn capabilities(&self) -> LocalFuture<Result<Vec<CapabilityStatus>, ServiceError>> {
         no_capabilities()
     }

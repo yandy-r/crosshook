@@ -1,4 +1,4 @@
-//! The card menu's Add to collection (Classic `CollectionAssignMenu.tsx`, YAN-2722).
+//! The card menu's Add to collection (YAN-2722).
 //!
 //! Choosing it reads the collections and the game's memberships through the host's
 //! [`CollectionsPort`] and opens a second menu at the same anchor: one row per collection

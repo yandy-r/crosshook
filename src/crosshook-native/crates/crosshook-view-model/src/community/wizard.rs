@@ -11,7 +11,8 @@ pub fn resolution_edits(
 ) -> Vec<(ProfileField, String)> {
     let steam_prefix = ProfileField::SteamCompatdataPath;
     let runtime_prefix = ProfileField::RuntimePrefixPath;
-    // Native keeps Classic's Steam suggestion for a later switch to Steam.
+    // A native profile has no Proton field: the suggestion fills the Steam one,
+    // ready for a later switch to Steam.
     let proton = draft
         .runtime
         .proton_field()

@@ -8,8 +8,8 @@
 //! change never does (the header reads favorites from the Library), and
 //! `Resync` reloads everything.
 //!
-//! Launch and the Classic handoff are not service calls: the screen hands
-//! them to the shell as events, so they never reach this runner.
+//! Launch is not a service call: the screen hands it to the shell as an
+//! event, so it never reaches this runner.
 
 mod history;
 pub(crate) use history::{LaunchRow, RecentLaunches};
@@ -89,7 +89,7 @@ impl<P: HeroPort> EffectRunner<HeroDetailViewModel> for HeroEffects<P> {
                     })
                 })
             }
-            HeroEffect::Launch { .. } | HeroEffect::OpenInClassic { .. } => {
+            HeroEffect::Launch { .. } => {
                 debug_assert!(false, "UI effects are handled by the screen");
                 Box::pin(std::future::ready(None))
             }

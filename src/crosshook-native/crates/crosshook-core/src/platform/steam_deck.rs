@@ -68,7 +68,7 @@ pub(crate) fn is_steam_deck_from_sources(
 }
 
 /// The Steam Deck's screen in logical pixels (its panel at scale 1): the upper bound of the
-/// display-size fallback in [`classify_handheld`]. Logical, like Classic's CSS viewport query
+/// display-size fallback in [`classify_handheld`]. Logical, like the CSS viewport query
 /// `(max-width: 1280px) and (max-height: 800px)`, so a HiDPI screen whose logical size fits
 /// also matches; the Steam-launch requirement narrows that, and `[ui].controller_mode = "off"`
 /// overrides it.
@@ -131,8 +131,7 @@ pub enum HandheldSignal {
     /// A gamescope session on hardware that is not known to be a Deck.
     Gamescope,
     /// Fallback only: launched by the Steam client on a display no larger than the Deck's
-    /// panel ([`DECK_PANEL`]), the native form of Classic's coarse-pointer + viewport +
-    /// "steam" user-agent heuristic.
+    /// panel ([`DECK_PANEL`]).
     SteamCompactDisplay,
 }
 

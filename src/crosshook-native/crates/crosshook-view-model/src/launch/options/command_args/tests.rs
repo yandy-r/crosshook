@@ -284,7 +284,7 @@ fn rows_stand_for_their_normalized_tokens() {
 
 #[test]
 fn token_checks_also_refuse_what_core_refuses() {
-    // UTF-16 units first (Classic): 256 astral characters are 512 units.
+    // UTF-16 units first: 256 astral characters are 512 units.
     let astral = "\u{1F600}".repeat(256);
     assert_eq!(
         custom_token_error(&astral).as_deref(),
@@ -300,7 +300,7 @@ fn token_checks_also_refuse_what_core_refuses() {
         custom_token_error("-a\u{0085}b").as_deref(),
         Some("Custom argument tokens cannot contain control characters.")
     );
-    // U+FEFF alone is whitespace to Classic.
+    // U+FEFF alone is whitespace to the form's trim.
     assert_eq!(
         custom_token_error("\u{FEFF}").as_deref(),
         Some("Custom argument tokens cannot be empty or whitespace-only.")

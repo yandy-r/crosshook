@@ -88,7 +88,7 @@ pub struct SectionAutosave {
 }
 
 impl SectionAutosave {
-    /// An idle runner with `policy` (Classic's timings are [`AutosavePolicy::default`]).
+    /// An idle runner with `policy` (the default timings are [`AutosavePolicy::default`]).
     pub fn new(policy: AutosavePolicy, cx: &App) -> Self {
         Self {
             machine: ProfileAutosave::with_policy(AutosaveScope::default(), None, policy.clone()),

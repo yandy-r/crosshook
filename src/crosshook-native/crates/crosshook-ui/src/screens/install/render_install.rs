@@ -67,8 +67,7 @@ fn hero(theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// The required-field hint (Classic `installRequiredHintId`), or nothing once
-/// the gate is ready.
+/// The required-field hint, or nothing once the gate is ready.
 fn hint(screen: &Entity<InstallScreen>, cx: &App) -> AnyElement {
     let hint = screen.read(cx).required_hint();
     div()
@@ -104,9 +103,8 @@ pub(super) fn identity(
         .into_any_element()
 }
 
-/// Classic's install runner choices: Native is not offered because the
-/// installer always runs through Proton (its validation requires Proton and a
-/// prefix, and Classic passes `hideNative`).
+/// The install runner choices: Native is not offered because the installer
+/// always runs through Proton (its validation requires Proton and a prefix).
 fn runner_options() -> Vec<SelectOption<String>> {
     LAUNCH_METHOD_OPTIONS
         .iter()

@@ -1,6 +1,5 @@
-//! The Profiles tab (`HeroDetailProfilesTab.tsx`, `HeroProfileCardList.tsx`): the game's
-//! profile cards with the active-profile selector, and the slot the embedded profile editor
-//! mounts into (M2-05, which owns autosave).
+//! The Profiles tab: the game's profile cards with the active-profile selector, and the
+//! slot the embedded profile editor mounts into (M2-05, which owns autosave).
 
 use crosshook_view_model::hero::HeroIntent;
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
@@ -105,7 +104,7 @@ pub(super) fn build(
         .map(|workspace| ProfileWorkspaceView::build_embedded(&workspace, focus, window, cx))
         .unwrap_or_else(|| {
             section(theme, "Profile editor")
-                .child(muted(theme, "Open in Classic UI to edit this profile."))
+                .child(muted(theme, "Profile editing is not available here."))
         });
     let dependencies = ctx
         .launch

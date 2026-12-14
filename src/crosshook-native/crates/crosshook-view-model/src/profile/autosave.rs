@@ -1,10 +1,5 @@
 //! Pure profile autosave state machine (`ProfileAutosave`).
 //!
-//! Ported from Classic React autosave hooks (`useHeroProfilesAutosave.ts`,
-//! `useProfileLaunchAutosave.ts`, `useProfileLaunchAutosaveEffects.ts`,
-//! `useLaunchEnvironmentAutosave.ts`, `useHeroLaunchHooksAutosave.ts`,
-//! `useHeroTrainerAutosave.ts` and `useAutoSaveChip.ts`).
-//!
 //! All state transitions happen synchronously inside [`ProfileAutosave::apply`]
 //! (and [`ViewModel::reduce`]) against an injected [`AutosaveInstant`] clock,
 //! returning plain [`AutosaveEffect`] values for the UI bridge to execute.
@@ -25,8 +20,6 @@ pub mod policy;
 pub mod state;
 mod transitions;
 
-#[cfg(test)]
-mod parity_tests;
 #[cfg(test)]
 mod proptests;
 #[cfg(test)]

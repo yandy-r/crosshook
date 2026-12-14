@@ -16,7 +16,7 @@ use super::{field_focus_id, ProfileEditorView, ID_PREFIX};
 use crate::bridge::ProfileEditorIntent as I;
 use crate::media::{blank_cover, cover_placeholder, CoverState};
 
-/// Classic's Game Art help text.
+/// The Game Art help text.
 const GAME_ART_HELP: &str =
     "Custom art overrides auto-downloaded images. Without a Steam App ID, custom art is the only source.";
 

@@ -1,14 +1,11 @@
 //! Library screen view-model: search, filter, sort, view mode, selection and
 //! the Currently Playing count.
 //!
-//! Parity oracle: React `LibraryPage.tsx`, `useLibraryProfiles.ts` and
-//! `runningSessionsStore.ts`.
-//!
 //! Storage boundary: the view mode is a TOML setting (`[ui]
-//! library_view_mode`, read and written through [`LibraryEffect::LoadViewMode`]
-//! and [`LibraryEffect::SaveViewMode`]); favorites are SQLite metadata owned
-//! by the profile service. Search text, filter, sort, selection and the
-//! running set are runtime-only, as in Classic.
+//! library_view_mode`, read and written through [`LibraryEffect::LoadViewMode`] and
+//! [`LibraryEffect::SaveViewMode`]); favorites are SQLite metadata owned by
+//! the profile service. Search text, filter, sort, selection and the running
+//! set are runtime-only.
 //!
 //! ```
 //! use crosshook_view_model::library::{LibraryEffect, LibraryIntent, LibraryViewModel, ProfileCard};
@@ -63,8 +60,8 @@ pub struct ProfileCard {
     /// Custom cover art path (the list row's landscape art); takes
     /// precedence over the app-id lookup.
     pub custom_cover_art_path: Option<String>,
-    /// Custom portrait art path (the grid card's 2:3 art, Classic
-    /// `LibraryCard`); takes precedence over the app-id lookup.
+    /// Custom portrait art path (the grid card's 2:3 art); takes precedence
+    /// over the app-id lookup.
     pub custom_portrait_art_path: Option<String>,
     /// Whether the profile is a favorite.
     pub is_favorite: bool,
@@ -82,7 +79,7 @@ pub enum LibraryFilter {
     /// Favorites only.
     Favorites,
     /// Cards with a Steam App ID that is non-empty and not `"0"`. This means
-    /// "has a Steam/art app id", not "installed on disk" (React parity).
+    /// "has a Steam/art app id", not "installed on disk".
     Installed,
     /// Cards whose exact name has a live game session.
     CurrentlyRunning,
@@ -442,10 +439,9 @@ impl LibraryViewModel {
     }
 
     /// The profiles of the game `name` belongs to, in source order (Hero
-    /// Detail's Profiles tab; Classic `GameDetail` groups by `gameName`). A
-    /// profile without a game name is its own group, rather than Classic's
-    /// grouping of every unnamed profile together. Empty when `name` is not
-    /// in the library.
+    /// Detail's Profiles tab groups by game name). A profile without a game
+    /// name is its own group: unnamed profiles are never grouped together.
+    /// Empty when `name` is not in the library.
     #[must_use]
     pub fn same_game_profiles(&self, name: &str) -> Vec<&ProfileCard> {
         let Some(card) = self.cards.iter().find(|card| card.name == name) else {

@@ -32,7 +32,7 @@ use crate::screens::profiles::autosave::{
     AutosaveDriver, EditorSnapshot, Revisions, SaveCommand, Step,
 };
 
-/// Classic `validateProfileForSave`'s message.
+/// The save check's message for a missing game executable.
 pub const EXECUTABLE_REQUIRED: &str = "Game executable path is required before saving a profile.";
 
 /// Work waiting for the autosave to settle; `true` when everything is on
@@ -240,8 +240,8 @@ impl ProfileEditorView {
             .is_some_and(|host| host.driver.is_saving())
     }
 
-    /// Opens `target` after writing pending edits; stays on the current
-    /// profile when they cannot be written (Classic `selectCard`).
+    /// Opens `target` after writing pending edits; stays on the current profile
+    /// when they cannot be written.
     pub fn open_after_save(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
         self.settle_then(cx, move |view, saved, cx| {
             if saved {
@@ -367,8 +367,8 @@ impl ProfileEditorView {
     }
 
     fn start_write(&mut self, save: SaveCommand<ProfileBase>, cx: &mut Context<Self>) {
-        // Classic `persistProfileDraft` refuses a draft that fails its save
-        // checks; the chip shows why and the next edit tries again.
+        // A draft that fails its save checks is not written; the chip shows
+        // why and the next edit tries again.
         if let Some((field, message)) = self.editor.draft_errors().first().copied() {
             let id = save.id;
             let message = if field == ProfileField::ExecutablePath {

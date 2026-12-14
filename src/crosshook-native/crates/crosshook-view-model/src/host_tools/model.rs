@@ -1,14 +1,13 @@
 //! [`HostToolsModel`]: the page's state machine.
 //!
-//! Load order (Classic `useHostReadiness`): the persisted snapshot is read
-//! first and painted at once. The live probe is the nag board's
-//! (`Effect::Probe` asks the shell's board to re-probe, so one
-//! `host-readiness` job serves the banners and the page); the page asks for
-//! one only when nothing is cached or the cache is stale, at most once per
-//! page, and on Refresh. When the probe answers, the page re-reads the
-//! snapshot the probe persisted. If nothing was persisted (the metadata
-//! store is unavailable) it runs one live probe of its own
-//! (`Effect::ProbeLive`) so the page still shows the host.
+//! Load order: the persisted snapshot is read first and painted at once.
+//! The live probe is the nag board's (`Effect::Probe` asks the shell's
+//! board to re-probe, so one `host-readiness` job serves the banners and
+//! the page); the page asks for one only when nothing is cached or the
+//! cache is stale, at most once per page, and on Refresh. When the probe
+//! answers, the page re-reads the snapshot the probe persisted. If nothing
+//! was persisted (the metadata store is unavailable) it runs one live probe
+//! of its own (`Effect::ProbeLive`) so the page still shows the host.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +17,7 @@ use crate::{ServiceError, ViewModel};
 use super::select::{self, Metrics, ToolGroups};
 use super::types::{AvailabilityFilter, CategoryFilter, Filters, HostToolsSnapshot, ToolDetails};
 
-/// Classic's search input `maxLength`.
+/// Longest search query, in characters.
 pub const MAX_QUERY_CHARS: usize = 200;
 
 /// What happened on the page, or what a service answered.
@@ -89,7 +88,7 @@ pub struct HostToolsModel {
 
 impl HostToolsModel {
     /// Reads the persisted snapshot. A new read starts clean: the error it
-    /// replaces belonged to the previous attempt (Classic clears it too).
+    /// replaces belonged to the previous attempt.
     fn read_cache(&mut self) -> Vec<Effect> {
         self.error = None;
         self.request += 1;
@@ -205,13 +204,13 @@ impl HostToolsModel {
     }
 
     /// No snapshot yet and one is on its way: skeletons and "Checking host
-    /// tools…" (Classic `initialLoading`).
+    /// tools…".
     #[must_use]
     pub fn initial_loading(&self) -> bool {
         self.snapshot.is_none() && self.error.is_none() && (self.loading || self.is_refreshing())
     }
 
-    /// No snapshot and the last attempt failed (Classic `initialError`).
+    /// No snapshot and the last attempt failed.
     #[must_use]
     pub fn initial_error(&self) -> Option<&ServiceError> {
         self.snapshot.as_ref().map_or(self.error.as_ref(), |_| None)
@@ -223,7 +222,8 @@ impl HostToolsModel {
         self.snapshot.as_ref().and(self.error.as_ref())
     }
 
-    /// Classic `filtersDisabled`.
+    /// Whether the filters are disabled: a refresh runs and no tool is
+    /// listed yet.
     #[must_use]
     pub fn filters_disabled(&self) -> bool {
         self.is_refreshing() && self.tools().is_empty()
@@ -286,7 +286,7 @@ impl ViewModel for HostToolsModel {
     fn reduce(&mut self, intent: Intent) -> Vec<Effect> {
         match intent {
             Intent::Load => {
-                // Each visit re-checks staleness, as each Classic mount does.
+                // Each visit re-checks staleness.
                 self.auto_probed = false;
                 return self.read_cache();
             }
@@ -339,7 +339,7 @@ impl ViewModel for HostToolsModel {
                         self.details.insert(tool_id.clone(), details);
                         self.details_open.insert(tool_id);
                     }
-                    // Classic keeps the panel closed and shows the page alert.
+                    // The panel stays closed and the page shows the alert.
                     Err(error) => self.error = Some(error),
                 }
             }

@@ -153,7 +153,7 @@ impl InstallScreen {
         }
     }
 
-    /// Asks for confirmation before the update (Classic's dialog).
+    /// Asks for confirmation before the update.
     fn confirm_update(&mut self, cx: &mut Context<Self>) {
         let (title, body) = {
             let model = self.update_model();

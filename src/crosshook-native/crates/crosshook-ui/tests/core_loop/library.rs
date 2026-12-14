@@ -1,10 +1,6 @@
 //! The Library core loop (M2-09): the favorite heart and the filter chips,
 //! search, and rename, duplicate and delete from the card context menu, all
 //! through the production shell and the real `ProfileWriter`.
-//!
-//! Classic sources: `LibraryCard.tsx`, `LibraryToolbar.tsx`,
-//! `useLibraryProfiles.ts`, `library-card-interactions.ts`,
-//! `game-details-actions.ts`, `ProfilesOverlays.tsx`.
 
 use crate::support::*;
 use crosshook_ui::shell::Shell;
@@ -35,7 +31,7 @@ fn the_favorite_key_saves_through_the_writer_and_the_favorites_chip_filters(
             "the card shows the saved flag"
         );
     });
-    // Classic's star leaves the same metadata row.
+    // `profile_set_favorite` leaves the same metadata row.
     set_favorite(twin.app(), PROFILE, true);
     assert_eq!(favorites(twin.app()), favorites(h.app()));
 
@@ -126,7 +122,7 @@ fn context_menu_rename_matches_classic_and_refreshes_the_library(cx: &mut TestAp
     // Favorites follow the rename.
     assert_eq!(favorites(h.app()), [RENAMED]);
     assert_eq!(favorites(twin.app()), favorites(h.app()));
-    // The rename toast offers Undo, as Classic's does; focus is back on the grid.
+    // The rename toast offers Undo; focus is back on the grid.
     assert!(h.labelled(cx, "Undo"), "the rename toast has Undo");
     h.settle_window(cx, |h, cx| {
         h.layer_focus(cx).as_deref() == Some("library.grid")
@@ -172,7 +168,7 @@ fn context_menu_duplicate_and_delete_match_classic(cx: &mut TestAppContext) {
     h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 0);
     assert!(h.dir().join(format!("{copy}.toml")).exists());
 
-    // Delete: the destructive confirm arms after a short delay (Classic).
+    // Delete: the destructive confirm arms after a short delay.
     h.context_menu(cx, &copy, "Delete");
     h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 1);
     cx.executor()
@@ -208,10 +204,9 @@ fn deleting_the_last_selected_profile_clears_the_startup_setting(cx: &mut TestAp
     assert!(settings.load().unwrap().last_used_profile.is_empty());
 }
 
-/// YAN-2791 (decided to match Classic; #865). Classic's `handleLaunch`,
-/// behind the card button and the context menu, selects the profile and opens
-/// Hero Detail on the Launch options tab; nothing starts until Launch Game is
-/// pressed.
+/// YAN-2791 (decided in #865): the card's Launch button and context menu
+/// select the profile and open Hero Detail on the Launch options tab;
+/// nothing starts until Launch Game is pressed.
 #[gpui::test]
 fn the_card_menu_launch_opens_the_launch_options_tab_without_starting(cx: &mut TestAppContext) {
     let h = open(cx);

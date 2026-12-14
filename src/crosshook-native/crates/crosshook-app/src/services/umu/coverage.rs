@@ -25,7 +25,7 @@ impl UmuService {
         run_blocking(|| Ok(umu_database::database_snapshot())).await
     }
 
-    /// Looks up the Classic Steam coverage status for a named profile or all profiles.
+    /// Looks up the Steam coverage status for a named profile or all profiles.
     pub async fn profile_coverage(
         &self,
         profiles: &ProfileWriter,
@@ -96,7 +96,8 @@ impl UmuService {
     }
 }
 
-// Same precedence as the Classic Runtime section and the native profile editor.
+// The first non-blank of the umu GAMEID, the Steam App ID and the runtime Steam App ID,
+// the same precedence as the profile editor.
 pub(super) fn coverage_app_id(profile: &GameProfile) -> &str {
     [
         profile.runtime.umu_game_id.as_str(),

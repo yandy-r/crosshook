@@ -30,8 +30,8 @@ fn game_and_trainer_sessions_land_in_their_own_tab() {
 
 #[test]
 fn a_launch_keeps_a_collapsed_drawer_collapsed() {
-    // Classic keeps the drawer collapsed after log output arrives: the status line reports
-    // the session, and only the user's toggle opens the drawer.
+    // The drawer stays collapsed after log output arrives: the status line reports the
+    // session, and only the user's toggle opens the drawer.
     Script::new(ConsoleModel::new(true))
         .step(attached("g1", SessionKind::Game), [])
         .assert_state(|c| {

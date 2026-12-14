@@ -1,7 +1,6 @@
 //! Proton Manager effects (M3-05): providers, install roots, the catalog, the
 //! installed tools, and supervised installs with owner-scoped cancel, through
-//! `crosshook_app::services::protonup` (the calls Classic's `protonup_*` and
-//! `list_proton_installs` commands make).
+//! `crosshook_app::services::protonup`.
 //!
 //! [`ProtonManagerEffects`] answers every `ProtonManagerEffect` through a
 //! [`ProtonManagerPort`]; [`AppProtonManager`] is the production port and

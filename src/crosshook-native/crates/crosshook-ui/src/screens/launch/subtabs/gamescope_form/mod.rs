@@ -1,13 +1,12 @@
-//! The gamescope form, shared by the launch Gamescope sub-tab and the
-//! profile editor's Trainer gamescope panel (Classic reuses
-//! `GamescopeConfigPanel` for both).
+//! The gamescope form, shared by the launch Gamescope sub-tab and the profile
+//! editor's Trainer gamescope panel.
 //!
 //! - [`GamescopeFormState`] is what an owner keeps between frames: the select
 //!   and text input states, and what the user last typed into each text
 //!   field ([`TypedTexts`]). [`GamescopeFormState::edit`] turns a control's
-//!   [`GamescopeEdit`] into the owner's next record with Classic's rules and
+//!   [`GamescopeEdit`] into the owner's next record with the form's rules and
 //!   the typed-text bookkeeping. It also keeps whether the two collapsible
-//!   sections are open ([`GamescopeFormState::sections`]), with Classic's
+//!   sections are open ([`GamescopeFormState::sections`]), with these
 //!   rules: "Gamescope Settings" follows "enabled" until the user toggles it,
 //!   and "Advanced" opens by default when allow nested or extra arguments
 //!   are set.
@@ -179,8 +178,7 @@ impl GamescopeFormState {
 
     /// Whether the sections are open for `record`: the settings follow
     /// "enabled" until the user toggles them; "Advanced" reads its default
-    /// (allow nested or extra arguments set) once per profile, as Classic's
-    /// `defaultOpen` does at mount.
+    /// (allow nested or extra arguments set) once per profile.
     pub fn sections(&mut self, record: &GamescopeRecord) -> GamescopeSections {
         GamescopeSections {
             settings: self.settings.following(record.enabled),
@@ -199,7 +197,7 @@ impl GamescopeFormState {
     }
 
     /// Forgets what belonged to the profile shown before: every typed text
-    /// and the sections' open state (runtime-only, as in Classic).
+    /// and the sections' open state (runtime-only).
     pub fn forget_profile(&mut self) {
         self.typed.clear();
         self.settings.reset();

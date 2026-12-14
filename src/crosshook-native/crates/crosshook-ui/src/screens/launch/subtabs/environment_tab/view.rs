@@ -2,9 +2,7 @@
 //! variables section with the key/value table, its per-row alerts, and the
 //! Trainer tab's inline conflict choice when the host attached no overlays.
 //!
-//! Parity oracle: React `EnvironmentTabContent.tsx` and
-//! `CustomEnvironmentVariablesSection.tsx`. The ProtonDB guidance panel is
-//! deferred to part 2 of YAN-885.
+//! The ProtonDB guidance panel is deferred to part 2 of YAN-885.
 
 use crosshook_widgets::focus::{FocusLayer, Zone};
 use crosshook_widgets::form::{KeyValueBlur, KeyValueRow, KeyValueTable};
@@ -26,7 +24,7 @@ pub const PREFIX: &str = "launch.options.environment";
 const LINE_MAX: usize = 240;
 const TABLE_ID: &str = "launch.options.environment.vars";
 
-/// Classic's help text above the table.
+/// The help text above the table.
 pub const HELP: &str =
     "Custom variables override built-in launch optimization variables when keys conflict.";
 
@@ -105,7 +103,7 @@ pub(crate) fn build(
                 .into_any_element(),
             );
         }
-        // Classic always offers "Add variable", also under the empty message.
+        // "Add variable" is always offered, also under the empty message.
         let on_change = {
             let weak = weak.clone();
             move |rows: Vec<KeyValueRow>, _: &mut Window, cx: &mut App| {
@@ -126,7 +124,7 @@ pub(crate) fn build(
                 .key_label("Key")
                 .value_label("Value")
                 .remove_label("Remove this environment variable row")
-                // Classic points each input at the help through `aria-describedby`.
+                // Each input is described by the help.
                 .description(HELP)
                 .cell_errors(errors)
                 .on_change(on_change)

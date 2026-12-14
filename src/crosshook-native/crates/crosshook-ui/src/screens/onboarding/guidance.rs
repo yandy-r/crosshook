@@ -1,12 +1,10 @@
-//! The umu-launcher install guidance and the Steam Deck gaming-mode caveats of the review stage
-//! (Classic `WizardReviewSummary.tsx`): the description, the install command with Copy command,
-//! the caveat items and Open docs.
+//! The umu-launcher install guidance and the Steam Deck gaming-mode caveats of the review stage:
+//! the description, the install command with Copy command, the caveat items and Open docs.
 //!
-//! Draws the display model ([`super::display`]): the text is already flattened and bounded,
-//! and Copy command appears only for a command the sanitizer leaves unchanged. With the shell's
-//! nag board, each section also offers Classic's "Dismiss reminder", which dismisses through
-//! the board ([`super::nags`], YAN-2814), and the section hides once the board has it
-//! dismissed.
+//! Draws the display model ([`super::display`]): the text is already flattened and bounded, and
+//! Copy command appears only for a command the sanitizer leaves unchanged. With the shell's nag
+//! board, each section also offers "Dismiss reminder", which dismisses through the board
+//! ([`super::nags`], YAN-2814), and the section hides once the board has it dismissed.
 
 use crosshook_view_model::nags::NagId;
 use crosshook_widgets::focus::{A11y, FocusLayer, Role};
@@ -27,7 +25,7 @@ use crate::screens::profiles::dialogs;
 const UMU_TITLE: &str = "umu-launcher install guidance";
 /// The Deck section's heading.
 const DECK_TITLE: &str = "Steam Deck gaming-mode caveats";
-/// Classic's label of the two reminders' dismiss buttons.
+/// The label of the two reminders' dismiss buttons.
 pub const DISMISS_REMINDER: &str = "Dismiss reminder";
 
 /// The umu-launcher install guidance; `dismissible` adds Dismiss reminder.

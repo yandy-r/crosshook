@@ -1,5 +1,4 @@
-//! `InstallGameModel` against the Classic `useInstallGame.ts` /
-//! `InstallGamePanel.tsx` scenarios, with the cancel, detached-start and
+//! `InstallGameModel` scenarios, with the cancel, detached-start and
 //! default-prefix cases made explicit.
 
 use crate::testing::Script;

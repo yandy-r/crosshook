@@ -11,13 +11,12 @@
 //! - **Offline.** `offline_readiness` and `verify_trainer_hash` are the
 //!   offline service's own checks, run on the app runtime; without a usable
 //!   metadata store both still answer, marked `uncached`.
-//! - **Environment.** The record is the profile's whole
-//!   `launch.custom_env_vars`. Every write goes through `ProfileWriter::save_with_origin`
-//!   (tagged with its save request id) with the autosave revision check, the flow shared with the Trainer tab
-//!   ([`super::hero_trainer`]): a file changed since the tab loaded it is
-//!   refused instead of overwritten, and "Keep my changes" writes the record
-//!   onto the newer file. Like Classic's environment autosave this is a full
-//!   profile save, which invalidates the cached health snapshot.
+//! - **Environment.** The record is the profile's whole `launch.custom_env_vars`. Every write goes
+//!   through `ProfileWriter::save_with_origin` (tagged with its save request id) with the autosave
+//!   revision check, the flow shared with the Trainer tab ([`super::hero_trainer`]): a file changed
+//!   since the tab loaded it is refused instead of overwritten, and "Keep my changes" writes the
+//!   record onto the newer file. This is a full profile save, which invalidates the cached health
+//!   snapshot.
 //! - **Optimizations.** The record is `launch.optimizations` with the active
 //!   preset and the saved presets; toggles are a section save
 //!   (`save_launch_optimizations_with_origin`, no health invalidation) behind

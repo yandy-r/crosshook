@@ -1,5 +1,5 @@
-//! Runner: global runner preference and umu lookup (Classic
-//! `RunnerSection`), plus the effective Steam client path.
+//! Runner: global runner preference and umu lookup, plus the effective
+//! Steam client path.
 
 use crosshook_view_model::settings::{RunnerChoice, SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::FocusLayer;

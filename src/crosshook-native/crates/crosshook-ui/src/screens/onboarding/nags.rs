@@ -1,9 +1,8 @@
 //! The wizard's link to the shell's nag board (YAN-2814, YAN-2863): the Review stage's umu and
 //! Steam Deck guidance hide when the board has them dismissed (this session, or persisted in
-//! settings or SQLite), a dismissed host tool keeps its row but drops its install help (Classic
-//! strips the guidance), and every "Dismiss reminder" button goes through the board, so the
-//! wizard and the Library share one optimistic dismissal and one set of error toasts ("Tip not
-//! dismissed").
+//! settings or SQLite), a dismissed host tool keeps its row but drops its install help, and
+//! every "Dismiss reminder" button goes through the board, so the wizard and the Library share
+//! one optimistic dismissal and one set of error toasts ("Tip not dismissed").
 //!
 //! The wizard keeps drawing the guidance from its own probe (with Copy command, Open docs and
 //! the capped caveat list); the board only decides whether it is dismissed. Without a board

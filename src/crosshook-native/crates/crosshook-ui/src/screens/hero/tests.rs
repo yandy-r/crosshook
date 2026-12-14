@@ -20,10 +20,9 @@ use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 use tokio::sync::mpsc;
 
 use super::header::{BACK_ID, EDIT_ID, LAUNCH_ID};
-use super::placeholder::{owning_issue, OPEN_CLASSIC_ID};
+use super::placeholder::owning_issue;
 use super::profiles_tab::card_focus_id;
 use super::{tab_focus_id, HeroHost, HeroScreen};
-use crate::bridge::ClassicTarget;
 use crate::bridge::{
     library_intents, stream, EventSource, HeroEffects, HeroPort, LibraryEffects, LibraryPort,
     LocalFuture, UiEvent,
@@ -91,7 +90,6 @@ struct Backend {
     trainer_path: String,
     health_loads: Vec<String>,
     metadata_loads: Vec<String>,
-    handoffs: Vec<Option<ClassicTarget>>,
 }
 
 #[derive(Clone, Default)]
@@ -233,7 +231,6 @@ fn shell_host() -> (ShellHost, Harness) {
         launch_options: None,
         history: None,
     };
-    let handoffs = backend.clone();
     let host = ShellHost {
         prefs: LayoutPrefs {
             sidebar_collapsed: false,
@@ -245,13 +242,6 @@ fn shell_host() -> (ShellHost, Harness) {
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(move |target, cx, on_error| {
-            handoffs.borrow_mut().handoffs.push(target);
-            on_error(
-                "The Classic UI is not installed next to the native preview.".into(),
-                cx,
-            );
-        }),
         detail: "test".into(),
         library: Some(library),
         hero: Some(hero),
@@ -485,8 +475,8 @@ fn the_profiles_tab_lists_the_game_profiles_and_switches_the_active_one(cx: &mut
 }
 
 #[gpui::test]
-fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext) {
-    let (view, cx, harness) = open(cx);
+fn placeholders_name_their_issue(cx: &mut TestAppContext) {
+    let (view, cx, _) = open(cx);
     enter_alpha(&view, cx);
     // The arrows along the strip select the next tab (automatic activation).
     focus(&view, cx, tab_focus_id(0));
@@ -504,23 +494,7 @@ fn placeholders_name_their_issue_and_hand_off_to_classic(cx: &mut TestAppContext
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
     assert_eq!(tab(&view, cx), Some(compatibility));
-    focus(&view, cx, OPEN_CLASSIC_ID);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert_eq!(
-        harness.backend.borrow().handoffs.as_slice(),
-        [Some(ClassicTarget {
-            profile: "alpha".into(),
-            tab: compatibility
-        })]
-    );
-    // The failed handoff is reported on the card; the native UI keeps running.
-    let error = view.read_with(cx, shell_handoff_error);
-    assert!(error.is_some_and(|e| e.contains("Classic UI is not installed")));
-}
-
-fn shell_handoff_error(shell: &Shell, cx: &gpui::App) -> Option<String> {
-    shell.hero_context(cx).handoff_error.map(|e| e.to_string())
+    assert!(cx.debug_bounds("hero.placeholder").is_some());
 }
 
 #[gpui::test]

@@ -1,8 +1,6 @@
 //! Collection launch defaults for the view modal's editor (YAN-800): the
 //! stored defaults, a save of the editor's fields, and a member's effective
-//! launch settings. The calls Classic's `collection_get_defaults`,
-//! `collection_set_defaults` and the launch path's `apply_collection_defaults`
-//! make; the merge itself stays in `crosshook-app`.
+//! launch settings. The merge itself stays in `crosshook-app`.
 
 use crosshook_app::services::collections::LaunchDefaultsEdit;
 use crosshook_app::AppError;

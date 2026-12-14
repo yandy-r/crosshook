@@ -1,7 +1,7 @@
-//! Launcher export for the open profile (Classic `LauncherExport` and
-//! `LauncherPreviewModal`): the launcher name, the read-only facts, the
-//! export status (Exported / Partial / Not Exported / Stale), Export,
-//! Preview (copy and save each file), Reset and Delete behind a confirm.
+//! Launcher export for the open profile: the launcher name, the read-only
+//! facts, the export status (Exported / Partial / Not Exported / Stale),
+//! Export, Preview (copy and save each file), Reset and Delete behind a
+//! confirm.
 //!
 //! The service builds every request from the saved profile and the typed
 //! launcher name, so effects carry only those two. Answers name the
@@ -232,7 +232,7 @@ impl LauncherExportModel {
         self.notice.as_ref()
     }
 
-    /// Whether Export and Preview may run (Classic `canExport`).
+    /// Whether Export and Preview may run.
     pub fn can_export(&self) -> bool {
         // The context must describe the name in the field: nothing runs
         // while that name's status is still loading.
@@ -347,8 +347,8 @@ impl ViewModel for LauncherExportModel {
                     }
                     Err(error) if error.kind == ServiceErrorKind::Cancelled => {}
                     Err(error) => {
-                        // Classic drops the status: nothing shown may
-                        // describe another name.
+                        // Drop the status: nothing shown may describe
+                        // another name.
                         self.context = None;
                         self.error = Some(format!(
                             "Failed to check launcher status: {}",

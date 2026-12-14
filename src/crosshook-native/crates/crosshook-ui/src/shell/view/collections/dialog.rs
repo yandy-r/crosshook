@@ -284,7 +284,7 @@ impl Shell {
 
     /// Create or save: create (+description), or rename then description.
     /// A description failure after a successful name write raises the
-    /// description-retry toast (Classic `AppShell`), as a typed toast action.
+    /// description-retry toast, as a typed toast action.
     fn confirm_collection_dialog(&mut self, cx: &mut Context<Self>) {
         let Some(port) = self.host.collections.clone() else {
             return;
@@ -379,7 +379,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Classic's description-retry toast: name saved, description not.
+    /// The description-retry toast: name saved, description not.
     fn description_retry_toast(
         &mut self,
         id: String,

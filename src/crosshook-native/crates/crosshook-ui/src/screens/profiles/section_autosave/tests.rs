@@ -20,7 +20,7 @@ use crate::bridge::call;
 mod covered;
 
 const NAME: &str = "alpha";
-/// The Environment section's blur debounce (Classic's 400 ms).
+/// The Environment section's blur debounce (400 ms).
 const DEBOUNCE: Duration = Duration::from_millis(400);
 const SAVED_HOLD: Duration = Duration::from_secs(3);
 

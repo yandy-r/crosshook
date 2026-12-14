@@ -1,7 +1,7 @@
-//! The workspace's exchange actions (YAN-861; Classic `HeroProfileActionsBar`
-//! "Preview and export" group plus the native-only legacy import and
-//! known-good): Export TOML, Community Export, Import Legacy and Mark
-//! Known-Good, and the favorite toggle when the host supplies favorites.
+//! The workspace's exchange actions (YAN-861; the "Preview and export" group
+//! plus the legacy import and known-good): Export TOML, Community Export,
+//! Import Legacy and Mark Known-Good, and the favorite toggle when the host
+//! supplies favorites.
 //!
 //! State and flow live in the pure `ProfileExchange` view-model; this module
 //! runs its effects: file dialogs through the portal flow

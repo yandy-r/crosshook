@@ -1,6 +1,5 @@
-//! Pure rules of the profile actions: rename validation (Classic
-//! `useProfileNotifications`), the profile opened after a delete and the
-//! user-facing texts.
+//! Pure rules of the profile actions: rename validation, the profile opened
+//! after a delete and the user-facing texts.
 
 use crate::bridge::{validate_profile_name, INVALID_NAME};
 
@@ -20,7 +19,7 @@ pub enum RenameCheck {
 
 /// Checks `input` against the current name and the saved names: empty,
 /// unchanged, refused by the store (invalid file-name characters) or
-/// already taken (case-insensitive, like Classic).
+/// already taken (case-insensitive).
 pub fn check_rename(input: &str, current: &str, names: &[String]) -> RenameCheck {
     let trimmed = input.trim();
     if trimmed.is_empty() {

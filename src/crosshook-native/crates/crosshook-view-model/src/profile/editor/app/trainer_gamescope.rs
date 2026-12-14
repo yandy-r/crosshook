@@ -1,8 +1,7 @@
 //! The trainer gamescope config the panel shows, from core's resolver
 //! (`app` feature): `LaunchSection::resolved_trainer_gamescope`, the one
-//! launches and exports use, over the draft's trainer and game configs.
-//! Classic's `resolveTrainerGamescopeForDisplay` mirrors it; the matrix test
-//! pins both.
+//! launches and exports use, over the draft's trainer and game configs. The
+//! matrix test pins every case.
 
 use crosshook_core::profile::LaunchSection;
 
@@ -29,7 +28,7 @@ mod tests {
     use crate::launch::options::GamescopeFilter as Filter;
     use crate::profile::editor::ProfileDraft;
 
-    /// Which config Classic `resolveTrainerGamescopeForDisplay` shows.
+    /// Which config the panel shows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Shown {
         /// The trainer's own config (`isGeneratedFromGame: false`).
@@ -41,7 +40,7 @@ mod tests {
         Default,
     }
 
-    /// Every case of the matrix as Classic answers it: trainer enabled ×
+    /// Every case of the matrix and the config shown: trainer enabled ×
     /// game enabled × trainer fields set × game fields set.
     const CLASSIC: [(bool, bool, bool, bool, Shown); 16] = [
         (true, true, true, true, Shown::Trainer),
@@ -90,7 +89,7 @@ mod tests {
         }
     }
 
-    /// Classic's expected display of the case, as plain values.
+    /// The expected display of the case, as plain values.
     fn classic(shown: Shown, trainer: &GamescopeConfig, game: &GamescopeConfig) -> GamescopeRecord {
         match shown {
             Shown::Trainer => GamescopeRecord {

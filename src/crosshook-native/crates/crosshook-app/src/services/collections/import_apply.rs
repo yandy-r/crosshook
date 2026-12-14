@@ -1,7 +1,6 @@
-//! Applies a reviewed collection preset import (Classic
-//! `applyImportedCollection`): creates the collection, sets its description and
-//! launch defaults, adds the matched and the chosen ambiguous profiles, and
-//! deletes the new collection again if any step fails.
+//! Applies a reviewed collection preset import: creates the collection, sets
+//! its description and launch defaults, adds the matched and the chosen
+//! ambiguous profiles, and deletes the new collection again if any step fails.
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::CollectionImportPreview;

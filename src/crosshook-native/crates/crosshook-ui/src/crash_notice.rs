@@ -154,7 +154,6 @@ mod tests {
                 console_drawer_height: (120, 800),
             },
             persist: Rc::new(|_| {}),
-            open_classic: Rc::new(|_, _, _| {}),
             detail: "test".into(),
             library: None,
             hero: None,

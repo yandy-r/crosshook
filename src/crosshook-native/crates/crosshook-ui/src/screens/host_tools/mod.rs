@@ -2,15 +2,14 @@
 //! delegation note, the status toolbar with its filters, and the tool
 //! inventory with per-tool guidance and details.
 //!
-//! Parity oracle: Classic `HostToolsPage.tsx` and
-//! `components/host-readiness/*`. State lives in [`HostToolsModel`]; this
-//! module draws it and turns input into intents. The persisted snapshot is
-//! read through the bridge's [`HostToolsPort`] and painted first; the live
-//! readiness probe is the shell's nag board probe, so the page asks the
-//! board to probe ([`Effect::Probe`]) and follows its probe state and
-//! answers. Host text (names, install commands, probe output) goes through
-//! the widgets text sanitizer; links go through the allow-listed
-//! [`ExternalLinks`] seam and copies through the [`Clipboard`] adapter.
+//! State lives in [`HostToolsModel`]; this module draws it and turns input into
+//! intents. The persisted snapshot is read through the bridge's
+//! [`HostToolsPort`] and painted first; the live readiness probe is the shell's
+//! nag board probe, so the page asks the board to probe ([`Effect::Probe`]) and
+//! follows its probe state and answers. Host text (names, install commands,
+//! probe output) goes through the widgets text sanitizer; links go through the
+//! allow-listed [`ExternalLinks`] seam and copies through the [`Clipboard`]
+//! adapter.
 
 mod capabilities;
 mod card;

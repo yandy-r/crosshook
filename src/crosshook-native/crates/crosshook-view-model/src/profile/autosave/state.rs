@@ -12,7 +12,6 @@ use crate::ServiceError;
 /// Using a value type instead of `std::time::Instant` keeps tests deterministic
 /// without reading the system clock (which `clippy.toml` bans).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct AutosaveInstant(u64);
 
 impl AutosaveInstant {
@@ -48,7 +47,6 @@ impl AutosaveInstant {
 ///
 /// Used to detect no-op edits and settled identical on-disk notifications.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct RevisionHash(String);
 
 impl RevisionHash {
@@ -135,15 +133,14 @@ impl ReloadId {
 
 /// Logical profile editor sections tracked for debouncing and save grouping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum AutosaveSection {
-    /// Core profile fields edited in Hero Detail Profiles (`useHeroProfilesAutosave`).
+    /// Core profile fields edited in Hero Detail Profiles.
     ProfileDraft,
-    /// Pre-launch and post-exit hooks (`useHeroLaunchHooksAutosave`).
+    /// Pre-launch and post-exit hooks.
     LaunchHooks,
-    /// Trainer and DLL injection fields (`useHeroTrainerAutosave`).
+    /// Trainer and DLL injection fields.
     Trainer,
-    /// Custom environment variables (`useLaunchEnvironmentAutosave`, 400 ms blur debounce).
+    /// Custom environment variables (400 ms blur debounce).
     Environment,
     /// Enabled launch optimizations (`profile_save_launch_optimizations`).
     LaunchOptimizations,
@@ -152,7 +149,6 @@ pub enum AutosaveSection {
     /// Trainer gamescope settings (`profile_save_trainer_gamescope_config`).
     TrainerGamescope,
     /// MangoHud overlay settings (`profile_save_mangohud_config`).
-    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// Curated and custom command arguments (`profile_save_command_arguments`).
     CommandArguments,
@@ -188,7 +184,7 @@ impl AutosaveSection {
     }
 
     /// Whether edits to this section only autosave for `proton_run` or
-    /// `steam_applaunch` profiles (`useProfileLaunchAutosaveEffects.ts`).
+    /// `steam_applaunch` profiles.
     #[must_use]
     pub const fn requires_proton_or_steam(self) -> bool {
         matches!(self, Self::LaunchOptimizations | Self::CommandArguments)
@@ -200,7 +196,6 @@ impl AutosaveSection {
 /// Using these dedicated saves keeps `ProfileWriter` from invalidating the
 /// cached health snapshot (see `CLAUDE.md` § *Profile writes*).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum SectionSaveKind {
     /// `ProfileWriter::save_launch_optimizations`.
     LaunchOptimizations,
@@ -209,7 +204,6 @@ pub enum SectionSaveKind {
     /// `ProfileWriter::save_trainer_gamescope_config`.
     TrainerGamescope,
     /// `ProfileWriter::save_mangohud_config`.
-    #[cfg_attr(test, serde(rename = "mangohud"))]
     MangoHud,
     /// `ProfileWriter::save_command_arguments`.
     CommandArguments,
@@ -217,7 +211,6 @@ pub enum SectionSaveKind {
 
 /// Which `ProfileWriter` path a [`super::SaveRequest`] should execute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum SaveTarget {
     /// Full profile TOML write (`ProfileWriter::save_profile`), normalized first.
     FullProfile,
@@ -228,9 +221,9 @@ pub enum SaveTarget {
 /// Active profile selection and save eligibility context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutosaveScope {
-    /// Currently selected saved profile name (`selectedProfile` in Classic).
+    /// Currently selected saved profile name.
     pub selected_profile: String,
-    /// Current draft name in the editor (`profileName` in Classic).
+    /// Current draft name in the editor.
     pub draft_name: String,
     /// Whether `selected_profile` exists on disk.
     pub profile_exists: bool,

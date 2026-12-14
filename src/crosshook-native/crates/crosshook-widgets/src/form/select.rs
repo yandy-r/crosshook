@@ -185,8 +185,7 @@ impl<V: Clone + PartialEq + 'static> Select<V> {
         self
     }
 
-    /// An accessible description of the trigger (Classic's `aria-describedby` pointing at the
-    /// field's help). Fixed text, never the value.
+    /// An accessible description of the trigger (the field's help). Fixed text, never the value.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self

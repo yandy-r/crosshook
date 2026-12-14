@@ -1,6 +1,6 @@
-//! The launcher export dialog and the launcher preview dialog (Classic
-//! `LauncherExport` panel and `LauncherPreviewModal`), drawn from the shared
-//! [`LauncherState`]. Every control sends an intent to the workspace.
+//! The launcher export dialog and the launcher preview dialog, drawn from
+//! the shared [`LauncherState`]. Every control sends an intent to the
+//! workspace.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,7 +44,7 @@ pub const CLOSE: &str = "close";
 /// Tallest dialog body before it scrolls (logical pixels, scaled).
 const BODY_HEIGHT: f32 = 380.0;
 
-/// Classic's helper under the name field.
+/// The helper under the name field.
 const NAME_HELP: &str =
     "CrossHook appends \" - Trainer\" to the exported launcher title. Enter only the base launcher name here.";
 

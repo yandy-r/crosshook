@@ -3,9 +3,8 @@
 //! then the settings: Resolution, Performance, Display Flags, HDR and
 //! Advanced. The body is dimmed and inert unless `body_editable`.
 //!
-//! Parity oracle: React `GamescopeConfigPanel.tsx`. The settings and
-//! Advanced are collapsible sections, as in Classic; the owner keeps whether
-//! they are open ([`super::GamescopeFormState::sections`]).
+//! The settings and Advanced are collapsible sections; the owner keeps
+//! whether they are open ([`super::GamescopeFormState::sections`]).
 
 use std::rc::Rc;
 
@@ -125,7 +124,7 @@ impl GamescopeForm {
             form = form.child(gate);
         }
         if let Some(warning) = self.record.session_warning(self.inside_session) {
-            // Classic's `role="alert"`.
+            // An alert.
             form = form.child(alert_banner(
                 theme,
                 ElementId::Name(ctx.id("session").into()),
@@ -163,7 +162,7 @@ fn enable(ctx: &Ctx<'_>, focus: &mut FocusLayer, window: &mut Window, cx: &mut A
     }
 }
 
-/// Classic's "Gamescope Settings" collapsible.
+/// The "Gamescope Settings" collapsible.
 fn settings(
     ctx: &Ctx<'_>,
     focus: &mut FocusLayer,
@@ -427,7 +426,7 @@ fn flag_box(
     checkbox.build(focus, window, cx)
 }
 
-/// Classic's "Advanced" collapsible: allow nested and extra arguments.
+/// The "Advanced" collapsible: allow nested and extra arguments.
 fn advanced(
     ctx: &Ctx<'_>,
     focus: &mut FocusLayer,

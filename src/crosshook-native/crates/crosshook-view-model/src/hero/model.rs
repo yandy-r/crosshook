@@ -1,10 +1,9 @@
-//! Hero Detail tabs and hero-image precedence (`hero-detail-model.ts`).
+//! Hero Detail tabs and hero-image precedence.
 
 use crate::launch::LaunchMethod;
 
 /// One Hero Detail tab, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "kebab-case"))]
 pub enum HeroTab {
     /// Overview (the default).
     #[default]
@@ -58,17 +57,16 @@ impl HeroTab {
         }
     }
 
-    /// The tab with exactly this id (`isHeroDetailTabId`; case-sensitive, no
-    /// trimming).
+    /// The tab with exactly this id (case-sensitive, no trimming).
     #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|tab| tab.id() == id)
     }
 
     /// Tab to open for a requested id: that tab when the id is valid and
-    /// visible, else the default (Classic `AppShell` falls back to
-    /// `overview`). Every tab is visible today (see [`visible_tabs`]), so the
-    /// visibility filter only matters once the rules diverge from Classic.
+    /// visible, else the default (`overview`). Every tab is visible today
+    /// (see [`visible_tabs`]), so the visibility filter only matters once
+    /// some tab is hidden.
     #[must_use]
     pub fn resolve(requested: Option<&str>, method: LaunchMethod, has_trainer: bool) -> Self {
         requested
@@ -78,15 +76,15 @@ impl HeroTab {
     }
 }
 
-/// Tabs shown for a profile. Classic shows all six for every launch method,
-/// with or without a trainer (the Trainer tab then offers to set one up).
+/// Tabs shown for a profile: all six for every launch method, with or without
+/// a trainer (the Trainer tab then offers to set one up).
 #[must_use]
 pub const fn visible_tabs(method: LaunchMethod, has_trainer: bool) -> &'static [HeroTab] {
     let _ = (method, has_trainer);
     &HeroTab::ALL
 }
 
-/// A configured path for display, or `Not set` when blank (`displayPath`).
+/// A configured path for display, or `Not set` when blank.
 #[must_use]
 pub fn display_path(value: Option<&str>) -> &str {
     value
@@ -97,10 +95,8 @@ pub fn display_path(value: Option<&str>) -> &str {
 
 /// Load state of one hero-image source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct ImageSource<'a> {
     /// Resolved URL, if any.
-    #[cfg_attr(test, serde(borrow))]
     pub url: Option<&'a str>,
     /// Still loading.
     pub loading: bool,
@@ -108,40 +104,31 @@ pub struct ImageSource<'a> {
 
 /// Inputs of [`resolve_hero_image`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct HeroImageInputs<'a> {
     /// The profile's custom background path, if any.
-    #[cfg_attr(test, serde(rename = "customBgPath", borrow, default))]
     pub custom_bg_path: Option<&'a str>,
     /// Background art (custom or SteamGridDB).
-    #[cfg_attr(test, serde(borrow))]
     pub bg: ImageSource<'a>,
     /// SteamGridDB hero art.
-    #[cfg_attr(test, serde(borrow))]
     pub hero: ImageSource<'a>,
     /// Steam `header_image`.
-    #[cfg_attr(test, serde(rename = "headerImage", borrow))]
     pub header_image: Option<&'a str>,
     /// Steam metadata still loading.
-    #[cfg_attr(test, serde(rename = "metaLoading"))]
     pub meta_loading: bool,
 }
 
 /// Hero image to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct HeroImage<'a> {
     /// URL to show, if any.
-    #[cfg_attr(test, serde(borrow))]
     pub url: Option<&'a str>,
     /// Show a skeleton instead.
-    #[cfg_attr(test, serde(rename = "showSkeleton"))]
     pub show_skeleton: bool,
 }
 
 /// Hero image by precedence: custom background, then SteamGridDB background,
-/// then SteamGridDB hero, then Steam `header_image`, then none
-/// (`resolveGameDetailsHero`). A source still loading shows a skeleton.
+/// then SteamGridDB hero, then Steam `header_image`, then none. A source
+/// still loading shows a skeleton.
 #[must_use]
 pub fn resolve_hero_image<'a>(input: &HeroImageInputs<'a>) -> HeroImage<'a> {
     let url = |url| HeroImage {

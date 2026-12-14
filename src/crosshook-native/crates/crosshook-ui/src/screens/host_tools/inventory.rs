@@ -1,5 +1,5 @@
-//! The inventory panel (Classic `HostToolInventory`): the toolbar, then the
-//! loading, empty and no-match states, or the Required and Optional groups.
+//! The inventory panel: the toolbar, then the loading, empty and no-match
+//! states, or the Required and Optional groups.
 
 use crosshook_view_model::host_tools::{GroupTone, Intent};
 use crosshook_view_model::onboarding::HostToolRow;

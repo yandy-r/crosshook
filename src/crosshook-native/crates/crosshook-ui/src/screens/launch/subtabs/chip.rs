@@ -1,6 +1,6 @@
-//! The one autosave chip of the launch sub-tabs (Classic `useAutoSaveChip`):
-//! the autosaved sections' statuses merged by tone priority, which section
-//! owns it (for Retry and Resolve), and what the polite region speaks.
+//! The one autosave chip of the launch sub-tabs: the autosaved sections'
+//! statuses merged by tone priority, which section owns it (for Retry and
+//! Resolve), and what the polite region speaks.
 
 use crosshook_view_model::launch::options::{
     launch_autosave_status, merge_launch_statuses, AutosaveSectionLabel,
@@ -41,7 +41,7 @@ pub(super) struct MergedChip {
     pub conflict: bool,
 }
 
-/// The chip of `parts`, in Classic's launch wording, in section order.
+/// The chip of `parts`, in the launch wording, in section order.
 pub(super) fn merged(parts: &[ChipPart]) -> MergedChip {
     let statuses: Vec<AutosaveStatus> = parts.iter().map(|part| part.status.clone()).collect();
     let (status, index) = merge_launch_statuses(&statuses);
@@ -89,13 +89,13 @@ pub(super) fn parts(tabs: &LaunchSubTabs, cx: &App) -> [ChipPart; 5] {
         },
         ChipPart {
             owner: ChipOwner::MangoHud,
-            // Classic's MangoHud save names no section.
+            // The MangoHud save names no section.
             status: launch_autosave_status(&mangohud.autosave_status(), None),
             conflict: mangohud.conflict(),
         },
         ChipPart {
             owner: ChipOwner::Gamescope,
-            // Classic's gamescope save names no section either.
+            // The gamescope save names no section either.
             status: launch_autosave_status(&gamescope.autosave_status(), None),
             conflict: gamescope.conflict(),
         },

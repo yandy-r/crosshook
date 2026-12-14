@@ -7,7 +7,7 @@ use crate::launch::options::{GamescopeEdit, GamescopeFlag};
 use crate::profile::editor::normalize_app_id;
 use crate::profile::editor::validation::is_valid_steam_app_id;
 
-/// Classic `createEmptyProfile()` as it crosses IPC (JSON), verbatim.
+/// A new, empty profile as JSON (its IPC shape).
 const CLASSIC_EMPTY_PROFILE: &str = r#"{
   "game": { "name": "", "executable_path": "" },
   "trainer": { "path": "", "type": "", "loading_mode": "source_directory" },
@@ -113,8 +113,8 @@ fn runner_method_also_sets_steam_enabled() {
 
 #[test]
 fn a_trainer_gamescope_edit_writes_the_shown_config_with_the_edit() {
-    // Classic's `onChange` replaces `launch.trainer_gamescope` with the
-    // config it shows plus the edit, materializing a derived config.
+    // An edit replaces `launch.trainer_gamescope` with the config the panel
+    // shows plus the edit, materializing a derived config.
     let base = alpha();
     let mut draft = ProfileDraft::from_profile(&base, "Alpha");
     let shown = trainer_gamescope_display(&draft.trainer).config;
@@ -218,8 +218,8 @@ proptest! {
 
 #[test]
 fn unchecking_a_game_derived_trainer_gamescope_shows_it_derived_again() {
-    // Classic `resolveTrainerGamescopeForDisplay` re-derives a disabled
-    // trainer config from an enabled game config, and so does core.
+    // Core re-derives a disabled trainer config from an enabled game
+    // config.
     let base = alpha();
     let mut draft = ProfileDraft::from_profile(&base, "Alpha");
     let shown = trainer_gamescope_display(&draft.trainer).config;

@@ -238,7 +238,7 @@ fn extra_args_split_on_single_spaces_and_join_back() {
         parse_extra_args(" --hdr-itm-enable  --expose-wayland "),
         ["--hdr-itm-enable", "--expose-wayland"]
     );
-    // Classic splits on ' ' only: a tab stays inside an argument.
+    // Only ' ' splits: a tab stays inside an argument.
     assert_eq!(parse_extra_args("-a\t1 -b"), ["-a\t1", "-b"]);
     assert_eq!(
         extra_args_text(&["-a".to_owned(), "-b".to_owned()]),

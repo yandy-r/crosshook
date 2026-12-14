@@ -420,8 +420,8 @@ fn apply_env_vars_replaces_only_the_record() {
     );
 }
 
-/// Classic's environment save (`useLaunchEnvironmentAutosave`): load the profile
-/// for edit, replace `launch.custom_env_vars`, save through `ProfileWriter`.
+/// Classic's environment save: load the profile for edit, replace
+/// `launch.custom_env_vars`, save through `ProfileWriter`.
 fn classic_environment_save(fixture: &FixtureApp, env_vars: EnvVarRecord) {
     let app = fixture.app().clone();
     run_on_app(fixture, async move {

@@ -1,11 +1,6 @@
 //! Hero Detail in the core loop (M2-09): opening a card, Back, cycling the
 //! tabs, the Trainer tab's inline edit and injection tail, and the Profiles
 //! tab, over the real profile and health services.
-//!
-//! Classic sources: `GameDetail.tsx`, `HeroDetailHeader.tsx`,
-//! `HeroDetailTabs.tsx` (`hero-detail-model.ts`), `HeroDetailTrainerTab.tsx`
-//! (`useHeroTrainerAutosave.ts`, `InjectionLogTail.tsx`),
-//! `HeroDetailProfilesTab.tsx`, and the Playwright "hero detail" smoke tests.
 
 use crate::support::*;
 use crosshook_ui::shell::Route as ShellRoute;
@@ -203,12 +198,11 @@ fn trainer_tail_shows_only_trainer_session_injection_rows(cx: &mut TestAppContex
     );
 }
 
-/// Classic: smoke.spec.ts › profiles card switch stays in Library and hero Launch registers
-/// output.
+/// Switching the profile card stays in the Library, and the hero Launch registers output.
 #[gpui::test]
 fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mut TestAppContext) {
     let h = open(cx);
-    // A second profile of the same game, as Classic's `HeroProfileCardList` shows.
+    // A second profile of the same game.
     let copy = classic_duplicate(h.app(), PROFILE);
     h.open_hero(cx, PROFILE);
     h.sim.click(cx, "hero.tab.1");
@@ -232,15 +226,14 @@ fn profiles_tab_lists_the_games_profiles_and_switches_the_active_profile(cx: &mu
     });
     assert_eq!(h.sim.find(cx, "hero.profile.1").selected(), Some(true));
     assert_eq!(h.sim.find(cx, "hero.profile.0").selected(), Some(false));
-    // The switch stays inside the Library (Classic: the Library nav tab keeps aria-current).
+    // The switch stays inside the Library (the Library nav entry stays current).
     assert_eq!(
         h.shell.read_with(cx, |shell, _| shell.route()),
         ShellRoute::Library,
         "switching the profile card does not leave the Library"
     );
     // The header's Launch targets the active profile and shows the Launch
-    // options tab, where the flow's output is drawn (Classic: "hero Launch
-    // registers output").
+    // options tab, where the flow's output is drawn.
     h.sim.click(cx, "hero.launch");
     h.settle(cx, |_, _| {
         h.fake.calls().contains(&format!("start {copy} Game"))
@@ -268,7 +261,7 @@ fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
 ) {
     let h = open(cx);
     let twin = h.twin();
-    // Classic: the same two edits, each saved as the editor autosaves it (the
+    // The Classic twin: the same two edits, each saved as the editor autosaves it (the
     // writer fills the launcher's display name from the game name on the
     // first save that finds it empty, so the order matters).
     classic_save(twin.app(), PROFILE, |profile| {
@@ -279,14 +272,12 @@ fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
         profile.game.name = "Edited in Hero".to_owned();
     });
 
-    // Classic's "Edit profile" opens this tab.
+    // "Edit profile" opens this tab.
     h.open_hero(cx, PROFILE);
     h.sim.click(cx, "hero.edit");
     assert_eq!(h.tab(cx), Some(HeroTab::Profiles));
-    // Classic: smoke.spec.ts › Edit profile opens the profiles tab inside Library hero detail,
-    // whose breadcrumb reads "Library" then the game. The native header names the route
-    // ("Library"); the game is the page heading the shell announces on opening (a documented
-    // difference: no per-game breadcrumb segment).
+    // The header names the route ("Library"); the game is the page heading the shell
+    // announces on opening (there is no per-game breadcrumb segment).
     h.shell.read_with(cx, |shell, cx| {
         assert_eq!(shell.route(), ShellRoute::Library);
         assert_eq!(shell.route().info().nav_label, "Library");
@@ -308,8 +299,8 @@ fn the_hero_profiles_tab_embeds_the_editor_and_its_autosave_matches_classic(
         );
     }
 
-    // The fixture profile has no executable, which blocks every save (Classic
-    // `validateProfileForSave`); the editor derives the working directory.
+    // The fixture profile has no executable, which blocks every save; the editor
+    // derives the working directory.
     // Hero Detail is one scroll container; the Identity section sits below the fold.
     h.scroll_hero_page(cx);
     h.replace_field(

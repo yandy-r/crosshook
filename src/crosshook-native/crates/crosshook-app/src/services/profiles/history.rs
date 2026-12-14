@@ -184,9 +184,10 @@ impl ProfileWriter {
     /// works"), the same metadata write as [`Self::mark_known_good`].
     ///
     /// # Errors
-    /// `Unavailable` (Classic's text) when the metadata store is disabled;
-    /// `Validation` for an invalid name; `NotFound` when the profile is gone
-    /// or has no revision yet; metadata failures.
+    /// `Unavailable` (the same text as [`Self::mark_known_good`]) when the
+    /// metadata store is disabled; `Validation` for an invalid name;
+    /// `NotFound` when the profile is gone or has no revision yet; metadata
+    /// failures.
     pub async fn mark_latest_known_good(&self, name: String) -> Result<i64, AppError> {
         require_metadata(&self.metadata, "marking known-good")?;
         let name = ProfileStore::validate_profile_name(&name)?;

@@ -4,15 +4,12 @@
 //! switch that waits for the outgoing writes. The drawing is in [`view`] and
 //! the conflict prompt in [`conflict`].
 //!
-//! Parity oracle: React `CustomEnvironmentVariablesSection.tsx`,
-//! `useLaunchEnvironmentAutosave.ts` and `useProfileLaunchAutosaveEffects.ts`.
-//!
 //! - **Editing.** The table edits the draft; a key or value blur of a valid
 //!   row, and an add or remove that changed the record, report the record to
 //!   the machine ([`SectionAutosaveHost::section_edited`]), which writes it
-//!   after Classic's 400 ms blur debounce with the revision check. An invalid
+//!   after a 400 ms blur debounce with the revision check. An invalid
 //!   table reports nothing, so the profile keeps its last valid record while
-//!   the user fixes the row (Classic `applyRows`).
+//!   the user fixes the row.
 //! - **Profile switch.** While the outgoing profile has unsaved edits or a
 //!   running write the switch waits for them to settle, as the Trainer tab
 //!   does; a failed write keeps the outgoing profile until Retry or a conflict
@@ -23,8 +20,7 @@
 //!   ([`EnvironmentTab::on_external_change`]) goes to the machine, which
 //!   reloads a clean section and raises a conflict for a dirty one.
 //!
-//! Approved difference: Classic's environment autosave is silent; the native
-//! tab shows the shared autosave chip (YAN-885 asks for it).
+//! The tab shows the shared autosave chip (YAN-885 asks for it).
 
 use std::rc::Rc;
 
@@ -164,10 +160,10 @@ impl EnvironmentTab {
             .unwrap_or_default()
     }
 
-    /// Replaces the record (ProtonDB's "Apply Suggested Env Vars"): the
-    /// table shows `record` and the autosave writes it. Rows being edited
-    /// are replaced, as Classic's resync does. Returns `false`, changing
-    /// nothing, before a load or while a profile switch waits.
+    /// Replaces the record (ProtonDB's "Apply Suggested Env Vars"): the table
+    /// shows `record` and the autosave writes it. Rows being edited are
+    /// replaced. Returns `false`, changing nothing, before a load or while a
+    /// profile switch waits.
     pub fn replace_record(
         &mut self,
         record: crosshook_view_model::launch::options::EnvVarRecord,
@@ -437,9 +433,9 @@ impl EnvironmentTab {
     }
 
     /// Adopts a landed load: the base and record always; the draft unless it
-    /// holds edits (Classic's sync effect). A file that did not change since
-    /// the machine last saw it (the echo of this tab's own write) resets
-    /// nothing, so the "Saved automatically" hold runs its course.
+    /// holds edits. A file that did not change since the machine last saw it
+    /// (the echo of this tab's own write) resets nothing, so the "Saved
+    /// automatically" hold runs its course.
     fn adopt_load(&mut self, load: EnvironmentLoad, cx: &mut Context<Self>) {
         let answers_machine = std::mem::take(&mut self.reload_answers_machine);
         let chosen_discard = std::mem::take(&mut self.reload_discards) && answers_machine;
@@ -479,7 +475,7 @@ impl EnvironmentTab {
 
     // ------------------------------------------------------------- host hooks
 
-    /// Writes pending edits now (leaving the tab, the Classic handoff).
+    /// Writes pending edits now (leaving the tab, window close).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         // A valid edit typed but not yet blurred is written too.
         self.report(cx);

@@ -209,8 +209,8 @@ fn status(theme: &Theme, base: ColorToken, on: ColorToken) -> StatusColors {
     }
 }
 
-/// A solid status colour and whichever foreground reads best: the `on` token Classic pairs
-/// with it (`OnAccentStrong` where Classic has none) or `Bg`.
+/// A solid status colour and whichever foreground reads best: its paired `on` token
+/// (`OnAccentStrong` where it has none) or `Bg`.
 fn solid_with_text(theme: &Theme, background: ColorToken, on: ColorToken) -> (Hsla, Hsla) {
     let background = color(theme, background);
     let text = readable_on(background, [color(theme, on), color(theme, ColorToken::Bg)]);

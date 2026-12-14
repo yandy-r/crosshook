@@ -9,14 +9,13 @@
 //! - **Geometry** ([`ShellLayout::regions`]): each region's rectangle for a window size, after
 //!   the persisted widths are clamped to fit. It is arithmetic on the cached structure.
 //!
-//! The thresholds match Classic (`useBreakpoint`, `sidebarVariants`, `contextRailVariants` and
-//! the compact console rule in `AppShell`), measured in window pixels before UI scale.
+//! The thresholds are measured in window pixels before UI scale.
 
 use std::fmt;
 
 use super::route::RouteInfo;
 
-/// Classic's bucket thresholds: narrow ≥ 1100, desk ≥ 1440, uw ≥ 2200.
+/// Bucket thresholds: narrow ≥ 1100, desk ≥ 1440, uw ≥ 2200.
 const NARROW_MIN_WIDTH: f32 = 1100.0;
 const DESK_MIN_WIDTH: f32 = 1440.0;
 const UW_MIN_WIDTH: f32 = 2200.0;
@@ -26,7 +25,7 @@ const SHORT_MAX_HEIGHT: f32 = 820.0;
 const COMPACT_MAX_HEIGHT: f32 = 720.0;
 /// The context rail shows on the Library at this window width and wider.
 const CONTEXT_RAIL_MIN_WIDTH: f32 = 3300.0;
-/// The stored default for desk windows and Classic’s narrower default below 1440 px.
+/// The stored default for desk windows and the narrower default below 1440 px.
 const DEFAULT_INSPECTOR_WIDTH: u32 = 320;
 const NARROW_INSPECTOR_WIDTH: u32 = 280;
 
@@ -39,7 +38,7 @@ pub const MIN_CONTENT_WIDTH: f32 = 480.0;
 /// The console drawer takes at most this share of the content column's height.
 const DRAWER_MAX_SHARE: f32 = 0.6;
 
-/// Classic's window-width bucket.
+/// The window-width bucket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Bucket {
     /// Below 1100: the Steam Deck and other small windows.
@@ -175,7 +174,7 @@ pub struct ShellLayout {
 }
 
 impl ShellLayout {
-    /// Classic's rules. A collapsed sidebar is the rail at every width.
+    /// The layout for `key` and `route`. A collapsed sidebar is the rail at every width.
     pub fn compute(key: LayoutKey, route: &RouteInfo, sidebar_collapsed: bool) -> Self {
         let sidebar = if sidebar_collapsed {
             SidebarVariant::Rail
@@ -378,8 +377,7 @@ mod tests {
         );
     }
 
-    /// Classic: smoke.spec.ts › "console chrome smoke › renders the compact status bar at deck
-    /// width (1024×800)".
+    /// The deck width (1024×800) draws the compact status bar.
     #[test]
     fn deck_width_draws_the_compact_status_bar_with_a_rail_and_no_inspector() {
         for route in Route::ALL {

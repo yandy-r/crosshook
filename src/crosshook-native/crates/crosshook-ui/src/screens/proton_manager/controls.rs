@@ -176,7 +176,7 @@ pub(crate) fn muted(theme: &Theme, text: impl Into<SharedString>) -> AnyElement 
         .into_any_element()
 }
 
-/// The release caption Classic's `VersionRow` shows: `Released <date> · <size>`.
+/// The release caption of a version row: `Released <date> · <size>`.
 pub(super) fn release_caption(
     locale: &FormatLocale,
     published_at: Option<&str>,

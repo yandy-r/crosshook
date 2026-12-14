@@ -14,7 +14,7 @@ const TRAINER: &str = "/trainers/known-good/trainer.exe";
 fn mark_known_good_from_the_hero_tags_the_newest_revision_and_toasts(cx: &mut TestAppContext) {
     let h = open(cx);
     let twin = h.twin();
-    // Classic's rule: a save records a revision; Mark Known-Good tags the
+    // A save records a revision; Mark Known-Good tags the
     // newest one. The native save is the Trainer tab's inline edit.
     h.open_hero(cx, PROFILE);
     h.sim.click(cx, "hero.tab.3");

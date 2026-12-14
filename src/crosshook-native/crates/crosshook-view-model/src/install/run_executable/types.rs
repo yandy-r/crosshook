@@ -19,8 +19,8 @@ pub enum RunField {
     PrefixPath,
     /// The process working directory; empty defaults to the executable's.
     WorkingDirectory,
-    /// Never edited: Classic always sends it empty, and it is kept only so
-    /// the request keeps the backend's shape.
+    /// Never edited: always sent empty, and kept only so the request keeps
+    /// the backend's shape.
     SteamClientInstallPath,
 }
 
@@ -59,7 +59,7 @@ impl RunField {
         .find(|field| field.id() == id)
     }
 
-    /// The label above the field (Classic `InstallField` / `ProtonPathField`).
+    /// The label above the field.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -138,9 +138,8 @@ impl RunField {
     }
 }
 
-/// The Run EXE/MSI form: the backend request's fields (Classic
-/// `RunExecutableRequest`). Every value is the text the user typed, untrimmed;
-/// the backend trims and validates.
+/// The Run EXE/MSI form: the backend request's fields. Every value is the
+/// text the user typed, untrimmed; the backend trims and validates.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunExecutableForm {
     /// The executable to run (required).
@@ -180,8 +179,8 @@ impl RunExecutableForm {
         *slot = value.into();
     }
 
-    /// Whether both required inputs hold something other than whitespace
-    /// (Classic `canStart`'s form half; the backend stays authoritative).
+    /// Whether both required inputs hold something other than whitespace (the
+    /// form half of the start gate; the backend stays authoritative).
     #[must_use]
     pub fn has_required(&self) -> bool {
         !self.executable_path.trim().is_empty() && !self.proton_path.trim().is_empty()
@@ -294,8 +293,7 @@ impl RunValidationError {
 }
 
 /// Where validation errors show: at most one per field, plus one general
-/// error (Classic `RunExecutableValidationState`). A field error and a general
-/// error never show at once.
+/// error. A field error and a general error never show at once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunValidationState {
     field_errors: Vec<(RunField, String)>,
@@ -325,7 +323,7 @@ impl RunValidationState {
         self.general_error = None;
     }
 
-    /// Removes the field's error (an edit clears it, as in Classic).
+    /// Removes the field's error (an edit clears it).
     pub fn clear_field(&mut self, field: RunField) {
         self.field_errors.retain(|(f, _)| *f != field);
     }
@@ -380,8 +378,7 @@ pub struct RunCompletion {
 }
 
 impl RunCompletion {
-    /// The error of an unsuccessful end, Classic `completionError`; `None`
-    /// for exit code `0`.
+    /// The error of an unsuccessful end; `None` for exit code `0`.
     #[must_use]
     pub fn failure(self) -> Option<String> {
         match (self.code, self.signal) {
@@ -399,7 +396,7 @@ pub const NO_COMPLETION: &str = "Run process ended without an exit status.";
 
 /// The start acknowledgement: the run's id and the paths the UI shows while
 /// it runs. `succeeded` is always true here, as a failed spawn rejects the
-/// start instead (Classic `RunExecutableResult`).
+/// start instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunResult {
     /// The service's launch message ("Executable launched.").
@@ -413,8 +410,8 @@ pub struct RunResult {
     pub run_id: String,
 }
 
-/// Where the Run EXE/MSI flow is (Classic `RunExecutableStage`, with the
-/// cancel and stop requests and the cancelled end made explicit).
+/// Where the Run EXE/MSI flow is, with the cancel and stop requests and the
+/// cancelled end made explicit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum RunStage {
     /// Nothing ran, or the form is being edited after a run.
@@ -475,7 +472,7 @@ pub enum RunIntent {
     PreviewLoaded {
         /// The preview sequence the answer belongs to.
         seq: u64,
-        /// A failed preview shows no pipeline detail (Classic).
+        /// A failed preview shows no pipeline detail.
         result: Result<Box<LaunchPreview>, ServiceError>,
     },
     /// Run was pressed: the screen asks for confirmation.
@@ -533,7 +530,7 @@ pub enum RunEffect {
         field: RunField,
     },
     /// Builds the pipeline preview of the form's current inputs. The screen
-    /// debounces this as Classic does (400 ms after the last edit).
+    /// debounces this (400 ms after the last edit).
     Preview {
         /// The preview sequence; only the newest answer applies.
         seq: u64,

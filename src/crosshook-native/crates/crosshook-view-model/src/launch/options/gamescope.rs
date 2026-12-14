@@ -1,13 +1,12 @@
 //! The gamescope panel's pure rules (M3-02): the record it edits
 //! (`launch.gamescope` and `launch.trainer_gamescope`, without their
-//! unknown TOML keys), the edits its controls make with Classic's coupling
-//! (the resolution presets, fullscreen and borderless excluding each other,
-//! a non-FSR filter clearing the sharpness) and the session warning and
+//! unknown TOML keys), the edits its controls make with their coupling (the
+//! resolution presets, fullscreen and borderless excluding each other, a
+//! non-FSR filter clearing the sharpness) and the session warning and
 //! disabled-body predicates. The fields are in [`fields`].
 //!
-//! Parity oracle: React `GamescopeConfigPanel.tsx` and
-//! `GamescopeTabContent.tsx`. The Trainer gamescope panel reuses the same
-//! record, rules and copy. All state is runtime-only.
+//! The Trainer gamescope panel reuses the same record, rules and copy. All
+//! state is runtime-only.
 
 #[cfg(feature = "app")]
 mod app;
@@ -23,7 +22,7 @@ pub use fields::{
 
 use super::capability::CapabilityGate;
 
-/// The section's eyebrow (Classic `DashboardPanelSection`).
+/// The section's eyebrow.
 pub const EYEBROW: &str = "Gamescope";
 /// The section's title.
 pub const TITLE: &str = "Gamescope Configuration";
@@ -33,7 +32,7 @@ pub const ENABLE_LABEL: &str = "Enable gamescope compositor wrapper";
 pub const CAPABILITY_ID: &str = "gamescope";
 /// The warning shown inside a gamescope session while the config is on.
 pub const SESSION_WARNING: &str = "Running inside an existing gamescope session. Gamescope will be auto-skipped at launch unless \u{201c}Allow nested\u{201d} is enabled below.";
-/// The settings body's title (a collapsible section in Classic).
+/// The settings body's title (a collapsible section).
 pub const SETTINGS_SECTION: &str = "Gamescope Settings";
 /// The resolution section's title.
 pub const RESOLUTION_SECTION: &str = "Resolution";
@@ -55,7 +54,7 @@ pub const SHARPNESS_HELP: &str = "Higher values produce a sharper image. Range 0
 pub const DISPLAY_FLAGS_SECTION: &str = "Display Flags";
 /// The HDR section's title.
 pub const HDR_SECTION: &str = "HDR";
-/// The advanced section's title (a collapsible section in Classic).
+/// The advanced section's title (a collapsible section).
 pub const ADVANCED_SECTION: &str = "Advanced";
 /// The help under "Allow nested sessions".
 pub const NESTED_HELP: &str =
@@ -133,7 +132,7 @@ impl GamescopeRecord {
     }
 
     /// The record with `target` set from the preset select's `value`: a
-    /// preset's size, or both cleared for "Custom" (Classic's `onValueChange`).
+    /// preset's size, or both cleared for "Custom".
     #[must_use]
     pub fn with_resolution_preset(&self, target: ResolutionTarget, value: &str) -> Self {
         let preset = resolution_preset(value);

@@ -2,11 +2,9 @@
 //! wins), the accept busy flag and error, the pending overwrite with its
 //! per-key choices, the status line, and the Copy labels.
 //!
-//! Classic keeps these in `useProtonDbLookup`, `useProtonDbSuggestions`,
-//! `useProtonDbApply` and the card's own state. Every change goes through
-//! [`crate::ViewModel::reduce`]: the screen runs the calls and the timers it
-//! returns ([`ProtonDbEffect`]) and feeds their results back as
-//! [`ProtonDbIntent`]s.
+//! Every change goes through [`crate::ViewModel::reduce`]: the screen runs
+//! the calls and the timers it returns ([`ProtonDbEffect`]) and feeds their
+//! results back as [`ProtonDbIntent`]s.
 
 use std::collections::BTreeMap;
 

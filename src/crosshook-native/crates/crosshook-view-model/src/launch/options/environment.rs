@@ -1,15 +1,14 @@
 //! The Environment sub-tab's draft: the profile's custom environment
 //! variables as an editable table.
 //!
-//! Parity oracle: React `CustomEnvironmentVariablesSection.tsx` (rows, the
-//! reserved keys, the per-row validation and the record conversions) and
-//! `useLaunchEnvironmentAutosave.ts` (the order-independent signature the
-//! autosave dedupes on). The draft is runtime-only; the saved record is the
-//! profile's `launch.custom_env_vars`.
+//! The rows, the reserved keys, the per-row validation, the record
+//! conversions and the order-independent signature the autosave dedupes on
+//! live here. The draft is runtime-only; the saved record is the profile's
+//! `launch.custom_env_vars`.
 //!
-//! Per-row validation ([`validation`]) keeps Classic's texts and precedence.
-//! The reserved-key mirror is checked against core's `is_reserved_env_key`
-//! under the `app` feature.
+//! Per-row validation lives in [`validation`], with fixed texts and
+//! precedence. The reserved-key mirror is checked against core's
+//! `is_reserved_env_key` under the `app` feature.
 
 use std::collections::BTreeMap;
 
@@ -84,10 +83,10 @@ pub enum EnvDraftIntent {
 /// What the draft asks its host to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvDraftEffect {
-    /// Write `record` to the profile's `launch.custom_env_vars` (Classic
-    /// `onUpdateProfile`). Emitted after every edit that leaves the table
-    /// valid; an invalid table emits nothing, so the profile keeps its last
-    /// valid record while the user fixes the row.
+    /// Write `record` to the profile's `launch.custom_env_vars`. Emitted
+    /// after every edit that leaves the table valid; an invalid table emits
+    /// nothing, so the profile keeps its last valid record while the user
+    /// fixes the row.
     UpdateRecord(EnvVarRecord),
 }
 
@@ -101,17 +100,17 @@ impl EnvironmentDraft {
         }
     }
 
-    /// A draft showing `record`: one row per entry in record order (Classic
-    /// `recordToCustomEnvRows`), with ids `0..n` and `next_id == n`.
+    /// A draft showing `record`: one row per entry in record order, with ids
+    /// `0..n` and `next_id == n`.
     #[must_use]
     pub fn from_env_vars(record: &EnvVarRecord) -> Self {
         let (rows, next_id) = rows_from(record, 0);
         Self { rows, next_id }
     }
 
-    /// The record the table stands for (Classic `customEnvRowsToRecord`):
-    /// rows with a blank key are skipped, untrimmed keys are kept as typed,
-    /// and a later duplicate key overwrites an earlier one.
+    /// The record the table stands for: rows with a blank key are skipped,
+    /// untrimmed keys are kept as typed, and a later duplicate key
+    /// overwrites an earlier one.
     #[must_use]
     pub fn to_env_vars(&self) -> EnvVarRecord {
         self.rows
@@ -139,8 +138,8 @@ impl EnvironmentDraft {
             .collect()
     }
 
-    /// Why the row `id` is invalid, in Classic's order: a duplicate trimmed
-    /// key first, then the key field (`=`, NUL, reserved), then a NUL in the
+    /// Why the row `id` is invalid, in this order: a duplicate trimmed key
+    /// first, then the key field (`=`, NUL, reserved), then a NUL in the
     /// value, then a value without a name. `None` for a valid row or an
     /// unknown id.
     #[must_use]
@@ -150,7 +149,7 @@ impl EnvironmentDraft {
         row_error(row, &duplicates)
     }
 
-    /// Whether any row is invalid (Classic `customEnvRowsHaveErrors`).
+    /// Whether any row is invalid.
     #[must_use]
     pub fn has_errors(&self) -> bool {
         let duplicates = duplicate_row_ids(&self.rows);
@@ -160,7 +159,7 @@ impl EnvironmentDraft {
     }
 
     /// The record to write to the profile: `Some` only while every row is
-    /// valid. Classic skips the profile update while any row is invalid.
+    /// valid; the profile is not updated while any row is invalid.
     #[must_use]
     pub fn pending_record(&self) -> Option<EnvVarRecord> {
         (!self.has_errors()).then(|| self.to_env_vars())
@@ -197,10 +196,10 @@ impl EnvironmentDraft {
         id
     }
 
-    /// Classic's sync effect: show `record` unless the draft already stands
-    /// for it. An unchanged record keeps every row (and its id), including
-    /// blank rows the user is still filling in; a changed one replaces the
-    /// rows with fresh ids that no earlier row of this draft had.
+    /// Shows `record` unless the draft already stands for it. An unchanged
+    /// record keeps every row (and its id), including blank rows the user is
+    /// still filling in; a changed one replaces the rows with fresh ids that
+    /// no earlier row of this draft had.
     pub fn reseed(&mut self, record: &EnvVarRecord) {
         if Self::signature(&self.to_env_vars()) == Self::signature(record) {
             return;
@@ -235,8 +234,7 @@ impl ViewModel for EnvironmentDraft {
     type Effect = EnvDraftEffect;
 
     /// Applies an edit and returns the record to write when the table is
-    /// valid (Classic `applyRows`). `Reseed` never writes: the profile
-    /// already holds that record.
+    /// valid. `Reseed` never writes: the profile already holds that record.
     fn reduce(&mut self, intent: EnvDraftIntent) -> Vec<EnvDraftEffect> {
         match intent {
             EnvDraftIntent::SetKey { id, key } => self.set_key(id, key),

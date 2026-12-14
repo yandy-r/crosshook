@@ -2,14 +2,13 @@
 //! `crosshook_app::LauncherExportService`, on the app runtime.
 //!
 //! Every request is built in `crosshook-app` from the saved profile and the
-//! typed launcher name (`profile_launcher`, the Classic request), against
-//! the detected Steam client and the home derived from it (core falls back
-//! to `$HOME`). Paths shown to the user are home-redacted; errors keep the
-//! service's path-free validation texts and become fixed sentences
-//! otherwise. The clipboard copy and the save dialog are the workspace's
-//! (they need gpui); this runner writes the picked file through
-//! `save_preview`, which normalizes the path and refuses CrossHook's own
-//! folders.
+//! typed launcher name (`profile_launcher`), against the detected Steam
+//! client and the home derived from it (core falls back to `$HOME`). Paths
+//! shown to the user are home-redacted; errors keep the service's path-free
+//! validation texts and become fixed sentences otherwise. The clipboard
+//! copy and the save dialog are the workspace's (they need gpui); this
+//! runner writes the picked file through `save_preview`, which normalizes
+//! the path and refuses CrossHook's own folders.
 
 use std::path::{Path, PathBuf};
 
@@ -72,8 +71,8 @@ impl AppLauncherExport {
     }
 }
 
-/// The Steam client and the launcher home, as Classic resolves them, or
-/// the fixed `paths`.
+/// The Steam client (the discovered default install path) and the launcher
+/// home derived from it, or the fixed `paths`.
 async fn host_paths(app: &BootstrappedApp, paths: Option<(String, String)>) -> (String, String) {
     if let Some(paths) = paths {
         return paths;

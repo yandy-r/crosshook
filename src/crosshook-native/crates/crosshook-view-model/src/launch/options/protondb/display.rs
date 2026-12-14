@@ -1,6 +1,6 @@
-//! What the ProtonDB card shows, with Classic's text: the tier label and
-//! tone, the summary items, the state label, the banner and the
-//! "supporting reports" line.
+//! What the ProtonDB card shows, with its text: the tier label and tone,
+//! the summary items, the state label, the banner and the "supporting
+//! reports" line.
 
 use chrono::{DateTime, Utc};
 
@@ -24,7 +24,7 @@ pub const OVERWRITE_TITLE: &str = "Confirm conflicting environment-variable upda
 pub const OVERWRITE_COPY: &str =
     "Choose per key whether CrossHook should keep the current profile value or use the ProtonDB suggestion.";
 
-/// Classic `formatTierLabel`: `_` and `-` split words, each capitalized.
+/// The tier label: `_` and `-` split words, each capitalized.
 #[must_use]
 pub fn format_tier_label(tier: &str) -> String {
     tier.split(['_', '-'])
@@ -84,7 +84,7 @@ pub const fn state_label(state: LookupState) -> &'static str {
     }
 }
 
-/// Classic `formatRelativeTime` against `now`; "Invalid date" for a
+/// The relative time of a timestamp against `now`; "Invalid date" for a
 /// timestamp it cannot read.
 #[must_use]
 pub fn format_relative_time(iso: &str, now: DateTime<Utc>) -> String {
@@ -134,7 +134,7 @@ pub struct MetaItem {
     pub value: String,
 }
 
-/// Classic's summary items, in order, the empty ones left out.
+/// The summary items, in order, the empty ones left out.
 #[must_use]
 pub fn meta_items(
     snapshot: &Snapshot,
@@ -188,7 +188,7 @@ pub enum Banner {
 }
 
 impl Banner {
-    /// Classic's text.
+    /// The banner's text.
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
@@ -211,8 +211,8 @@ impl Banner {
     }
 }
 
-/// Classic `renderBanner`, without the version context the Environment tab
-/// never passes.
+/// The banner the card shows, if any (no version context: the Environment
+/// tab never passes one).
 #[must_use]
 pub fn banner(
     has_app_id: bool,
@@ -233,7 +233,7 @@ pub fn banner(
     }
 }
 
-/// `"<source> • N supporting report(s)"`, as Classic writes it.
+/// `"<source> • N supporting report(s)"`.
 #[must_use]
 pub fn supporting_text(source_label: &str, count: Option<u32>) -> String {
     match count {

@@ -215,8 +215,8 @@ impl ProfileEditorView {
         let field = ProfileField::PrefixDependencies;
         let state = self.dependency_input.clone();
         let on_change = self.sender(cx, I::DependencyInput);
-        // Classic's known-verb `datalist`; accepting a row reports through
-        // `on_change` like typing, so Add stays a separate press.
+        // Suggests the known verbs; accepting a row reports through `on_change`
+        // like typing, so Add stays a separate press.
         let input = crosshook_widgets::form::TextInput::new(
             field_focus_id(field).as_str().to_owned(),
             &state,

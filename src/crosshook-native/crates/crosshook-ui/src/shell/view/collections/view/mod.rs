@@ -1,7 +1,7 @@
-//! The collection view modal (Classic `CollectionViewModal.tsx`): the count
-//! line, Edit (the edit dialog, stacked on top), a member search, each member
-//! with Open / Launch / Edit (the Library card's own destinations in Hero
-//! Detail), a two-step Delete collection and Done.
+//! The collection view modal: the count line, Edit (the edit dialog,
+//! stacked on top), a member search, each member with Open / Launch / Edit
+//! (the Library card's own destinations in Hero Detail), a two-step Delete
+//! collection and Done.
 //!
 //! The modal's draw closure only reads [`ViewModal`], which the shell keeps
 //! current: the shell entity is being drawn while the overlay draws.

@@ -1,4 +1,5 @@
-//! Recent launches use the same projection and ordering as Classic.
+//! Recent launches: the profile's newest launch history rows, newest first, each projected
+//! to a headline, details and diagnostics line.
 
 use std::rc::Rc;
 
@@ -75,8 +76,8 @@ pub(super) fn recent_launches(session: Session) -> RecentLaunches {
     Rc::new(move |profile| {
         let app = session.app().clone();
         let work = session.run(async move {
-            // Keep the launch service's Classic-compatible empty response for
-            // its other callers. This tab can explain the unavailable store.
+            // Keep the launch service's empty response for its other callers.
+            // This tab can explain the unavailable store.
             if !app.stores().metadata.is_available() {
                 return Err(ServiceError::new(
                     ServiceErrorKind::Unavailable,

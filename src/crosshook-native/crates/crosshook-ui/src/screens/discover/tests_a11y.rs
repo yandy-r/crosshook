@@ -9,7 +9,7 @@ use super::FOCUS_PREFIX;
 use crate::a11y_support::record;
 use crate::screens::a11y_names::{assert_all_named, audit, named, recorded};
 
-/// Classic: routes.a11y.test.tsx › DiscoverPage accessibility › has no axe violations.
+/// The Discover page has no accessibility violations.
 #[gpui::test]
 fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -26,8 +26,7 @@ fn the_page_has_no_accessibility_violations(cx: &mut TestAppContext) {
     assert_eq!(named(&nodes, "discover.facet.game").0, Role::ComboBox);
 }
 
-/// Classic: routes.a11y.test.tsx › DiscoverPage accessibility (the trainer picker is a named,
-/// modal dialog; Tab and Shift+Tab never leave it).
+/// The trainer picker is a named, modal dialog; Tab and Shift+Tab never leave it.
 #[gpui::test]
 fn the_trainer_modal_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
     cx.update(record);

@@ -1,12 +1,10 @@
-//! Community runtime suggestion (`useProfilesPageProton.ts` and
-//! `HeroProfileEditorSuggestionBanner`): a community profile for the same
-//! game name requires a Proton version the user does not have.
+//! Community runtime suggestion: a community profile for the same game name
+//! requires a Proton version the user does not have.
 //!
-//! - **Query.** A saved profile (Classic `selectedProfile`) with a nonblank
-//!   trimmed game name and the raw Steam path inputs. Matching the
-//!   name to a community profile and comparing its Proton version with the
-//!   installed runtimes is the bridge's work
-//!   ([`EditorEffect::LoadProtonSuggestion`]).
+//! - **Query.** A saved profile with a nonblank trimmed game name and the
+//!   raw Steam path inputs. Matching the name to a community profile and
+//!   comparing its Proton version with the installed runtimes is the
+//!   bridge's work ([`EditorEffect::LoadProtonSuggestion`]).
 //! - **No call per keystroke.** The suggestion is requested on load, when
 //!   the context loads and when the game name or the Steam prefix path is
 //!   committed (blur, pick, auto-populate). Editing either resets the
@@ -20,10 +18,10 @@
 //!   with the suggestion and shows in the banner while the banner is
 //!   visible; a success dismisses it and forces the Proton install list to
 //!   reload. The dismissed state never changes on an answer, so a banner
-//!   dismissed during the install stays hidden, and silent, if it fails
-//!   (Classic's `Missing && !suggestionDismissed`). An install keeps running
-//!   across a reset: its answer then only reloads the install list, so it
-//!   never dismisses a newer suggestion.
+//!   dismissed during the install stays hidden, and silent, if it fails (the
+//!   banner shows only a `Missing` suggestion not dismissed). An install
+//!   keeps running across a reset: its answer then only reloads the install
+//!   list, so it never dismisses a newer suggestion.
 
 use std::fmt::Debug;
 
@@ -68,8 +66,8 @@ pub struct ProtonSuggestion {
 }
 
 impl ProtonSuggestion {
-    /// The version the banner names: Classic
-    /// `community_version ?? recommended_version ?? ''`, blank ones aside.
+    /// The version the banner names: the community version, else the
+    /// recommended one, else empty; blank ones are skipped.
     pub fn shown_version(&self) -> &str {
         self.community_version
             .as_deref()
@@ -88,7 +86,7 @@ impl ProtonSuggestion {
     }
 }
 
-/// The banner text for `community_version` (Classic `HeroProfileEditorSuggestionBanner`).
+/// The banner text for `community_version`.
 pub fn runtime_suggestion_body(community_version: &str) -> String {
     if community_version.is_empty() {
         "This community profile recommends which is not currently installed. You can still launch with your current runtime."
@@ -303,7 +301,7 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
     /// for the query it was started under, dismisses the banner; a failure
     /// keeps its error with the suggestion, again only for that query. The
     /// error shows and is spoken only while the banner is visible: one
-    /// dismissed during the install stays hidden and silent, as in Classic.
+    /// dismissed during the install stays hidden and silent.
     pub(in crate::profile::editor) fn proton_version_installed(
         &mut self,
         request: RequestId,

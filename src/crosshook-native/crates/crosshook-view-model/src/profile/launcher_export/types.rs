@@ -7,9 +7,9 @@ pub struct ExportContext {
     pub default_name: String,
     /// Launcher icon path, empty when the profile has none.
     pub icon_path: String,
-    /// Read-only `(label, value)` facts (Classic metadata rows).
+    /// Read-only `(label, value)` facts (the metadata rows).
     pub facts: Vec<(String, String)>,
-    /// Whether every input export needs is set (Classic `canExport`).
+    /// Whether every input export needs is set.
     pub can_export: bool,
     /// Launcher files on disk for this name.
     pub status: LauncherStatus,
@@ -28,7 +28,7 @@ pub struct LauncherStatus {
     pub is_stale: bool,
 }
 
-/// Classic status chip.
+/// The status chip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
     /// Files exist but are out of date.
@@ -42,7 +42,7 @@ pub enum StatusKind {
 }
 
 impl LauncherStatus {
-    /// Classic's status for these files.
+    /// The status chip for these files.
     pub fn kind(&self) -> StatusKind {
         match (self.is_stale, self.script_exists, self.desktop_entry_exists) {
             (true, _, _) => StatusKind::Stale,
@@ -52,7 +52,7 @@ impl LauncherStatus {
         }
     }
 
-    /// Whether any launcher file exists (Classic shows Delete then).
+    /// Whether any launcher file exists (Delete is shown then).
     pub fn any_file(&self) -> bool {
         self.script_exists || self.desktop_entry_exists
     }

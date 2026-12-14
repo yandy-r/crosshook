@@ -1,7 +1,7 @@
-//! The Install form's step sub-tabs (Classic `InstallGamePanel`): the strip
-//! over [`InstallStep`], the selected step's header (`Step N`, title,
-//! summary) and its fields. Only the selected step is drawn; steps never
-//! gate each other, and the status card and actions stay below the steps.
+//! The Install form's step sub-tabs: the strip over [`InstallStep`], the
+//! selected step's header (`Step N`, title, summary) and its fields. Only the
+//! selected step is drawn; steps never gate each other, and the status card and
+//! actions stay below the steps.
 
 use crosshook_view_model::install::{InstallField, InstallStep};
 use crosshook_view_model::launch::LaunchMethod;
@@ -143,7 +143,7 @@ fn step_body(
         InstallStep::Identity => rows.push(identity(screen, focus, window, cx)),
         InstallStep::Runtime => {
             rows.push(runtime(screen, method, focus, window, cx));
-            // Classic's Runtime section holds the working directory override.
+            // The Runtime section holds the working directory override.
             rows.push(field(
                 screen,
                 InstallField::WorkingDirectory,
@@ -174,8 +174,8 @@ fn step_body(
             rows.extend(super::launch_rows::sections(
                 screen, theme, focus, window, cx,
             ));
-            // The final executable the review confirms (Classic's review
-            // summary sits in this step).
+            // The final executable the review confirms (the review summary
+            // sits in this step).
             rows.push(field(
                 screen,
                 InstallField::InstalledGameExecutablePath,

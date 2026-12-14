@@ -8,7 +8,7 @@ use super::{
 };
 use crate::theme::{ColorToken, LengthToken, TextSize, Theme};
 
-/// Button variants (Classic `.crosshook-button` and its modifiers).
+/// Button variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVariant {
     /// The main action: solid accent.
@@ -88,8 +88,7 @@ impl ButtonStyle {
 }
 
 /// A warning or danger button's colours from its base colour: the background, hover and border
-/// tints, then the full-strength text colour. Classic tints each variant the same way
-/// (`.crosshook-button--warning`, `.crosshook-button--danger`).
+/// tints, then the full-strength text colour. Both variants are tinted the same way.
 fn tinted(base: Hsla) -> (Hsla, Hsla, Hsla, Hsla) {
     (
         fade(base, TINT_BACKGROUND),

@@ -1,10 +1,7 @@
-//! Runtime section: runner method and its runtime fields
-//! (`RunnerMethodSection.tsx`, `RuntimeSection.tsx`,
-//! `LauncherMetadataFields.tsx`).
+//! Runtime section: runner method and its runtime fields.
 //!
 //! Both the `steam.*` and `runtime.*` values are kept whatever the method:
-//! Classic never clears the inactive method's fields, and neither does the
-//! native editor.
+//! the editor never clears the inactive method's fields.
 
 use super::super::fields::ProfileField;
 use crate::launch::LaunchMethod;
@@ -21,7 +18,7 @@ pub enum UmuPreference {
 }
 
 impl UmuPreference {
-    /// Every value, in Classic's option order.
+    /// Every value, in option order.
     pub const ALL: &'static [Self] = &[Self::Auto, Self::Umu, Self::Proton];
 
     /// Backend value.
@@ -83,7 +80,7 @@ pub struct RuntimeDraft {
 }
 
 impl Default for RuntimeDraft {
-    /// Classic `createEmptyProfile`: `proton_run` and every path empty.
+    /// A new profile: `proton_run` and every path empty.
     fn default() -> Self {
         Self {
             launch_method: LaunchMethod::ProtonRun,
@@ -149,7 +146,7 @@ impl RuntimeDraft {
 
     /// The active method's art app id. Proton Run and native use the runtime
     /// Steam App ID so a retained Steam-only id cannot fetch the wrong game;
-    /// Steam launch keeps Classic's Steam-then-runtime fallback.
+    /// Steam launch uses the Steam App ID, else the runtime one.
     pub fn art_app_id(&self) -> &str {
         match self.launch_method {
             LaunchMethod::ProtonRun | LaunchMethod::Native => self.runtime_steam_app_id.trim(),
@@ -160,9 +157,9 @@ impl RuntimeDraft {
         }
     }
 
-    /// The app id the umu coverage check looks up (Classic
-    /// `resolveUmuAppId`): the trimmed `runtime.umu_game_id`, else
-    /// `steam.app_id`, else `runtime.steam_app_id`; empty when all are.
+    /// The app id the umu coverage check looks up: the trimmed
+    /// `runtime.umu_game_id`, else `steam.app_id`, else
+    /// `runtime.steam_app_id`; empty when all are.
     pub fn umu_app_id(&self) -> &str {
         [
             self.umu_game_id.as_str(),
@@ -175,8 +172,8 @@ impl RuntimeDraft {
         .unwrap_or("")
     }
 
-    /// The raw app id of the game metadata lookup (Classic `resolveArtAppId`):
-    /// the trimmed `steam.app_id`, else `runtime.steam_app_id`. Unlike
+    /// The raw app id of the game metadata lookup: the trimmed
+    /// `steam.app_id`, else `runtime.steam_app_id`. Unlike
     /// [`Self::art_app_id`] it does not depend on the method; the metadata
     /// lookup keeps it only when it is ASCII digits
     /// ([`super::super::normalize_app_id`]).

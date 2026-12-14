@@ -302,8 +302,8 @@ fn live_section(
         |s, _, cx| s.send(HealthIntent::CheckVersions, cx),
     )
     .build(focus, window, cx);
-    // Classic's Fix Proton Paths opens the migration review, which lives in the
-    // Proton Manager natively.
+    // Fix Proton Paths opens the migration review, which lives in the Proton
+    // Manager.
     let fix_proton = (proton >= 2).then(|| {
         action(
             theme,

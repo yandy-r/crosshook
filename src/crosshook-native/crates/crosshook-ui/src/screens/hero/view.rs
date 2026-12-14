@@ -81,7 +81,7 @@ pub fn build(
             let history = screen.read(cx).history.clone();
             history_tab::build(history, &theme, focus, window, cx)
         }
-        other => placeholder::build(screen, other, ctx, &theme, focus, window, cx),
+        other => placeholder::build(other, &theme),
     };
     let (prev, next) = (screen.clone(), screen.clone());
     div()

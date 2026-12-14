@@ -1,31 +1,28 @@
 //! The Library page (M2-01): toolbar, a virtualized grid or list of profile cards, and the
 //! loading, empty and error states.
 //!
-//! Parity oracle: Classic `LibraryPage.tsx`, `LibraryToolbar.tsx`, `LibraryGrid.tsx`,
-//! `LibraryList.tsx`, `LibraryCard.tsx` and `LibraryListRow.tsx`.
-//!
 //! State lives in [`LibraryViewModel`] (search, filter, sort, view mode, selection, favorites,
 //! running sessions); this module only draws it and turns input into intents. Service calls run
 //! through the [`LibraryHost`]'s effect runner (the bridge's `LibraryEffects` in production), and
 //! app events arrive through its event subscription, so nothing here polls or blocks.
 //!
-//! - Search filters in memory on every keystroke, as Classic does (`useLibraryProfiles` has no
-//!   debounce); there is no service call per keystroke.
+//! - Search filters in memory on every keystroke, without a debounce; there is no service call
+//!   per keystroke.
 //! - Cover art is requested for the visible window plus one row of prefetch at a time, through
 //!   one [`CoverArt`] cache, never one request per card.
 //! - Currently Playing comes from session events plus one snapshot at mount.
 //! - Hero Detail (`crate::screens::hero`) opens through [`LibraryHost::open_detail`], which
 //!   the shell fills. Every Launch entry (the card button, the context menu and the
-//!   inspector) opens its launch-options tab, as Classic's `handleLaunch` does: a game starts
-//!   only from Hero Detail's Launch Game button.
+//!   inspector) opens its launch-options tab: a game starts only from Hero Detail's Launch
+//!   Game button.
 //! - Add game (toolbar and empty library) opens the onboarding wizard in create mode through
 //!   [`LibraryHost::add_game`], which the shell fills; a profile it creates becomes the selection
-//!   ([`LibraryScreen::select_created`], Classic `handleAddGameComplete`).
+//!   ([`LibraryScreen::select_created`]).
 //! - Import from Steam (toolbar and empty library) opens the Steam import dialog
 //!   (`steam_import`) when the host gives a [`LibraryHost::steam_import`] port; without one the
 //!   buttons stay disabled with a tooltip.
 //! - The startup report's auto-load profile is selected once the list has loaded
-//!   ([`auto_load`], Classic `ProfileContext.tsx`).
+//!   ([`auto_load`]).
 
 mod actions;
 mod auto_load;
@@ -81,7 +78,7 @@ pub type AddGameFn = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Creates the profile workspace on first use, with the shell’s overlays.
 pub type CrudFactory = Rc<dyn Fn(Overlays, &mut Window, &mut App) -> Entity<ProfileWorkspaceView>>;
 
-/// The Hero Detail tab a card action asks for (Classic `HeroDetailTabId`).
+/// The Hero Detail tab a card action asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DetailTab {
     /// Enter, double click, the details button.
@@ -93,9 +90,9 @@ pub enum DetailTab {
     Profiles,
 }
 
-/// Height of a list row, in logical pixels (Classic `.crosshook-library-list-row`).
+/// Height of a list row, in logical pixels.
 pub const LIST_ROW_HEIGHT: f32 = 72.0;
-/// Card aspect (height / width), Classic `--crosshook-library-card-aspect: 3 / 4`.
+/// Card aspect (height / width): cards are 3 wide by 4 high.
 pub const CARD_ASPECT: f32 = 4.0 / 3.0;
 
 /// What the Library needs from outside the view.
@@ -252,12 +249,11 @@ impl LibraryScreen {
         self.sync_inspector(cx);
     }
 
-    /// Selects the profile the wizard just created (Classic `handleAddGameComplete`) and reloads
-    /// the list, so the card is there to be selected (the selection is a name; it shows once the
-    /// card exists, as after a rename). The search and filter are cleared first, so a search,
-    /// Favorites or Currently Running cannot hide the new card. The grid or list scrolls to it on
-    /// its own: the render puts its cursor on the selected card, and moving the cursor scrolls it
-    /// into view.
+    /// Selects the profile the wizard just created and reloads the list, so the card is there to
+    /// be selected (the selection is a name; it shows once the card exists, as after a rename).
+    /// The search and filter are cleared first, so a search, Favorites or Currently Running
+    /// cannot hide the new card. The grid or list scrolls to it on its own: the render puts its
+    /// cursor on the selected card, and moving the cursor scrolls it into view.
     pub(crate) fn select_created(
         &mut self,
         name: String,

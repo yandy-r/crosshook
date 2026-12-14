@@ -1,5 +1,5 @@
 //! The dialog's display selectors: the selection over the scanned rows and
-//! the texts Classic's `SteamImportModal` renders.
+//! the texts the dialog renders.
 
 use super::types::{
     SteamImportStage as S, SteamImportSummary, NO_GAMES_FOUND, NO_IMPORTABLE_GAMES, SCANNING_TEXT,
@@ -55,7 +55,7 @@ impl SteamImportModel {
                 .any(|game| game.app_id == app_id && game.is_selectable())
     }
 
-    /// Whether Select all does something (Classic disables it when all are
+    /// Whether Select all does something (it is disabled when all are
     /// selected).
     #[must_use]
     pub fn can_select_all(&self) -> bool {
@@ -175,11 +175,11 @@ impl SteamImportModel {
         })
     }
 
-    /// The status a screen reader hears for the current stage (Classic's
-    /// `role="status"` line): the scan line, the empty note or the selection
-    /// count on the review, the import line, then the summary. `None` while
-    /// closed and after a failed scan; the error itself is [`Self::error`]
-    /// (Classic's `role="alert"`). The screen speaks each when it changes.
+    /// The status a screen reader hears for the current stage (the status
+    /// line): the scan line, the empty note or the selection count on the
+    /// review, the import line, then the summary. `None` while closed and
+    /// after a failed scan; the error itself is [`Self::error`] (the alert).
+    /// The screen speaks each when it changes.
     #[must_use]
     pub fn announcement(&self) -> Option<String> {
         match self.stage {
@@ -194,10 +194,10 @@ impl SteamImportModel {
         }
     }
 
-    /// What a screen reader hears at once (Classic's `role="alert"`): the
-    /// scan or import error, or each game whose profile could not be
-    /// written, as `game: error.` lines (one period, also when the error
-    /// already ends with one). `None` when nothing failed.
+    /// What a screen reader hears at once (the alert): the scan or import
+    /// error, or each game whose profile could not be written, as
+    /// `game: error.` lines (one period, also when the error already ends
+    /// with one). `None` when nothing failed.
     #[must_use]
     pub fn alert(&self) -> Option<String> {
         if let Some(error) = self.error() {

@@ -1,5 +1,5 @@
-//! The two launch rows of a profile's first save (Classic `WizardPresetPicker` and
-//! `CustomEnvironmentVariablesSection`), drawn over a
+//! The two launch rows of a profile's first save (the preset picker and the custom environment
+//! variables), drawn over a
 //! [`LaunchDraftModel`](crosshook_view_model::profile::launch_draft::LaunchDraftModel) by every
 //! host that edits one: the Install form, its review, and the onboarding wizard's Review stage.
 //! Each host keeps its own widget states and sends the edits to its own model; the rows only
@@ -22,15 +22,15 @@ use gpui::{
 
 use crate::screens::env_rows::{cell_errors, diff_intents, table_rows};
 
-/// Classic's env section title.
+/// The env section title.
 pub(crate) const ENV_TITLE: &str = "Custom Environment Variables";
-/// Classic's precedence note above the table (also the inputs' description).
+/// The precedence note above the table (also the inputs' description).
 pub(crate) const ENV_HELP: &str =
     "Custom variables override built-in launch optimization variables when keys conflict.";
 
 /// The preset select under its "Preset" label and `help`, which also describes the select to a
-/// screen reader (Classic's `aria-labelledby` help). `disabled` locks it (nothing listed, or
-/// the host is busy); `on_choose` gets the picked select value.
+/// screen reader. `disabled` locks it (nothing listed, or the host is busy); `on_choose` gets the
+/// picked select value.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn preset_field(
     id: &str,
@@ -60,9 +60,9 @@ pub(crate) fn preset_field(
         .into_any_element()
 }
 
-/// The custom environment variables table under Classic's precedence note, with Classic's
-/// per-row errors. `on_rows` gets the table's rows after each edit; the host turns them into
-/// its draft's intents against the rows it holds then ([`edit_intents`]), not the rows drawn.
+/// The custom environment variables table under the precedence note, with per-row errors.
+/// `on_rows` gets the table's rows after each edit; the host turns them into its draft's intents
+/// against the rows it holds then ([`edit_intents`]), not the rows drawn.
 /// `disabled` locks every cell (the host is busy saving), so typing is never dropped.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn env_table(

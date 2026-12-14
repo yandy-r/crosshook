@@ -3,10 +3,6 @@
 //! host tools each option needs) and the enabled ids. Presets are in
 //! [`presets`].
 //!
-//! Parity oracle: React `LaunchOptimizationsPanel.tsx`,
-//! `launch-optimizations/OptionGroup.tsx` and `utils.ts`,
-//! `launchOptimizationToggle.ts`, `launchOptimizationIds.ts` and
-//! `types/launch-optimizations.ts`. Every string the panel shows is Classic's.
 //! Option ids come from the catalog (`get_optimization_catalog`); none is
 //! named here.
 //!
@@ -38,7 +34,7 @@ pub struct OptimizationEntry {
     /// When it helps.
     pub help_text: String,
     /// `input`, `performance`, `display`, `graphics` or `compatibility`
-    /// (others are not drawn, as in Classic).
+    /// (others are not drawn).
     pub category: String,
     /// `nvidia`, `amd` or blank.
     pub target_gpu_vendor: String,
@@ -142,7 +138,7 @@ pub const TITLE: &str = "Launch Optimizations";
 /// Panel intro.
 pub const INTRO: &str =
     "Curated Proton tweaks with readable labels, short guidance, and accessible info popovers.";
-/// The method warning (Classic wraps the method ids in `<code>`).
+/// The method warning.
 pub const METHOD_WARNING: &str =
     "Launch optimizations are only editable when the profile method is proton_run or steam_applaunch.";
 /// Shown while the catalog loads.
@@ -251,7 +247,8 @@ impl OptimizationCatalog {
             .collect()
     }
 
-    /// The number of entries in `section` (drawn categories or not, as Classic counts).
+    /// The number of entries in `section`, whether their category is drawn or
+    /// not.
     #[must_use]
     pub fn section_len(&self, section: OptimizationSection) -> usize {
         let advanced = section == OptimizationSection::Advanced;
@@ -367,10 +364,9 @@ impl OptimizationCatalog {
         })
     }
 
-    /// The enabled ids after the user sets `id` to `next`
-    /// (`applyLaunchOptimizationToggle`): enabling appends it (normalized),
-    /// disabling removes it. Enabling one that conflicts with an enabled id is
-    /// refused with Classic's chip copy.
+    /// The enabled ids after the user sets `id` to `next`: enabling appends
+    /// it (normalized), disabling removes it. Enabling one that conflicts
+    /// with an enabled id is refused with the chip copy.
     ///
     /// # Errors
     /// [`ToggleBlocked`] when `id` conflicts with an enabled id.
@@ -418,8 +414,7 @@ impl OptimizationCatalog {
     }
 }
 
-/// The host tool `entry` needs, while the snapshot says it is missing
-/// (Classic `isRequiredBinaryMissing`).
+/// The host tool `entry` needs, while the snapshot says it is missing.
 fn missing_tool(
     entry: &OptimizationEntry,
     capabilities: &[CapabilityStatus],
@@ -443,9 +438,9 @@ fn vendor_label(vendor: &str) -> Option<&'static str> {
     }
 }
 
-/// The info tooltip of `entry` drawn as `row` (Classic's "What it does",
-/// "When it helps" and "Main caveat" sections, then the blocked note, the
-/// missing tool's rationale and the conflict note), one paragraph per line.
+/// The info tooltip of `entry` drawn as `row` (the "What it does", "When it
+/// helps" and "Main caveat" sections, then the blocked note, the missing
+/// tool's rationale and the conflict note), one paragraph per line.
 #[must_use]
 pub fn tooltip_text(entry: &OptimizationEntry, row: &OptimizationRow) -> String {
     let caveat = if !row.conflict_labels.is_empty() {

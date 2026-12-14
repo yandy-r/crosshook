@@ -1,5 +1,4 @@
-//! The install review's full profile editing (YAN-3041; Classic
-//! `ProfileReviewModal` over `ProfileFormSections`): the editor's sections
+//! The install review's full profile editing (YAN-3041): the editor's sections
 //! open seeded with the review base, an edit there dirties the review and
 //! supersedes a pending save, and the save replays only those edits.
 

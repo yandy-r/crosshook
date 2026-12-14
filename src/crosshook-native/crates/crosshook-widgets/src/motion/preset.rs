@@ -1,4 +1,4 @@
-//! [`MotionPreset`]: one named animation for each of Classic's nine `@keyframes`.
+//! [`MotionPreset`]: the nine named animations.
 
 use std::time::Duration;
 
@@ -10,7 +10,8 @@ use crate::theme::{DurationToken, Theme};
 /// colour, blur or shadow, so a frame is a cheap compositor update.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MotionKind {
-    /// A looping opacity pulse between `low` and `high` (Classic's `0%, 100%` / `50%` keyframes).
+    /// A looping opacity pulse between `low` and `high` (`high` at the ends of a cycle, `low`
+    /// midway).
     Pulse { low: f32, high: f32 },
     /// One full clockwise turn per cycle, looping (an SVG icon; see [`super::spin_svg`]).
     Spin,
@@ -19,26 +20,25 @@ pub enum MotionKind {
     Enter { rise: f32 },
 }
 
-/// A named animation replacing one Classic `@keyframes` rule. Use it through [`super::animate`]
+/// A named animation. Use it through [`super::animate`]
 /// (or [`super::spin_svg`] for [`MotionPreset::OfflineSpin`]), which draws the static final state
 /// whenever motion is not allowed.
 ///
-/// | Preset | Classic keyframes | Duration |
+/// | Preset | Keyframes name | Duration |
 /// | --- | --- | --- |
-/// | `LaunchPulse` | `crosshook-pulse` (`launch-pipeline.css`) | 2 s |
-/// | `LaunchPulseWaiting` | `crosshook-pulse-waiting` (`launch-pipeline.css`) | 2 s |
-/// | `LaunchOptimizationsPulse` | `crosshook-launch-optimizations-pulse` (`theme.css`) | 1.6 s |
-/// | `HostToolPulse` | `crosshook-host-tool-dashboard-pulse` (`host-tool-dashboard.css`) | 1.4 s |
-/// | `SkeletonPulse` | `crosshook-skeleton-pulse` (`theme.css`) | 1.5 s |
-/// | `SkeletonShimmer` | `crosshook-skeleton-shimmer` (`theme.css`) | `SkeletonDuration` token |
-/// | `OfflineSpin` | `crosshook-offline-spin` (`theme.css`) | 0.9 s, linear |
-/// | `SelectIn` | `crosshook-select-in` (`themed-select.css`) | 120 ms |
-/// | `ToastSlideIn` | `crosshook-toast-slide-in` (`theme.css`) | 200 ms |
+/// | `LaunchPulse` | `crosshook-pulse` | 2 s |
+/// | `LaunchPulseWaiting` | `crosshook-pulse-waiting` | 2 s |
+/// | `LaunchOptimizationsPulse` | `crosshook-launch-optimizations-pulse` | 1.6 s |
+/// | `HostToolPulse` | `crosshook-host-tool-dashboard-pulse` | 1.4 s |
+/// | `SkeletonPulse` | `crosshook-skeleton-pulse` | 1.5 s |
+/// | `SkeletonShimmer` | `crosshook-skeleton-shimmer` | `SkeletonDuration` token |
+/// | `OfflineSpin` | `crosshook-offline-spin` | 0.9 s, linear |
+/// | `SelectIn` | `crosshook-select-in` | 120 ms |
+/// | `ToastSlideIn` | `crosshook-toast-slide-in` | 200 ms |
 ///
-/// Durations Classic writes as literals are kept as literals (there is no token for them); the
-/// skeleton shimmer reads the `SkeletonDuration` token, so it follows the theme. Classic's
-/// `transform: scale(0.98)` on the select-in is dropped: gpui divs cannot scale, and the rise
-/// plus fade read the same.
+/// Durations without a token are literals; the skeleton shimmer reads the `SkeletonDuration`
+/// token, so it follows the theme. The select-in does not scale (gpui divs cannot), and the
+/// rise plus fade read the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MotionPreset {
     /// The active launch-pipeline node.
@@ -62,7 +62,7 @@ pub enum MotionPreset {
 }
 
 impl MotionPreset {
-    /// Every preset, in Classic's stylesheet order.
+    /// Every preset, in the table's order.
     pub const ALL: [MotionPreset; 9] = [
         MotionPreset::LaunchPulse,
         MotionPreset::LaunchPulseWaiting,
@@ -75,7 +75,7 @@ impl MotionPreset {
         MotionPreset::ToastSlideIn,
     ];
 
-    /// The Classic `@keyframes` name this preset replaces.
+    /// The preset's CSS `@keyframes` name, kept for reference.
     pub const fn classic_keyframes(self) -> &'static str {
         match self {
             MotionPreset::LaunchPulse => "crosshook-pulse",
@@ -90,7 +90,7 @@ impl MotionPreset {
         }
     }
 
-    /// What the preset animates, with Classic's keyframe values.
+    /// What the preset animates, with its keyframe values.
     pub const fn kind(self) -> MotionKind {
         match self {
             MotionPreset::LaunchPulse => MotionKind::Pulse {
@@ -153,8 +153,8 @@ impl MotionPreset {
         match self.kind() {
             MotionKind::Pulse { low, high } => animation
                 .repeat()
-                // `pulsating_between` starts at the midpoint; Classic starts at `0%`, which is
-                // `high` for the launch pulses and `low` for the skeletons. Both read the same
+                // `pulsating_between` starts at the midpoint rather than at a cycle's start
+                // (`high` for the launch pulses, `low` for the skeletons). Both read the same
                 // once looping, so the shared easing is kept.
                 .with_easing(pulsating_between(low, high)),
             MotionKind::Spin => animation.repeat().with_easing(linear),
@@ -163,8 +163,8 @@ impl MotionPreset {
     }
 }
 
-/// A common transition duration from the theme tokens (Classic's 64 `transition:` rules use
-/// these two). Under the theme's reduced motion both are zero.
+/// A common transition duration from the theme tokens. Under the theme's reduced motion both
+/// are zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Transition {
     /// `--crosshook-transition-fast` (140 ms): hovers, presses, small state changes.

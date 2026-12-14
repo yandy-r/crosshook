@@ -1,6 +1,5 @@
-//! Offline readiness in the selected profile's details (Classic `OfflineReadinessPanel`):
-//! the badge, which opens the offline trainer dialog, then the blocking reasons and the
-//! individual checks.
+//! Offline readiness in the selected profile's details: the badge, which opens the offline
+//! trainer dialog, then the blocking reasons and the individual checks.
 
 use crosshook_view_model::health::offline::{badge_aria, badge_text, OfflineReport, UNCACHED_NOTE};
 use crosshook_view_model::health::Severity;

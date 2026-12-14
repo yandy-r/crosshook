@@ -1,6 +1,6 @@
-//! The Hero Detail header (`HeroDetailHeader.tsx`): Back and the quick actions (Launch,
-//! Favorite, Mark Known-Good, Edit profile), the portrait cover, the title, and the status chips (health,
-//! Currently Playing, Steam app, network, launch method).
+//! The Hero Detail header: Back and the quick actions (Launch, Favorite, Mark Known-Good, Edit
+//! profile), the portrait cover, the title, and the status chips (health, Currently Playing, Steam
+//! app, network, launch method).
 //!
 //! No wide hero backdrop or blur: the backdrop substitutes and the dominant-colour tint are
 //! M1-46 / YAN-857.
@@ -28,7 +28,7 @@ pub const FAVORITE_ID: &str = "hero.favorite";
 pub const KNOWN_GOOD_ID: &str = "hero.known-good";
 pub const EDIT_ID: &str = "hero.edit";
 
-/// Portrait cover size, in logical pixels (2:3, Classic `.crosshook-hero-detail__portrait`).
+/// Portrait cover size, in logical pixels (2:3).
 const PORTRAIT: (f32, f32) = (120.0, 180.0);
 
 /// A status chip.
@@ -99,7 +99,7 @@ pub(super) fn build(
         .unwrap_or_default();
     let favorite = ctx.card.as_ref().is_some_and(|c| c.is_favorite);
 
-    // Quick actions, in Classic order.
+    // Quick actions: Back, Launch, Favorite, Mark Known-Good, Edit profile.
     let back = {
         let screen = screen.clone();
         button(
@@ -321,7 +321,7 @@ pub(super) fn build(
         .into_any_element()
 }
 
-/// The resolved method id Classic shows (`resolveLaunchMethod`).
+/// The id of the resolved launch method, as the status chip shows it.
 pub(super) fn method_id(method: crosshook_view_model::launch::LaunchMethod) -> &'static str {
     use crosshook_view_model::launch::LaunchMethod as M;
     match method {

@@ -97,7 +97,7 @@ pub struct InjectionSection {
 /// Compatibility policy for [`InjectionSection::reconcile`].
 ///
 /// Storage reconciliation ([`crate::profile::GameProfile::normalize_injection`])
-/// and Classic TypeScript editor normalization (`normalizeInjectionSection`)
+/// and editor normalization ([`crate::profile::normalize_profile_for_edit`])
 /// share one canonical-vs-legacy reconciliation pipeline, parameterized only
 /// where historical id/name/blank-path conventions differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,10 +106,9 @@ pub(crate) enum InjectionNormalizePolicy {
     /// synthesizes `legacy-dll-N` ids with `file_stem()` / `"DLL Hook N"`
     /// names, and drops `loaded_hooks` entries with blank ids.
     Storage,
-    /// Classic TypeScript editor parity (`normalizeInjectionSection`): keeps
-    /// legacy `dll_paths` entries, synthesizes `legacy-dll-hook-N` ids and
-    /// `loaded-dll-hook-N` fallback ids, and derives missing names from the
-    /// path basename / `"DLL hook N"`.
+    /// Editor normalization: keeps legacy `dll_paths` entries, synthesizes
+    /// `legacy-dll-hook-N` ids and `loaded-dll-hook-N` fallback ids, and
+    /// derives missing names from the path basename / `"DLL hook N"`.
     ClassicEditor,
 }
 

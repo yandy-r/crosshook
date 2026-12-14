@@ -1,7 +1,6 @@
-//! Where Classic opens: the `--route=hero:<profile>:<tab>` argument of the coexistence handoff.
+//! Where Classic opens: the `--route=hero:<profile>:<tab>` start argument.
 //!
-//! The native UI builds the argument ([`StartRoute::to_arg`]) and Classic parses it
-//! ([`StartRoute::from_args`]). The value is untrusted: it becomes a [`StartRoute`] only when
+//! Classic parses it ([`StartRoute::from_args`]). The value is untrusted: it becomes a [`StartRoute`] only when
 //! the tab is one of [`StartTab::ALL`] and the profile passes the profile name rules.
 //! Anything else is no route, and Classic opens its Library. Whether the profile still exists
 //! is checked later, against the profile store, by the startup report.
@@ -19,7 +18,7 @@ const HERO: &str = "hero";
 /// Longest accepted route value in bytes: a profile is a file name (at most 255 bytes).
 const VALUE_MAX: usize = 320;
 
-/// A Hero Detail tab of Classic (`HeroDetailTabId` in `hero-detail-model.ts`).
+/// A Hero Detail tab of Classic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StartTab {
@@ -94,11 +93,6 @@ impl StartRoute {
         self.tab
     }
 
-    /// The one process argument that carries this route.
-    pub fn to_arg(&self) -> String {
-        format!("{FLAG}={HERO}:{}:{}", self.profile, self.tab.id())
-    }
-
     /// The route in `args` (without the program name), as `--route=<value>` or
     /// `--route <value>`. Other arguments are ignored; a malformed, repeated or non-UTF-8 route
     /// is `None`.
@@ -149,7 +143,8 @@ mod tests {
         for tab in StartTab::ALL {
             for profile in ["elden-ring", "Ori & Will; $(id) `x` 'q' 日本", "--route=x"] {
                 let route = StartRoute::hero(profile, tab).expect("valid name");
-                assert_eq!(parse(&[&route.to_arg()]), Some(route.clone()));
+                let arg = format!("--route=hero:{profile}:{}", tab.id());
+                assert_eq!(parse(&[&arg]), Some(route.clone()));
                 assert_eq!((route.profile(), route.tab()), (profile, tab));
             }
             assert_eq!(serde_json::to_value(tab).unwrap(), tab.id());

@@ -135,11 +135,6 @@ impl Shell {
                 .into_any_element()
         })
     }
-
-    pub(super) fn navigation_failed(&self, message: String, cx: &mut App) {
-        self.overlays
-            .toast(ToastSpec::error("Could not open Classic").body(message), cx);
-    }
 }
 
 fn migration_toast(
@@ -196,9 +191,8 @@ mod tests {
         }
     }
 
-    /// Classic: components.a11y › "MetadataStatusBanner accessibility › has no axe violations
-    /// for the newer-schema state". (The Classic "disabled" state, an unavailable metadata store,
-    /// has no shell banner: each native screen degrades on its own.)
+    /// The newer-schema metadata banner has no accessibility violations. (An unavailable
+    /// metadata store has no shell banner: each native screen degrades on its own.)
     #[gpui::test]
     fn the_newer_schema_banner_is_a_named_alert(cx: &mut gpui::TestAppContext) {
         use crate::screens::a11y_names::{audit, named, recorded};
@@ -229,9 +223,8 @@ mod tests {
         report.assert_clean();
     }
 
-    /// Classic: modals.a11y › "MetadataStatusBanner with modal accessibility" and routes.a11y ›
-    /// "MetadataStatusBanner route integration": the banner stays in the tree beneath an open
-    /// modal, the dialog is modal, and Tab never leaves it.
+    /// The metadata banner stays in the tree beneath an open modal, the dialog is modal, and Tab
+    /// never leaves it.
     #[gpui::test]
     fn the_banner_and_an_open_modal_coexist_and_tab_stays_in_the_modal(
         cx: &mut gpui::TestAppContext,

@@ -3,13 +3,9 @@
 //! built-in display presets, the overlay position, the FPS limit and the
 //! displayed stats. The drawing is in [`view`].
 //!
-//! Parity oracle: React `MangoHudTabContent.tsx`, `MangoHudConfigPanel.tsx`
-//! and `useMangoHudAutosaveEffect` (`profile_save_mangohud_config`).
-//!
 //! - **Lists.** The presets and the host capabilities (the cached readiness
 //!   snapshot, never probed on render) load once, on the first profile; a
-//!   failure leaves them empty (no preset select, no capability banner), as
-//!   Classic's hooks do.
+//!   failure leaves them empty (no preset select, no capability banner).
 //! - **Edits** change the draft on the same frame; the body's controls are
 //!   inert while the config is off or the host lacks MangoHud. The FPS limit
 //!   is typed text: what does not parse shows an inline error and is not
@@ -90,7 +86,7 @@ pub struct MangoHudExtra {
     /// The FPS limit as last typed: any other change to the draft (a preset,
     /// a stat, a load, a rollback) drops it.
     typed_fps: TypedTexts<(), MangoHudRecord>,
-    /// Whether "Displayed Stats" is open (runtime-only, as in Classic).
+    /// Whether "Displayed Stats" is open (runtime-only).
     stats_section: Disclosure,
 }
 
@@ -214,9 +210,8 @@ impl MangoHudTab {
         self.edit_body(|record| record.with_stat(stat, on), cx);
     }
 
-    /// Whether "Displayed Stats" is open for `record`: Classic's
-    /// `defaultOpen` (any stat shown), read once per profile, then the
-    /// user's toggles.
+    /// Whether "Displayed Stats" is open for `record`: open by default when
+    /// any stat is shown, read once per profile, then the user's toggles.
     pub(crate) fn stats_open(&mut self, record: &MangoHudRecord) -> bool {
         let any = MangoHudStat::ALL
             .into_iter()

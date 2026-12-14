@@ -1,8 +1,8 @@
 //! Native ↔ Classic `settings.toml` round trip (YAN-905): the native writers
 //! (the Settings page patch, the layout, pane and library view preferences)
-//! and Classic's form save (`settings_load` → `toSettingsSaveRequest` →
-//! `settings_save`) take turns on one file. No key is lost, `[ui]` and
-//! unknown keys survive both ways, and each side's edit is the only change.
+//! and Classic's form save (`settings_load` → save request → `settings_save`)
+//! take turns on one file. No key is lost, `[ui]` and unknown keys survive
+//! both ways, and each side's edit is the only change.
 
 use std::path::Path;
 
@@ -40,9 +40,8 @@ future_history_key = true
 nested = { value = 1 }
 "#;
 
-/// The keys Classic's `toSettingsSaveRequest` copies from the loaded
-/// settings (`src/types/settings.ts`); the two dismissal stamps are added
-/// only when set, as there.
+/// The keys Classic's settings form copies from the loaded settings into its
+/// save request; the two dismissal stamps are added only when set.
 const CLASSIC_REQUEST_KEYS: &[&str] = &[
     "auto_load_last_profile",
     "last_used_profile",
@@ -131,8 +130,8 @@ async fn native_save(settings: &SettingsService) {
         .expect("library view");
 }
 
-/// Classic's form save: the IPC load, the request built from it the way
-/// `toSettingsSaveRequest` does, one edit, and `settings_save`.
+/// Classic's form save: the IPC load, the save request built from
+/// [`CLASSIC_REQUEST_KEYS`], one edit, and `settings_save`.
 async fn classic_save(settings: &SettingsService, edit: impl FnOnce(&mut SettingsSaveRequest)) {
     let loaded = crosshook_app::ipc::settings::load(settings)
         .await

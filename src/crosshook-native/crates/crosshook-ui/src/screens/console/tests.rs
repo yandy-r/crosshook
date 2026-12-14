@@ -151,8 +151,8 @@ fn game_and_trainer_output_never_mix(cx: &mut TestAppContext) {
             Some(ConsoleTab::Trainer)
         );
         // The console opened collapsed and the harness draws the drawer anyway: output
-        // still reaches both rings while the drawer stays collapsed (Classic keeps it
-        // collapsed after log output arrives).
+        // still reaches both rings while the drawer stays collapsed (log output does not
+        // expand it).
         assert!(
             c.model().is_collapsed(),
             "a launch keeps the drawer collapsed"

@@ -15,8 +15,8 @@ use gpui::{
 use super::{DetailTab, LibraryScreen};
 use crate::media::{cover_placeholder, paint_cover, CoverArt, CoverKey, CoverState, TextureSize};
 
-/// The name a card shows: the trimmed game name, else the profile name (Classic
-/// `gameName || name`). Hero's title follows the same rule, so route announcements match it.
+/// The name a card shows: the trimmed game name, else the profile name. Hero's title follows
+/// the same rule, so route announcements match it.
 pub(crate) fn display_name(card: &ProfileCard) -> &str {
     let game = card.game_name.trim();
     if game.is_empty() {
@@ -30,7 +30,7 @@ pub(super) fn item_key(index: usize) -> String {
     format!("library.card.{index}")
 }
 
-/// The two-letter fallback when a card has no art (Classic `getInitials`).
+/// The two-letter fallback when a card has no art.
 pub(super) fn initials(card: &ProfileCard) -> String {
     display_name(card)
         .chars()
@@ -40,8 +40,8 @@ pub(super) fn initials(card: &ProfileCard) -> String {
 }
 
 /// The art key for `card` in `mode` at `size`: grid cards draw the 2:3
-/// portrait and list rows the landscape cover, as Classic's `LibraryCard` and
-/// `LibraryListRow`. The kind's custom art wins and needs no app ID.
+/// portrait and list rows the landscape cover. The kind's custom art wins and
+/// needs no app ID.
 pub(super) fn cover_key(
     card: &ProfileCard,
     mode: LibraryViewMode,
@@ -123,13 +123,12 @@ pub(super) fn cover(theme: &Theme, tile: &Tile, cx: &App, initials_size: f32) ->
     }
 }
 
-/// Whether the tile shows art (Classic `hasMedia`): the title is drawn only without it.
+/// Whether the tile shows art: the title is drawn only without it.
 pub(super) fn has_media(tile: &Tile) -> bool {
     matches!(tile.cover, Some(CoverState::Ready(_)))
 }
 
-/// A clickable control inside a card. Its press never reaches the card (no selection change),
-/// as Classic's `stopPropagation`.
+/// A clickable control inside a card. Its press never reaches the card (no selection change).
 pub(super) fn control(
     id: ElementId,
     tile: &Tile,
@@ -328,8 +327,8 @@ pub(super) fn open(
     }
 }
 
-/// Double click on a card or row opens its details (Classic `useLibraryHitboxClicks`); a single
-/// click only selects it (the list does that).
+/// Double click on a card or row opens its details; a single click only selects it (the list
+/// does that).
 pub(super) fn on_double_click(el: Div, screen: &Entity<LibraryScreen>, name: &str) -> Div {
     let open = open(screen, name, DetailTab::Overview);
     el.on_mouse_down(MouseButton::Left, move |event, window, cx| {
@@ -339,7 +338,7 @@ pub(super) fn on_double_click(el: Div, screen: &Entity<LibraryScreen>, name: &st
     })
 }
 
-/// The selected card's border (Classic `--selected`).
+/// The selected card's border.
 pub(super) fn selection_border(el: Div, theme: &Theme, selected: bool) -> Div {
     el.border(theme.scaled(2.0)).border_color(if selected {
         theme.color(ColorToken::Accent)

@@ -95,9 +95,8 @@ impl HostToolsPort for AppHostTools {
     }
 }
 
-/// "Last checked" text and staleness of a persisted RFC3339 stamp at `now`
-/// (Classic `formatRelativeTime` and `isSnapshotStale`): an unreadable
-/// stamp is shown as Classic shows it and counts as stale.
+/// "Last checked" text and staleness of a persisted RFC3339 stamp at `now`:
+/// an unreadable stamp is shown as "Invalid date" and counts as stale.
 pub(crate) fn age(checked_at: &str, now: DateTime<Utc>) -> (String, bool) {
     match DateTime::parse_from_rfc3339(checked_at.trim()) {
         Ok(stamp) => {

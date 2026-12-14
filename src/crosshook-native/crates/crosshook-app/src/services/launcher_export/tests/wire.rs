@@ -1,5 +1,5 @@
 //! Frozen IPC wire shapes of the launcher export results and request. These
-//! core types cross the Classic boundary unchanged, so their snake_case keys
+//! core types cross the IPC boundary unchanged, so their snake_case keys
 //! are pinned here next to the service that returns them.
 
 use crosshook_core::export::{

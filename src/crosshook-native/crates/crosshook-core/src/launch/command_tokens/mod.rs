@@ -7,9 +7,8 @@
 //!    `%command%`, quoted strings with escapes / unterminated quotes, and
 //!    whitespace). Every returned [`CommandToken::range`] lies on valid UTF-8
 //!    char boundaries and partitions the input completely.
-//! 2. [`highlight_launch_preview`]: direct Rust equivalent of Classic's
-//!    `HighlightedCommandBlock.tsx::commandTokens`, producing UI-agnostic
-//!    [`HighlightedSpan`]s with theme roles for a [`LaunchPreview`].
+//! 2. [`highlight_launch_preview`]: produces UI-agnostic [`HighlightedSpan`]s
+//!    with theme roles for a [`LaunchPreview`].
 
 mod preview;
 
@@ -176,7 +175,7 @@ fn is_env_assignment(token: &str) -> bool {
         .is_some_and(|eq| is_valid_env_name(&token[..eq]))
 }
 
-/// Matches Classic's `isFlagToken`: `/^-{1,2}[a-zA-Z0-9][\w\-=.]*$/` excluding `--`.
+/// Matches `/^-{1,2}[a-zA-Z0-9][\w\-=.]*$/`, excluding `--`.
 ///
 /// Also accepts flags with a quoted value after `=` (e.g. `--cfg="my path"`).
 pub(crate) fn is_flag_token(token: &str) -> bool {

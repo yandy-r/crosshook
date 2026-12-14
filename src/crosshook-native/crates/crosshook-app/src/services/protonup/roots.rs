@@ -48,8 +48,7 @@ impl ProtonUpService {
     /// # Errors
     /// Task failures while reading the index or comparing the runtimes. The
     /// IPC boundary maps them to the plain error string; callers treat the
-    /// suggestion as advisory and show none on error (Classic's hook catches
-    /// and drops it, and the native bridge must hide it the same way).
+    /// suggestion as advisory and show none on error.
     pub async fn suggestion_for_game(
         &self,
         game_name: String,

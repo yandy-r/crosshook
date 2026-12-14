@@ -25,7 +25,7 @@ fn steam_app_id_inline_error_only_for_proton_run() {
         .is_some());
     editor.reduce(Intent::SetLaunchMethod(LaunchMethod::SteamApplaunch));
     assert_eq!(editor.field_error(ProfileField::RuntimeSteamAppId), None);
-    // Classic never validates the steam_applaunch App ID inline.
+    // The steam_applaunch App ID is never validated inline.
     editor.reduce(text(ProfileField::SteamAppId, "x"));
     assert_eq!(editor.field_error(ProfileField::SteamAppId), None);
 }
@@ -147,7 +147,7 @@ fn trainer_gamescope_edits_replace_the_trainer_config_and_drive_the_notice() {
         "the game config is never edited here"
     );
 
-    // Switched off, it is generated from the game again (Classic re-derives).
+    // Switched off, it is generated from the game again (re-derived).
     editor.reduce(Intent::SetTrainerGamescope(GamescopeRecord {
         enabled: false,
         ..materialized

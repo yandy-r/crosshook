@@ -3,8 +3,8 @@
 //! Classic's save path for the same edits.
 //!
 //! Classic's path is the Tauri `profile_save` the trainer autosave calls:
-//! `profile_load` (no collection layer, `clear_extra`,
-//! `normalizeProfileForEdit`), the user's injection edits, then
+//! `profile_load` (no collection layer, `clear_extra`, normalized for
+//! editing), the user's injection edits, then
 //! `ProfileWriter::save`. The native path is `AppTrainer::save`, which
 //! applies the `TrainerDraft` onto the loaded base and calls the same
 //! writer, so the two files must match byte for byte.

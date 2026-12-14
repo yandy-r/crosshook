@@ -1,5 +1,5 @@
-//! The effective launch command for Hero Detail's Overview launch summary (Classic
-//! `GameDetail.tsx`, which dry-runs the launch request whenever it changes).
+//! The effective launch command for Hero Detail's Overview launch summary: a dry run of the
+//! launch request whenever it changes.
 //!
 //! The flow builds a dry-run preview of the profile's full request every time the launch
 //! target loads: on a profile switch and after every reload (a saved launch option fires

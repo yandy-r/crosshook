@@ -1,6 +1,5 @@
 //! The Review stage's launch draft (YAN-2816): the bundled preset picker and
-//! the custom environment variables, edited before the first save (Classic
-//! `OnboardingWizard.tsx` create mode, `WizardPresetPicker.tsx`).
+//! the custom environment variables, edited before the first save.
 
 use super::*;
 use crate::error::ServiceErrorKind;

@@ -112,7 +112,7 @@ impl Shell {
 
     /// The current Hero location as a new destination at the page's scroll
     /// offset, with its location; `None` while Hero is hidden. The tab is the
-    /// shown one: Launch and a cancelled handoff switch tabs without a
+    /// shown one: Launch and a failed settle switch tabs without a
     /// history entry, and the entry only learns that on departure.
     fn hero_destination(&self, cx: &App) -> Option<(RouteState<Route>, HeroLocation)> {
         let hero = self.hero_page(cx)?;

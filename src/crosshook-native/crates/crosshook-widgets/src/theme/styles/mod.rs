@@ -1,9 +1,9 @@
 //! Style functions: what each widget variant looks like under a [`super::Theme`].
 //!
 //! Each function returns plain values (colours, sizes, an optional static shadow), and each
-//! style has an `apply` that sets them on any [`gpui::Styled`] element. They mirror Classic's
-//! `theme.css` classes with the performance rules of [`super`]: solid colours instead of
-//! gradients, no blur, and shadows only on containers.
+//! style has an `apply` that sets them on any [`gpui::Styled`] element. They follow the
+//! performance rules of [`super`]: solid colours instead of gradients, no blur, and shadows only
+//! on containers.
 
 mod containers;
 mod controls;
@@ -18,36 +18,27 @@ pub use typography::{icon, text, IconSize, TextRole, TextStyle};
 /// Border width of controls and surfaces, in logical pixels.
 pub(super) const BORDER: f32 = 1.0;
 
-/// Primary button border: the accent colour at this alpha (`.crosshook-button`
-/// `border: 1px solid rgba(74, 125, 181, 0.45)`).
+/// Primary button border: the accent colour at this alpha.
 pub(super) const PRIMARY_BORDER: f32 = 0.45;
 
-/// Warning and danger button background tint (`.crosshook-button--warning` and
-/// `.crosshook-button--danger` `background`; Classic uses one alpha for both).
+/// Warning and danger button background tint (one alpha for both).
 pub(super) const TINT_BACKGROUND: f32 = 0.16;
-/// Warning and danger button hover tint. A native choice: Classic's `.crosshook-button:hover`
-/// is a `brightness(1.06)` filter, which the native theme does not use, so the hover state is a
-/// stronger tint of the same colour instead.
+/// Warning and danger button hover tint: the native theme uses no brightness filters, so the
+/// hover state is a stronger tint of the same colour.
 pub(super) const TINT_HOVER: f32 = 0.26;
-/// Warning and danger button border tint (`.crosshook-button--warning` and
-/// `.crosshook-button--danger` `border-color`; Classic uses one alpha for both).
+/// Warning and danger button border tint (one alpha for both).
 pub(super) const TINT_BORDER: f32 = 0.28;
 
-/// Status chip background tint (`.crosshook-status-chip--success`, `--warning` and `--danger`
-/// `background`). Classic's base `.crosshook-status-chip`, which the accent tone stands for,
-/// uses 0.14; the native accent tone keeps this value, like the other tones.
+/// Status chip background tint, the same for every tone, the accent tone included.
 pub(super) const TONE_BACKGROUND: f32 = 0.12;
-/// Status chip border tint (`.crosshook-status-chip` and its `--success`, `--warning` and
-/// `--danger` variants `border-color`).
+/// Status chip border tint, the same for every tone.
 pub(super) const TONE_BORDER: f32 = 0.28;
 
-/// Regular button inline padding, in logical pixels (`.crosshook-button` `padding: 0 18px`).
+/// Regular button inline padding, in logical pixels.
 pub(super) const BUTTON_PADDING_X: f32 = 18.0;
-/// Compact button inline padding, in logical pixels. Matches `.crosshook-button--ghost`
-/// (`padding: 5px 14px`, kept by `.crosshook-button--ghost--small`); Classic's
-/// `.crosshook-button--small` uses 10px, which the native compact size does not follow.
+/// Compact button inline padding, in logical pixels (the ghost button's padding).
 pub(super) const BUTTON_COMPACT_PADDING_X: f32 = 14.0;
-/// Input inline padding, in logical pixels (`.crosshook-input` `padding: 0 14px`).
+/// Input inline padding, in logical pixels.
 pub(super) const INPUT_PADDING_X: f32 = 14.0;
 
 /// `color` with its alpha multiplied by `alpha`.

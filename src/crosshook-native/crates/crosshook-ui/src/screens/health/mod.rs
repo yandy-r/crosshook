@@ -1,4 +1,4 @@
-//! The native Health dashboard (M4-04, YAN-783): Classic `HealthDashboardPage`.
+//! The native Health dashboard (M4-04, YAN-783).
 //!
 //! The page paints from the cached snapshots and the startup batch, then follows app
 //! events: the startup batch's finish, profile changes and bus lag ([`crate::bridge::health_intent`]).
@@ -99,7 +99,7 @@ pub struct HealthScreen {
     debounce: Option<Task<()>>,
     /// The profile whose details show under the table.
     selected: Option<String>,
-    /// Which supporting panels are open (runtime-only; Classic opens the first).
+    /// Which supporting panels are open (runtime-only; the first starts open).
     panels_open: [bool; panels::COUNT],
     links: Option<HealthLinks>,
     /// The panels' rollups, for the rows below (by pointer).

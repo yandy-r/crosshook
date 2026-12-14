@@ -1,5 +1,5 @@
 //! The drawn Gamescope tab: the session warning from the nag board's
-//! platform facts, the capability banner and the body with Classic's copy.
+//! platform facts, the capability banner and the body with its copy.
 
 use std::cell::RefCell;
 use std::rc::Rc;

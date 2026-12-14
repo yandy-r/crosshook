@@ -1,8 +1,6 @@
 //! Live data the Settings page fetches but never stores: the Proton
-//! Manager provider and install-root lists (Classic
-//! `ProtonManagerDefaultsSection`), the winetricks/protontricks
-//! detection line (Classic `PrefixDependenciesSection`), and the recent
-//! files list formatting (Classic `RecentFilesSection` / `format.ts`).
+//! Manager provider and install-root lists, the winetricks/protontricks
+//! detection line, and the recent files list formatting.
 //!
 //! Everything here is runtime-only: the bridge answers
 //! [`PageEffect::LoadLiveData`](super::PageEffect::LoadLiveData) with
@@ -50,8 +48,7 @@ pub struct LiveData {
     pub providers: Option<Vec<ProviderEntry>>,
     /// Install roots, or `None` when resolving failed.
     pub roots: Option<Vec<RootEntry>>,
-    /// Detection result, or `None` when detection failed (hidden, as in
-    /// Classic).
+    /// Detection result, or `None` when detection failed (then hidden).
     pub protontricks: Option<ToolDetection>,
 }
 
@@ -253,8 +250,8 @@ pub fn recent_empty_help(label: &str) -> String {
     )
 }
 
-/// Classic `truncatePath`: trims, and cuts paths over 96 characters to
-/// the first 40 + `...` + the last 48 (counted in characters).
+/// Trims, and cuts paths over 96 characters to the first 40 + `...` +
+/// the last 48 (counted in characters).
 pub fn truncate_path(path: &str) -> String {
     let normalized = path.trim();
     let chars: Vec<char> = normalized.chars().collect();

@@ -1,5 +1,4 @@
-//! Test support: an axe-like audit of the recorded accessibility tree (YAN-797), the native
-//! replacement for Classic's jest-axe suites.
+//! Test support: an axe-like audit of the recorded accessibility tree (YAN-797).
 //!
 //! [`audit`] walks the tree [`super::snapshot::tree`] builds and reports what a screen reader
 //! user would trip over:

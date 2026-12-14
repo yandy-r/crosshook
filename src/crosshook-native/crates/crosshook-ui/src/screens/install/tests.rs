@@ -1,7 +1,7 @@
 //! Headless interaction tests for the Run EXE/MSI tab in the real shell.
 //!
-//! The page opens on its Install tab (Classic's initial tab), so `open`
-//! switches to the Run tab hostlessly; the other tabs have their own suites.
+//! The page opens on its Install tab, so `open` switches to the Run tab
+//! hostlessly; the other tabs have their own suites.
 
 use std::cell::RefCell;
 use std::future::ready;
@@ -275,7 +275,6 @@ fn open(cx: &mut TestAppContext) -> Opened<'_> {
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| panic!("Install is ported")),
         detail: "test".into(),
         library: None,
         hero: None,

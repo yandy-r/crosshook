@@ -1,14 +1,11 @@
 //! Hero Trainer tab data: the trainer summary, the stored injection
 //! configuration, the loaded-DLL hook declarations and the injection-log
-//! tail (Classic `HeroDetailTrainerTab.tsx`, `InjectionConfigPanel.tsx`,
-//! `LoadedDllHookListPanel.tsx`, `InjectionLogTail.tsx` and
-//! `useHeroTrainerAutosave.ts`).
+//! tail.
 //!
 //! Storage boundary: the trainer and injection fields are profile TOML
-//! through `ProfileWriter` (the autosave machine's `Trainer` section);
-//! the tail is runtime-only and never persisted. The tail keeps at most
-//! [`MAX_TAIL_ROWS`] rows, as Classic's `InjectionLogTail` does
-//! (`MAX_INJECTION_LOG_ROWS`).
+//! through `ProfileWriter` (the autosave machine's `Trainer` section); the
+//! tail is runtime-only and never persisted. The tail keeps at most
+//! [`MAX_TAIL_ROWS`] rows.
 
 use std::collections::VecDeque;
 
@@ -16,7 +13,7 @@ use crate::file_dialog::RecentList;
 use crate::library::SessionKind;
 use crate::profile::editor::{FileFilter, PickerSpec, PickerTarget, TrainerLoadingMode};
 
-/// Most injection rows the tail keeps (Classic cap).
+/// Most injection rows the tail keeps.
 pub const MAX_TAIL_ROWS: usize = 200;
 
 /// Injection method (`injection.method`).
@@ -32,7 +29,7 @@ pub enum InjectionMethod {
 }
 
 impl InjectionMethod {
-    /// Every value, in Classic's option order.
+    /// Every value, in option order.
     pub const ALL: &'static [Self] = &[Self::Disabled, Self::LoadLibrary, Self::ManualMap];
 
     /// TOML value.
@@ -45,7 +42,7 @@ impl InjectionMethod {
         }
     }
 
-    /// Option label (Classic).
+    /// Option label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -75,7 +72,7 @@ pub enum InjectionStage {
 }
 
 impl InjectionStage {
-    /// Every value, in Classic's option order.
+    /// Every value, in option order.
     pub const ALL: &'static [Self] = &[Self::TrainerLaunch, Self::GameProcessReady, Self::Manual];
 
     /// TOML value.
@@ -88,7 +85,7 @@ impl InjectionStage {
         }
     }
 
-    /// Option label (Classic).
+    /// Option label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -118,7 +115,7 @@ pub enum InjectionFallback {
 }
 
 impl InjectionFallback {
-    /// Every value, in Classic's option order.
+    /// Every value, in option order.
     pub const ALL: &'static [Self] = &[Self::WarnAndContinue, Self::DisableHook, Self::AbortLaunch];
 
     /// TOML value.
@@ -131,7 +128,7 @@ impl InjectionFallback {
         }
     }
 
-    /// Option label (Classic).
+    /// Option label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -177,14 +174,14 @@ pub struct LoadedDllHook {
 
 impl LoadedDllHook {
     /// Whether this row cannot be edited as-is (blank id, or a NUL in the
-    /// name or path), as Classic's `isInvalidHook` checks.
+    /// name or path).
     #[must_use]
     pub fn is_invalid(&self) -> bool {
         self.id.trim().is_empty() || self.name.contains('\0') || self.path.contains('\0')
     }
 
-    /// Whether a non-empty path not ending in `.dll` should show the hint
-    /// (Classic `hasDllExtensionHint`).
+    /// Whether a non-empty path not ending in `.dll` (any case) should
+    /// show the hint.
     #[must_use]
     pub fn has_dll_hint(&self) -> bool {
         let trimmed = self.path.trim();
@@ -255,7 +252,7 @@ pub enum InjectionLevel {
 }
 
 impl InjectionLevel {
-    /// Display label (Classic `levelLabel`).
+    /// Display label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -278,7 +275,7 @@ pub enum InjectionSource {
 }
 
 impl InjectionSource {
-    /// Display text, as Classic renders the source value.
+    /// Display text of the source value.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -289,8 +286,7 @@ impl InjectionSource {
     }
 }
 
-/// One injection-log row, as the launch service publishes it (the native
-/// form of Classic's `InjectionLogEvent`).
+/// One injection-log row, as the launch service publishes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InjectionRow {
     /// Tail-local sequence number, assigned on acceptance; never reused.
@@ -340,7 +336,7 @@ impl InjectionRow {
 }
 
 /// `HH:MM:SS` from an RFC 3339 timestamp, or the value itself when it does
-/// not parse as one (Classic `formatTimestamp` falls back the same way).
+/// not parse as one.
 #[must_use]
 pub fn format_time(timestamp: &str) -> String {
     // RFC 3339: `2026-06-05T12:00:00.000Z` — the time is after `T`.
@@ -358,7 +354,7 @@ pub fn format_time(timestamp: &str) -> String {
     }
 }
 
-/// Classic `clampTimeout`: a non-numeric or negative value becomes `0`.
+/// A timeout in milliseconds: a non-numeric or negative value becomes `0`.
 #[must_use]
 pub fn clamp_timeout(value: &str) -> u64 {
     match value.trim().parse::<i64>() {
@@ -367,7 +363,7 @@ pub fn clamp_timeout(value: &str) -> u64 {
     }
 }
 
-/// Scope a tail accepts rows for (Classic `InjectionLogTailProps`).
+/// Scope a tail accepts rows for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TailScope {
     /// Displayed profile name; blank accepts any profile.
@@ -420,8 +416,9 @@ impl TrainerTail {
         self.rows.retain(|row| row.profile_name.trim() == profile);
     }
 
-    /// Whether `row` (without an assigned id) falls in `scope`, as
-    /// Classic's `eventMatchesScope` decides.
+    /// Whether `row` (without an assigned id) falls in `scope`: its
+    /// trimmed profile name, session and kind match each scope value that
+    /// is set.
     #[must_use]
     pub fn accepts(scope: &TailScope, row: &InjectionRow) -> bool {
         let expected = scope.profile_name.trim();

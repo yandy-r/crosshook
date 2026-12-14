@@ -1,8 +1,7 @@
 //! Version tracking calls (M4-15, YAN-777) through
-//! `crosshook_app::services::version`: Classic's `check_version_status`,
-//! `set_trainer_version` and `acknowledge_version_change`. The latest
-//! snapshot (Classic's retired `get_version_snapshot`) arrives inside the
-//! check result. Each call runs on the app runtime; nothing blocks the UI.
+//! `crosshook_app::services::version`: the version status check, setting the
+//! trainer version and acknowledging a version change. The latest snapshot
+//! arrives inside the check result. Each call runs on the app runtime; nothing blocks the UI.
 
 use std::rc::Rc;
 

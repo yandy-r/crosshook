@@ -2,8 +2,6 @@
 //! available catalog, the installed tools, and supervised installs with
 //! owner-scoped cancel.
 //!
-//! Parity oracle: Classic `ProtonManagerPanel.tsx` and `useProtonManager.ts`.
-//!
 //! The view-model never sees a download URL or a checksum: an install names a
 //! catalog row by [`VersionKey`] and the bridge passes that row's own catalog
 //! entry to the service, which still verifies it against the server catalog.
@@ -50,7 +48,7 @@ impl VersionKey {
     }
 }
 
-/// How a provider's archives are verified (Classic's checksum badge).
+/// How a provider's archives are verified (the checksum badge).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChecksumKind {
     /// A `.sha512sum` sidecar.
@@ -203,7 +201,7 @@ impl InstallProgress {
         u8::try_from(percent).ok()
     }
 
-    /// The phase line Classic's `InstallProgressBar` shows.
+    /// The phase line the install progress bar shows.
     pub fn phase_label(&self) -> String {
         match self.phase {
             InstallPhase::Resolving => "Resolving…".into(),

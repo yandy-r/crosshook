@@ -34,7 +34,7 @@ impl HostToolsPort for Cached {
 }
 
 #[gpui::test]
-fn host_tools_route_mounts_the_native_page_without_the_classic_handoff(cx: &mut TestAppContext) {
+fn host_tools_route_mounts_the_native_page(cx: &mut TestAppContext) {
     let app = testing::fixture_app().unwrap();
     let session = testing::fixture_session(&app);
     let mut host = testing::fixture_shell_host(&session, None);
@@ -59,5 +59,4 @@ fn host_tools_route_mounts_the_native_page_without_the_classic_handoff(cx: &mut 
         assert!(shell.page_hosted());
     });
     assert_eq!(sim.find(cx, REFRESH_ID).label(), Some("Refresh checks"));
-    assert!(sim.try_find(cx, super::super::OPEN_CLASSIC_ID).is_none());
 }

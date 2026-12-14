@@ -1,8 +1,8 @@
-//! [`CollapsibleSection`]: a titled section whose body folds away behind a disclosure header
-//! (Classic's `CollapsibleSection`, a `<details>` with a chevron and an uppercase title).
+//! [`CollapsibleSection`]: a titled section whose body folds away behind a disclosure header (a
+//! chevron and an uppercase title).
 //!
 //! - **Stateless.** The owner passes `expanded` every frame and turns `on_toggle` into its own
-//!   state change; [`Disclosure`] holds Classic's open rules for it.
+//!   state change; [`Disclosure`] holds the open rules for it.
 //! - **Header.** One focus-layer control with the button role, the section title as its name and
 //!   the expanded state, so a screen reader reads "Advanced, button, collapsed" and AT-SPI reports
 //!   the state change on toggle. A click, Enter, Space and the controller's A (the shell sends it
@@ -15,8 +15,7 @@
 //! - **Motion.** None: the body appears and disappears in one frame and the chevron swaps, so
 //!   the reduced-motion preference has nothing to reduce and nothing ticks while idle.
 //!
-//! Unlike Classic's uncontrolled `<details>`, a header without [`CollapsibleSection::on_toggle`]
-//! does nothing when activated, and Classic's `meta` slot is not ported (no native caller uses it).
+//! A header without [`CollapsibleSection::on_toggle`] does nothing when activated.
 
 mod state;
 
@@ -122,7 +121,7 @@ impl<'a> CollapsibleSection<'a> {
         self
     }
 
-    /// The header's face: the chevron and the title, over a hairline (Classic's summary).
+    /// The header's face: the chevron and the title, over a hairline.
     fn face(&self, theme: &Theme) -> gpui::Div {
         let chevron = if self.expanded {
             Icon::ChevronDown

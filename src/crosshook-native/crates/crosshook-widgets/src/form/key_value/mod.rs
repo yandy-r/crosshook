@@ -1,4 +1,4 @@
-//! [`KeyValueTable`]: an editable list of name/value rows (Classic's environment-variable table).
+//! [`KeyValueTable`]: an editable list of name/value rows (the environment-variable table).
 
 mod model;
 pub(in crate::form) mod parts;
@@ -43,18 +43,18 @@ impl CellErrors {
 /// The rows live in the screen's form: pass the current rows every frame and always turn
 /// [`KeyValueTable::on_change`] (the full new list) into a form edit, or the next frame
 /// resets the typed text. [`KeyValueTable::on_blur`] is the optional persistence hook on
-/// top of that (save on blur, as Classic does), never a replacement for `on_change`. Each row shows one error message under it
-/// (debug selector `kv-error:<id>:<row>`), and every cell with an error gets a danger border
-/// (debug selector `kv-invalid:<id>:<row>.<cell>`). The errors are the table's own
-/// [`row_errors`] unless the screen validates the rows itself and passes them with
-/// [`KeyValueTable::cell_errors`].
+/// top of that (environment variables save on blur), never a replacement for `on_change`. Each
+/// row shows one error message under it (debug selector `kv-error:<id>:<row>`), and every cell
+/// with an error gets a danger border (debug selector `kv-invalid:<id>:<row>.<cell>`). The errors
+/// are the table's own [`row_errors`] unless the screen validates the rows itself and passes them
+/// with [`KeyValueTable::cell_errors`].
 ///
 /// Focus ids are stable per cell: `<id>.<row>.key`, `<id>.<row>.value`, `<id>.<row>.remove`
 /// and `<id>.add`. Adding a row focuses its name input; removing one focuses the remove button
 /// that takes its place (or the one above, or the add button).
 ///
 /// By default an input's accessible name starts with its placeholder ("Name 2") and a remove
-/// button is "Remove row 2". A screen that ports a Classic `<label>` sets its own with
+/// button is "Remove row 2". A screen with its own column labels sets them with
 /// [`KeyValueTable::key_label`], [`KeyValueTable::value_label`] and
 /// [`KeyValueTable::remove_label`].
 pub struct KeyValueTable {
@@ -108,9 +108,9 @@ impl KeyValueTable {
         }
     }
 
-    /// An accessible description of every name and value input (Classic's `aria-describedby`
-    /// pointing at the table's help), spoken politely when one takes focus (see
-    /// [`crate::a11y`]'s field descriptions). Fixed text, never a cell's value.
+    /// An accessible description of every name and value input (the table's help), spoken
+    /// politely when one takes focus (see [`crate::a11y`]'s field descriptions). Fixed text, never
+    /// a cell's value.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
         self
@@ -140,21 +140,20 @@ impl KeyValueTable {
         self
     }
 
-    /// The accessible name of every name input (Classic's `<label>` for the column), instead
-    /// of the placeholder followed by the row number.
+    /// The accessible name of every name input (the column's label), instead of the placeholder
+    /// followed by the row number.
     pub fn key_label(mut self, label: impl Into<SharedString>) -> Self {
         self.key_label = Some(label.into());
         self
     }
 
-    /// The accessible name of every value input (Classic's `<label>` for the column).
+    /// The accessible name of every value input (the column's label).
     pub fn value_label(mut self, label: impl Into<SharedString>) -> Self {
         self.value_label = Some(label.into());
         self
     }
 
-    /// The accessible name of every remove button (Classic's `aria-label`), instead of
-    /// "Remove row N".
+    /// The accessible name of every remove button, instead of "Remove row N".
     pub fn remove_label(mut self, label: impl Into<SharedString>) -> Self {
         self.remove_label = Some(label.into());
         self

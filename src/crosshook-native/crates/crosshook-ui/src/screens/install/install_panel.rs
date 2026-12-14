@@ -61,8 +61,7 @@ pub(super) struct InstallPanel {
     pub launch: LaunchDraftModel,
     pub preset_select: Entity<SelectState>,
     pub env_table: Entity<KeyValueTableState>,
-    /// The selected step sub-tab (runtime-only, kept across Reset as in
-    /// Classic).
+    /// The selected step sub-tab (runtime-only, kept across Reset).
     pub step: InstallStep,
 }
 
@@ -188,8 +187,7 @@ impl InstallScreen {
     }
 
     /// Asks for confirmation before the start. A dirty review draft is
-    /// discarded by a new install, so it asks first (Classic
-    /// `onRequestInstallAction('retry')`).
+    /// discarded by a new install, so it asks first.
     fn confirm_install(&mut self, cx: &mut Context<Self>) {
         self.confirm_install_with(false, cx);
     }
@@ -248,8 +246,7 @@ impl InstallScreen {
         }
     }
 
-    /// Reset from the page: a dirty review draft asks first (Classic
-    /// `onRequestInstallAction('reset')`).
+    /// Reset from the page: a dirty review draft asks first.
     pub fn reset_install(&mut self, cx: &mut Context<Self>) {
         if self.install.review.is_dirty() {
             let spec = ConfirmSpec::destructive(

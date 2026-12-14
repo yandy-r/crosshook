@@ -1,5 +1,4 @@
-//! `merge_install_game_result_into_draft` against Classic
-//! `mergeInstallGameResultIntoDraft.ts`, over real `GameProfile` values.
+//! `merge_install_game_result_into_draft` over real `GameProfile` values.
 
 use crosshook_core::profile::{GameProfile, InjectionStage, LaunchSection, LocalOverrideSection};
 

@@ -204,9 +204,9 @@ impl ProtonManagerViewModel {
         }
     }
 
-    /// Merges the pages like Classic's All mode: a failed provider counts as
-    /// an offline, empty page; the result is stale when any page is and
-    /// offline only when every page is.
+    /// Merges the pages in All mode: a failed provider counts as an offline,
+    /// empty page; the result is stale when any page is and offline only
+    /// when every page is.
     fn catalog_loaded(&mut self, pages: Vec<(String, Result<CatalogPage, ServiceError>)>) {
         self.catalog_loading = false;
         let mut versions = Vec::new();

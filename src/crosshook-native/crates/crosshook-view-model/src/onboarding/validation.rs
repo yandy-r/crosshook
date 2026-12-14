@@ -1,18 +1,17 @@
 //! The review step's required-field list.
 //!
-//! Port of Classic `wizardValidation.ts` (`evaluateWizardRequiredFields`).
 //! Every rule is blocking and there are no warning-level rules. A value is
 //! satisfied when it is non-blank after trimming; the runner method is
 //! always satisfied because the native [`LaunchMethod`] is never unset.
 //!
 //! # Draft mapping
 //!
-//! Classic reads a `GameProfile` plus the wizard's profile name; the native
+//! Each rule names a `GameProfile` path (or the wizard's profile name); the
 //! wizard reads the profile editor's [`ProfileDraft`]:
 //!
-//! | Rule id                 | Classic path                  | Native [`ProfileField`] (draft field)                   |
+//! | Rule id                 | Profile path                  | Native [`ProfileField`] (draft field)                   |
 //! | ----------------------- | ----------------------------- | ------------------------------------------------------- |
-//! | `profile-name`          | wizard `profileName`          | `ProfileName` (`identity.name`)                         |
+//! | `profile-name`          | wizard profile name           | `ProfileName` (`identity.name`)                         |
 //! | `game-name`             | `game.name`                   | `GameName` (`identity.game_name`)                       |
 //! | `game-executable-path`  | `game.executable_path`        | `ExecutablePath` (`identity.executable_path`)           |
 //! | `steam-app-id`          | `steam.app_id`                | `SteamAppId` (`runtime.steam_app_id`)                   |
@@ -30,9 +29,9 @@ use super::readiness::{GLYPH_CHECK, GLYPH_CROSS};
 /// One required-field row of the review step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequiredField {
-    /// Stable id (`profile-name`, `game-name`, ...), Classic's row id suffix.
+    /// Stable id (`profile-name`, `game-name`, ...).
     pub id: &'static str,
-    /// Row label, verbatim from Classic.
+    /// Row label.
     pub label: &'static str,
     /// The editor field the row is about; a host jumps to it from a missing
     /// row (the runner method row is about [`ProfileField::LaunchMethod`]).
@@ -66,8 +65,8 @@ fn not_blank(value: &str) -> bool {
     !value.trim().is_empty()
 }
 
-/// The required fields of `draft` for `method`, in Classic's order (which
-/// also decides [`first_missing`]).
+/// The required fields of `draft` for `method`, in display order (which also
+/// decides [`first_missing`]).
 ///
 /// Always: profile name, game name, game executable path, runner method.
 /// `steam_applaunch` adds the Steam App ID, compatdata path and Proton path;
@@ -127,8 +126,8 @@ pub fn required_fields(draft: &ProfileDraft, method: LaunchMethod) -> Vec<Requir
     fields
 }
 
-/// The id of the first unsatisfied field in list order (Classic's
-/// `firstMissingId`, the target of the disabled Save's description).
+/// The id of the first unsatisfied field in list order (the target of the
+/// disabled Save's description).
 pub fn first_missing(fields: &[RequiredField]) -> Option<&'static str> {
     fields
         .iter()
@@ -136,7 +135,7 @@ pub fn first_missing(fields: &[RequiredField]) -> Option<&'static str> {
         .map(|field| field.id)
 }
 
-/// Whether every required field is satisfied (Classic's `isReady`).
+/// Whether every required field is satisfied.
 pub fn all_satisfied(fields: &[RequiredField]) -> bool {
     fields.iter().all(|field| field.satisfied)
 }

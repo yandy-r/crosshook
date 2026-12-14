@@ -2,16 +2,16 @@
 //! workspace: legacy import preview and import, TOML and community exports,
 //! Mark known-good, and "Open folder" after an export.
 //!
-//! Every call goes through `crosshook-app` on its runtime: the legacy import
-//! and known-good through `ProfileWriter` (`Imported` event, `Import`
-//! revision; known-good is a metadata write), the TOML export through
-//! `ProfileWriter::export_toml_file` (Classic `profile_export_toml` bytes,
-//! hooks stripped) and the community export through the M1-34
+//! Every call goes through `crosshook-app` on its runtime: the legacy
+//! import and known-good through `ProfileWriter` (`Imported` event,
+//! `Import` revision; known-good is a metadata write), the TOML export
+//! through `ProfileWriter::export_toml_file` (hooks stripped) and the
+//! community export through the M1-34
 //! `CommunityService::export_profile_file` (the same manifest, written
-//! atomically after the same target checks as the TOML export). Paths
-//! come from the portal dialogs (`bridge::dialogs`), with a host path and
-//! an optional document grant. "Open folder" sends a file descriptor to
-//! the OpenURI portal's `OpenDirectory`, parented to the focused window.
+//! atomically after the same target checks as the TOML export). Paths come
+//! from the portal dialogs (`bridge::dialogs`), with a host path and an
+//! optional document grant. "Open folder" sends a file descriptor to the
+//! OpenURI portal's `OpenDirectory`, parented to the focused window.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -206,8 +206,7 @@ pub(super) async fn open_folder_with(
     }
 }
 
-/// The review rows for a converted legacy profile (Classic review modal
-/// labels).
+/// The review rows for a converted legacy profile.
 fn review_rows(name: &str, profile: &GameProfile) -> Vec<(String, String)> {
     [
         ("Profile name", name),

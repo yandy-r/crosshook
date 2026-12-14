@@ -1,17 +1,15 @@
 //! The ProtonDB actions that change the profile, run by [`LaunchSubTabs`]
 //! because they span the card and the autosaved tabs.
 //!
-//! - **Apply Suggested Env Vars** (`useProtonDbApply`): the group is merged
-//!   onto the Environment tab's record (conflicts first go through the
-//!   overwrite confirmation). Raw variables land in the tab's draft and save
-//!   through its autosave; variables that are an optimization catalog pair
-//!   enable that optimization instead, through the service's checked accept,
-//!   once the Environment write settled.
-//! - **Smart suggestion accept** (`handleAcceptSuggestion`): the autosaved
-//!   tabs settle first (Classic saves the draft before the accept rewrites
-//!   the profile); then `ProfileWriter::accept_protondb_suggestion`
-//!   re-validates and writes it. The Environment tab then refetches the file
-//!   and the suggestions reload.
+//! - **Apply Suggested Env Vars**: the group is merged onto the Environment
+//!   tab's record (conflicts first go through the overwrite confirmation). Raw
+//!   variables land in the tab's draft and save through its autosave; variables
+//!   that are an optimization catalog pair enable that optimization instead,
+//!   through the service's checked accept, once the Environment write settled.
+//! - **Smart suggestion accept**: the autosaved tabs settle first (the draft is
+//!   saved before the accept rewrites the profile); then
+//!   `ProfileWriter::accept_protondb_suggestion` re-validates and writes it.
+//!   The Environment tab then refetches the file and the suggestions reload.
 
 use std::rc::Rc;
 
@@ -41,8 +39,7 @@ pub const NOT_READY: &str = "Launch settings are not loaded yet. Try again in a 
 pub const CATALOG_LOADING: &str = "Launch optimizations are still loading. Try again in a moment.";
 
 impl LaunchSubTabs {
-    /// Shows the card for a Proton method with a Steam App ID (Classic's
-    /// `showProtonDbLookup && steamAppId`), else hides it.
+    /// Shows the card for a Proton method with a Steam App ID, else hides it.
     pub(super) fn sync_protondb(&mut self, cx: &mut Context<Self>) {
         let Some(card) = self.protondb.clone() else {
             return;

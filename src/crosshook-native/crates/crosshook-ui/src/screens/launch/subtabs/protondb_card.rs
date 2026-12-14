@@ -3,15 +3,14 @@
 //! Open in ProtonDB, Dismiss, and the status line of "Apply Suggested Env
 //! Vars".
 //!
-//! Parity oracle: React `ProtonDbLookupCard.tsx` with `useProtonDbLookup`,
-//! `useProtonDbSuggestions` and `useProtonDbApply`. The drawing is the shared
-//! `crosshook_widgets::protondb::ProtonDbCard` ([`view`] is the adapter that
-//! feeds it this card's state and wires its callbacks). Applying a group and
-//! accepting a suggestion touch the Environment tab and the profile, so
-//! [`super::LaunchSubTabs`] runs them (`protondb_flow.rs`); the card holds the
-//! state and runs the calls that only read or dismiss. Conflicting variables
-//! are confirmed in a modal ([`overwrite`]). Shown only for
-//! `steam_applaunch` and `proton_run` with a Steam App ID, as in Classic.
+//! The drawing is the shared `crosshook_widgets::protondb::ProtonDbCard`
+//! ([`view`] is the adapter that feeds it this card's state and wires its
+//! callbacks). Applying a group and accepting a suggestion touch the
+//! Environment tab and the profile, so [`super::LaunchSubTabs`] runs them
+//! (`protondb_flow.rs`); the card holds the state and runs the calls that only
+//! read or dismiss. Conflicting variables are confirmed in a modal
+//! ([`overwrite`]). Shown only for `steam_applaunch` and `proton_run` with a
+//! Steam App ID.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -244,8 +243,8 @@ impl ProtonDbCard {
         .detach();
     }
 
-    /// "Dismiss": the suggestion leaves the list now; the dismissal is kept
-    /// for thirty days (a failure is only logged, as in Classic).
+    /// "Dismiss": the suggestion leaves the list now; the dismissal is kept for
+    /// thirty days (a failure is only logged).
     pub fn dismiss(&mut self, key: String, cx: &mut Context<Self>) {
         let Some(profile) = self.state.profile().map(str::to_owned) else {
             return;

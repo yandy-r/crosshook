@@ -4,8 +4,7 @@ CrossHook's native UI binary on gpui (`gpui-pre` and GPUI Kit), per
 [ADR-0006](../../../../docs/architecture/adr-0006-native-ui-framework.md).
 
 **Status: preview (M1-13, M1-19).** It bootstraps the app, implements the
-renderer override and the CPU fallback, and opens the navigation shell. No page
-is ported yet: each route shows its banner and an "Open in Classic UI" button.
+renderer override and the CPU fallback, and opens the navigation shell.
 It is not shipped: the Flatpak and the launchers still start Classic until
 M1-26 adds a NativePreview launcher.
 
@@ -43,7 +42,7 @@ All of it is runtime-only state (nothing is persisted).
 | `Keyed<K, Task<()>>`                        | gpui's `Subscription::run_with`: `sync`/`ensure` keep one task per stable id, so re-syncing on every update never starts a duplicate stream; dropping an id cancels its task.                                                                                                                                                      |
 | `job_subscription` / `session_subscription` | Run a `JobStream` / `SessionStream` into the view. Handle-first (M1-04): the stream is subscribed when the job or launch starts; `Session::job_stream(id)` re-attaches.                                                                                                                                                            |
 | `app_events`                                | The one bus subscription per view, mapped to `UiEvent`. `UiEvent::Resync` (bus lag) means refetch everything shown.                                                                                                                                                                                                                |
-| `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; replaces Classic's sleep-delayed startup events. The onboarding first run is its first consumer (read once, never re-read).                                                                                           |
+| `Session::startup_snapshot`                 | Reads the live startup report off-thread. Read on mount, re-read when `UiEvent::refreshes_startup_report()`; no sleep-delayed startup events. The onboarding first run is its first consumer (read once, never re-read).                                                                                                           |
 | `dispatch` + `EffectRunner`                 | Reduce one view-model intent (timed), notify, run each effect off-thread, feed the answer back as an intent.                                                                                                                                                                                                                       |
 | `LibraryEffects` / `AppLibrary`             | Library effects over a `LibraryPort`. The favorite toggle is optimistic: the card flips in the same update and reverts when the save fails.                                                                                                                                                                                        |
 | `CollectionsPort` / `AppCollections`        | Collection membership for the Library card menu's Add to collection (YAN-2722): read on every open (no cached copy, so no change event), add / remove, create.                                                                                                                                                                     |
@@ -74,12 +73,14 @@ crate (Phase A, the post-loop shutdown and tests carry reasoned `allow`s).
 ## Navigation shell
 
 `shell/` (M1-19) is the main window's root view. It never calls the app:
-`ShellHost` gives it the startup layout, a persistence callback and the Classic
-handoff, which `app.rs` fills from the bridge.
+`ShellHost` gives it the startup layout, a persistence callback and the page
+hosts, which `app.rs` fills from the bridge.
 
-- **Routes.** `Route` has the nine Classic routes; `Route::info()` is the
+- **Routes.** `Route` has the nine routes; `Route::info()` is the
   registration table (sidebar label, section and icon, banner eyebrow, title,
-  summary and art, the focus zones the route draws, whether it is ported).
+  summary and art, the focus zones the route draws and its gamepad contract).
+  A route whose host the shell was not given (tests of the shell alone) draws
+  a placeholder card with no controls.
 - **Banners.** Each page opens with its route's banner (`panels::banner`): only
   the title is in the accessibility tree, as the page's level-1 heading
   (`page.heading`); the eyebrow, summary and `Icon::Art*` illustration are
@@ -95,7 +96,7 @@ handoff, which `app.rs` fills from the bridge.
   dialog or overlay is open, Y only when the focused control has a context menu
   (gpui's `is_action_available(OpenContextMenu)`), plus LB/RB and LT/RT
   (`crosshook_view_model::navigation::prompts`, `crosshook_widgets::prompts`).
-- **Layout.** `LayoutKey` is Classic's bucket (deck < 1100, narrow, desk ≥ 1440,
+- **Layout.** `LayoutKey` is the width bucket (deck < 1100, narrow, desk ≥ 1440,
   uw ≥ 2200) plus three thresholds: height ≤ 820 (narrow uses the rail
   sidebar), height ≤ 720 (the console is a status bar) and width ≥ 3300 (the
   Library's context rail). `ShellLayout` (sidebar variant 56/68/264 px, console
@@ -142,14 +143,6 @@ handoff, which `app.rs` fills from the bridge.
   page's main control.
 - **Overlays.** The shell owns the window's `crosshook_widgets::overlay::Overlays`
   (`Shell::overlays`), attaches it to the focus layer and draws it last.
-- **Open in Classic UI.** `bridge::open_classic` runs `crosshook-classic`
-  (the Flatpak name) or else an ELF `crosshook-native` (development builds; never
-  the Flatpak's `crosshook-native` shim) from this binary's directory (never `PATH`) through
-  `InstanceGuard::release_and_handoff`, without the loader variables this
-  process set, then quits. From a Hero Detail placeholder it passes
-  `--route=hero:<profile>:<tab>` (`crosshook_app::start_route`), so Classic
-  opens the same game and tab; on failure the page shows why and the native UI
-  keeps the lock.
 - **Route switch timing.** Each switch logs `route switched` with the time
   until the frame after it was presented.
 
@@ -169,7 +162,7 @@ Hero Detail's Launch button and its Launch options tab drive
   Requests are built with core's `LaunchRequest::from_profile` (the stored
   profile, its resolved method, the default Steam client path or the one
   derived from compatdata, the global umu preference) plus the game-only or
-  trainer-only flag, as Classic's `LaunchStateContext` does. Trainer parity,
+  trainer-only flag. Trainer parity,
   session registration, the gamescope watchdog, the `cancel_linked_children`
   cascade and the history finalizer are therefore the service's, unchanged.
 - **Dependency gate.** Before a launch, the view-model `DepGate` checks the
@@ -195,11 +188,11 @@ Hero Detail's Launch button and its Launch options tab drive
   only on Ctrl+C or Copy, through the clipboard seam. A stream that ends
   without an exit adds an inline error row; the session keeps running.
 - **Dry-run.** The Dry-run button calls `LaunchPort::preview`
-  (`LaunchService::preview` on the profile's full request, as Classic's
-  Dry-run; nothing spawns). The result feeds the pipeline detail and opens the
+  (`LaunchService::preview` on the profile's full request; nothing
+  spawns). The result feeds the pipeline detail and opens the
   preview modal (`screens::launch::preview_modal`): the highlighted command
-  (the bridge maps core's `highlight_launch_preview`, the one Rust port of
-  Classic's `commandTokens`, to view-model `CommandToken`s), the wrapper chain
+  (the bridge maps core's `highlight_launch_preview` to view-model
+  `CommandToken`s), the wrapper chain
   and the environment, each as selectable text, with Copy Command. Copy
   Command copies exactly the "Effective command" block it shows. A
   `steam_applaunch` line is copied as core escaped it (`escape_steam_token`),
@@ -225,7 +218,7 @@ Hero Detail's Launch button and its Launch options tab drive
   state is the M1-43 pane entry `[ui.panes.console]` (its `size` mirrors the
   startup height). A collapsed drawer is drawn as the status bar with a Show
   toggle; a launch leaves it as the user left it and only reports the session
-  in the status line, as Classic does. Deck, narrow and short windows always
+  in the status line. Deck, narrow and short windows always
   use the status bar.
 
 `cargo test -p crosshook-ui --features test-support launch console` runs the
@@ -241,8 +234,8 @@ see `scripts/bench/README-headless.md`).
 ## Onboarding wizard (YAN-870, M3-07)
 
 `screens::onboarding::OnboardingWizardView` is a modal of up to five stages that creates a first
-profile, with the readiness checks on the review stage (parity oracle: Classic
-`OnboardingWizard.tsx`). State is `crosshook_view_model::onboarding::OnboardingWizard`; the draft
+profile, with the readiness checks on the review stage. State is
+`crosshook_view_model::onboarding::OnboardingWizard`; the draft
 lives in a `ProfileEditorView` the wizard owns, so the four editing stages draw the editor's own
 sections and nothing is saved until Save Profile.
 
@@ -310,7 +303,7 @@ call for it.
 
 **Dismissal.** Skip (or Escape on the first stage, after a confirmation when something was typed) and
 a successful save call `dismiss_onboarding` (`onboarding_completed = true` in `settings.toml`), from
-every entry point, as Classic does. Escape and gamepad B go back on later stages. Closing the app
+every entry point. Escape and gamepad B go back on later stages. Closing the app
 dismisses nothing.
 
 **Storage.** Runtime-only (stage, readiness result, banners, the shell's first-run flag). Persisted
@@ -329,9 +322,7 @@ nested-gamescope notice and the platform status come from one place
 (YAN-904, #915). The setup wizard's Review stage shares the same board
 (`OnboardingWizardView::with_nags`): its umu and Steam Deck sections hide when
 the board has them dismissed, and their **Dismiss reminder** buttons
-(`umu.dismiss`, `deck.dismiss`) dismiss through it (YAN-2814). Classic oracle: `useOnboarding.ts`,
-`WizardReviewSummary.tsx`, `HostToolsPage.tsx`, `useLaunchPrefixDependencyGate.ts`
-and `GamescopeConfigPanel.tsx`.
+(`umu.dismiss`, `deck.dismiss`) dismiss through it (YAN-2814).
 
 - **Registry** (`crosshook_view_model::nags::NagRegistry`, pure): decides which
   nags are active on each surface from the readiness probe, the platform facts
@@ -378,7 +369,7 @@ and `GamescopeConfigPanel.tsx`.
   native install, Steam client, umu-run, `unshare --net`, Steam Deck and
   gamescope when true, the M3-10 background-protection indicator
   (`screens::background_protection::indicator`, reused) and the probe time;
-  `platform.gamescope` (`Role::Alert`, Classic's wording) with a session-only
+  `platform.gamescope` (`Role::Alert`) with a session-only
   Dismiss. Every control is a content-zone Tab stop built before the page's
   own controls, so Tab, the D-pad and A reach the banners first.
 - **Surfaces.** The shell draws the Library's stack between the instance
@@ -394,7 +385,7 @@ and `GamescopeConfigPanel.tsx`.
   row (`settings.general.reset-tips`) calls the service through the board
   (settings timestamps first, then the SQLite rows, so Classic agrees).
 - **Platform status and `launch_platform_status`.** That command and its hook
-  were removed in #593 as no-caller code; Classic has no platform banner. The
+  were removed in #593 as no-caller code. The
   native strip is composed from the live services instead of a resurrected IPC
   command.
 
@@ -565,7 +556,7 @@ spawn path (launch, trainer and helper scripts, the install/update/
 run-executable/prefix-deps jobs, the prefix-deps check and restore runs, launch
 hooks, community git) gives children the user's values back, or removes the variable, unless
 the command sets it explicitly, so profile `custom_env_vars` still win. The
-fallback relaunch and the Classic handoff apply the same restore. Under Flatpak
+fallback relaunch and the restart apply the same restore. Under Flatpak
 host children use `flatpak-spawn --clear-env` and never saw these variables.
 
 ## Exit statuses
@@ -665,7 +656,7 @@ to apply the shared window-size breakpoints.
 
 `theme/backdrop.rs` records every historical Classic blur occurrence and its native substitute;
 art-backed fills use M1-21's byte-weighted LRU populated by `spawn_blocking`, never a live blur
-shader. `format.rs` ports Classic's relative-time and byte-size rules and uses `LC_ALL`, `LC_TIME`
+shader. `format.rs` holds the relative-time and byte-size rules and uses `LC_ALL`, `LC_TIME`
 and `LANG` (with `en-US` fallback) for chrono-localized dates and times. Portal values, locale and
 backdrop textures are runtime-only; the only persisted datum is the existing TOML contrast
 preference.

@@ -96,9 +96,9 @@ pub const INSTALL_PREFIX: &str = "install.game.";
 pub const UPDATE_PREFIX: &str = "install.update.";
 /// Focus id prefix of the tab strip.
 pub const TABS_PREFIX: &str = "install.tabs";
-/// Classic's preview debounce.
+/// The preview debounce.
 const PREVIEW_DELAY: Duration = Duration::from_millis(400);
-/// Classic's default-prefix debounce (`useInstallGame`).
+/// The default-prefix debounce.
 pub const PREFIX_DELAY: Duration = Duration::from_millis(250);
 
 /// Reports a tab selection to the shell (a history push, so Back returns to
@@ -119,8 +119,8 @@ pub struct InstallHost {
     pub update: Rc<dyn UpdatePort>,
     /// The review's save, through `ProfileWriter`.
     pub review: Rc<dyn InstallReviewPort>,
-    /// The review's embedded profile editor (Classic `ProfileFormSections`);
-    /// `None` shows only the name, final executable and candidates.
+    /// The review's embedded profile editor; `None` shows only the name, final
+    /// executable and candidates.
     pub review_editor: Option<crate::bridge::ReviewEditorFactory>,
     /// Lutris preview and supervised selected-batch imports.
     pub lutris: Option<Rc<dyn LutrisImportPort>>,
@@ -318,8 +318,8 @@ impl InstallScreen {
         }
         if matches!(intent, InstallIntent::Reset) {
             self.install.prefix_task = None;
-            // Classic's reset rebuilds the draft profile: the preset and
-            // the environment table go with it.
+            // Reset rebuilds the draft profile: the preset and the
+            // environment table go with it.
             self.send_launch(LaunchDraftIntent::Reset, cx);
         }
         // A picker result reaches the review only when the pure model accepts

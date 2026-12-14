@@ -1,4 +1,4 @@
-//! Maps launch validation issues onto pipeline nodes (`mapValidationToNode.ts`).
+//! Maps launch validation issues onto pipeline nodes.
 
 use super::pipeline::PipelineNodeId;
 use super::preview::ValidationIssue;
@@ -56,8 +56,7 @@ pub fn node_for_code(code: Option<&str>) -> PipelineNodeId {
         .map_or(PipelineNodeId::Launch, |(node, _)| *node)
 }
 
-/// First fatal issue of `node`, in backend order (Classic sorts each node's
-/// issues fatal-first, stably, and takes the first fatal one).
+/// First fatal issue of `node`, in backend order.
 pub(crate) fn first_fatal(
     issues: &[ValidationIssue],
     node: PipelineNodeId,

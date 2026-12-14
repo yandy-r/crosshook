@@ -3,9 +3,6 @@
 //! invalidation), drawn by the shared [`GamescopeForm`]. The section around
 //! it is in [`view`].
 //!
-//! Parity oracle: React `GamescopeTabContent.tsx`, `GamescopeConfigPanel.tsx`
-//! and `useGamescopeAutosaveEffect` (`profile_save_gamescope_config`).
-//!
 //! - **Capabilities** (the cached readiness snapshot, never probed on render)
 //!   load on the first profile; a failed load is asked again for the next one.
 //! - **Edits** change the draft on the same frame; the body's controls are

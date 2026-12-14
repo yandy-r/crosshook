@@ -18,8 +18,8 @@ pub struct UpdateGameForm {
     pub proton_path: String,
     /// The existing prefix (required).
     pub prefix_path: String,
-    /// Never edited: Classic always sends it empty, and it is kept only so
-    /// the request keeps the backend's shape.
+    /// Never edited: always sent empty, and kept only so the request keeps
+    /// the backend's shape.
     pub steam_client_install_path: String,
 }
 
@@ -82,8 +82,7 @@ pub struct UpdateCompletion {
 }
 
 impl UpdateCompletion {
-    /// The error of an unsuccessful end, Classic's `update-complete`
-    /// mapping; `None` for exit code `0`.
+    /// The error of an unsuccessful end; `None` for exit code `0`.
     #[must_use]
     pub fn failure(self) -> Option<String> {
         match (self.code, self.signal) {
@@ -157,7 +156,7 @@ pub enum UpdateStartError {
 }
 
 /// What listing the profiles found: the `proton_run` profiles a update can
-/// target, and how many others could not be loaded (Classic `loadProfiles`).
+/// target, and how many others could not be loaded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateProfileList {
     /// The profiles whose launch method is `proton_run`, in list order.
@@ -167,17 +166,16 @@ pub struct UpdateProfileList {
 }
 
 impl UpdateProfileList {
-    /// Classic's note when some profiles could not be loaded; `None` when
-    /// all loaded.
+    /// The note when some profiles could not be loaded; `None` when all
+    /// loaded.
     #[must_use]
     pub fn skipped_error(&self) -> Option<String> {
         (self.skipped > 0).then(|| format!("{} profile(s) could not be loaded.", self.skipped))
     }
 }
 
-/// What the screen reads from the selected profile (Classic
-/// `populateFromProfile`): the two paths it fills the form with, and the
-/// cover source of the hero.
+/// What the screen reads from the selected profile: the two paths it fills
+/// the form with, and the cover source of the hero.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateProfileSource {
     /// The profile's `runtime.proton_path`.
@@ -191,8 +189,8 @@ pub struct UpdateProfileSource {
 }
 
 impl UpdateProfileSource {
-    /// The hero's cover source (Classic `profileCoverSource`): the Steam
-    /// App ID when set, and the custom cover art when set.
+    /// The hero's cover source: the Steam App ID when set, and the custom
+    /// cover art when set.
     #[must_use]
     pub fn cover_source(&self) -> UpdateCoverSource {
         let steam_app_id = self.steam_app_id.trim();
@@ -212,8 +210,8 @@ pub struct UpdateCoverSource {
     pub custom_cover_art_path: String,
 }
 
-/// Where the update flow is (Classic `UpdateGameStage`, with the cancel
-/// request, the cancelled end and the window's busy slot made explicit).
+/// Where the update flow is, with the cancel request, the cancelled end and
+/// the window's busy slot made explicit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum UpdateStage {
     /// Nothing ran, or the form is being edited after a run.
@@ -322,8 +320,8 @@ pub enum UpdateIntent {
 /// The service calls the flow needs, as data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateEffect {
-    /// Lists the profiles and keeps the `proton_run` ones (Classic loads
-    /// each one; the bridge does the same).
+    /// Lists the profiles and keeps the `proton_run` ones (the bridge loads
+    /// each one).
     LoadProfiles {
         /// Identifies the request so a late answer is ignored.
         request: u64,

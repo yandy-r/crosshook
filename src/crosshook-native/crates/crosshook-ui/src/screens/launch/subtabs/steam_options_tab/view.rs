@@ -1,8 +1,5 @@
 //! The Steam Options sub-tab's body (see `super`): heading, paste instructions, the
 //! capability advisories, the failure banner, the preview line and Copy.
-//!
-//! Parity oracle: React `SteamOptionsTabContent.tsx` and
-//! `SteamLaunchOptionsPanel.tsx`.
 
 use crosshook_view_model::launch::options::steam_options::{STEPS, TITLE};
 use crosshook_widgets::focus::{FocusId, FocusLayer};

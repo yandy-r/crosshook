@@ -1,4 +1,4 @@
-//! Selected-profile and library-wide coverage against the Classic lookup.
+//! Selected-profile and library-wide coverage against the per-App-ID `coverage` lookup.
 
 use std::{fs, process::Command};
 

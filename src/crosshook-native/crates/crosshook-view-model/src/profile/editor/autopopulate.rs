@@ -1,6 +1,5 @@
-//! Steam auto-populate (`AutoPopulate.tsx`): one scan of the game and Steam
-//! install proposing an App ID, a prefix path and a Proton path, each
-//! applied on demand.
+//! Steam auto-populate: one scan of the game and Steam install proposing an
+//! App ID, a prefix path and a Proton path, each applied on demand.
 
 use crate::error::ServiceError;
 

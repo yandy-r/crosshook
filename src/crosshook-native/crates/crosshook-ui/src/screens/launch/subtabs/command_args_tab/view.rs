@@ -2,10 +2,8 @@
 //! method warning, the Recommended / Advanced catalog with its groups and
 //! rows, and the ordered custom tokens.
 //!
-//! Parity oracle: React `CommandArgumentsTabContent.tsx` and
-//! `CommandArgumentsPanel.tsx`. Classic's "i" button and tooltip are the
-//! icon set's info button with the shared tooltip (or, without overlays, the
-//! same text as the button's accessible description).
+//! Each argument's info is the icon set's info button with the shared tooltip (or, without
+//! overlays, the same text as the button's accessible description).
 
 use std::rc::Rc;
 
@@ -279,7 +277,7 @@ fn group(
         .build(focus, window, cx)
 }
 
-/// How argument `id` is drawn: Classic's pills and tooltip.
+/// How argument `id` is drawn: its pills and tooltip.
 fn row(catalog: &CommandArgCatalog, id: &str, frame: &Frame) -> Option<OptionRow> {
     let entry = catalog.entry(id)?;
     let state = catalog.row(id, &frame.enabled, frame.method)?;

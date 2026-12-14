@@ -26,7 +26,7 @@ pub enum UninstallStage {
     Removing(UninstallPlan),
 }
 
-/// The one uninstall in progress (Classic allows one at a time too).
+/// The one uninstall in progress (one at a time).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingUninstall {
     /// The tool, as listed by the backend.

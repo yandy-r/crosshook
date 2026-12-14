@@ -125,7 +125,7 @@ impl DiagnosticsService {
     }
 
     /// Writes a diagnostic bundle: the core sections, the kept crash logs
-    /// (`app/crash-*.log`, none when there are no crashes, as in Classic) and
+    /// (`app/crash-*.log`, none when there are no crashes) and
     /// the request's attachments. Invalid attachment names fail with a
     /// validation error before anything is written.
     pub async fn export(&self, request: DiagnosticsRequest) -> Result<DiagnosticsExport, AppError> {

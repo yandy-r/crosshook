@@ -42,9 +42,10 @@ const SNAPSHOT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/snapshots/launch_pipeline.txt"
 );
+/// Pipeline states the layout snapshot draws: each case's name and nodes.
 const FIXTURES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../crosshook-view-model/tests/fixtures/ts_parity/pipeline.json"
+    "/tests/fixtures/launch_pipeline_states.json"
 ));
 
 /// The fake launch service's session stream.

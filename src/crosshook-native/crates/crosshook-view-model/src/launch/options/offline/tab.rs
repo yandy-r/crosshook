@@ -1,19 +1,14 @@
-//! The Offline sub-tab's state: the readiness check, the stored trainer-hash
-//! update and the launch-path warnings (`useLaunchState.ts`, the readiness
-//! effect, `updateStoredTrainerHash`, `dismissTrainerHashCommunityWarning`
-//! and `reset`; `OfflineTabContent.tsx` shows them).
+//! The Offline sub-tab's state: the readiness check, the stored
+//! trainer-hash update, the community hash warning's dismissal and the
+//! launch-path warnings.
 //!
-//! Classic behaviour kept on purpose: a re-check of the same profile keeps
-//! its report on screen while loading (so the badge shows the report, not
-//! "Computing…"), and a `Clear` does not cancel a check in flight, so its
-//! result still lands.
+//! A re-check of the same profile keeps its report on screen while loading
+//! (so the badge shows the report, not "Computing…"), and a `Clear` does
+//! not cancel a check in flight, so its result still lands.
 //!
-//! Deviations from Classic: a change to another profile drops every result
-//! in flight (Classic's effect cleanup did that for the readiness check
-//! only; the hash update had no stale guard and its busy flag was reset
-//! anyway), a `Clear` drops a hash update in flight, and the hash update is
-//! refused while one runs (Classic disabled the button). A re-check of the
-//! same profile leaves a running hash update alone.
+//! A change to another profile drops every result in flight, a `Clear`
+//! drops a hash update in flight, and the hash update is refused while one
+//! runs. A re-check of the same profile leaves a running hash update alone.
 //!
 //! The bridge echoes the `generation` of each effect in the result intent;
 //! a result of another generation is ignored. Readiness checks and hash
@@ -82,7 +77,7 @@ pub enum OfflineIntent {
     HashVerified {
         /// Generation of the effect.
         generation: u64,
-        /// The verified hash (kept for the caller; Classic discards it).
+        /// The verified hash (kept for the caller).
         hash: VerifiedTrainerHash,
     },
     /// [`OfflineEffect::VerifyTrainerHash`] failed; a warning is appended.
@@ -199,8 +194,8 @@ impl OfflineTabState {
         self.hash_generation
     }
 
-    /// Classic `offlineWarning`: a report whose score is under
-    /// [`MIN_OFFLINE_READINESS_SCORE`] or that has blocking reasons.
+    /// A report whose score is under [`MIN_OFFLINE_READINESS_SCORE`] or
+    /// that has blocking reasons.
     #[must_use]
     pub fn offline_warning(&self) -> bool {
         self.report.as_ref().is_some_and(|report| {
@@ -227,8 +222,8 @@ impl OfflineTabState {
         OfflineBadge::derive(score, state, self.loading && self.report.is_none())
     }
 
-    /// Classic's profile effects: the `[profileId]` reset (a different
-    /// profile clears everything) followed by the readiness effect.
+    /// The profile changed: a different profile clears everything, then the
+    /// readiness check runs when it applies.
     fn profile_changed(
         &mut self,
         profile_name: String,
@@ -260,7 +255,7 @@ impl OfflineTabState {
     }
 }
 
-/// Classic's readiness effect guard: a named profile, a trainer host path,
+/// Whether the readiness check runs: a named profile, a trainer host path,
 /// and a method that has a trainer step.
 fn checks_readiness(profile_name: &str, trainer_host_path: &str, method: LaunchMethod) -> bool {
     !profile_name.trim().is_empty()
@@ -325,7 +320,7 @@ impl ViewModel for OfflineTabState {
                 message,
             } => {
                 if generation == self.hash_generation {
-                    // Classic replaces an earlier failure instead of stacking.
+                    // Replace an earlier failure instead of stacking.
                     self.warnings.retain(|warning| {
                         warning.code.as_deref() != Some(TRAINER_HASH_VERIFY_FAILED)
                     });

@@ -1,5 +1,5 @@
-//! The overview: summary cards (with Classic's trends against the cached snapshots)
-//! and the status pills.
+//! The overview: summary cards (with trends against the cached snapshots) and
+//! the status pills.
 
 use crosshook_view_model::health::signals::{card_trend, Trend};
 use crosshook_view_model::health::Status;
@@ -64,7 +64,7 @@ pub(super) fn cards(theme: &Theme, view: &HealthScreen, cx: &App) -> AnyElement 
         ),
     ];
     row.children(cards.into_iter().map(|(label, value, accent, status)| {
-        // Classic `cardTrends`: more healthy (or fewer stale/broken) is good news.
+        // More healthy (or fewer stale/broken) is good news.
         let trend = status.zip(summary).and_then(|(status, summary)| {
             let trend = card_trend(summary, vm.cached(), status)?;
             let good = (trend == Trend::Up) == (status == Status::Healthy);

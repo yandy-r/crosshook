@@ -1,6 +1,5 @@
-//! The pipeline detail panel (`PipelineDetailPanel.tsx`, `WrapperChain.tsx`,
-//! `EnvBreakdown.tsx`): a toggle with the summary line, then the wrapper
-//! chain and the environment groups of the dry-run preview.
+//! The pipeline detail panel: a toggle with the summary line, then the
+//! wrapper chain and the environment groups of the dry-run preview.
 
 use crosshook_view_model::launch::pipeline_detail::{
     env_groups, summary_meta, wrapper_chain, EnvGroup, WrapperChainItem,
@@ -47,7 +46,7 @@ impl DetailModel {
     }
 }
 
-/// Clipboard status line after copying `group` (Classic `EnvBreakdown`).
+/// Clipboard status line after copying `group`.
 #[must_use]
 pub fn copied_status(group: &EnvGroup) -> String {
     let n = group.vars.len();

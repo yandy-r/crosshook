@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::process::Command;
-use std::sync::Arc;
 
 use tempfile::tempdir;
 use zbus::{OwnedVariant, Variant};
@@ -295,90 +293,6 @@ fn wait_on_free_lock_acquires_immediately() {
     let runtime = tempdir().unwrap();
     let paths = InstanceLockPaths::in_dir(runtime.path());
     InstanceLock::acquire_with_wait(&paths, Duration::ZERO).expect("free lock");
-}
-
-fn relay() -> Arc<ActivationRelay> {
-    Arc::new(ActivationRelay::new(tokio::runtime::Handle::current()))
-}
-
-fn held_guard(runtime: &Path) -> InstanceGuard {
-    let lock = InstanceLock::try_acquire(&InstanceLockPaths::in_dir(runtime)).unwrap();
-    InstanceGuard::new(InstanceLockState::Held(lock), None, relay(), false)
-}
-
-#[tokio::test]
-async fn guard_handoff_without_lock_is_not_held() {
-    let guard = InstanceGuard::new(InstanceLockState::Unavailable("test"), None, relay(), true);
-    let result = guard.release_and_handoff(Command::new("true")).await;
-    assert!(matches!(result, Err(HandoffError::NotHeld)), "{result:?}");
-    assert!(!guard.handoff_pending());
-}
-
-#[tokio::test]
-async fn guard_handoff_spawn_failure_keeps_everything() {
-    let runtime = tempdir().unwrap();
-    let guard = held_guard(runtime.path());
-    let missing = Command::new(runtime.path().join("no-such-binary"));
-    let result = guard.release_and_handoff(missing).await;
-    assert!(matches!(result, Err(HandoffError::Spawn(_))), "{result:?}");
-    assert!(guard.holds_lock());
-    assert!(!guard.handoff_pending());
-    let paths = InstanceLockPaths::in_dir(runtime.path());
-    assert_contended(InstanceLock::try_acquire(&paths));
-}
-
-#[tokio::test]
-async fn guard_second_handoff_is_already_pending() {
-    let runtime = tempdir().unwrap();
-    let guard = held_guard(runtime.path());
-    let mut child = guard
-        .release_and_handoff(Command::new("true"))
-        .await
-        .expect("first handoff spawns");
-    let again = guard.release_and_handoff(Command::new("true")).await;
-    assert!(
-        matches!(again, Err(HandoffError::AlreadyPending)),
-        "{again:?}"
-    );
-    assert!(guard.handoff_pending());
-    assert!(child.wait().unwrap().success());
-}
-
-#[tokio::test]
-async fn guard_handoff_retry_after_spawn_failure_is_allowed() {
-    let runtime = tempdir().unwrap();
-    let guard = held_guard(runtime.path());
-    let missing = Command::new(runtime.path().join("no-such-binary"));
-    assert!(matches!(
-        guard.release_and_handoff(missing).await,
-        Err(HandoffError::Spawn(_))
-    ));
-    assert!(
-        !guard.handoff_pending(),
-        "a failed spawn resets the pending state"
-    );
-    let mut child = guard
-        .release_and_handoff(Command::new("true"))
-        .await
-        .expect("retry spawns");
-    assert!(child.wait().unwrap().success());
-    assert!(guard.handoff_pending());
-}
-
-#[tokio::test]
-async fn guard_handoff_keeps_the_lock_until_exit() {
-    let runtime = tempdir().unwrap();
-    let guard = held_guard(runtime.path());
-    let mut child = guard
-        .release_and_handoff(Command::new("true"))
-        .await
-        .expect("spawn");
-    assert!(child.wait().unwrap().success());
-    assert!(guard.handoff_pending());
-    assert!(guard.holds_lock());
-    assert!(!guard.owns_bus_name());
-    let paths = InstanceLockPaths::in_dir(runtime.path());
-    assert_contended(InstanceLock::try_acquire(&paths));
 }
 
 fn owned(value: Variant<'_>) -> OwnedVariant {

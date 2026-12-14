@@ -41,7 +41,7 @@ pub fn text_line(theme: &Theme, role: TextRole, text: &str) -> gpui::Div {
         .child(text.to_owned())
 }
 
-/// A `Status` line (`role="status"` in Classic): announced politely, named by its text.
+/// A `Status` line: announced politely, named by its text.
 pub fn status_line(
     theme: &Theme,
     id: impl Into<gpui::ElementId>,
@@ -118,7 +118,7 @@ pub fn button(
     )
 }
 
-/// [`button`] whose accessible name differs from its text (Classic's `aria-label`).
+/// [`button`] whose accessible name differs from its text.
 #[allow(clippy::too_many_arguments)] // Every argument is a distinct input; a builder would only rename them.
 pub fn labelled_button(
     theme: &Theme,
@@ -162,8 +162,7 @@ pub fn button_face(
         .child(label.to_owned())
 }
 
-/// A pill (Classic's status and option pills): `label` on `tone`, a `Status` node named by its
-/// text.
+/// A pill (status and option pills): `label` on `tone`, a `Status` node named by its text.
 pub fn pill(
     theme: &Theme,
     id: impl Into<gpui::ElementId>,
@@ -193,7 +192,7 @@ pub fn pill(
     )
 }
 
-/// A banner (Classic's warning and error banners, `role="note"`).
+/// A banner (warning and error banners), a note node.
 pub fn banner(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str, tone: Tone) -> AnyElement {
     role_banner(
         theme,
@@ -206,7 +205,7 @@ pub fn banner(theme: &Theme, id: impl Into<gpui::ElementId>, text: &str, tone: T
     )
 }
 
-/// A banner Classic marks `role="alert"`.
+/// A banner announced as an alert.
 pub fn alert_banner(
     theme: &Theme,
     id: impl Into<gpui::ElementId>,

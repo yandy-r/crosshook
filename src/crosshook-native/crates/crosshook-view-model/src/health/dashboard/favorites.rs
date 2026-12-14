@@ -1,5 +1,5 @@
-//! The live favorites overlay (Classic `overlayFavorites`): a favorite toggle changes
-//! the ★ column and the favorites-first order without re-validating any profile.
+//! The live favorites overlay: a favorite toggle changes the ★ column and the
+//! favorites-first order without re-validating any profile.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use crate::health::model::Report;
 use crate::ServiceError;
 
 /// `report` with its favorite flag from `favorites`; a report without metadata (store
-/// unavailable) is left as is, like Classic.
+/// unavailable) is left as is.
 pub(super) fn overlay(report: &Arc<Report>, favorites: Option<&BTreeSet<String>>) -> Arc<Report> {
     let Some(favorites) = favorites else {
         return report.clone();

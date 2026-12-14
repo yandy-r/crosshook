@@ -1,4 +1,4 @@
-//! The install review modal's rendering (Classic `ProfileReviewModal`).
+//! The install review modal's rendering.
 
 use super::candidates::candidate_list;
 use super::*;
@@ -47,7 +47,7 @@ pub(super) fn review_content(
             .unwrap_or_default();
         let (profile, pending) =
             review_editor::sections(state, &view, &executable, mcx, focus, window, cx);
-        // Classic's review also edits the custom environment variables; they
+        // The review also edits the custom environment variables; they
         // follow the editor's last section.
         let env = (!pending).then(|| weak.upgrade()).flatten().map(|screen| {
             focus.with_modal_scope(
@@ -310,7 +310,7 @@ fn build_body(
         );
         body.push(candidates);
     }
-    // The rest of the profile (Classic `ProfileFormSections`).
+    // The rest of the profile (the editor's sections).
     body.extend(sections);
     if let Some(error) = &shown.save_error {
         body.push(

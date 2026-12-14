@@ -87,10 +87,10 @@ pub enum OnboardingIntent {
     /// The profile name changed; clears the duplicate-name banner.
     NameEdited,
     /// An edit of the Review stage's launch draft (the preset picker and the
-    /// custom environment variables, Classic's create-mode draft edits), or
-    /// the bundled catalog's answer to [`OnboardingEffect::LoadBundledPresets`].
-    /// Edits are ignored while a save or a dismiss is in flight; a change
-    /// clears the save-error banner, which was about the draft as it was.
+    /// custom environment variables), or the bundled catalog's answer to
+    /// [`OnboardingEffect::LoadBundledPresets`]. Edits are ignored while a
+    /// save or a dismiss is in flight; a change clears the save-error
+    /// banner, which was about the draft as it was.
     Launch(LaunchDraftIntent),
     /// The draft changed after a failed save: clears the save-error banner,
     /// which was about the draft as it was (the host sends it; the
@@ -155,7 +155,7 @@ pub struct ReadinessView<'a> {
     pub is_stale: bool,
     /// The note to show next to a stale snapshot.
     pub stale_note: Option<&'static str>,
-    /// Why the last probe failed (Classic's `checkError`).
+    /// Why the last probe failed.
     pub error: Option<&'a str>,
     /// When `snapshot` was taken, as a display label.
     pub last_checked: Option<&'a str>,

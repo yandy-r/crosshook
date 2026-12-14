@@ -90,7 +90,7 @@ impl From<&CachedHealthSnapshot> for CachedSnapshot {
     fn from(row: &CachedHealthSnapshot) -> Self {
         Self {
             profile_name: row.profile_name.clone(),
-            // Classic ranks an unrecognized status as healthy (rank 0).
+            // An unrecognized status ranks as healthy (rank 0).
             status: Status::parse(&row.status).unwrap_or_default(),
             issue_count: row.issue_count,
             checked_at: row.checked_at.clone(),

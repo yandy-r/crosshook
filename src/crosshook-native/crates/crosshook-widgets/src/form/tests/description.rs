@@ -1,6 +1,6 @@
-//! YAN-2823: a text field's accessible description (Classic's `aria-describedby`) is spoken
-//! through the installed announcer when the field takes focus. GPUI Kit's input node takes no
-//! description, so none is recorded on it.
+//! YAN-2823: a text field's accessible description is spoken through the installed announcer
+//! when the field takes focus. GPUI Kit's input node takes no description, so none is recorded
+//! on it.
 
 use crosshook_view_model::Secret;
 use gpui::{

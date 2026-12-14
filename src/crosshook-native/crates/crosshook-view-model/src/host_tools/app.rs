@@ -20,8 +20,8 @@ impl From<&CoreState> for CapabilityState {
 
 /// The capability map and catalog can come from user override files, so the
 /// rationale, hint and links are untrusted: the first hint is kept only with
-/// a plain command (Classic shows Copy even for a blank one), and the docs
-/// link is the first missing tool's well-formed `https://` link.
+/// a plain command, and the docs link is the first missing tool's
+/// well-formed `https://` link.
 impl From<&Capability> for CapabilityTile {
     fn from(capability: &Capability) -> Self {
         let missing = || {

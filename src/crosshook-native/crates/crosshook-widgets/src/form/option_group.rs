@@ -1,5 +1,5 @@
-//! [`OptionGroup`]: one group of a curated catalog (Classic
-//! `launch-optimizations/OptionGroup.tsx` and the Command Arguments groups):
+//! [`OptionGroup`]: one group of a curated catalog (the launch optimizations and the Command
+//! Arguments groups):
 //! a legend, an optional conflict warning, and one row per option with its
 //! check box, description, pills and an info button whose tooltip explains it.
 //!

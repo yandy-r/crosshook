@@ -1,6 +1,6 @@
-//! The install review's embedded profile editor (Classic `ProfileFormSections`
-//! in review mode): a reviewing editor seeded with the review base, and the
-//! replay of its edits onto the live review base when the review saves.
+//! The install review's embedded profile editor: a reviewing editor seeded
+//! with the review base, and the replay of its edits onto the live review
+//! base when the review saves.
 //!
 //! The editor holds a snapshot taken when the review opens. The save replays
 //! only the fields the user changed in it (`apply_draft_onto`) on the live

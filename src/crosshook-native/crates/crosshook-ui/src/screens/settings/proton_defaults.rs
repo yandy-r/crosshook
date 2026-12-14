@@ -1,8 +1,7 @@
-//! Proton Manager defaults (Classic `ProtonManagerDefaultsSection`):
-//! provider, install root and catalog behaviour. The provider and
-//! install-root selects list the live catalog and trusted roots the
-//! page fetched (runtime-only), with Classic's Auto entries and
-//! "saved but unavailable" fallback.
+//! Proton Manager defaults: provider, install root and catalog behaviour. The
+//! provider and install-root selects list the live catalog and trusted roots
+//! the page fetched (runtime-only), with Auto entries and "saved but
+//! unavailable" fallback.
 
 use crosshook_view_model::settings::live_lists::{install_root_choices, provider_choices};
 use crosshook_view_model::settings::{SettingsEdit, SettingsSection};

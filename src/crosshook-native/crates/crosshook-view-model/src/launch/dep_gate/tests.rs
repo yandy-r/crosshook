@@ -1,7 +1,6 @@
-//! Dependency-gate scenarios. Each `vitest_*` test replays one case of
-//! `useLaunchDepGate.test.tsx` / `useLaunchDepGate.busy.test.tsx` (named
-//! after it) as an intent/effect script; the React hook's subscription and
-//! unmount races become stale-`OpId` results here.
+//! Dependency-gate scenarios. Each `vitest_*` test replays one named case
+//! as an intent/effect script; subscription and unmount races become
+//! stale-`OpId` results here.
 
 use super::*;
 use crate::testing::Script;

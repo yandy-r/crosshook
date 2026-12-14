@@ -50,9 +50,8 @@ fn colour(result: Result<Cover, CoverFailure>) -> [u8; 3] {
     [colour.r, colour.g, colour.b]
 }
 
-/// Custom art wins over the cached Steam art of the same app (Classic's
-/// `useGameCoverArt`), through the production loader over the offline
-/// fixture app.
+/// Custom art wins over the cached Steam art of the same app, through the
+/// production loader over the offline fixture app.
 #[test]
 fn custom_art_wins_over_cached_steam_art() {
     let app = fixture_app().expect("fixture app");

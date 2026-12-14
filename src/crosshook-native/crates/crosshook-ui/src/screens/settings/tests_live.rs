@@ -1,8 +1,6 @@
-//! Live lists (YAN-3041): the Proton Manager provider and install-root
-//! selects over the fetched catalogs, the protontricks detection line,
-//! and the recent-files list with Refresh (Classic
-//! `ProtonManagerDefaultsSection`, `PrefixDependenciesSection`,
-//! `RecentFilesSection`).
+//! Live lists (YAN-3041): the Proton Manager provider and install-root selects
+//! over the fetched catalogs, the protontricks detection line, and the
+//! recent-files list with Refresh.
 
 use crosshook_view_model::settings::live_lists::{
     LiveData, ToolDetection, PROVIDER_UNAVAILABLE_NOTE, ROOT_UNAVAILABLE_NOTE,
@@ -63,8 +61,8 @@ fn failed_lists_fall_back_to_the_saved_values_and_disable_the_selects(cx: &mut T
     });
     assert!(painted(cx, PROVIDER_UNAVAILABLE_NOTE));
     assert!(painted(cx, ROOT_UNAVAILABLE_NOTE));
-    // Disabled selects are not focusable (Classic's `disabled`), so
-    // nothing can be picked or saved.
+    // Disabled selects are not focusable, so nothing can be picked or
+    // saved.
     assert!(!drawn(&view, cx, "settings.proton.provider"));
     assert!(!drawn(&view, cx, "settings.proton.install-root"));
     assert!(patches(&log, SettingsSection::ProtonDefaults).is_empty());

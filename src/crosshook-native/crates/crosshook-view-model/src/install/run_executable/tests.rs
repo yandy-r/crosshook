@@ -1,5 +1,5 @@
-//! `RunExecutableModel` against the Classic `useRunExecutable.test.ts`
-//! scenarios, with the cancel/stop and detached-start cases made explicit.
+//! `RunExecutableModel` scenarios, with the cancel/stop and detached-start
+//! cases made explicit.
 
 use crate::launch::LaunchPhase;
 use crate::profile::editor::{ProtonInstallOption, ProtonInstalls};

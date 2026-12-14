@@ -1,5 +1,4 @@
-//! The status toolbar and filter bar (Classic `HostToolStatusToolbar` and
-//! `HostToolFilterBar`).
+//! The status toolbar and filter bar.
 
 use crosshook_view_model::host_tools::select::{detected_host, showing_line};
 use crosshook_view_model::host_tools::{AvailabilityFilter, CategoryFilter, Intent};
@@ -24,7 +23,7 @@ pub const CATEGORY_ID: &str = "host-tools.category";
 pub const AVAILABILITY_ID: &str = "host-tools.availability";
 /// Focus id of Clear filters.
 pub const CLEAR_ID: &str = "host-tools.clear";
-/// Classic's Stale chip tooltip, shown beside the chip (no hover on a pad).
+/// The Stale chip's hint, shown beside the chip (no hover on a pad).
 const STALE_HINT: &str = "The cached snapshot is older than 24 hours.";
 /// Longest distro family shown.
 const MAX_FAMILY: usize = 40;

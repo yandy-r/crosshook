@@ -1,6 +1,4 @@
-//! The Library's Import from Steam flow ([`SteamImportModel`]), the native
-//! counterpart of Classic `useSteamImportFlow.ts`, `useSteamLibraryImport.ts`
-//! and `SteamImportModal.tsx` (parity oracle).
+//! The Library's Import from Steam flow ([`SteamImportModel`]).
 //!
 //! ```text
 //! Idle ─Open─▶ Scanning ─scanned─▶ Reviewing ─Confirm─▶ Importing ─Ok─▶ Results ─Close─▶ Idle
@@ -11,10 +9,10 @@
 //!
 //! - **Open** starts a scan and opens the dialog. A failed scan still lands
 //!   in [`SteamImportStage::Reviewing`], with no rows and the error shown, so
-//!   the user can read it and close (Classic keeps the dialog open).
+//!   the user can read it and close.
 //! - **Rows** are addressed by App ID. Games that already have a profile are
 //!   shown as imported and can never be selected; a finished scan selects
-//!   every other game (Classic `useState(() => new Set(selectableIds))`).
+//!   every other game.
 //! - **Import** emits [`SteamImportEffect::Import`] with the selected App IDs
 //!   in scan order, and nothing starts twice. A failed import returns to the
 //!   review with the selection kept and the error shown, so the user can
@@ -23,8 +21,7 @@
 //!   answer only applies while its request is awaited, so an answer from a
 //!   dialog that was closed (or a duplicate) never replaces newer state.
 //! - **No cancel.** While importing, Close (Cancel, Escape, B, the backdrop)
-//!   is ignored; Classic disables Cancel and ignores Escape too. Closing at
-//!   any other stage drops the dialog state.
+//!   is ignored. Closing at any other stage drops the dialog state.
 //!
 //! Profiles are written by the backend through `ProfileWriter`, which emits
 //! the `profiles-changed` event the Library already reloads on, so the flow
@@ -47,7 +44,7 @@ pub use types::{
 
 use std::collections::BTreeSet;
 
-/// `count` followed by `noun`, pluralized the Classic way (`1`, else `s`).
+/// `count` followed by `noun`, pluralized with `s` unless `count` is `1`.
 pub(crate) fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("{count} {noun}")

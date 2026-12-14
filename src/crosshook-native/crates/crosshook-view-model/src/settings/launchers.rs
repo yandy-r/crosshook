@@ -1,11 +1,11 @@
-//! Manage Launchers (Classic `ManageLaunchersSection`): the exported
-//! launchers on disk with their stale flags, re-export of a stale launcher,
-//! delete behind a confirm dialog, and the bulk forms of both.
+//! Manage Launchers: the exported launchers on disk with their stale flags,
+//! re-export of a stale launcher, delete behind a confirm dialog, and the
+//! bulk forms of both.
 //!
-//! Stale flags come from the service exactly as Classic gets them
-//! (`list_launchers`): a launcher whose owning profile changed is stale; a
-//! launcher no profile owns (an orphan) is listed without a flag, and has
-//! no Re-export (Classic offers it only on stale rows).
+//! Stale flags come from the service (`list_launchers`): a launcher whose
+//! owning profile changed is stale; a launcher no profile owns (an orphan)
+//! is listed without a flag, and has no Re-export (only stale rows offer
+//! it).
 //!
 //! State is runtime-only; the launcher files are the only data.
 
@@ -246,7 +246,7 @@ impl LaunchersModel {
         });
         let seq = self.next_seq();
         self.notice = Some(notice(kind, done, failed, report.kept_files, seq));
-        // Classic lists again after every change.
+        // List again after every change.
         self.phase = ListPhase::Loading;
         vec![LaunchersEffect::List]
     }

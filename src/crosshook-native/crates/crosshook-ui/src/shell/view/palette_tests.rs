@@ -148,7 +148,7 @@ fn an_open_palette_refreshes_history_after_navigation_completes(cx: &mut TestApp
     assert_eq!(view.read_with(cx, |shell, cx| shell.overlays.depth(cx)), 0);
 }
 
-/// Classic: components.a11y › "CommandPalette accessibility › has no axe violations when open".
+/// The open command palette has no accessibility violations.
 #[gpui::test]
 fn the_open_palette_is_a_named_modal_dialog_with_named_controls(cx: &mut TestAppContext) {
     use crate::screens::a11y_names::{audit, recorded};
@@ -239,8 +239,6 @@ fn frames_after(
     (frames, depth)
 }
 
-/// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation".
-///
 /// With reduced motion the palette is open at once and exactly one settling frame (the first
 /// draw of the new overlay) runs, then the window idles. The same open with motion on keeps
 /// requesting frames (the exact counts are deterministic under gpui's test drains), so the
@@ -261,9 +259,6 @@ fn with_reduced_motion_the_palette_opens_without_an_animation(cx: &mut TestAppCo
     );
 }
 
-/// Classic: smoke.spec.ts › "reduced-motion smoke › command palette opens without animation"
-/// (the dismiss half).
-///
 /// With reduced motion Escape closes the palette at once and not a single frame is requested
 /// afterwards. With motion on the same Escape still requests a frame (the exit), so the zero is
 /// not vacuous.

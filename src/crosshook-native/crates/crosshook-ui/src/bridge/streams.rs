@@ -212,8 +212,7 @@ impl SessionUpdate {
     }
 }
 
-/// The report modal's view of a core diagnostic report. `copy_text` is the report as pretty
-/// JSON, as Classic's Copy Report writes it.
+/// The report modal's view of a core diagnostic report. `copy_text` is the report as pretty JSON.
 pub(super) fn diagnostic_report(report: &CoreDiagnosticReport) -> DiagnosticReport {
     let severity = Severity::from;
     let failure_mode = serde_json::to_value(&report.exit_info.failure_mode)

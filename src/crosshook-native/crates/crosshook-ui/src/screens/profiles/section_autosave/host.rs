@@ -116,7 +116,7 @@ pub trait SectionAutosaveHost: Sized + 'static {
         run_effects(self, effects, cx);
     }
 
-    /// Writes pending edits now (a profile switch, the Classic handoff).
+    /// Writes pending edits now (a profile switch, window close).
     fn section_flush(&mut self, cx: &mut Context<Self>) {
         let effects = {
             let runner = self.autosave();

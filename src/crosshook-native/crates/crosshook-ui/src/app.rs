@@ -308,10 +308,9 @@ fn describe_window(
     adapter
 }
 
-/// The shell's link to the bridge: the startup layout, its persistence and the Classic handoff.
+/// The shell's link to the bridge: the startup layout and its persistence.
 fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     let writer = session.layout_writer().clone();
-    let handoff = session.clone();
     // One Community service connection backs Browse and Compatibility.
     let community = Rc::new(bridge::community::AppCommunity::new(session));
     let mut onboarding = bridge::onboarding_host(session, cx);
@@ -320,11 +319,6 @@ fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
         prefs: session.layout_prefs(),
         limits: bridge::layout_limits(),
         persist: Rc::new(move |prefs| writer.save(prefs)),
-        open_classic: Rc::new(move |target, cx, on_error| {
-            bridge::open_classic(&handoff, target, cx, move |message, cx| {
-                on_error(message, cx);
-            });
-        }),
         detail: Default::default(),
         proton_manager: Some(bridge::proton_manager_host(session)),
         community: Some(community.clone()),

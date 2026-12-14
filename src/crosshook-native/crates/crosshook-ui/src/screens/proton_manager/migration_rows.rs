@@ -58,7 +58,7 @@ pub(super) fn rows(
         }
     }
     if !review_rows.is_empty() {
-        // Classic's collapsed-by-default `CollapsibleSection`.
+        // A section collapsed by default.
         let group = ui.collapsible(
             MANUAL_REVIEW,
             format!("Needs Manual Review ({})", review_rows.len()),

@@ -1,5 +1,5 @@
 //! [`OverwriteDialog`]: the body of the modal that confirms conflicting environment variables
-//! before "Apply Suggested Env Vars" overwrites any (Classic `ProtonDbOverwriteConfirmation.tsx`).
+//! before "Apply Suggested Env Vars" overwrites any.
 //!
 //! It lists every conflicting key with the profile's current value and ProtonDB's suggested one,
 //! a per-key "Keep current" / "Use suggestion" choice (Keep current is the default and reads

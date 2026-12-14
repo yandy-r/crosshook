@@ -1,15 +1,6 @@
 //! Launch options sub-tabs: the strip and the per-tab view state of Hero
 //! Detail's Launch options tab (M3-01).
 //!
-//! Parity oracles: React `useTabVisibility.ts` and `LaunchSubTabs.tsx` (the
-//! strip), `CustomEnvironmentVariablesSection.tsx` (the environment rows),
-//! `OfflineTabContent.tsx` with `OfflineStatusBadge.tsx` (offline
-//! readiness), `LaunchOptimizationsPanel.tsx` (the optimization catalog
-//! and presets, M3-02), `MangoHudConfigPanel.tsx` (the MangoHud panel,
-//! M3-02) and `GamescopeConfigPanel.tsx` (the gamescope panel, M3-02). Classic keeps its TypeScript copies; the committed fixtures
-//! under `tests/fixtures/ts_parity/` freeze the behaviour both must match
-//! (`parity_tests.rs` replays `launch_subtabs.json`).
-//!
 //! All state is runtime-only (nothing persists).
 
 #[cfg(feature = "app")]
@@ -31,8 +22,6 @@ pub mod typed_text;
 
 pub use capability::{CapabilityGate, CapabilityStatus};
 pub use chip::{launch_autosave_status, merge_launch_statuses, AutosaveSectionLabel};
-#[cfg(test)]
-mod parity_tests;
 
 pub use command_args::{
     ArgCategory, ArgRow, ArgSection, CommandArgCatalog, CommandArgEntry, CommandArgs,

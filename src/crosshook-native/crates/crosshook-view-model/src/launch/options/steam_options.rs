@@ -1,9 +1,8 @@
 //! The Steam Options sub-tab's view state: the generated launch options line,
 //! the capability advisories above it and the Copy button's label.
 //!
-//! Parity oracle: React `SteamLaunchOptionsPanel.tsx` and
-//! `SteamOptionsTabContent.tsx`. The line itself comes from
-//! `crosshook-app`'s `steam_launch_options_command` (core's
+//! The line itself comes from `crosshook-app`'s
+//! `steam_launch_options_command` (core's
 //! `build_steam_launch_options_command`), byte for byte.
 //!
 //! [`SteamOptionsState`] tracks one preview at a time: every change of the
@@ -40,11 +39,11 @@ pub struct SteamAdvisoryInputs {
     pub enabled_option_ids: Vec<String>,
 }
 
-/// Classic's advisory lines: the rationale of each capability the profile
-/// uses but the host lacks (gamescope when enabled, MangoHud when
+/// The advisory lines: the rationale of each capability the profile uses but
+/// the host lacks (gamescope when enabled, MangoHud when
 /// `show_mangohud_overlay` is on, GameMode when `use_gamemode` is on), in
 /// that order. A capability missing from the snapshot counts as unavailable
-/// (Classic's `useCapabilityGate` default) but has no rationale to show.
+/// but has no rationale to show.
 #[must_use]
 pub fn advisories(inputs: &SteamAdvisoryInputs, capabilities: &[CapabilityStatus]) -> Vec<String> {
     let rationale = |id: &str| {
@@ -53,7 +52,7 @@ pub fn advisories(inputs: &SteamAdvisoryInputs, capabilities: &[CapabilityStatus
             .find(|capability| capability.id == id)
             .filter(|capability| capability.unavailable)
             .and_then(|capability| capability.rationale.clone())
-            // Classic drops a blank rationale.
+            // A blank rationale is dropped.
             .filter(|rationale| !rationale.trim().is_empty())
     };
     let uses = |option: &str| inputs.enabled_option_ids.iter().any(|id| id == option);
@@ -81,7 +80,7 @@ pub enum CopyLabel {
 }
 
 impl CopyLabel {
-    /// The text Classic shows.
+    /// The text shown.
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {

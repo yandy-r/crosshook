@@ -197,8 +197,8 @@ impl RunExecutableModel {
         }
         if self.end_requested() && completion.is_none_or(|done| done.code.is_none()) {
             // A signal-terminated or status-free end followed Cancel/Stop.
-            // A natural exit keeps its actual code, even when it races one of
-            // those requests (Classic's completion mapping).
+            // A natural exit keeps its actual code, even when it races one
+            // of those requests.
             self.stage = S::Cancelled;
             self.error = None;
             return Vec::new();

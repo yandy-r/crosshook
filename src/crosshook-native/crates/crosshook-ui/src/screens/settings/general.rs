@@ -1,7 +1,5 @@
-//! General: startup behaviour, new-profile defaults (Classic
-//! `StartupSection` + `NewProfileDefaultsSection`), "Run setup wizard" (YAN-870; Classic
-//! has no such control) and the dismissed tips block that restores the readiness nags
-//! (YAN-904).
+//! General: startup behaviour, new-profile defaults, "Run setup wizard" (YAN-870) and the
+//! dismissed tips block that restores the readiness nags (YAN-904).
 
 use crosshook_view_model::settings::{SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};

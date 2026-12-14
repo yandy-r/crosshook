@@ -1,7 +1,5 @@
 //! The smart suggestions of the ProtonDB card: the catalog and environment suggestions not
 //! dismissed, with Enable / Apply / Overwrite and Dismiss.
-//!
-//! Parity oracle: the "Smart Suggestions" block of `ProtonDbLookupCard.tsx`.
 
 use crosshook_view_model::launch::options::protondb::{
     Acceptance, SuggestionStatus, SMART_STALE, SMART_TITLE,

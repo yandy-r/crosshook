@@ -176,7 +176,7 @@ pub enum LaunchIntent {
     /// The panel was mounted: request the session snapshot.
     Mount,
     /// The selected profile, method or request changed. A different profile
-    /// resets the launch (Classic resets on `profileId`).
+    /// resets the launch.
     SetContext(LaunchContext),
     /// Launch the game (ignored unless [`LaunchState::can_launch_game`]).
     LaunchGame,
@@ -222,10 +222,9 @@ pub enum LaunchIntent {
         /// Registry sequence the snapshot was taken at.
         seq: u64,
     },
-    /// Forget the launch locally (Classic `reset`).
+    /// Forget the launch locally.
     Reset,
-    /// Tear down the profile's sessions in the registry, then reset
-    /// (Classic `resetLaunchSession`).
+    /// Tear down the profile's sessions in the registry, then reset.
     ResetSession,
 }
 

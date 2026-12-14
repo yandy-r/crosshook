@@ -1,5 +1,5 @@
 //! The Host Tools parity fixture: eight tool rows and five capability tiles,
-//! with Classic's expected results recorded in the parity checklist
+//! with the expected results recorded in the parity checklist
 //! (`docs/internal/native-parity/host-tools.md`). Two rows are user-override
 //! tools, so the Required group and the Runtime category are exercised;
 //! `steam_runtime`'s category has surrounding spaces and a capital letter.

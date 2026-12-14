@@ -1,8 +1,7 @@
-//! Import Preset and the import review (Classic `CollectionImportReviewModal`) through the
-//! portal adapter fake: the ported `collections.spec.ts` "import preset flow" (open, Escape),
-//! cancel writing nothing, ambiguous entries gating Import, every launch default drawn, a
-//! taken name (also one created while the review is open), a second import while a preview
-//! is still being read, and failures.
+//! Import Preset and the import review through the portal adapter fake: the import preset
+//! flow (open, Escape), cancel writing nothing, ambiguous entries gating Import, every
+//! launch default drawn, a taken name (also one created while the review is open), a
+//! second import while a preview is still being read, and failures.
 
 use std::rc::Rc;
 
@@ -63,8 +62,8 @@ fn draft(view: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Pick> {
         .and_then(|draft| draft.picks.first().copied())
 }
 
-/// `collections.spec.ts` "import preset flow": Import Preset opens the review, Escape closes
-/// it and nothing is written.
+/// The import preset flow: Import Preset opens the review, Escape closes it and nothing is
+/// written.
 #[gpui::test]
 fn import_preset_opens_the_review_and_escape_writes_nothing(cx: &mut TestAppContext) {
     let (view, cx, store) = open_with_collections(cx);

@@ -35,7 +35,7 @@ fn banner_texts_match_classic() {
         "This community profile recommends GE-Proton9-27, which is not currently installed. \
          You can still launch with your current runtime."
     );
-    // Without a version Classic drops the comma.
+    // Without a version the comma is dropped.
     assert_eq!(
         runtime_suggestion_body(""),
         "This community profile recommends which is not currently installed. \
@@ -293,9 +293,9 @@ fn install_errors_stay_visible_and_a_cancel_is_silent() {
 
 #[test]
 fn a_failure_after_dismiss_during_the_install_stays_hidden_and_silent() {
-    // Classic keeps the banner (and its alert) behind `Missing &&
-    // !suggestionDismissed`: dismissing while the install runs keeps it
-    // hidden when the install later fails.
+    // The banner (and its alert) shows only for a `Missing` suggestion not
+    // dismissed: dismissing while the install runs keeps it hidden when the
+    // install later fails.
     let mut editor = with_suggestion("GE-Proton9-27");
     assert_eq!(
         editor.reduce(Intent::InstallSuggestedProton),
@@ -593,8 +593,8 @@ fn stale_answers_never_clobber_a_newer_query() {
             .community_version,
         "FRESH-2"
     );
-    // A failed lookup shows nothing and, like Classic, is not retried for
-    // the same query...
+    // A failed lookup shows nothing and is not retried for the same
+    // query...
     assert!(editor.reduce(text(GAME_NAME, "Beta Game")).is_empty());
     assert_eq!(
         editor.reduce(Intent::Blur(GAME_NAME)),

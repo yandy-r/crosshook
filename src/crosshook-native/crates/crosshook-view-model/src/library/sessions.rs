@@ -1,8 +1,8 @@
 //! Running-session tracker behind the Currently Playing count and the
 //! `CurrentlyRunning` filter.
 //!
-//! Follows the backend seq contract (`crosshook-app` `services/launch/sessions.rs`)
-//! and React's `fetchToken` model (`runningSessionsStore.ts`): the bridge
+//! Follows the backend seq contract (`crosshook-app`
+//! `services/launch/sessions.rs`) with a fetch-token model: the bridge
 //! subscribes to session events first, then requests a snapshot; events that
 //! arrive before the snapshot are buffered, and the snapshot applies only the
 //! buffered events with `seq > snapshot.seq`. Every request carries a token
@@ -96,7 +96,7 @@ impl SessionEvent {
 
 /// Live sessions and the set of running profile names derived from them.
 ///
-/// Rules (React `runningSessionsStore.ts` parity):
+/// Rules:
 /// - Every snapshot request gets a new token from
 ///   [`request_snapshot`](Self::request_snapshot). Only the reply carrying the
 ///   latest token applies; replies to superseded requests, and replies when no

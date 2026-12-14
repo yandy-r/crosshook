@@ -110,7 +110,7 @@ fn flatten(path: &str, value: &serde_json::Value, out: &mut Vec<String>) {
     }
 }
 
-/// The descriptor's game name, else its Steam App ID, else `fallback` (Classic labels).
+/// The descriptor's game name, else its Steam App ID, else `fallback`.
 fn first_of(descriptor: &CollectionPresetProfileDescriptor, fallback: &str) -> String {
     [&descriptor.game_name, &descriptor.steam_app_id]
         .into_iter()

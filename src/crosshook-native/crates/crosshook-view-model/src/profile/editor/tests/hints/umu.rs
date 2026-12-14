@@ -1,6 +1,6 @@
-//! umu coverage hint: Classic's app-id precedence, the effective runner,
-//! request cadence (never per keystroke, once per runner and app id),
-//! visibility and exact text, errors and stale answers.
+//! umu coverage hint: app-id precedence, the effective runner, request
+//! cadence (never per keystroke, once per runner and app id), visibility
+//! and exact text, errors and stale answers.
 
 use super::*;
 
@@ -167,7 +167,7 @@ fn the_global_runner_arrives_with_the_context_and_another_method_only_hides() {
     assert_eq!(editor.umu_coverage(), CsvCoverage::Missing);
     editor.reduce(Intent::SetLaunchMethod(LaunchMethod::ProtonRun));
     assert_eq!(editor.umu_coverage_note(), Some(note));
-    // A failed load of the context leaves Classic's default.
+    // A failed load of the context leaves the defaults.
     let mut failed = Editor::default();
     failed.reduce(Intent::ContextLoaded(Err(ServiceError::new(
         ServiceErrorKind::Unavailable,
@@ -255,7 +255,7 @@ fn a_failed_check_is_unknown_and_hidden_and_a_cancelled_one_is_retried() {
     assert_eq!(editor.umu_coverage(), CsvCoverage::Unknown);
     assert_eq!(editor.umu_coverage_note(), None, "errors hide");
     assert!(editor.take_signals().is_empty(), "and stay silent");
-    // Classic never retries the same pair.
+    // The same pair is never asked again.
     assert_eq!(editor.reduce(Intent::Blur(APP_ID)), []);
     // A cancelled check is asked again on the next trigger.
     assert!(editor.reduce(text(APP_ID, "5700")).is_empty());

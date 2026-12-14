@@ -1,5 +1,5 @@
-//! The toolbar (Classic `LibraryToolbar.tsx`): search, sort chips, filter chips with the
-//! Currently Playing badge, the grid/list toggle and the trailing actions.
+//! The toolbar: search, sort chips, filter chips with the Currently Playing badge, the
+//! grid/list toggle and the trailing actions.
 
 use crosshook_view_model::library::{LibraryFilter, LibraryIntent, LibrarySort, LibraryViewMode};
 use crosshook_widgets::focus::{A11y, FocusLayer, Focusable, Role, Zone};
@@ -280,7 +280,7 @@ fn toggle_face(theme: &Theme, pressed: bool) -> gpui::Div {
     }
 }
 
-/// A sort or filter chip (`aria-pressed` in Classic), with an optional count badge.
+/// A sort or filter chip (a pressed toggle), with an optional count badge.
 fn chip(
     theme: &Theme,
     id: &'static str,

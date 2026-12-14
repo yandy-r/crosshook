@@ -1,9 +1,6 @@
 //! The Proton Manager page (M3-05): provider picker, install roots, install
 //! progress with cancel, the installed tools and the available catalog.
 //!
-//! Parity oracle: Classic `ProtonManagerPage.tsx`, `ProtonManagerPanel.tsx`
-//! and `components/proton-manager/*`.
-//!
 //! State lives in [`ProtonManagerViewModel`]; this module draws it and turns
 //! input into intents. Service calls run through the host's effect runner
 //! (the bridge's `ProtonManagerEffects` in production). Each started install
@@ -80,7 +77,7 @@ pub struct ProtonManagerScreen {
     /// The review's row scroller, for focus reveal.
     migration_scroll: ScrollHandle,
     /// Whether the review's "Needs Manual Review" group is open; collapsed each time the
-    /// modal opens, as Classic mounts it (runtime-only).
+    /// modal opens (runtime-only).
     manual_review: Disclosure,
 }
 

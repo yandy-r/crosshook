@@ -159,8 +159,8 @@ impl Opened {
     }
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › nodes have accessible
-/// aria-labels (a `nav` named "Launch pipeline" whose `li`s read "Label: status text").
+/// The pipeline nodes have accessible names: a list named "Launch pipeline" whose items read
+/// "Label: status text".
 #[gpui::test]
 fn the_pipeline_is_a_named_list_of_named_items(cx: &mut TestAppContext) {
     cx.update(record);
@@ -188,8 +188,8 @@ fn the_pipeline_is_a_named_list_of_named_items(cx: &mut TestAppContext) {
         assert_eq!(label, id.label());
         assert!(!status.is_empty(), "{key} has a status text: {name:?}");
     }
-    // The fixture target sets every path but no optimization, so the names carry the status
-    // labels Classic prints.
+    // The fixture target sets every path but no optimization, so the names carry these status
+    // labels.
     let names: Vec<&str> = items.iter().map(|(_, _, name)| name.as_str()).collect();
     assert_eq!(
         names,
@@ -204,9 +204,8 @@ fn the_pipeline_is_a_named_list_of_named_items(cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › nodes have accessible
-/// aria-labels (the launch pipeline and the Launch Game / Launch Trainer / Dry-run controls
-/// beside it): every interactive node of the launch section is named.
+/// The launch pipeline and the Launch Game / Launch Trainer / Dry-run controls beside it:
+/// every interactive node of the launch section is named.
 #[gpui::test]
 fn the_launch_section_passes_the_accessibility_audit(cx: &mut TestAppContext) {
     cx.update(record);
@@ -220,12 +219,11 @@ fn the_launch_section_passes_the_accessibility_audit(cx: &mut TestAppContext) {
     report.assert_clean();
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › tooltip appears on hover for
-/// detail-bearing nodes.
+/// A tooltip appears on hover for detail-bearing nodes.
 ///
-/// Classic launches the game to reach the two-step waiting state, which gives the trainer node
-/// the detail "Waiting"; only nodes with a detail are wrapped in a tooltip, which opens after
-/// the hover delay ([`TOOLTIP_DELAY`]) and closes when the pointer leaves.
+/// Launching the game reaches the two-step waiting state, which gives the trainer node the
+/// detail "Waiting"; only nodes with a detail are wrapped in a tooltip, which opens after the
+/// hover delay ([`TOOLTIP_DELAY`]) and closes when the pointer leaves.
 #[gpui::test]
 fn a_detail_bearing_node_shows_its_tooltip_after_the_hover_delay(cx: &mut TestAppContext) {
     let o = open(cx);
@@ -270,8 +268,7 @@ fn a_detail_bearing_node_shows_its_tooltip_after_the_hover_delay(cx: &mut TestAp
     assert!(!o.layer_drawn.get(), "leaving hides the tooltip");
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › tooltip appears on hover for
-/// detail-bearing nodes (the other half: a node without a detail has no tooltip trigger).
+/// A node without a detail has no tooltip trigger.
 #[gpui::test]
 fn a_node_without_detail_has_no_tooltip(cx: &mut TestAppContext) {
     let o = open(cx);
@@ -294,10 +291,9 @@ fn a_node_without_detail_has_no_tooltip(cx: &mut TestAppContext) {
     );
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › nodes have accessible
-/// aria-labels (the untrusted-text half: a node's detail carries preview text, such as an
-/// executable or Proton name, so the name and the drawn line are flattened to one bounded
-/// line without line breaks or bidirectional overrides).
+/// A node's detail carries preview text, such as an executable or Proton name, so its
+/// accessible name and the drawn line are flattened to one bounded line without line breaks
+/// or bidirectional overrides.
 #[gpui::test]
 fn a_hostile_node_detail_cannot_break_the_accessible_name(cx: &mut TestAppContext) {
     let hostile = |id, detail: String| PipelineNode {

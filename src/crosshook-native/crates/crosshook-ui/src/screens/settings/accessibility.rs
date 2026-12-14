@@ -1,5 +1,5 @@
-//! Accessibility: high contrast, motion and controller mode (Classic
-//! `AccessibilitySection` + `[ui] controller_mode`). All apply live.
+//! Accessibility: high contrast, motion and controller mode
+//! (`[ui] controller_mode`). All apply live.
 
 use crosshook_view_model::settings::{
     ContrastChoice, ControllerChoice, MotionChoice, SettingsEdit, SettingsSection,

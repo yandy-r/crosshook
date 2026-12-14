@@ -119,8 +119,8 @@ fn route_item(
     })
 }
 
-/// The Favorites and Currently Playing quick filters (YAN-2790, Classic
-/// `Sidebar.tsx` collections items). Pressed follows the Library filter on
+/// The Favorites and Currently Playing quick filters (YAN-2790). Pressed
+/// follows the Library filter on
 /// the Library route; counts come from the Library view-model, whose
 /// Currently Playing set is fed by session events (no polling).
 fn quick_filters(

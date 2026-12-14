@@ -281,7 +281,7 @@ fn breakpoint_signature_changes_only_at_a_breakpoint() {
     let sig = breakpoint_signature;
     assert_eq!(sig(None), sig(Some((2560.0, 1440.0))));
     assert_eq!(sig(Some((1360.0, 900.0))), sig(Some((901.0, 900.0))));
-    // Classic's `max-*` blocks are inclusive.
+    // The `max-*` blocks are inclusive.
     assert_ne!(sig(Some((1360.0, 900.0))), sig(Some((1361.0, 900.0))));
     assert_ne!(sig(Some((900.0, 900.0))), sig(Some((901.0, 900.0))));
     assert_ne!(sig(Some((900.0, 820.0))), sig(Some((900.0, 821.0))));
@@ -335,7 +335,7 @@ fn primary_button_text_is_readable() {
         assert_eq!(b.foreground, theme.color(ColorToken::OnAccentFill));
         assert_eq!(b.foreground_hover, b.foreground);
 
-        // These two fills are also the stops of Classic's active navigation gradient.
+        // These two fills are also the active navigation item's fills.
         for (state, fill) in [("rest", b.background), ("hover", b.background_hover)] {
             let ratio = styles::contrast_ratio(b.foreground, fill);
             assert!(ratio >= 4.5, "{contrast:?} primary {state}: {ratio:.2}:1");
@@ -438,7 +438,7 @@ fn dump(name: &str, theme: &Theme, out: &mut String) {
 }
 
 /// The gallery's variants (default, high contrast and controller mode) at a window past every
-/// breakpoint, plus the default theme inside Classic's short-window blocks (`max-width: 900px`,
+/// breakpoint, plus the default theme inside the short-window blocks (`max-width: 900px`,
 /// `max-height: 820px`). The snapshot is the resolved theme behind every gallery swatch; pixel
 /// snapshots come with the gpui harness (M1-24).
 #[test]
@@ -479,7 +479,7 @@ fn gallery_snapshot_matches() {
 }
 
 /// The token breakpoints are in UI units, like the shell layout's: a larger UI scale crosses
-/// them in a wider window, as Classic's page zoom does.
+/// them in a wider window, as a browser's page zoom does.
 #[test]
 fn the_ui_scale_moves_the_token_breakpoints() {
     let at = |ui_scale| {

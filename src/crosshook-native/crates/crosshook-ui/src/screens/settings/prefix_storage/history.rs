@@ -1,5 +1,5 @@
-//! The cleanup history (Classic "Cleanup History"): the audit rows the
-//! metadata database keeps, newest first. Read-only text.
+//! The cleanup history: the audit rows the metadata database keeps, newest
+//! first. Read-only text.
 
 use crosshook_view_model::settings::prefix_storage::{History, HistoryKind, HistoryRow};
 use crosshook_widgets::theme::styles::{self, TextRole};

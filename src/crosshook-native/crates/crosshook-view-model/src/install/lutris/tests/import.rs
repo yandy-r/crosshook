@@ -128,7 +128,7 @@ fn progress_moves_forward_and_is_determinate_with_a_total() {
         model.progress().and_then(|p| p.message.as_deref()),
         Some("Verifying")
     );
-    // Under three profiles without any snapshot there is no bar (Classic).
+    // Under three profiles without any snapshot there is no bar.
     let model = importing(vec![alpha(), beta()]);
     assert_eq!(model.progress_bar(), LutrisProgressBar::Hidden);
 }

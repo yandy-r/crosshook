@@ -1,8 +1,6 @@
 //! Collection membership for the Library card menu (YAN-2722): the
 //! collections, a game's memberships, add / remove and create, through
-//! `crosshook_app::services::collections` (the calls Classic's
-//! `collection_list`, `collections_for_profile`, `collection_add_profile`,
-//! `collection_remove_profile` and `collection_create` commands make).
+//! `crosshook_app::services::collections`.
 //!
 //! The menu reads the collections and memberships each time it opens, so it
 //! keeps no copy that could go stale and needs no change event.

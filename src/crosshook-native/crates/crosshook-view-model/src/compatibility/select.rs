@@ -1,5 +1,5 @@
-//! Pure helpers behind the Trainer reports tab: the filter, the filter suggestions and the
-//! card texts, with Classic's `CompatibilityViewer` rules.
+//! Pure helpers behind the Trainer reports tab: the filter, the filter suggestions and the card
+//! texts.
 
 use std::collections::BTreeSet;
 
@@ -75,7 +75,7 @@ fn normalize(value: &str) -> String {
 }
 
 /// The values the three filter fields suggest: every distinct non-blank value of the reports,
-/// trimmed and sorted (Classic's `<datalist>` options).
+/// trimmed and sorted.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Options {
     /// Game names.
@@ -101,8 +101,7 @@ impl Options {
     }
 }
 
-/// Trimmed, de-duplicated and sorted without regard to case (the order `localeCompare` gives
-/// ASCII text), ties broken by the exact text.
+/// Trimmed, de-duplicated and sorted without regard to case, ties broken by the exact text.
 fn unique_sorted<'a>(values: impl Iterator<Item = &'a str>) -> Vec<String> {
     let distinct: BTreeSet<&str> = values
         .map(str::trim)
@@ -113,7 +112,7 @@ fn unique_sorted<'a>(values: impl Iterator<Item = &'a str>) -> Vec<String> {
     values
 }
 
-/// Classic's `selectPreview`: "Any" for nothing, the value for one, else "first +N more".
+/// A preview of `values`: "Any" for nothing, the value for one, else "first +N more".
 pub fn select_preview(values: &[&str]) -> String {
     match values {
         [] => "Any".to_owned(),

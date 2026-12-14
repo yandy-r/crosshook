@@ -1,7 +1,7 @@
 //! Mark Known-Good from the hero header (YAN-861): tags the active profile's
 //! newest config revision through the bridge's `ProfileExchangePort`
 //! (`ProfileWriter`, metadata only) and tells the shell, which shows the
-//! toast. Disabled without the metadata store, with Classic's text. The flow
+//! toast. Disabled without the metadata store, with a fixed text. The flow
 //! is the editor's: the shared `ProfileExchange` view-model. While the
 //! Profiles tab shows the embedded editor, the header hands the action to its
 //! workspace, which writes pending edits first and shares the bar's busy state.

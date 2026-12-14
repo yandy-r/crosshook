@@ -1,10 +1,9 @@
 //! Host capabilities as the launch sub-tabs read them: the cached host
 //! readiness snapshot (never a probe on render), reduced to what a panel
-//! gates on (Classic `useCapabilityGate`).
+//! gates on.
 //!
 //! A capability the snapshot does not list counts as unavailable, with no
-//! rationale to show (Classic's `capability?.state ?? 'unavailable'`). All
-//! state is runtime-only.
+//! rationale to show. All state is runtime-only.
 
 /// The capability banner's copy action (MangoHud and gamescope panels).
 pub const COPY_INSTALL: &str = "Copy install command";
@@ -33,7 +32,7 @@ pub struct CapabilityStatus {
 pub struct CapabilityGate {
     /// Unavailable on this host (listed so, or not listed at all).
     pub unavailable: bool,
-    /// The banner text; `None` hides the banner (Classic drops a blank one).
+    /// The banner text; `None` hides the banner (a blank one is dropped).
     pub rationale: Option<String>,
     /// Missing tool ids.
     pub missing_tool_ids: Vec<String>,

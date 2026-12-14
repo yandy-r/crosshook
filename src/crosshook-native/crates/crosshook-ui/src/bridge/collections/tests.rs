@@ -106,7 +106,7 @@ fn defaults_round_trip_and_effective_values_equal_the_merge() {
 }
 
 /// The native export of a fixture collection is byte-for-byte the checked-in golden file,
-/// which the Classic `collection_export_to_toml` path also writes (same core renderer;
+/// which the service's `export_to_toml` path also writes (same core renderer;
 /// `crosshook-app`'s `export_file` tests compare the two paths directly).
 /// `CROSSHOOK_BLESS=1` rewrites the golden file.
 #[test]
@@ -141,7 +141,7 @@ fn the_native_export_matches_the_classic_golden_file() {
         .set_collection_defaults(&id, Some(&defaults))
         .expect("defaults");
 
-    // The Classic command path (`collection_export_to_toml`) writes the same golden bytes.
+    // The service's `export_to_toml` path writes the same golden bytes.
     let classic = fixture.root().join("classic.crosshook-collection.toml");
     let service = fixture.app().services().collections.clone();
     let classic_path = classic.to_string_lossy().into_owned();

@@ -1,6 +1,5 @@
-//! The launch preview modal (Classic Dry-run, `HeroLaunchCommandSection.tsx` with
-//! `HighlightedCommandBlock`): the resolved command, the wrapper chain and the environment of
-//! the profile's dry-run, as selectable text, with Copy Command.
+//! The launch preview modal (Dry-run): the resolved command, the wrapper chain and the
+//! environment of the profile's dry-run, as selectable text, with Copy Command.
 //!
 //! The command and env can hold secrets or user paths: they are drawn and copied (only on a
 //! click or a selection copy, through the clipboard seam), never logged. Every drawn piece is
@@ -109,7 +108,7 @@ fn shell_word(word: &str) -> String {
     }
 }
 
-/// The wrapper chain, one line per wrapper (`WrapperChain.tsx`).
+/// The wrapper chain, one line per wrapper.
 #[must_use]
 pub fn wrapper_lines(preview: &LaunchPreview) -> String {
     match wrapper_chain(preview) {
@@ -130,7 +129,7 @@ pub fn wrapper_lines(preview: &LaunchPreview) -> String {
     }
 }
 
-/// The environment, grouped by source (`EnvBreakdown.tsx`): a `# Group (n)` line, then one
+/// The environment, grouped by source: a `# Group (n)` line, then one
 /// `KEY=value` line per variable (`unset KEY` for cleared ones).
 #[must_use]
 pub fn environment_lines(preview: &LaunchPreview) -> String {

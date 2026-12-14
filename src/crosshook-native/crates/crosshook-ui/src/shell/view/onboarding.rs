@@ -29,7 +29,7 @@
 //!
 //! Add game and Settings call [`Shell::open_wizard`] through a callback the shell puts in the
 //! Library and Settings hosts; the palette command calls it directly. When the wizard closes
-//! with a saved profile, the Library selects it (Classic `handleAddGameComplete`), and a wizard
+//! with a saved profile, the Library selects it, and a wizard
 //! started from another route lands on the Library so the new profile is visible. Skipping
 //! changes nothing. When it cannot open (it is already open, or the overlay stack is full) a
 //! toast says so ([`SETUP_ALREADY_RUNNING`]). Over any other dialog the palette command does

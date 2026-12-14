@@ -30,12 +30,11 @@ fn polite_region(cx: &mut VisualTestContext) -> (Role, Option<Live>, Vec<String>
     (region.role(), region.live(), messages)
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › aria-live region exists for
-/// status announcements.
+/// A polite live region exists for status announcements.
 ///
-/// Classic's hidden `aria-live="polite"` div holds the summary from the first render; the native
-/// announcer speaks only when the launch status changes (YAN-2789: a profile load or a redundant
-/// redraw stays quiet), so the region starts empty and carries the summary after a launch.
+/// The announcer speaks only when the launch status changes (YAN-2789: a profile load or a
+/// redundant redraw stays quiet), so the region starts empty and carries the summary after a
+/// launch.
 #[gpui::test]
 fn the_polite_live_region_carries_the_pipeline_summary_after_a_launch(
     cx: &mut gpui::TestAppContext,

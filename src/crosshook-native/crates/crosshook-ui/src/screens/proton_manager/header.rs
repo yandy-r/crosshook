@@ -1,5 +1,5 @@
-//! The header: the provider picker (Classic `ProviderPicker.tsx`, "All" plus one chip per
-//! provider with its checksum badge) and the install roots (Classic `InstallRootBadge.tsx`).
+//! The header: the provider picker ("All" plus one chip per provider with its checksum badge)
+//! and the install roots.
 //!
 //! Only backend-resolved roots are listed and pickable; read-only roots are disabled. There is
 //! no free-form root: the service accepts only the roots it resolved.
@@ -33,7 +33,7 @@ pub fn root_id(index: usize) -> String {
 /// Focus id of the "Fix profile Proton paths" button (opens the migration review).
 pub const MIGRATION_ID: &str = "proton-manager.migration";
 
-/// Root paths longer than this are shortened in the middle (Classic `truncatePath`).
+/// Root paths longer than this are shortened in the middle.
 const PATH_CHARS: usize = 48;
 
 pub(super) fn build(

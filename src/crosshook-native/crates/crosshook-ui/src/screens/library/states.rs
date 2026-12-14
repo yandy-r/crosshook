@@ -396,7 +396,7 @@ fn message(theme: &Theme, text: &'static str) -> AnyElement {
 /// Focus id of the empty library's Import from Steam button.
 pub(super) const EMPTY_IMPORT_STEAM_ID: &str = "library.empty.import-steam";
 
-/// "Add your first game" (Classic `crosshook-library-empty`).
+/// "Add your first game": the empty library.
 fn empty_library(
     theme: &Theme,
     overlays: &Overlays,

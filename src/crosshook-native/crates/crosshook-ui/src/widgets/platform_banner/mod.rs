@@ -52,7 +52,7 @@ pub const PLATFORM_CHECKED_ID: &str = "platform.status.checked";
 
 /// The accessible name of the status strip.
 const STATUS_LABEL: &str = "Platform status";
-/// The nested-gamescope notice text (Classic's launch prefix dependency gate).
+/// The nested-gamescope notice text.
 pub const GAMESCOPE_TEXT: &str = "Running inside an existing gamescope session. Gamescope will be auto-skipped at launch unless the profile's Allow nested option is enabled.";
 /// The accessible name of the notice's Dismiss button.
 const GAMESCOPE_DISMISS_LABEL: &str = "Dismiss gamescope notice";

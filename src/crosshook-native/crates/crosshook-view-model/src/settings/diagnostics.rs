@@ -1,6 +1,5 @@
-//! Diagnostic Export (Classic `DiagnosticExportSection`): pick the archive
-//! file in the save dialog, export the bundle off the UI thread, then offer
-//! Open folder and Copy path.
+//! Diagnostic Export: pick the archive file in the save dialog, export the
+//! bundle off the UI thread, then offer Open folder and Copy path.
 //!
 //! State is runtime-only; the bundle is a user-chosen file, not app state.
 
@@ -97,7 +96,7 @@ impl Default for DiagnosticsModel {
 }
 
 impl DiagnosticsModel {
-    /// Redaction on (Classic's default), nothing exported.
+    /// Redaction on (the default), nothing exported.
     pub fn new() -> Self {
         Self::default()
     }

@@ -1,8 +1,6 @@
 //! Advisory hints of the profile editor (YAN-2690): the umu coverage note
 //! (`umu`), the game metadata bar (`metadata`) and the community runtime
-//! suggestion (`suggestion`). Parity oracle: Classic `RuntimeSection.tsx`,
-//! `GameMetadataBar.tsx`, `useGameMetadata.ts`, `useUmuCoverage.ts`,
-//! `useProfilesPageProton.ts` and `HeroProfileEditorExtras.tsx`.
+//! suggestion (`suggestion`).
 //!
 //! Shared rules:
 //!

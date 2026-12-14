@@ -3,7 +3,7 @@
 //! and Hero Detail hosts and a fake launch runner ([`FakeLaunch`]).
 //!
 //! "Classic" is the Tauri command path: the same `ProfileWriter` and service
-//! methods the React UI's `invoke()` calls reach (`profile_save`,
+//! methods the Tauri commands call (`profile_save`,
 //! `profile_rename`, `profile_duplicate`, `profile_delete`,
 //! `profile_set_favorite`, `profile_mark_known_good`, `profile_export_toml`).
 //! A twin fixture runs them directly, and each flow that saves compares the
@@ -35,7 +35,7 @@ pub use fake_launch::{diagnostic, exited, injection, line, FakeLaunch, PREFIX};
 use gpui::{App, AppContext, ElementId, Entity, TestAppContext};
 
 /// A fixture profile; its game has no executable, which blocks every save
-/// (Classic `validateProfileForSave`) until a test sets one.
+/// until a test sets one.
 pub const PROFILE: &str = "bench-game-0000";
 /// The other fixture profile, a different game.
 pub const OTHER: &str = "bench-game-0001";
@@ -175,7 +175,7 @@ pub fn classic_save(
     .unwrap();
 }
 
-/// The favorite profile names (metadata), as Classic's star leaves them.
+/// The favorite profile names (metadata).
 pub fn favorites(app: &BootstrappedApp) -> Vec<String> {
     let app2 = app.clone();
     block_on(app, async move {
@@ -184,7 +184,7 @@ pub fn favorites(app: &BootstrappedApp) -> Vec<String> {
     .unwrap()
 }
 
-/// Sets one favorite flag the way Classic's star does (`profile_set_favorite`).
+/// Sets one favorite flag through `profile_set_favorite`.
 pub fn set_favorite(app: &BootstrappedApp, name: &str, favorite: bool) {
     let app2 = app.clone();
     let name = name.to_owned();
@@ -194,7 +194,7 @@ pub fn set_favorite(app: &BootstrappedApp, name: &str, favorite: bool) {
     .unwrap();
 }
 
-/// A profile's config history, newest first (Classic `list_config_history`).
+/// A profile's config history, newest first (`list_config_history`).
 pub fn config_history(
     app: &BootstrappedApp,
     name: &str,
@@ -239,9 +239,9 @@ pub fn classic_delete(app: &BootstrappedApp, name: &str) {
     .unwrap();
 }
 
-/// Classic's trainer save (`useHeroTrainerAutosave` → `profile_save`):
-/// `profile_load` (no collection layer, `clear_extra`,
-/// `normalizeProfileForEdit`), the user's trainer edit, `ProfileWriter::save`.
+/// Classic's trainer save (`profile_save`): `profile_load` (no collection
+/// layer, `clear_extra`, normalized for editing), the user's trainer edit,
+/// `ProfileWriter::save`.
 pub fn classic_trainer_save(
     app: &BootstrappedApp,
     name: &str,
@@ -623,8 +623,7 @@ impl Harness {
         self.sim.render(cx);
     }
 
-    /// Presses Enter on the focused grid: the selected card's details open
-    /// (Classic: double click, Enter or the details button).
+    /// Presses Enter on the focused grid: the selected card's details open.
     pub fn open_hero(&self, cx: &mut TestAppContext, name: &str) {
         self.focus_grid(cx);
         self.select(cx, name);

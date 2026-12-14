@@ -2,9 +2,8 @@
 //!
 //! A skeleton is a flat `SkeletonColorTo` surface. Its shimmer is an opacity pulse
 //! ([`MotionPreset::SkeletonShimmer`], or [`MotionPreset::SkeletonPulse`] /
-//! [`MotionPreset::HostToolPulse`] for the dashboards that use those in Classic), the same
-//! compositor-only pulse Classic now uses instead of a background-position sweep. It animates
-//! only when both hold:
+//! [`MotionPreset::HostToolPulse`] for the dashboards that use those), a compositor-only pulse
+//! rather than a background-position sweep. It animates only when both hold:
 //!
 //! - the owner marks it **visible** ([`Skeleton::visible`]): a virtualized owner passes whether
 //!   the row is in its visible range, and anything hidden passes `false`;
@@ -34,28 +33,25 @@
 //!
 //! # Adoption
 //!
-//! Classic renders 14 skeleton elements in 7 components. The issue's figure of 18 came from the
-//! migration research README (`docs/research/native-ui-migration/README.md`); it counts the 16
-//! skeleton CSS rules plus the two skeleton keyframes, all of which style the 14 sites below, so
-//! every one of the 18 is covered by a row here. Screen issues swap in [`Skeleton`] when they port
-//! the site; the motion column is the preset to pass.
+//! Skeletons stand in at 14 sites. Each row gives the shape, the motion preset to pass and the
+//! native owner.
 //!
-//! | # | Classic site | Shape | Motion | Native owner |
+//! | # | Site | Shape | Motion | Native owner |
 //! | --- | --- | --- | --- | --- |
-//! | 1 | `library/LibraryCard.tsx` cover (`.crosshook-library-card__image`) | block | `SkeletonShimmer` | `screens/library/card.rs` via `media::placeholder` (YAN-2710) |
-//! | 2 | `library/LibraryListRow.tsx` thumbnail | block | `SkeletonShimmer` | `screens/library/list.rs` shares the cover from row 1 (YAN-2710) |
-//! | 3 | `library/HeroDetailHeader.tsx` hero backdrop | block | `SkeletonShimmer` | Hero Detail (M2-03, YAN-872); backdrop art M1-46 (YAN-857) |
-//! | 4 | `library/HeroDetailHeader.tsx` portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` via `media::placeholder` (YAN-2710) |
-//! | 5 | `UpdateGamePanel.tsx` hero art fallback | block | `SkeletonShimmer` | Install / Update port (M3) |
-//! | 6 | `health-dashboard/SummaryCards.tsx` card | card | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
-//! | 7 | `health-dashboard/SummaryCards.tsx` count | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
-//! | 8 | `health-dashboard/SummaryCards.tsx` label | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
-//! | 9 | `host-readiness/HostToolMetricsHero.tsx` count | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
-//! | 10 | `host-readiness/HostToolMetricsHero.tsx` label | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
-//! | 11 | `host-readiness/CapabilityTilesSection.tsx` tile | card | `HostToolPulse` | Host tools (M4-05, YAN-791) |
-//! | 12 | `host-readiness/CapabilityTilesSection.tsx` label | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
-//! | 13 | `host-readiness/CapabilityTilesSection.tsx` state pill | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
-//! | 14 | `host-readiness/CapabilityTilesSection.tsx` meta | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 1 | Library card cover | block | `SkeletonShimmer` | `screens/library/card.rs` via `media::placeholder` (YAN-2710) |
+//! | 2 | Library list row thumbnail | block | `SkeletonShimmer` | `screens/library/list.rs` shares the cover from row 1 (YAN-2710) |
+//! | 3 | Hero Detail backdrop | block | `SkeletonShimmer` | Hero Detail (M2-03, YAN-872); backdrop art M1-46 (YAN-857) |
+//! | 4 | Hero Detail portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` via `media::placeholder` (YAN-2710) |
+//! | 5 | Update panel hero art fallback | block | `SkeletonShimmer` | Install / Update port (M3) |
+//! | 6 | Health summary card | card | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
+//! | 7 | Health summary count | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
+//! | 8 | Health summary label | line | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |
+//! | 9 | Host tool metrics count | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 10 | Host tool metrics label | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 11 | Capability tile | card | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 12 | Capability tile label | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 13 | Capability tile state pill | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
+//! | 14 | Capability tile meta | line | `HostToolPulse` | Host tools (M4-05, YAN-791) |
 //!
 //! Rows 6–8 and 11–14 are one card each in native: pass `Skeleton::card(..).lines(n)` rather
 //! than separate bars, so the card animates once.
@@ -90,11 +86,11 @@ pub enum SkeletonMotion {
     Animated(MotionPreset),
 }
 
-/// Height of a [`SkeletonShape::Line`], in logical pixels (Classic's `0.875rem` label line).
+/// Height of a [`SkeletonShape::Line`], in logical pixels (a `0.875rem` label line).
 const LINE_HEIGHT: f32 = 14.0;
-/// Height of a card's heading bar (Classic's count bar is `2.4rem`; scaled down to a heading).
+/// Height of a card's heading bar (a `2.4rem` count bar scaled down to a heading).
 const HEADING_HEIGHT: f32 = 24.0;
-/// Corner radius of bars and blocks (Classic's `6px` skeleton radius).
+/// Corner radius of bars and blocks.
 const RADIUS: f32 = 6.0;
 /// Corner radius of a card surface.
 const CARD_RADIUS: f32 = 10.0;
@@ -195,7 +191,7 @@ impl Skeleton {
     }
 
     /// The element. It has no accessible node: screen readers get the owner's loading
-    /// announcement, as Classic marks skeletons `aria-hidden`.
+    /// announcement, and skeletons stay hidden from them.
     pub fn build(self, theme: &Theme, cx: &App) -> AnyElement {
         let motion = self.motion(theme, cx);
         let surface = self.surface(theme);

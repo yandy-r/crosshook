@@ -21,9 +21,8 @@
 //!
 //! # JSON contract
 //!
-//! Serialization matches the hand-written TypeScript contract
-//! (`src/types/startup.ts`): snake_case keys, [`JobState`] internally tagged
-//! `"state"`, and `degraded.metadata` mirroring `MetadataStatus`
+//! Serialization follows the frontend contract: snake_case keys, [`JobState`]
+//! internally tagged `"state"`, and `degraded.metadata` mirroring `MetadataStatus`
 //! (`{"state":"ok"}` and friends). The exact shapes are pinned by unit tests
 //! in this module.
 

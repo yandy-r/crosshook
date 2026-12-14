@@ -2,17 +2,18 @@
 //!
 //! The caller supplies the art colour to test: the dominant colour while a
 //! backdrop is pending, or the actual pre-blurred texture's conservative
-//! darkest/brightest pixel once ready. A scrim in the theme's background colour
-//! is painted over it and the tab text sits on the result. Text may be opaque
-//! ([`backdrop_contrast`]) or composited from its real alpha
-//! ([`backdrop_contrast_with_text_alpha`]). The search starts at Classic's scrim opacity (`0.84`,
-//! opaque in high-contrast mode) and, only when the composited colour would
-//! fail WCAG 2.1 AA for the body (4.5:1) or the large (3:1) text, raises the
-//! opacity to `1.0` and then moves the scrim toward black or white, whichever
-//! contrasts better with the body text, in fixed steps until both pass or the
-//! scrim reaches that extreme. The result is deterministic, needs no I/O, GPUI
-//! or theme types (the caller supplies the colours), and reports the ratios of
-//! exactly the colour it tells the caller to paint.
+//! darkest/brightest pixel once ready. A scrim in the theme's background
+//! colour is painted over it and the tab text sits on the result. Text may be
+//! opaque ([`backdrop_contrast`]) or composited from its real alpha
+//! ([`backdrop_contrast_with_text_alpha`]). The search starts at the standard
+//! scrim opacity (`0.84`, opaque in high-contrast mode) and, only when the
+//! composited colour would fail WCAG 2.1 AA for the body (4.5:1) or the large
+//! (3:1) text, raises the opacity to `1.0` and then moves the scrim toward
+//! black or white, whichever contrasts better with the body text, in fixed
+//! steps until both pass or the scrim reaches that extreme. The result is
+//! deterministic, needs no I/O, GPUI or theme types (the caller supplies the
+//! colours), and reports the ratios of exactly the colour it tells the caller
+//! to paint.
 //!
 //! Ratios use the WCAG relative luminance: sRGB linearisation and the Rec. 709
 //! primaries (0.2126, 0.7152, 0.0722). No BT.601 substitution.
@@ -40,7 +41,7 @@ impl Rgb {
     }
 }
 
-/// Classic's scrim opacity over art in standard contrast mode.
+/// Scrim opacity over art in standard contrast mode.
 pub const STANDARD_SCRIM_ALPHA: f32 = 0.84;
 /// Scrim opacity in high-contrast mode: opaque.
 pub const HIGH_CONTRAST_SCRIM_ALPHA: f32 = 1.0;

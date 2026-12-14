@@ -3,7 +3,8 @@ use crate::profile::{GameProfile, AUTOMATIC_LAUNCHER_SUFFIX};
 const FALLBACK_SLUG: &str = "crosshook-trainer";
 
 /// Default launcher name for export, staleness checks and re-export by slug.
-/// Matches Classic's export panel, including the Steam and generic fallbacks.
+/// The explicit display name, else the game name, else the trainer file stem,
+/// else `steam-<app id>-trainer`, else `crosshook-trainer`.
 pub fn derive_launcher_name(profile: &GameProfile) -> String {
     let explicit = strip_trainer_suffix(&profile.steam.launcher.display_name);
     if !explicit.is_empty() {
@@ -20,7 +21,7 @@ pub fn derive_launcher_name(profile: &GameProfile) -> String {
         .rsplit(['/', '\\'])
         .next()
         .unwrap_or_default();
-    // Classic drops a final `.ext` only if a character follows the dot.
+    // Drop a final `.ext` only if a character follows the dot.
     let stem = match file.rfind('.') {
         Some(dot) if dot + 1 < file.len() => &file[..dot],
         _ => file,

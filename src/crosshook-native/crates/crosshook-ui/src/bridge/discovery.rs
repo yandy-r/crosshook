@@ -1,7 +1,6 @@
 //! Discover effects (M4-02, YAN-908): the catalog, external search and the
-//! external source list, through `crosshook_app::services::discovery` (the
-//! calls Classic's `discovery_catalog` / `discovery_search_external`
-//! commands make) and the settings service for `discovery_enabled` and
+//! external source list, through `crosshook_app::services::discovery` and
+//! the settings service for `discovery_enabled` and
 //! `external_trainer_sources` (existing TOML keys).
 //!
 //! Offline gating stays in `DiscoveryService::search_external` (fresh or

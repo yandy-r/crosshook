@@ -1,6 +1,6 @@
 //! Hero Detail as a page (YAN-797): the wheel scrolls the one page scroll container from any
 //! tab, the Deck layout has no inspector, and no tab overflows the window sideways at the
-//! viewports Classic's smoke suite sweeps.
+//! common desktop viewports and the Deck's.
 
 use crosshook_view_model::library::LibraryIntent;
 use gpui::{point, Bounds, Pixels, ScrollDelta, ScrollEvent};
@@ -11,7 +11,7 @@ use super::*;
 use crate::shell::layout::Bucket;
 use crate::shell::view::RegionProbe;
 
-/// The viewports of Classic's `SWEEP_VIEWPORTS` plus the Deck's 1024x800.
+/// Common desktop viewports plus the Deck's 1024x800.
 const VIEWPORTS: [(f32, f32); 5] = [
     (1280.0, 800.0),
     (1920.0, 1080.0),
@@ -27,7 +27,7 @@ fn page_offset(view: &Entity<Shell>, cx: &mut VisualTestContext) -> f32 {
 
 /// Turns the wheel by `dy` pixels (negative scrolls down) over `at`.
 fn wheel(cx: &mut VisualTestContext, at: Bounds<Pixels>, dy: f32) {
-    // An inner point, as Classic hovers 20px into the target.
+    // An inner point, 20px into the target.
     let position = at.origin + point(gpui::px(20.), gpui::px(20.));
     cx.simulate_event(ScrollEvent {
         position,
@@ -66,8 +66,7 @@ fn assert_wheel_scrolls_the_page(
     );
 }
 
-/// Classic: smoke.spec.ts › library inspector › the wheel over Hero Detail Overview scrolls the
-/// Library route (1280x800).
+/// The wheel over Hero Detail Overview scrolls the Library route (1280x800).
 #[gpui::test]
 fn the_wheel_over_the_overview_scrolls_the_hero_page(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx);
@@ -77,8 +76,8 @@ fn the_wheel_over_the_overview_scrolls_the_hero_page(cx: &mut TestAppContext) {
     assert_wheel_scrolls_the_page(&view, cx, "hero.panel");
 }
 
-/// Classic: smoke.spec.ts › library inspector › the wheel over Hero Detail Profiles scrolls the
-/// Library route (1280x800): the wheel lands on the embedded Profile editor.
+/// The wheel over Hero Detail Profiles scrolls the Library route (1280x800): the wheel lands on
+/// the embedded Profile editor.
 #[gpui::test]
 fn the_wheel_over_the_profiles_tab_scrolls_the_hero_page(cx: &mut TestAppContext) {
     let (view, _, _, cx) = open_editor_with(cx, |_, _| {}, |_| {});
@@ -88,9 +87,9 @@ fn the_wheel_over_the_profiles_tab_scrolls_the_hero_page(cx: &mut TestAppContext
     assert_wheel_scrolls_the_page(&view, cx, "profile-editor");
 }
 
-/// Classic: smoke.spec.ts › hero detail works at deck width without inspector (1024x800): the
-/// shell is in the Deck bucket with no inspector region, Hero Detail is drawn, and Back closes
-/// it with focus on the Library grid.
+/// Hero Detail works at Deck width without the inspector (1024x800): the shell is in the Deck
+/// bucket with no inspector region, Hero Detail is drawn, and Back closes it with focus on the
+/// Library grid.
 #[gpui::test]
 fn hero_detail_works_at_deck_width_without_the_inspector(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx);
@@ -173,8 +172,8 @@ fn assert_no_horizontal_overflow(
     }
 }
 
-/// Classic: smoke.spec.ts › hero detail responsive no-horizontal-overflow › launch-options tab
-/// (1280x800, 1920x1080, 2560x1440, 3440x1440, 1024x800).
+/// The Launch options tab does not overflow horizontally (1280x800, 1920x1080, 2560x1440,
+/// 3440x1440, 1024x800).
 #[gpui::test]
 fn the_launch_options_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
     let (view, cx, _fake) = open_with_options(cx);
@@ -205,8 +204,8 @@ fn the_launch_options_tab_does_not_overflow_horizontally(cx: &mut TestAppContext
     }
 }
 
-/// Classic: smoke.spec.ts › hero detail responsive no-horizontal-overflow › profiles tab, at the
-/// same five viewports, with the Profile editor mounted.
+/// The Profiles tab does not overflow horizontally at the same five viewports, with the
+/// Profile editor mounted.
 #[gpui::test]
 fn the_profiles_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
     let (view, _, _, cx) = open_editor_with(cx, |_, _| {}, |_| {});
@@ -223,9 +222,9 @@ fn the_profiles_tab_does_not_overflow_horizontally(cx: &mut TestAppContext) {
     }
 }
 
-/// Classic keeps the Library inspector beside Hero Detail and hides only the context rail
-/// (`contextRailVariants.ts`): the inspector is drawn at the narrow, desk and ultrawide widths
-/// and shows the open game (YAN-3229), while the context rail stays hidden even at 3440 px.
+/// Hero Detail keeps the Library inspector beside it and hides only the context rail: the
+/// inspector is drawn at the narrow, desk and ultrawide widths and shows the open game
+/// (YAN-3229), while the context rail stays hidden even at 3440 px.
 #[gpui::test]
 fn hero_detail_keeps_the_inspector_and_hides_the_context_rail(cx: &mut TestAppContext) {
     let (view, cx, _) = open(cx);

@@ -1,9 +1,7 @@
-//! The Review & Save stage body (Classic `OnboardingReviewStageBody.tsx`): the launch preset
-//! picker and custom environment variables ([`super::launch`]), then (Classic
-//! `WizardReviewSummary.tsx`) the required fields with
-//! their Ready / Missing badges, the system checks (cached snapshot first, then the live probe),
-//! the host tools ([`super::checklist`]) and the umu and Steam Deck guidance
-//! ([`super::guidance`]).
+//! The Review & Save stage body: the launch preset picker and custom environment variables
+//! ([`super::launch`]), then the required fields with their Ready / Missing badges, the system
+//! checks (cached snapshot first, then the live probe), the host tools ([`super::checklist`])
+//! and the umu and Steam Deck guidance ([`super::guidance`]).
 //!
 //! Every required row is focusable, so the missing list is reachable by keyboard and controller
 //! and a screen reader reads each as `<field>: Ready` or `<field>: Missing`; the rows are one
@@ -41,7 +39,7 @@ const CHECKS_UNAVAILABLE: &str = "System checks are not available. You can still
 pub const CHECKING_HINT: &str = "Checking your system...";
 /// Marks a shown snapshot while a probe refreshes it.
 pub const UPDATING_MARKER: &str = "Updating...";
-/// Classic's closing tip.
+/// The closing tip.
 const TIP: &str = "Tip: Save now, or jump back to any step using Back.";
 /// The Retry button's focus suffix.
 pub const RETRY: &str = "retry";
@@ -87,7 +85,7 @@ pub(super) struct Data {
 
 /// The theme colour of a badge tone.
 /// The status mark of a badge tone, drawn from the embedded icon set: the
-/// embedded fonts lack Classic's text marks (check, crosses, info), which
+/// embedded fonts lack the text marks (check, crosses, info), which
 /// would fall back to a system font (YAN-2794, YAN-3038).
 pub(super) fn tone_mark(
     theme: &Theme,
@@ -139,7 +137,7 @@ pub(super) fn review(
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
     let display = &*data.display;
-    // Classic's order: the preset picker and the environment variables, then the summary.
+    // The preset picker and the environment variables, then the summary.
     let launch = super::launch::sections(
         &data.launch,
         &env.launch,

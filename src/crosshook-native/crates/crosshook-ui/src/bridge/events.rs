@@ -3,8 +3,8 @@
 //! A view runs it with [`app_events`] once (keep the returned task). A bus lag
 //! arrives as [`UiEvent::Resync`]: the view refetches everything it shows.
 //! Startup results are not pushed: [`UiEvent::StartupJobFinished`] tells the
-//! view to re-read the startup report ([`super::Session::startup_snapshot`]),
-//! which replaces Classic's sleep-delayed startup events.
+//! view to re-read the startup report ([`super::Session::startup_snapshot`]);
+//! there are no sleep-delayed startup events.
 
 use crosshook_app::{AppEvent, EventReceiver, ProfileChangeReason};
 use crosshook_view_model::library::{session_event, SessionEvent};

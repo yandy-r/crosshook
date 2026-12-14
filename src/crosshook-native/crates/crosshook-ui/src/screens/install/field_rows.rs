@@ -306,9 +306,9 @@ pub(super) struct Status {
     pub cancel_warning: Option<&'static str>,
 }
 
-/// The status card (Classic `InstallReviewSummary` / the update panel's
-/// status): stage, status and hint, errors, path rows, the output region and
-/// the cancel warning.
+/// The status card (the install summary / the update panel's status): stage,
+/// status and hint, errors, path rows, the output region and the cancel
+/// warning.
 pub(super) fn status_card(
     theme: &Theme,
     status: Status,

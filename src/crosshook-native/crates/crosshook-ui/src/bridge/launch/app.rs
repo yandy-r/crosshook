@@ -44,9 +44,9 @@ impl AppLaunch {
         Self { app }
     }
 
-    /// The dry-run of profile `name` through `LaunchService::preview` (what
-    /// Classic's `preview_launch` runs): the full request for `None` (the
-    /// panel's Dry-run), else the game-only or trainer-only one.
+    /// The dry-run of profile `name` through `LaunchService::preview`: the
+    /// full request for `None` (the panel's Dry-run), else the game-only or
+    /// trainer-only one.
     pub(crate) fn dry_run(
         &self,
         name: String,
@@ -63,7 +63,7 @@ impl AppLaunch {
 }
 
 /// The launch request of profile `name`: game-only or trainer-only for `Some(action)`, the full
-/// request (Classic's preview request) for `None`. Runs on the app runtime.
+/// request for `None`. Runs on the app runtime.
 async fn build_request(
     app: &BootstrappedApp,
     name: String,
@@ -89,7 +89,7 @@ async fn build_request(
     Ok(request)
 }
 
-/// Sets the phase flag of a game-only or trainer-only request (Classic `applyLaunchPhase`).
+/// Sets the phase flag of a game-only or trainer-only request.
 pub(super) fn apply_phase(request: &mut LaunchRequest, action: LaunchAction) {
     request.launch_game_only = action == LaunchAction::Game;
     request.launch_trainer_only = action == LaunchAction::Trainer;

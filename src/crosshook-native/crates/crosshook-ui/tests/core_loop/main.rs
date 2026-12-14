@@ -1,6 +1,5 @@
 //! Core-loop parity and interaction tests (M2-09, YAN-821): the production
-//! shell over fixture stores with a fake launch runner, against the React
-//! (Classic) oracle.
+//! shell over fixture stores with a fake launch runner.
 //!
 //! - `library`: the favorite heart and the filter chips, search, and rename,
 //!   duplicate and delete from the card context menu.
@@ -19,8 +18,8 @@
 //! same fixture stores; the shell mounts that workspace in Hero Detail's
 //! Profiles tab.
 //!
-//! Two known gaps are pinned by tests named `…_until_yan_2791` (decided to
-//! match Classic; flip them when that change lands).
+//! Two known gaps are pinned by tests named `…_until_yan_2791` (kept as
+//! decided in #865; flip them when that change lands).
 
 // Test driver: fixture files and waiting on the app runtime from test
 // threads, never a UI thread.

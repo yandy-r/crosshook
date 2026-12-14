@@ -1,5 +1,4 @@
-//! Speaks a text field's accessible description when the field takes focus (YAN-2823), the
-//! native counterpart of Classic's `aria-describedby` on a text input.
+//! Speaks a text field's accessible description when the field takes focus (YAN-2823).
 //!
 //! A [`crate::form::TextInput`], [`crate::form::SecretInput`] or [`crate::form::KeyValueTable`]
 //! cell is GPUI Kit's text input, and Kit builds that input's AccessKit node itself: Kit 0.11

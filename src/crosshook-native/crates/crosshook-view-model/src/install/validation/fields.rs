@@ -1,6 +1,6 @@
-//! The install and update forms' fields: the backend request keys (also the
-//! `AppErrorKind::Validation { field }` ids), and each field's Classic
-//! label, placeholder, help text and Browse chooser.
+//! The install and update forms' fields: the backend request keys (also
+//! the `AppErrorKind::Validation { field }` ids), and each field's label,
+//! placeholder, help text and Browse chooser.
 
 use crate::profile::editor::{ArtKind, FileFilter, PickerSpec, PickerTarget};
 
@@ -114,7 +114,7 @@ impl InstallField {
         Self::ALL.into_iter().find(|field| field.id() == id)
     }
 
-    /// The label above the field (Classic `InstallField` / profile sections).
+    /// The label above the field.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -242,7 +242,7 @@ pub enum UpdateField {
     ProtonPath,
     /// The existing prefix (required).
     PrefixPath,
-    /// Never edited: Classic always sends it empty.
+    /// Never edited: always sent empty.
     SteamClientInstallPath,
 }
 
@@ -281,7 +281,7 @@ impl UpdateField {
         Self::ALL.into_iter().find(|field| field.id() == id)
     }
 
-    /// The label above the field (Classic `UpdateGamePanel`).
+    /// The label above the field.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {

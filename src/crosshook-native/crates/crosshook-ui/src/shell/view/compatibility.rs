@@ -11,7 +11,7 @@ use crate::shell::Route;
 impl Shell {
     /// The Compatibility page, when it is the current route and its host was given.
     pub(super) fn compatibility_page(&self) -> Option<&Entity<CompatibilityScreen>> {
-        (self.route() == Route::Compatibility && self.route().info().ported)
+        (self.route() == Route::Compatibility)
             .then_some(self.compatibility.as_ref())
             .flatten()
     }
@@ -37,7 +37,7 @@ impl Shell {
     /// Tells a built page whether its route shows: entering reads the reports again, and a page
     /// off its route ignores a lagged app bus.
     pub(super) fn sync_compatibility(&self, cx: &mut Context<Self>) {
-        let active = self.route() == Route::Compatibility && self.route().info().ported;
+        let active = self.route() == Route::Compatibility;
         if let Some(page) = &self.compatibility {
             page.update(cx, |page, cx| page.set_active(active, cx));
         }

@@ -1,10 +1,9 @@
-//! Fixed texts of the page (Classic `hostReadinessTooltips.ts`,
-//! `formatRelativeTime`).
+//! Fixed texts of the page: tool tooltips and relative times.
 
 /// A snapshot older than this many hours is shown as Stale.
 pub const STALE_AFTER_HOURS: i64 = 24;
 
-/// Classic `formatRelativeTime` for a stamp `days` whole days old.
+/// Relative time for a stamp `days` whole days old.
 #[must_use]
 pub fn relative_day_label(days: i64) -> String {
     let plural = |n: i64| if n == 1 { "" } else { "s" };
@@ -23,8 +22,7 @@ pub fn relative_day_label(days: i64) -> String {
     }
 }
 
-/// What a tool does and what is lost without it (Classic
-/// `HOST_TOOL_TOOLTIPS`, verbatim).
+/// What a tool does and what is lost without it.
 #[must_use]
 pub fn tool_tooltip(tool_id: &str) -> &'static str {
     match tool_id {

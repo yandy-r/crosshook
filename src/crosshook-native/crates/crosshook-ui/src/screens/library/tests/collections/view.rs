@@ -1,6 +1,5 @@
-//! The collection view modal (Classic `CollectionViewModal`), opened from a sidebar row:
-//! members joined with the Library, search, Escape (`collections.spec.ts` "open and close
-//! CollectionViewModal"), a member's Edit, and the two-step delete.
+//! The collection view modal, opened from a sidebar row: members joined with the Library,
+//! search, Escape (open and close), a member's Edit, and the two-step delete.
 
 use super::*;
 
@@ -34,7 +33,7 @@ fn seed(store: &FakeCollections) {
     store.members = vec![
         ("rpg".into(), "alpha".into()),
         ("rpg".into(), "beta".into()),
-        // Not a Library profile: hidden, as in Classic.
+        // Not a Library profile: hidden.
         ("rpg".into(), "ghost".into()),
     ];
 }

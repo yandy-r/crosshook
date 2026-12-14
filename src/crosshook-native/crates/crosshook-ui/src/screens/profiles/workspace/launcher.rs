@@ -1,8 +1,7 @@
-//! Launcher export for the open profile (M4-08; Classic `LauncherExport`
-//! and `LauncherPreviewModal`): "Export Launcher…" in the actions bar opens
-//! a dialog with the launcher name, the profile's facts and the export
-//! status; Preview opens the generated script and desktop entry over it,
-//! each with Copy and Save (portal save dialog, typed-path fallback).
+//! Launcher export for the open profile (M4-08): "Export Launcher…" in the
+//! actions bar opens a dialog with the launcher name, the profile's facts and
+//! the export status; Preview opens the generated script and desktop entry over
+//! it, each with Copy and Save (portal save dialog, typed-path fallback).
 //!
 //! State lives in the pure [`LauncherExportModel`]. Service effects run
 //! through the attached runner (`bridge::AppLauncherExport`); the clipboard

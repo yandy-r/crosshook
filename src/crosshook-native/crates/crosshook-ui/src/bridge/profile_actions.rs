@@ -1,13 +1,10 @@
 //! Profile lifecycle calls for the profile workspace (YAN-887): list,
 //! rename, duplicate, delete and the launcher check before a delete.
 //!
-//! Every mutation goes through `crosshook_app::services::profiles::ProfileWriter`
-//! (the same calls the Classic `profile_rename`, `profile_duplicate` and
-//! `profile_delete` commands make), so on-disk and metadata results match
-//! Classic: rename moves favorites, collections, launch history and the
-//! last-used setting and removes launchers exported under the old name;
-//! duplicate picks `"<name> (Copy)"`; delete cleans up exported launchers
-//! first, best effort.
+//! Every mutation goes through `crosshook_app::services::profiles::ProfileWriter`:
+//! rename moves favorites, collections, launch history and the last-used
+//! setting and removes launchers exported under the old name; duplicate picks
+//! `"<name> (Copy)"`; delete cleans up exported launchers first, best effort.
 
 use crosshook_core::profile::ProfileStore;
 use crosshook_view_model::ServiceError;

@@ -80,8 +80,7 @@ pub enum VersionIntent {
 /// A version service call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VersionEffect {
-    /// `check_version_status` (its result carries the latest snapshot, which
-    /// Classic's retired `get_version_snapshot` returned).
+    /// `check_version_status` (its result carries the latest snapshot).
     Check {
         /// Profile name.
         name: String,

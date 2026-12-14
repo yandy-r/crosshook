@@ -1,7 +1,7 @@
 //! Media section: custom art paths, the launcher icon and the art kinds
-//! behind import and fetch (`MediaSection.tsx`). Previews and the
-//! SteamGridDB cache are runtime art the UI owns; this section edits the
-//! stored paths and names each slot.
+//! behind import and fetch. Previews and the SteamGridDB cache are runtime
+//! art the UI owns; this section edits the stored paths and names each
+//! slot.
 
 use super::super::fields::{FileFilter, PickerSpec, PickerTarget, ProfileField};
 
@@ -42,7 +42,7 @@ impl MediaDraft {
     }
 }
 
-/// Which art slot a media field edits (Classic `ArtSlotType`).
+/// Which art slot a media field edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArtKind {
     /// `game.custom_cover_art_path`.
@@ -53,7 +53,7 @@ pub enum ArtKind {
     Background,
 }
 
-/// Classic's chooser filter for art imports (`handleBrowse`).
+/// The chooser filter for art imports.
 const ART_IMAGES: FileFilter = FileFilter {
     name: "Images",
     extensions: &["png", "jpg", "jpeg", "webp"],
@@ -75,7 +75,7 @@ impl ArtKind {
     /// Every slot, in display order.
     pub const ALL: &'static [Self] = &[Self::Cover, Self::Portrait, Self::Background];
 
-    /// The `import_custom_art` `artType` and art-cache value.
+    /// The `import_custom_art` art type and art-cache value.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Cover => "cover",
@@ -94,7 +94,7 @@ impl ArtKind {
         }
     }
 
-    /// Slot label (Classic `SLOT_CONFIG[..].label`).
+    /// Slot label.
     pub const fn label(self) -> &'static str {
         match self {
             Self::Cover => "Cover",
@@ -103,8 +103,7 @@ impl ArtKind {
         }
     }
 
-    /// The art import chooser (Classic `handleBrowse`): `Select <Slot> Art`
-    /// over the Images filter.
+    /// The art import chooser: `Select <Slot> Art` over the Images filter.
     pub const fn picker(self) -> PickerSpec {
         PickerSpec {
             title: match self {
@@ -120,7 +119,7 @@ impl ArtKind {
     }
 }
 
-/// Where an art slot's image comes from (Classic `resolveSourceBadge`).
+/// Where an art slot's image comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtSource {
     /// A custom path is set.

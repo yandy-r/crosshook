@@ -435,7 +435,8 @@ impl<B: Clone + Debug + PartialEq> ProfileEditor<B> {
         self.draft().runtime.launch_method
     }
 
-    /// The trainer type catalog, or Classic's fallback while it is missing.
+    /// The trainer type catalog, or the built-in fallback while it is
+    /// missing.
     pub fn trainer_types(&self) -> Vec<TrainerTypeOption> {
         match &self.context {
             Some(context) if !context.trainer_types.is_empty() => context.trainer_types.clone(),

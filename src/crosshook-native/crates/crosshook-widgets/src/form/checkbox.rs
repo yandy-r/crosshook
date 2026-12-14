@@ -1,5 +1,5 @@
 //! [`Checkbox`]: a labelled check box on the focus layer, with an optional
-//! code hint after the label (Classic's `CheckboxFlag`, "Fullscreen `-f`").
+//! code hint after the label ("Fullscreen `-f`").
 //!
 //! Stateless: the screen passes `checked` every frame and turns `on_change`
 //! into its own state change. Enter, Space, a click and the controller's A

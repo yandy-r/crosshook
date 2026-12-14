@@ -1,5 +1,4 @@
-//! The catalog section (Classic `DiscoveryCatalogSection` +
-//! `DiscoveryResultCard`): search input, facet bar, degraded banner, the
+//! The catalog section: search input, facet bar, degraded banner, the
 //! virtual result list and the show-more button. Untrusted text is
 //! sanitized; source URLs open only through the allow-listed link seam.
 
@@ -180,7 +179,7 @@ fn results(
         .flex_col()
         .gap(theme.spacing(8.0))
         .child(div().h(theme.scaled(LIST_HEIGHT)).child(list));
-    // Show more (Classic `DiscoveryShowMoreButton`).
+    // Show more.
     let vm = &screen.read(cx).vm;
     if vm.can_show_more() {
         let target = screen.clone();

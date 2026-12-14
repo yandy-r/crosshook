@@ -1,5 +1,5 @@
-//! The actions bar (Classic `HeroProfileActionsBar`: Duplicate, Rename,
-//! Delete) and the duplicate, delete and new-profile review flows.
+//! The actions bar (Duplicate, Rename, Delete) and the duplicate, delete
+//! and new-profile review flows.
 
 use crosshook_view_model::profile::editor::OpenTarget;
 use std::rc::Rc;
@@ -227,8 +227,8 @@ impl ProfileWorkspaceView {
     }
 
     /// Before a new profile's first save: when a saved profile has the same
-    /// name, review what replaces it (Classic saves upsert silently; the
-    /// editor's port notes this review as YAN-887's).
+    /// name, review what replaces it (YAN-887) instead of replacing it
+    /// silently.
     pub(super) fn review_new_save(&mut self, request: SaveReviewRequest, cx: &mut Context<Self>) {
         call(
             cx,

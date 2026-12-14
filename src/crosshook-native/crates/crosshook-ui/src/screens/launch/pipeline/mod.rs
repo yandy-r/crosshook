@@ -1,7 +1,7 @@
-//! The launch pipeline diagram (`LaunchPipeline.tsx`): one node per step,
-//! joined by connectors, coloured from theme tokens, with the node detail as
-//! a tooltip. Nodes come from `derive_pipeline`; the active node pulses only
-//! when motion is allowed ([`motion::pulse`]).
+//! The launch pipeline diagram: one node per step, joined by connectors,
+//! coloured from theme tokens, with the node detail as a tooltip. Nodes come
+//! from `derive_pipeline`; the active node pulses only when motion is allowed
+//! ([`motion::pulse`]).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -53,9 +53,8 @@ fn probe_canvas(
     .size_full()
 }
 
-/// Status mark (Classic `STATUS_ICON`), drawn from the embedded icon set so
-/// it renders identically on every system; [`status_label`] stays the
-/// accessible name.
+/// Status mark, drawn from the embedded icon set so it renders identically on
+/// every system; [`status_label`] stays the accessible name.
 #[must_use]
 pub const fn status_icon(status: PipelineNodeStatus) -> Icon {
     match status {
@@ -66,7 +65,7 @@ pub const fn status_icon(status: PipelineNodeStatus) -> Icon {
     }
 }
 
-/// Status label (Classic `STATUS_LABEL`).
+/// Status label.
 #[must_use]
 pub const fn status_label(status: PipelineNodeStatus) -> &'static str {
     match status {
@@ -90,8 +89,8 @@ pub const fn status_color(status: PipelineNodeStatus, tone: Option<PipelineTone>
     }
 }
 
-/// The tooltip a node shows on hover: its detail, when it has one (Classic wraps only
-/// detail-bearing nodes in a tooltip).
+/// The tooltip a node shows on hover: its detail, when it has one (nodes without a detail
+/// have no tooltip).
 #[must_use]
 pub fn tooltip_text(node: &PipelineNode) -> Option<&str> {
     node.detail.as_deref().filter(|detail| !detail.is_empty())
@@ -104,7 +103,7 @@ pub fn node_status_text(node: &PipelineNode) -> &str {
 }
 
 /// Index of the current step: the live active node, else the first blocking
-/// issue, else the launch summary node (Classic `currentStepIndex`).
+/// issue, else the launch summary node.
 #[must_use]
 pub fn current_step(nodes: &[PipelineNode]) -> Option<usize> {
     nodes
@@ -123,8 +122,8 @@ pub fn current_step(nodes: &[PipelineNode]) -> Option<usize> {
         .or((!nodes.is_empty()).then_some(0))
 }
 
-/// The polite live-region text summarising the pipeline (Classic
-/// `announcement`); the host announces it when it changes.
+/// The polite live-region text summarising the pipeline; the host announces
+/// it when it changes.
 #[must_use]
 pub fn announcement(nodes: &[PipelineNode]) -> String {
     let issues: Vec<String> = nodes
@@ -146,7 +145,7 @@ pub fn announcement(nodes: &[PipelineNode]) -> String {
     }
 }
 
-/// The accessible name of the diagram (Classic's `nav` `aria-label`).
+/// The accessible name of the diagram.
 pub const PIPELINE_LABEL: &str = "Launch pipeline";
 
 /// The accessible key of the diagram's list; each node's key ([`node_key`]) sits under it.
@@ -168,8 +167,8 @@ pub fn drawn_status_text(node: &PipelineNode) -> String {
     one_line(node_status_text(node), MAX_STATUS_CHARS)
 }
 
-/// A node's accessible name (Classic's `li` `aria-label`): `Label: status text`, the status
-/// text sanitized as drawn.
+/// A node's accessible name: `Label: status text`, the status text sanitized as
+/// drawn.
 #[must_use]
 pub fn node_name(node: &PipelineNode) -> String {
     format!("{}: {}", node.id.label(), drawn_status_text(node))
@@ -187,7 +186,7 @@ pub fn node_key(id: PipelineNodeId) -> String {
 /// Draws the pipeline. `pulse` animates the active node's indicator (pass
 /// [`motion::pulse`]); `overlays` enables the detail tooltips.
 ///
-/// The diagram is a named list of named list items, as Classic's `nav > ol > li`.
+/// The diagram is a named list of named list items.
 pub fn pipeline(
     theme: &Theme,
     nodes: &[PipelineNode],
@@ -314,9 +313,9 @@ fn node_element(
             .into_any_element(),
         _ => indicator.into_any_element(),
     };
-    // The label never wraps (Classic's `white-space: nowrap`) and carries the
-    // node's minimum width, so a node is never narrower than its label: the
-    // row wraps whole nodes instead of breaking a label mid-word (YAN-3236).
+    // The label never wraps and carries the node's minimum width, so a node is
+    // never narrower than its label: the row wraps whole nodes instead of
+    // breaking a label mid-word (YAN-3236).
     let mut label = styles::text(theme, TextRole::Body)
         .apply(div())
         .relative()

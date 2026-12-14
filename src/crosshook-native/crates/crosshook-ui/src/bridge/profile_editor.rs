@@ -7,21 +7,19 @@
 //! [`ProfileEditorModel`] and never see the backend profile inside
 //! [`ProfileBase`].
 //!
-//! - **Load** matches Classic's `profile_load` (no collection) followed by
-//!   `normalizeProfileForEdit`, so the editor starts from the same profile
-//!   Classic edits.
+//! - **Load** is the saved profile without the collection layer, normalized
+//!   for editing (`ProfileWriter::load_for_edit`).
 //! - **Save** applies the changed draft fields onto the loaded profile
-//!   (`apply_draft`) and calls `ProfileWriter::save`, which validates the name
-//!   and Steam App ID, normalizes and writes. Like Classic, a new profile
-//!   saved under an existing name replaces it (`ProfileWriter::save` upserts);
-//!   the overwrite review is YAN-887. Byte-identical with Classic for
-//!   the same edits (see the `profile_editor` behavior tests). An editor
-//!   that must never replace a profile (the onboarding wizard) is run by
+//!   (`apply_draft`) and calls `ProfileWriter::save`, which validates the
+//!   name and Steam App ID, normalizes and writes. A new profile saved under
+//!   an existing name replaces it (`ProfileWriter::save` upserts); the
+//!   overwrite review is YAN-887. An editor that must never replace a profile
+//!   (the onboarding wizard) is run by
 //!   [`ProfileEditorEffects::creating_runner`], which saves a new profile
-//!   through [`ProfileEditorPort::create`]: that refuses an existing name.
-//!   A new profile saved with a launch draft (`EditorIntent::SaveWithLaunch`,
-//!   the onboarding wizard's preset and custom environment variables) gets
-//!   it stamped on its launch section first (`launch_draft::stamp_launch_draft`,
+//!   through [`ProfileEditorPort::create`]: that refuses an existing name. A
+//!   new profile saved with a launch draft (`EditorIntent::SaveWithLaunch`,
+//!   the onboarding wizard's preset and custom environment variables) gets it
+//!   stamped on its launch section first (`launch_draft::stamp_launch_draft`,
 //!   shared with the install review).
 //! - **File chooser.** The shared [`FileChooser`] returns host-normalized
 //!   paths from the desktop portal, for existing fields and art imports. A
@@ -84,8 +82,7 @@ pub type ProfileEditorTestProfile = GameProfile;
 /// The trainer gamescope config the editor's panel shows and whether it is
 /// generated from the game config: core's
 /// `LaunchSection::resolved_trainer_gamescope` over the draft's trainer and
-/// game configs (Classic `resolveTrainerGamescopeForDisplay`). Pure; runs on
-/// the UI thread.
+/// game configs. Pure; runs on the UI thread.
 pub fn trainer_gamescope_display(draft: &ProfileDraft) -> TrainerGamescopeDisplay {
     crosshook_view_model::profile::editor::trainer_gamescope_display(&draft.trainer)
 }
@@ -100,7 +97,7 @@ pub type ProfileEditorIntent = EditorIntent<ProfileBase>;
 pub trait ProfileEditorPort: 'static {
     /// Steam client availability, trainer catalog and global umu default.
     fn load_context(&self) -> LocalFuture<Result<EditorContext, ServiceError>>;
-    /// `name` as Classic's editor loads it.
+    /// `name` as the editor loads it (`ProfileWriter::load_for_edit`).
     fn load_profile(&self, name: String) -> LocalFuture<Result<GameProfile, ServiceError>>;
     /// Detected Proton installs under the backend-resolved Steam client path.
     fn list_proton_installs(

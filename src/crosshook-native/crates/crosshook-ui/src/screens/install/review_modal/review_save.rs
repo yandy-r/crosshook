@@ -1,6 +1,6 @@
-//! The install review's save (Classic `handleSaveProfileReview`): the live
-//! review base, the embedded editor's edits and the review draft, written
-//! through `ProfileWriter`; only the session's latest attempt may finish.
+//! The install review's save: the live review base, the embedded editor's edits
+//! and the review draft, written through `ProfileWriter`; only the session's
+//! latest attempt may finish.
 
 use super::*;
 

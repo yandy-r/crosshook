@@ -9,8 +9,7 @@ use super::context::FakeSelection;
 use super::*;
 use crate::screens::a11y_names::{audit, named, recorded};
 
-/// Classic: routes.a11y.test.tsx › LibraryPage accessibility (the empty Library): the empty
-/// state's call to action and the toolbar are named controls.
+/// The empty Library: the empty state's call to action and the toolbar are named controls.
 #[gpui::test]
 fn the_empty_library_passes_the_audit(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
@@ -26,9 +25,8 @@ fn the_empty_library_passes_the_audit(cx: &mut TestAppContext) {
     report.assert_clean();
 }
 
-/// Classic: routes.a11y.test.tsx › populated-fixture accessibility › LibraryPage with populated
-/// profiles: the toolbar (search, chips, view toggles) and the cards, in the grid and the list,
-/// are named controls.
+/// The Library with populated profiles: the toolbar (search, chips, view toggles) and the
+/// cards, in the grid and the list, are named controls.
 #[gpui::test]
 fn the_populated_library_passes_the_audit_in_grid_and_list(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));
@@ -58,9 +56,8 @@ fn the_populated_library_passes_the_audit_in_grid_and_list(cx: &mut TestAppConte
     }
 }
 
-/// Classic: components.a11y.test.tsx › ContextRail accessibility: at the ultrawide width the
-/// rail's activity chart is one named image summarising the week, and its pinned-profile
-/// buttons are named.
+/// At the ultrawide width the context rail's activity chart is one named image summarising
+/// the week, and its pinned-profile buttons are named.
 #[gpui::test]
 fn the_context_rail_chart_is_a_named_image_and_the_rail_passes_the_audit(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_global(snapshot::Recorder::default()));

@@ -1,4 +1,4 @@
-//! Classic's install-result merge and the review seed over
+//! The install-result merge and the review seed over
 //! `crosshook_core::profile::GameProfile` (`app` feature).
 //!
 //! Every struct deconstruction is exhaustive on purpose: a new profile
@@ -9,7 +9,7 @@ use crosshook_core::profile::GameProfile;
 
 use super::ReviewDraft;
 
-/// Classic `mergeInstallGameResultIntoDraft`.
+/// Merges an install result into the draft profile.
 ///
 /// The install result (`next`) is taken wholesale, except:
 ///
@@ -46,8 +46,7 @@ pub fn merge_install_game_result_into_draft(
     merged
 }
 
-/// `first` when it holds something other than whitespace, else `second`
-/// (Classic's `a.trim() ? a : b`).
+/// `first` when it holds something other than whitespace, else `second`.
 fn non_blank_or(first: &str, second: &str) -> String {
     if first.trim().is_empty() {
         second.to_owned()

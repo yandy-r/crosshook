@@ -1,8 +1,6 @@
 //! Pure selectors for the library list: search, then filter, then sort.
 //!
-//! Parity oracle: React `useLibraryProfiles.ts` (search) and
-//! `LibraryPage.tsx` (filter and sort). Search and filter are independent row
-//! predicates; sort always runs last.
+//! Search and filter are independent row predicates; sort always runs last.
 
 use std::cmp::Ordering;
 
@@ -27,8 +25,8 @@ pub fn search_keys(cards: &[ProfileCard]) -> Vec<String> {
 /// - **Search**: `query` is trimmed with [`str::trim`] and lowercased; a card
 ///   matches when its lowercase `name` **or** `game_name` contains it (each
 ///   field on its own). An empty query matches every card. `str::trim` strips
-///   U+0085 and keeps U+FEFF, the reverse of JS `String.prototype.trim`; this
-///   only matters for queries made entirely of those characters.
+///   U+0085 and keeps U+FEFF; this only matters for queries made entirely of
+///   those characters.
 /// - **Filter**: see [`LibraryFilter`]. `CurrentlyRunning` matches the exact,
 ///   case-sensitive `name` against `running`.
 /// - **Sort**: [`LibrarySort::Recent`] keeps source order;
@@ -72,19 +70,19 @@ pub fn visible_indices(
 /// Total order used by [`LibrarySort::Name`].
 ///
 /// The display key is `game_name` when non-empty (a whitespace-only
-/// `game_name` counts, as JS `||` does), otherwise `name`. Cards compare by:
+/// `game_name` counts as non-empty), otherwise `name`. Cards compare by:
 /// 1. the lowercase display key;
 /// 2. the display key with ASCII case swapped, byte-wise, so lowercase sorts
 ///    before uppercase (`"alpha"` before `"Alpha"`);
 /// 3. `name`, which is unique, so the order is total and independent of the
 ///    input order.
 ///
-/// This matches ICU `localeCompare` (the React oracle) for ASCII letters,
-/// digits and spaces. Known divergences, deliberately not fixed (no ICU
-/// dependency): ASCII punctuation such as `_` sorts after digits here and
-/// before them in ICU; accented letters (`"éclair"`) sort after `z` here and
-/// next to their base letter in ICU. Neither compares numbers numerically
-/// (`"Game 10"` sorts before `"Game 2"`).
+/// This matches ICU `localeCompare` for ASCII letters, digits and spaces.
+/// Known divergences, deliberately not fixed (no ICU dependency): ASCII
+/// punctuation such as `_` sorts after digits here and before them in ICU;
+/// accented letters (`"éclair"`) sort after `z` here and next to their base
+/// letter in ICU. Neither compares numbers numerically (`"Game 10"` sorts
+/// before `"Game 2"`).
 #[must_use]
 pub fn name_order(a: &ProfileCard, b: &ProfileCard) -> Ordering {
     compare_display(

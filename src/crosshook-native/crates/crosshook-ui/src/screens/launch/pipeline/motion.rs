@@ -1,8 +1,8 @@
 //! The active-node pulse, gated by the motion preference.
 //!
 //! The pulse is the shared animation layer's [`MotionPreset::LaunchPulse`]
-//! (Classic's `crosshook-pulse`: opacity 1 → 0.45 → 1 over 2 s), so the
-//! reduced-motion gate and the timing live in one place.
+//! (opacity 1 → 0.45 → 1 over 2 s), so the reduced-motion gate and the timing
+//! live in one place.
 
 use crosshook_widgets::motion::{preset_animation, MotionPreset};
 use crosshook_widgets::theme::Theme;

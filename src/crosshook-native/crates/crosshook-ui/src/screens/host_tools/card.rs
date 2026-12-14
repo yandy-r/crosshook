@@ -1,5 +1,5 @@
-//! One tool card (Classic `HostToolCard`): header with status, chips and
-//! the detected version and path; Guidance and Details expand inline.
+//! One tool card: header with status, chips and the detected version and
+//! path; Guidance and Details expand inline.
 //!
 //! Controls are named `host-tools.tool.<index>.<control>`, where `index` is
 //! the tool's position in the snapshot (stable while filtering). Catalog
@@ -236,8 +236,8 @@ fn guidance_section(
 ) -> AnyElement {
     let mut section = div().flex().flex_col().gap(theme.spacing(6.0));
     let mut actions = Vec::new();
-    // A dismissed reminder drops the install command, as Classic's refresh
-    // after a dismissal does; the card and its docs stay.
+    // A dismissed reminder drops the install command; the card and its docs
+    // stay.
     let dismissed = HostToolsScreen::dismissed(screen, &tool.tool_id, cx);
     if let Some(command) = tool.install_command.as_deref().filter(|_| !dismissed) {
         let shown = one_line(command, MAX_COMMAND);
@@ -367,7 +367,7 @@ fn details_section(
 }
 
 /// The header mark of a card status, drawn from the embedded icon set: the
-/// embedded fonts lack Classic's check and cross marks, which would fall back
+/// embedded fonts lack check and cross mark glyphs, which would fall back
 /// to a system font (YAN-2794, YAN-3038).
 fn status_mark(theme: &Theme, status: CardStatus) -> AnyElement {
     let (icon, color) = match status {

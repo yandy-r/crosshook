@@ -5,7 +5,7 @@ use gpui::{actions, App, KeyBinding};
 actions!(
     crosshook_library,
     [
-        /// F on a focused card: toggle its favorite (Classic reaches the heart with Tab).
+        /// F on a focused card: toggle its favorite.
         ToggleFavoriteAtCursor,
     ]
 );

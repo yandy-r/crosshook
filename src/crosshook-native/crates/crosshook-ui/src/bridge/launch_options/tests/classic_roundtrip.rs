@@ -1,9 +1,9 @@
-//! Native ↔ Classic round trip of the profile TOML the M3 launch panels
-//! write (YAN-905), next to the per-section byte-parity tests: the native
+//! Native ↔ Classic round trip of the profile TOML the M3 launch panels write
+//! (YAN-905), next to the per-section byte-parity tests: the native
 //! Gamescope, MangoHud, Optimizations, environment and command-argument
 //! saves, then Classic's full profile editor save (`profile_load` →
-//! `normalizeProfileForEdit` → `profile_save`, with the IPC JSON hop), then a
-//! native reload and another native save. No key is lost, unknown keys
+//! `normalize_profile_for_edit` → `profile_save`, with the IPC JSON hop),
+//! then a native reload and another native save. No key is lost, unknown keys
 //! survive at every level, and each side's edit is the only change.
 
 use crosshook_view_model::launch::options::{

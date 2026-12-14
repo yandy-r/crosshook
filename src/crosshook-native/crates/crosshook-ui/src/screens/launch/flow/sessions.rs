@@ -22,7 +22,7 @@ impl LaunchFlow {
                     let blocking_reasons = match result {
                         Ok(reasons) => Some(reasons),
                         Err(error) => {
-                            // Classic proceeds when the check itself fails.
+                            // The launch proceeds when the check itself fails.
                             tracing::warn!(kind = ?error.kind, "offline readiness check failed");
                             None
                         }

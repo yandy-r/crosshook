@@ -72,9 +72,9 @@ pub(super) async fn save_checked(
 /// replaces only its section of the file as it is now) and the re-read.
 /// `predicted` is the profile the section save is expected to leave, the
 /// fallback when the re-read fails. A missing file is never written, even
-/// under `keep_mine`: a section save needs the profile to exist (Classic's
-/// section save fails the same way), so "Keep my changes" after an outside
-/// delete reports `NotFound`, which Retry does not recover.
+/// under `keep_mine`: a section save needs the profile to exist, so "Keep my
+/// changes" after an outside delete reports `NotFound`, which Retry does not
+/// recover.
 pub(super) async fn save_section_checked<W>(
     app: &BootstrappedApp,
     name: String,

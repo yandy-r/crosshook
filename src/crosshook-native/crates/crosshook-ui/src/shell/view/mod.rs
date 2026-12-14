@@ -2,7 +2,7 @@
 //! focus layer, the persisted layout, the cached [`ShellLayout`] and the controller input
 //! source, whose intents it dispatches as the equivalent keyboard input (`gamepad`).
 //!
-//! The shell never calls the app: persistence and the Classic handoff come in through
+//! The shell never calls the app: persistence and the page hosts come in through
 //! [`ShellHost`], which `crate::app` fills from the bridge and tests fill with fakes.
 
 mod assist;
@@ -58,12 +58,11 @@ use crosshook_view_model::settings::ControllerChoice;
 use crosshook_widgets::a11y::Announcer;
 use crosshook_widgets::focus::{FocusId, FocusLayer, Nav, Zone};
 use crosshook_widgets::overlay::Overlays;
-use gpui::{Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, WeakEntity, Window};
+use gpui::{Bounds, Context, Entity, Pixels, ScrollHandle, WeakEntity, Window};
 
 use super::history::NavHistory;
 use super::layout::{LayoutPrefs, Regions, ShellLayout};
 use super::route::Route;
-use crate::bridge::ClassicTarget;
 use crate::screens::compatibility::CompatibilityScreen;
 use crate::screens::console::Console;
 use crate::screens::discover::DiscoverScreen;
@@ -78,13 +77,9 @@ use crate::screens::settings::SettingsScreen;
 use gamepad::GamepadLink;
 
 pub use assist::{LEGEND_HEIGHT, SKIP_LINK_ID, SKIP_LINK_LABEL};
-pub use host::{OpenClassic, PersistLayout, ShellHost};
+pub use host::{PersistLayout, ShellHost};
 pub use launch::ShellLaunchHost;
 pub use onboarding::{NoticeClosed, StartupNotice, SETUP_ALREADY_RUNNING};
-
-/// Focus id of the main control of an unported page ("Open in Classic UI"): the route table's
-/// constant, the declared default focus of every route the native UI does not have yet.
-pub use super::route::OPEN_CLASSIC_ID;
 
 /// Which edge is being dragged.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -130,10 +125,8 @@ pub struct Shell {
     sidebar_scroll: ScrollHandle,
     page_scroll: ScrollHandle,
     /// The unguarded-instance warning was dismissed this session (runtime-only;
-    /// a restart shows it again, like Classic's `sessionStorage` flag).
+    /// a restart shows it again).
     instance_warning_dismissed: bool,
-    handoff_error: Option<SharedString>,
-    handoff_pending: bool,
     me: WeakEntity<Shell>,
     /// When the current route switch started, logged once the frame that draws it is done.
     switch_started: Option<Instant>,
@@ -307,33 +300,6 @@ impl Shell {
     /// Dismisses the unguarded-instance warning for this session only.
     pub fn dismiss_instance_warning(&mut self, cx: &mut Context<Self>) {
         self.instance_warning_dismissed = true;
-        cx.notify();
-    }
-
-    /// Hands the instance to Classic, which opens at `target`; shows the reason if that fails.
-    fn open_classic(&mut self, target: Option<ClassicTarget>, cx: &mut Context<Self>) {
-        if self.handoff_pending {
-            return;
-        }
-        self.handoff_pending = true;
-        self.handoff_error = None;
-        let me = self.me.clone();
-        (self.host.open_classic)(
-            target,
-            cx,
-            // Deferred, so a host that fails synchronously cannot re-enter this update.
-            Box::new(move |message, cx| {
-                cx.defer(move |cx| {
-                    me.update(cx, |shell, cx| {
-                        shell.handoff_pending = false;
-                        shell.navigation_failed(message.clone(), cx);
-                        shell.handoff_error = Some(message.into());
-                        cx.notify();
-                    })
-                    .ok();
-                });
-            }),
-        );
         cx.notify();
     }
 }

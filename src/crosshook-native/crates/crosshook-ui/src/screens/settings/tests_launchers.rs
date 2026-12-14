@@ -179,7 +179,7 @@ fn the_section_lists_launchers_with_stale_flags_and_re_export_only_on_stale_rows
     let rows = page(&view, cx).read_with(cx, |s, _| s.launchers_model().rows().to_vec());
     assert_eq!(rows.len(), 2);
     assert!(drawn(&view, cx, reexport_focus_id("elden-ring")));
-    // The orphan is listed without a flag and cannot be re-exported (Classic).
+    // The orphan is listed without a flag and cannot be re-exported.
     assert!(!drawn(&view, cx, reexport_focus_id("orphan")));
     assert!(drawn(&view, cx, delete_focus_id("orphan")));
 

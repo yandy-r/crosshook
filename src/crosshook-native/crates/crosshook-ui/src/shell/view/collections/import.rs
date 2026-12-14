@@ -1,7 +1,6 @@
-//! Import Preset (Classic `CollectionsSidebar` + `CollectionImportReviewModal`):
-//! the portal's OpenFile dialog, a preview of the file, and the review modal
-//! where the user names the collection, resolves ambiguous entries and sees
-//! every launch default before anything is written. Cancel writes nothing.
+//! Import Preset: the portal's OpenFile dialog, a preview of the file, and
+//! the review modal where the user names the collection, resolves ambiguous
+//! entries and sees every launch default before anything is written. Cancel writes nothing.
 
 use crosshook_view_model::library::collection_import::{
     name_taken, ImportDraft, ImportReview, Pick,
@@ -17,7 +16,7 @@ use super::super::Shell;
 use crate::bridge::call;
 use crate::platform::dialogs::{self, FileDialogRequest, FileFilter};
 
-/// The review modal's title (Classic; `collections.spec.ts` finds the dialog by it).
+/// The review modal's title.
 pub(super) const TITLE: &str = "Import collection preset";
 
 /// The open review.

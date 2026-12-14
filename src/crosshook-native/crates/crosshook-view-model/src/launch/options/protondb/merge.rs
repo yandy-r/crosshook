@@ -1,5 +1,5 @@
-//! "Apply Suggested Env Vars": Classic `mergeProtonDbEnvVarGroup`,
-//! `applyProtonDbGroupToProfile` and the status line of `useProtonDbApply`.
+//! "Apply Suggested Env Vars": the group merge, its application to the
+//! profile, and the status line after an apply.
 
 use super::super::EnvVarRecord;
 use super::{CatalogEnvIndex, RecommendationGroup};
@@ -28,8 +28,8 @@ pub struct EnvMerge {
     pub unchanged_keys: Vec<String>,
 }
 
-/// Classic `mergeProtonDbEnvVarGroup`: new variables are added, equal ones
-/// left, others conflict unless named in `overwrite`.
+/// Merges a group's variables: new variables are added, equal ones left,
+/// others conflict unless named in `overwrite`.
 #[must_use]
 pub fn merge_env_group(
     current: &EnvVarRecord,
@@ -77,9 +77,9 @@ pub struct GroupApply {
     pub catalog_keys: Vec<String>,
 }
 
-/// Classic `applyProtonDbGroupToProfile`: the merge, then each applied
-/// variable that is an optimization catalog pair leaves the raw variables
-/// and enables that optimization instead.
+/// Applies a group to the profile: the merge, then each applied variable
+/// that is an optimization catalog pair leaves the raw variables and enables
+/// that optimization instead.
 #[must_use]
 pub fn apply_group(
     current_env: &EnvVarRecord,
@@ -119,7 +119,7 @@ pub fn apply_group(
 const ALREADY_MATCH: &str =
     "All suggested ProtonDB environment variables already match the current profile.";
 
-/// The status line after an apply, as Classic words it.
+/// The status line after an apply.
 #[must_use]
 pub fn apply_status_message(apply: &GroupApply) -> String {
     let plural =
@@ -132,9 +132,9 @@ pub fn apply_status_message(apply: &GroupApply) -> String {
         if toggled > 0 {
             parts.push(plural(toggled, "optimization", "optimizations"));
         }
-        // The raw variables only. Classic subtracts the toggled count, which
-        // miscounts an already-enabled optimization or one enabled by two
-        // variables.
+        // The raw variables only: subtracting the toggled count instead
+        // would miscount an already-enabled optimization or one enabled by
+        // two variables.
         let env = applied.saturating_sub(apply.catalog_keys.len());
         if env > 0 {
             parts.push(plural(env, "env var", "env vars"));

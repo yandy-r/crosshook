@@ -1,5 +1,5 @@
 //! The rows: the default selection, toggles, Select All, the empty and the
-//! all-skipped previews, and the texts Classic renders per row.
+//! all-skipped previews, and the texts rendered per row.
 
 use super::*;
 
@@ -160,7 +160,7 @@ fn the_modal_texts_follow_the_preview_and_the_stage() {
     assert_eq!(model.progress_bar(), LutrisProgressBar::Hidden);
     assert_eq!(model.importing_text(), "Importing 2 profiles\u{2026}");
 
-    // Diagnostics show with the rows; the suffix is pluralized Classic's way.
+    // Diagnostics show with the rows; the suffix is pluralized.
     let mut scan = preview(ROOT, vec![alpha()]);
     scan.diagnostics
         .push("Skipped '/home/user/.lutris/games/x.yml': invalid YAML".to_owned());

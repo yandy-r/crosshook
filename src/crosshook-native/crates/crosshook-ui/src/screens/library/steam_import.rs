@@ -1,6 +1,5 @@
-//! Import from Steam (Classic `useSteamImportFlow.ts`, `LibrarySteamImportDialog.tsx` and
-//! `SteamImportModal.tsx`): the toolbar's and the empty library's buttons open a dialog that
-//! scans the installed Steam libraries, lists the games to review and imports the selected ones.
+//! Import from Steam: the toolbar's and the empty library's buttons open a dialog that scans the
+//! installed Steam libraries, lists the games to review and imports the selected ones.
 //!
 //! The flow's state is the pure [`SteamImportModel`]; this module runs its effects through the
 //! host's [`SteamImportPort`] (the bridge's `AppSteamImport` in production), keeps the overlay
@@ -59,8 +58,7 @@ pub(super) struct Slot {
     pub(super) model: SteamImportModel,
     modal: Option<ModalId>,
     pub(super) scroll: ScrollHandle,
-    /// Whether the Skipped and Diagnostics disclosures are open (Classic `<details>`, closed
-    /// on every opening).
+    /// Whether the Skipped and Diagnostics disclosures are open (closed on every opening).
     pub(super) skipped_open: Rc<Cell<bool>>,
     pub(super) diagnostics_open: Rc<Cell<bool>>,
     /// Whether this stage already asked for one frame to put focus back on Cancel or Close.
@@ -68,13 +66,12 @@ pub(super) struct Slot {
     /// The button that opened the dialog.
     opener: Option<&'static str>,
     /// A control to focus on the next frame: the toolbar's Import from Steam, when the empty
-    /// library's button opened the dialog and is gone once it closes (Classic
-    /// `importButtonRef` fallback).
+    /// library's button opened the dialog and is gone once it closes.
     pub(super) refocus: Option<&'static str>,
     /// The refocus to apply once the overlay has closed and restored its own focus.
     pending_refocus: Option<&'static str>,
     /// Speaks each stage and selection change (the window's `a11y::Announcer`); `None` is
-    /// silent. gpui has no live-region API, so this stands in for Classic's `role="status"`.
+    /// silent. gpui has no live-region API, so this stands in for one.
     announcer: Option<Rc<dyn Announcer>>,
     /// The status and the error last announced, so an unchanged one says nothing again.
     announced_status: Option<String>,
@@ -181,9 +178,9 @@ impl LibraryScreen {
         cx.notify();
     }
 
-    /// Announces a new error or per-game failure (assertive, Classic `role="alert"`) and a changed status (polite,
-    /// Classic `role="status"`). Rapid toggles do not queue: the shell's announcer shows at most
-    /// one polite message per interval and a newer waiting message replaces the older one.
+    /// Announces a new error or per-game failure (assertive) and a changed status (polite).
+    /// Rapid toggles do not queue: the shell's announcer shows at most one polite message
+    /// per interval and a newer waiting message replaces the older one.
     fn announce_steam_import(&mut self, cx: &mut Context<Self>) {
         let model = &self.steam_import.model;
         let error = model.alert();
@@ -413,8 +410,8 @@ fn content(
     if model.can_close() && focus.zones().focused().is_none() {
         // Importing disables both footer buttons, so focus has nowhere to stay; once the
         // summary (or, after a failed import, the review) draws Close or Cancel, put it there
-        // (Classic focuses Close, or the heading on an error). One deferred frame is enough for
-        // the button to join the registry; never refresh again if another modal blocks focus.
+        // (Close, or the heading on an error). One deferred frame is enough for the button to
+        // join the registry; never refresh again if another modal blocks focus.
         if !focus.focus(&mcx.focus_id(CLOSE), window, cx) && !focus_retry.replace(true) {
             window.defer(cx, |window, _| window.refresh());
         }
@@ -458,8 +455,8 @@ fn status(theme: &Theme, id: &'static str, text: impl Into<SharedString>, cx: &A
         .into_any_element()
 }
 
-/// A status line (Classic `role="status"`) named after its text, so a screen reader reads it
-/// when it reaches the node; changes are spoken through the announcer.
+/// A status line named after its text, so a screen reader reads it when it
+/// reaches the node; changes are spoken through the announcer.
 pub(super) fn status_node(
     id: &'static str,
     text: impl Into<SharedString>,

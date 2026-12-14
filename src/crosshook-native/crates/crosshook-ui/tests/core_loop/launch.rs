@@ -2,11 +2,6 @@
 //! streaming into the console drawer, exit, the diagnostic report modal, the
 //! dry-run preview modal and reset, over a fake launch runner (no host tool
 //! runs) with the real shell wiring.
-//!
-//! Classic sources: `HeroLaunchGate.tsx`, `ConsoleDrawer.tsx`,
-//! `ConsoleView.tsx`, `ProfilePreviewModal.tsx`, `LaunchPanelFeedback.tsx`,
-//! `LaunchSubTabs` and the Playwright "launch pipeline" and "console chrome"
-//! smoke tests.
 
 use crate::support::*;
 use crosshook_ui::screens::launch::pipeline::NodeProbe;
@@ -209,10 +204,9 @@ fn launch_trainer_starts_a_second_session_and_reset_asks_first(cx: &mut TestAppC
     assert_eq!(h.status(cx), LaunchStatus::Ready);
 }
 
-/// YAN-2791 (decided to match Classic; #865). Classic's smoke test "keeps
-/// the drawer collapsed on desktop after log output arrives": a launch must
-/// not open a drawer the user has collapsed. The status line reports the
-/// output, and the session's ring receives it whatever the drawer does.
+/// YAN-2791 (decided in #865): a launch must not open a drawer the user has
+/// collapsed. The status line reports the output, and the session's ring
+/// receives it whatever the drawer does.
 #[gpui::test]
 fn a_launch_leaves_the_collapsed_console_drawer_collapsed(cx: &mut TestAppContext) {
     let h = open(cx);
@@ -263,13 +257,8 @@ fn pipeline(
     (nodes, probe.borrow().keys().copied().collect())
 }
 
-/// Classic: pipeline.spec.ts › launch pipeline visualization › renders correct number of
-/// pipeline nodes for proton_run method, › all nodes have data-status attributes; smoke.spec.ts
-/// › launch pipeline smoke › pipeline renders on Library launch options tab, › Library hero
-/// detail panel smoke › launch pipeline node count is stable on hero detail launch options.
-///
 /// A `proton_run` profile shows Game, Wine Prefix, Proton, Trainer, Optimizations and Launch,
-/// each with one of Classic's five statuses (the fake runner's target sets every path but no
+/// each with one of the five statuses (the fake runner's target sets every path but no
 /// optimization), every node drawn, and the same nodes after the
 /// user visits another Hero Detail tab and comes back.
 #[gpui::test]
@@ -328,9 +317,6 @@ fn the_launch_options_tab_draws_the_six_proton_run_pipeline_nodes_and_keeps_them
     assert_eq!(drawn.len(), expected.len());
 }
 
-/// Classic: smoke.spec.ts › console chrome smoke › keeps the drawer collapsed on desktop after
-/// log output arrives (1920x1080).
-///
 /// On a desktop window the console is a drawer (not the deck's status bar); the saved collapsed
 /// choice survives a launch whose output arrives, while the session's ring takes the lines.
 #[gpui::test]

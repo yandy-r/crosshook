@@ -2,12 +2,9 @@
 //! list with stale flags, re-export by slug and delete by slug, on the app
 //! runtime.
 //!
-//! Every call targets the host home and Steam client the way Classic's
-//! Settings page does: the detected Steam client install path, and the home
-//! derived from it (`derive_target_home_path`; core falls back to `$HOME`).
-//! Classic falls back to the open profile's Steam path when none is
-//! detected; Settings has no open profile in the native UI, so core's
-//! `$HOME` fallback applies instead.
+//! Every call targets the detected Steam client install path and the home
+//! derived from it (`derive_target_home_path`; core falls back to `$HOME`
+//! when no Steam client is detected).
 //! A batch runs its slugs one after another and reports each.
 //!
 //! Errors reaching the page are path-free: validation and "no owning

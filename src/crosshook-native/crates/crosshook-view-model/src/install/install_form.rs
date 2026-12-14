@@ -1,7 +1,4 @@
-//! The Install flow's state machine ([`InstallGameModel`]), the native
-//! counterpart of Classic `useInstallGame.ts` (parity oracle, with
-//! `InstallGamePanel.tsx`, `installStatusText.ts`, `installLabels.ts` and
-//! `InstallReviewSummary.tsx`).
+//! The Install flow's state machine ([`InstallGameModel`]).
 //!
 //! ```text
 //! Idle ─Install─▶ confirm ─▶ Preparing{ResolvingPrefix?} ─▶ Preparing{Validating} ─ok─▶ Preparing{Starting} ─started─▶ Running ─result─▶ ReviewRequired | ReadyToSave
@@ -13,13 +10,13 @@
 //! - **Required-field gate.** Install may be pressed once the form's
 //!   required inputs hold text (profile name, game name, installer, and the
 //!   runner's Proton/prefix or Steam fields) and no default prefix is being
-//!   resolved; the backend stays authoritative (Classic `isReady`).
+//!   resolved; the backend stays authoritative.
 //! - **Default prefix.** Every edit of the profile name asks for the
 //!   suggested prefix (the screen debounces, 250 ms). Only the newest
 //!   answer applies: it fills the prefix while the form's prefix is empty
 //!   or still the previous suggestion, and never overwrites a value the
 //!   user typed. A start with an empty prefix resolves its own first, then
-//!   validates whatever came back (Classic `startInstall`).
+//!   validates whatever came back.
 //! - **Generation.** Every start and every reset bumps it; a result of an
 //!   older generation never applies, and a run that started after a reset
 //!   is cancelled by the model (see the Run model).
@@ -98,14 +95,12 @@ pub struct InstallGameModel {
     next_request: u64,
     /// The chooser request in flight and the field that asked.
     pick_request: Option<(u64, InstallField)>,
-    /// The latest profile-name suggestion request (Classic
-    /// `prefixResolutionRequestIdRef`).
+    /// The latest profile-name suggestion request.
     prefix_request: Option<u64>,
     default_prefix_path: String,
     default_prefix_state: DefaultPrefixState,
     default_prefix_error: Option<String>,
-    /// The last prefix the service suggested (Classic
-    /// `lastAutoSuggestedPrefixRef`).
+    /// The last prefix the service suggested.
     last_auto_prefix: String,
     review: InstallReview,
 }
@@ -206,8 +201,7 @@ impl InstallGameModel {
 
     /// Whether Install may be pressed: nothing is starting or running, no
     /// default prefix is being resolved, and every required input holds
-    /// something other than whitespace (Classic's disabled button). The
-    /// backend stays authoritative.
+    /// something other than whitespace. The backend stays authoritative.
     #[must_use]
     pub fn can_start(&self) -> bool {
         matches!(
@@ -268,14 +262,13 @@ impl InstallGameModel {
         self.default_prefix_error.as_deref()
     }
 
-    /// Whether a default prefix is being resolved (Classic
-    /// `isResolvingDefaultPrefixPath`).
+    /// Whether a default prefix is being resolved.
     #[must_use]
     pub const fn is_resolving_default_prefix(&self) -> bool {
         matches!(self.default_prefix_state, DefaultPrefixState::Loading)
     }
 
-    /// The prefix-state pill (Classic `prefixStateLabel`).
+    /// The prefix-state pill.
     #[must_use]
     pub const fn prefix_state_label(&self) -> &'static str {
         match self.default_prefix_state {
@@ -306,8 +299,8 @@ impl InstallGameModel {
         self.result.as_ref().is_some_and(|r| r.succeeded)
     }
 
-    /// What the review handoff needs (Classic `openReviewPayload`); the
-    /// bridge attaches the generated profile from the result it kept.
+    /// What the review handoff needs; the bridge attaches the generated
+    /// profile from the result it kept.
     #[must_use]
     pub fn review_payload(&self) -> Option<InstallReviewPayload> {
         let result = self.result.as_ref().filter(|r| r.succeeded)?;
@@ -324,9 +317,9 @@ impl InstallGameModel {
         })
     }
 
-    /// The status line under the form (Classic `deriveStatusText`). A
-    /// failure's detail lives in [`Self::error`]; the line repeats it there
-    /// because Classic shows the result's message in the status.
+    /// The status line under the form. A failure's detail lives in
+    /// [`Self::error`]; the line repeats it so the status carries the
+    /// result's message.
     #[must_use]
     pub fn status_text(&self) -> String {
         if self.is_resolving_default_prefix() {
@@ -364,7 +357,7 @@ impl InstallGameModel {
         }
     }
 
-    /// The hint under the status line (Classic `deriveHintText`).
+    /// The hint under the status line.
     #[must_use]
     pub fn hint_text(&self) -> String {
         if let Some(error) = &self.default_prefix_error {
@@ -405,7 +398,7 @@ impl InstallGameModel {
         }
     }
 
-    /// The Install button's label (Classic `actionLabel`).
+    /// The Install button's label.
     #[must_use]
     pub const fn action_label(&self) -> &'static str {
         match self.stage {
@@ -416,7 +409,7 @@ impl InstallGameModel {
         }
     }
 
-    /// The stage badge (Classic `stageLabel`).
+    /// The stage badge.
     #[must_use]
     pub const fn stage_label(&self) -> &'static str {
         match self.stage {
@@ -432,8 +425,7 @@ impl InstallGameModel {
         }
     }
 
-    /// The guidance next to the actions (Classic
-    /// `crosshook-install-shell__actions-guidance`).
+    /// The guidance next to the actions.
     #[must_use]
     pub const fn actions_guidance(&self) -> &'static str {
         if self.is_resolving_default_prefix() {
@@ -466,7 +458,7 @@ impl InstallGameModel {
         )
     }
 
-    /// The candidate list's placeholder (Classic `InstallReviewSummary`).
+    /// The candidate list's placeholder.
     #[must_use]
     pub const fn candidate_hint(&self) -> &'static str {
         if matches!(self.stage, S::Running) {

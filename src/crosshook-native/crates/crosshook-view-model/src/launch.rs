@@ -1,11 +1,7 @@
 //! Launch view-models: the launch state machine, the prefix dependency gate, the launch pipeline and
 //! its detail panel, and the validation-issue to pipeline-node mapping.
 //!
-//! Parity oracle: React `useLaunchDepGate.ts`, `derivePipelineNodes.ts`,
-//! `derivePipelineDetail.ts`, `mapValidationToNode.ts` and
-//! `launchPreviewPresentation.ts`. Classic keeps its TypeScript copies; the
-//! committed fixtures under `tests/fixtures/ts_parity/` freeze the behaviour
-//! both must match (see the crate `README.md`, § _Launch and Hero Detail_).
+//! See the crate `README.md`, § _Launch and Hero Detail_.
 //!
 //! All state is runtime-only (nothing persists).
 
@@ -22,9 +18,6 @@ pub mod preview;
 pub mod state;
 pub mod validation_map;
 pub mod warnings;
-
-#[cfg(test)]
-mod parity_tests;
 
 pub use command_preview::{CommandToken, TokenTone};
 pub use console::{
@@ -48,7 +41,6 @@ pub use warnings::{LaunchWarning, LaunchWarnings, WarningsIntent};
 
 /// Launch method after inference (`resolved_method` in core).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum LaunchMethod {
     /// Proton run outside Steam (`proton_run`).
     ProtonRun,
@@ -62,7 +54,6 @@ pub enum LaunchMethod {
 ///
 /// An exited session (successful or not) is back to [`LaunchPhase::Idle`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[cfg_attr(test, derive(serde::Deserialize))]
 pub enum LaunchPhase {
     /// Nothing is launching or running.
     #[default]

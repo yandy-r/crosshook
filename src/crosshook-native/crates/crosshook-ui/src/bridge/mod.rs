@@ -41,7 +41,6 @@ mod file_chooser;
 pub(crate) mod fixture;
 pub mod gamepad;
 mod gpui_tokio;
-pub mod handoff;
 mod health;
 mod hero;
 pub mod hero_mods;
@@ -104,7 +103,6 @@ pub use events::{app_events, ui_event, AppEvents, UiEvent};
 #[cfg(feature = "test-support")]
 pub use file_chooser::UnavailableChooser;
 pub use file_chooser::{FileChooser, PortalFileChooser, CHOOSER_UNAVAILABLE};
-pub use handoff::{open_classic, ClassicTarget};
 pub use health::{health_host, health_intent, AppHealth, HealthEffects, HealthPort};
 pub use hero::{hero_host, hero_intents, AppHero, HeroEffects, HeroPort};
 pub(crate) use hero::{LaunchRow, RecentLaunches};

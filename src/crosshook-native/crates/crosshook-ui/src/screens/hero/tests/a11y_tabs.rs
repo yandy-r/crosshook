@@ -1,5 +1,4 @@
-//! Accessibility audits of Hero Detail's Profiles and Launch options tab content (YAN-797): the
-//! native replacement for Classic's `HeroDetailTabs` axe cases.
+//! Accessibility audits of Hero Detail's Profiles and Launch options tab content (YAN-797).
 
 use gpui::accesskit::Role;
 
@@ -17,10 +16,9 @@ fn selection(cx: &mut VisualTestContext, key: &str) -> Option<bool> {
         .is_selected()
 }
 
-/// Classic: components.a11y.test.tsx › HeroDetailTabs accessibility › renders profiles tab
-/// content ... and has no axe violations. The game's profile cards are list items that state
-/// whether they are selected, the active one is, and the editor's controls and its actions bar
-/// (rename, duplicate, delete) are named.
+/// The Profiles tab content has no accessibility violations. The game's profile cards are list
+/// items that state whether they are selected, the active one is, and the editor's controls
+/// and its actions bar (rename, duplicate, delete) are named.
 #[gpui::test]
 fn the_profiles_tab_passes_the_audit_with_selectable_cards_and_named_actions(
     cx: &mut TestAppContext,
@@ -54,9 +52,8 @@ fn the_profiles_tab_passes_the_audit_with_selectable_cards_and_named_actions(
     }
 }
 
-/// Classic: components.a11y.test.tsx › HeroDetailTabs accessibility › renders launch-options tab
-/// content ... and has no axe violations: the sub-tab strip, its tab list and the controls of
-/// the shown sub-tab are named.
+/// The Launch options tab content has no accessibility violations: the sub-tab strip, its tab
+/// list and the controls of the shown sub-tab are named.
 #[gpui::test]
 fn the_launch_options_tab_passes_the_audit(cx: &mut TestAppContext) {
     cx.update(record);

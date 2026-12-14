@@ -1,7 +1,5 @@
-//! The review step's pure helpers against Classic
-//! (`InstallReviewSummary.tsx`, `useInstallGame.ts`'s `parentDirectory` and
-//! `createCandidateOptions`), and the result-into-draft merge against
-//! `mergeInstallGameResultIntoDraft.ts` (`app` feature).
+//! The review step's pure helpers (`parent_directory`, the candidate list),
+//! and the result-into-draft merge (`app` feature).
 
 use super::*;
 
@@ -50,7 +48,7 @@ fn parent_directories_follow_classic() {
         ("  /a/b  ", "/a"),
         ("/a/b/", "/a/b"),
         ("/a/b", "/a"),
-        // Classic returns "" for a root-level path, a bare name and blank input.
+        // A root-level path, a bare name and blank input have no parent.
         ("/game.exe", ""),
         ("Game.exe", ""),
         ("\\game.exe", ""),

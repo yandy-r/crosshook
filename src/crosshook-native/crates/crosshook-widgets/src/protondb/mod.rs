@@ -1,7 +1,7 @@
-//! [`ProtonDbCard`]: the ProtonDB guidance card (Classic `ProtonDbLookupCard.tsx`): the tier badge
-//! (and a stale badge), the summary, the banner, Open in ProtonDB and Refresh, the community
-//! recommendation groups with Copy and "Apply Suggested Env Vars", and the smart suggestions with
-//! Enable / Apply / Overwrite and Dismiss. [`OverwriteDialog`] is the body of the confirmation
+//! [`ProtonDbCard`]: the ProtonDB guidance card: the tier badge (and a stale badge), the
+//! summary, the banner, Open in ProtonDB and Refresh, the community recommendation groups with
+//! Copy and "Apply Suggested Env Vars", and the smart suggestions with Enable / Apply /
+//! Overwrite and Dismiss. [`OverwriteDialog`] is the body of the confirmation
 //! modal for conflicting variables.
 //!
 //! - **Stateless.** The card is built every frame from a [`ProtonDbGuidance`] (plain data from

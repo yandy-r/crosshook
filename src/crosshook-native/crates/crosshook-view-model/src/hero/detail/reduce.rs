@@ -6,7 +6,7 @@ use super::{
 use crate::ViewModel;
 
 /// Whether `app_id` is a Steam App ID store metadata can be looked up for
-/// (Classic `/^\d+$/` on the trimmed id).
+/// (non-empty, ASCII digits only).
 fn is_numeric_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
 }
@@ -216,17 +216,9 @@ impl ViewModel for HeroDetailViewModel {
                 let Some(profile) = self.active_profile().map(str::to_owned) else {
                     return Vec::new();
                 };
-                // Classic's header Launch also shows the launch surface.
+                // The header Launch also shows the launch surface.
                 self.show_tab(HeroTab::LaunchOptions);
                 return vec![HeroEffect::Launch { profile }];
-            }
-            HeroIntent::OpenInClassic => {
-                if let Some(open) = self.open.as_ref() {
-                    return vec![HeroEffect::OpenInClassic {
-                        tab: open.tab,
-                        profile: open.game.clone(),
-                    }];
-                }
             }
         }
         Vec::new()

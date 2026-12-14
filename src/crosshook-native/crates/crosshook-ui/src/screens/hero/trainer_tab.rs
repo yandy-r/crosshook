@@ -1,27 +1,23 @@
 //! The Trainer tab (M2-10): trainer summary, loaded-DLL hooks, stored
 //! injection configuration and the injection-log tail.
 //!
-//! Parity oracle: Classic `HeroDetailTrainerTab.tsx` with
-//! `InjectionConfigPanel.tsx`, `LoadedDllHookListPanel.tsx`,
-//! `InjectionLogTail.tsx` (200-row cap) and `useHeroTrainerAutosave.ts`.
-//!
-//! - **Editing.** The summary fields are the M2-04 trainer section's
-//!   fields (path, type, loading mode, trainer gamescope) drawn with the
-//!   same form primitives; the injection fields use the same selects and
-//!   text inputs. Every edit feeds the M2-12 autosave machine
-//!   (`crosshook_view_model::profile::autosave::ProfileAutosave`;
-//!   `Trainer` section, 350 ms debounce) through the shared
-//!   [`SectionAutosave`] runner and writes through `ProfileWriter`, so the
-//!   TOML is byte-identical to Classic. Without a trainer port the fields
-//!   render read-only with "Edit in Profiles tab".
+//! - **Editing.** The summary fields are the M2-04 trainer section's fields
+//!   (path, type, loading mode, trainer gamescope) drawn with the same form
+//!   primitives; the injection fields use the same selects and text inputs.
+//!   Every edit feeds the M2-12 autosave machine
+//!   (`crosshook_view_model::profile::autosave::ProfileAutosave`; `Trainer`
+//!   section, 350 ms debounce) through the shared [`SectionAutosave`] runner
+//!   and writes through `ProfileWriter`, so the TOML matches a full profile
+//!   save. Without a trainer port the fields render read-only with "Edit in
+//!   Profiles tab".
 //! - **Tail.** [`TrainerTail`] (pure, 200 rows) scopes rows to the
 //!   displayed profile and, while one is live, to its trainer session;
 //!   with no live session the last session's rows stay. The rows mirror
 //!   into a [`LogViewState`] over a 200-row [`LogRing`], so they are
 //!   selectable and copyable and a flood costs one append per frame.
 //!   Nothing is persisted.
-//! - **Mods.** The Classic "Installed mods" section is not ported here;
-//!   it stays in the Profiles editor surface (follow-up).
+//! - **Mods.** The "Installed mods" section is not drawn here; it stays in the
+//!   Profiles editor surface (follow-up).
 
 use std::rc::Rc;
 
@@ -491,12 +487,12 @@ impl TrainerTab {
 
     /// Flushes, then runs `then` once the writes settle (committed or
     /// definitively failed). Runs at once when nothing is pending. The
-    /// Classic handoff waits on this so quitting cannot cancel a save.
+    /// window close guard waits on this so quitting cannot cancel a save.
     pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut gpui::App)>, cx: &mut Context<Self>) {
         self.section_settle_then(then, cx);
     }
 
-    /// Writes pending edits now (profile switch, Classic handoff).
+    /// Writes pending edits now (profile switch, window close).
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         self.section_flush(cx);
     }
@@ -577,7 +573,7 @@ impl TrainerTab {
         }
     }
 
-    /// The autosave chip text and tone (Classic trainer labels).
+    /// The autosave chip text and tone (trainer labels).
     fn chip(&self) -> (Tone, String, Option<String>) {
         use crosshook_view_model::profile::autosave::AutosaveTone as T;
         let status = self.autosave.status();

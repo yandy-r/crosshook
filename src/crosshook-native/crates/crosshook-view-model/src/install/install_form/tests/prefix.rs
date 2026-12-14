@@ -1,7 +1,5 @@
 //! The suggested default prefix: when it is asked for, when it fills the
-//! form, the generation guard, and the start's own resolution (Classic
-//! `resolveDefaultPrefixPath`, `lastAutoSuggestedPrefixRef` and
-//! `startInstall`).
+//! form, the generation guard, and the start's own resolution.
 
 use super::*;
 
@@ -13,7 +11,7 @@ fn resolve(request: u64, path: &str) -> I {
 }
 
 /// A native install needs no prefix for its gate, so a blank prefix reaches
-/// the start's own resolution (Classic's defensive `startInstall` branch).
+/// the start's own resolution (its defensive branch).
 fn native_with_blank_prefix() -> InstallGameModel {
     let mut model = filled();
     assert!(model
@@ -289,7 +287,7 @@ fn a_start_with_a_blank_prefix_resolves_its_own_and_writes_the_form() {
 #[test]
 fn the_start_resolution_counts_as_the_previous_suggestion() {
     // After the start's own resolution, the next suggestion still replaces
-    // the prefix the service suggested (Classic's `lastAutoSuggestedPrefix`).
+    // the prefix the service suggested.
     let mut model = native_with_blank_prefix();
     let _ = model.reduce(I::StartConfirmed);
     assert_eq!(

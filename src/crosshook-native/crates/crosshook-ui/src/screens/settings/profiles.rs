@@ -1,5 +1,5 @@
-//! Profiles: storage directory override and config-history retention
-//! (Classic `ProfilesSection`). The directory applies on restart.
+//! Profiles: storage directory override and config-history retention.
+//! The directory applies on restart.
 
 use crosshook_view_model::settings::{PageIntent, SettingsEdit, SettingsSection};
 use crosshook_widgets::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};

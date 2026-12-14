@@ -1,5 +1,5 @@
 //! The editor's control builders: text and path inputs, selects, the
-//! checkbox and buttons, each wrapped in a `Field` with Classic's label,
+//! checkbox and buttons, each wrapped in a `Field` with its label,
 //! help and error.
 
 use crosshook_view_model::profile::editor::ProfileField;
@@ -77,8 +77,8 @@ impl ProfileEditorView {
                 })
                 .ok();
             });
-        // Classic's Profile Name `datalist`: the existing names. A saved
-        // profile's name is read-only, and a disabled field offers none.
+        // Profile Name suggests the existing names. A saved profile's name
+        // is read-only, and a disabled field offers none.
         if field == ProfileField::ProfileName {
             input = input.suggestions(&self.name_suggestions);
         }

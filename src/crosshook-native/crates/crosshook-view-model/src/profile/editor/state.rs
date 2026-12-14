@@ -9,9 +9,9 @@ use crate::form::FormModel;
 
 /// Every editable value of the profile editor, grouped by section.
 ///
-/// [`ProfileDraft::default`] is Classic's `createEmptyProfile` as the editor
-/// shows it: `proton_run`, trainer type `unknown`, `source_directory`
-/// loading, network isolation on, everything else empty.
+/// [`ProfileDraft::default`] is a new, empty profile as the editor shows it:
+/// `proton_run`, trainer type `unknown`, `source_directory` loading, network
+/// isolation on, everything else empty.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProfileDraft {
     /// Name, game name, executable.
@@ -119,9 +119,9 @@ pub struct ProtonInstallOption {
     pub is_official: bool,
 }
 
-/// Sorts installs like Classic `useProtonInstalls`: official first, then by
-/// name, then by path. Names compare case-insensitively with ties broken by
-/// the exact text (an ASCII approximation of `localeCompare`).
+/// Sorts installs: official first, then by name, then by path. Names compare
+/// case-insensitively with ties broken by the exact text (an ASCII
+/// approximation of `localeCompare`).
 pub fn sort_proton_installs(installs: &mut [ProtonInstallOption]) {
     installs.sort_by(|a, b| {
         b.is_official
@@ -132,9 +132,9 @@ pub fn sort_proton_installs(installs: &mut [ProtonInstallOption]) {
     });
 }
 
-/// Option labels for `installs` (Classic `formatProtonInstallLabel`): the
-/// trimmed name (`Unnamed Proton install` when blank), suffixed with
-/// ` (Steam)` or ` (Custom)` when another install shares it.
+/// Option labels for `installs`: the trimmed name (`Unnamed Proton install`
+/// when blank), suffixed with ` (Steam)` or ` (Custom)` when another install
+/// shares it.
 pub fn proton_install_labels(installs: &[ProtonInstallOption]) -> Vec<String> {
     let base = |install: &ProtonInstallOption| match install.name.trim() {
         "" => "Unnamed Proton install".to_owned(),
@@ -171,7 +171,7 @@ pub struct TrainerTypeOption {
 }
 
 impl TrainerTypeOption {
-    /// The fallback catalog Classic shows until the real one loads.
+    /// The fallback catalog shown until the real one loads.
     pub fn fallback() -> Vec<Self> {
         vec![Self {
             id: super::sections::trainer::UNKNOWN_TRAINER_TYPE.to_owned(),
@@ -203,8 +203,8 @@ pub struct EditorContext {
     /// the view-model; the key itself never does.
     pub has_steamgriddb_api_key: bool,
     /// Names of the existing profiles, verbatim and in the backend's order,
-    /// for the Profile Name suggestions (Classic's `datalist`). Loaded once
-    /// with the rest of the context; empty when none could be listed.
+    /// for the Profile Name suggestions. Loaded once with the rest of the
+    /// context; empty when none could be listed.
     pub profile_names: Vec<String>,
 }
 

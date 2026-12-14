@@ -41,7 +41,7 @@ pub const SKIP: &str = "skip";
 /// The Retry button's suffix when the new profile could not be opened.
 pub const RETRY_LOAD: &str = "retry-load";
 
-/// Classic's wizard width (`onboarding-wizard.css`); the theme's modal width is for dialogs.
+/// The wizard's width; the theme's modal width is for dialogs.
 const WIDTH: f32 = 660.0;
 /// The modal's inner padding.
 const PADDING: f32 = 20.0;
@@ -254,7 +254,7 @@ fn land_on_first_field(
     }
 }
 
-/// The error banner (Classic `role="alert"`).
+/// The error banner (an alert).
 fn banner(theme: &Theme, text: &str, cx: &App) -> AnyElement {
     let text = crosshook_widgets::text::sanitize(text, MAX_TEXT, "Setup could not continue.");
     let banner = styles::surface(theme, SurfaceKind::Inset)

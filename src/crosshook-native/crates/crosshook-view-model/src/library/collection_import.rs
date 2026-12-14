@@ -1,6 +1,5 @@
-//! The collection preset import review (Classic
-//! `CollectionImportReviewModal.tsx`): what the file brings, the answers the
-//! user gives, and when Import is allowed.
+//! The collection preset import review: what the file brings, the answers
+//! the user gives, and when Import is allowed.
 //!
 //! Pure data. Every string here came from an untrusted file except the local
 //! profile names; the view sanitizes what it draws.
@@ -10,7 +9,7 @@
 pub struct ImportCandidate {
     /// The local profile name (what is stored).
     pub profile: String,
-    /// `profile — game` as Classic lists it.
+    /// `profile — game`, as the list shows it.
     pub label: String,
 }
 
@@ -45,7 +44,7 @@ pub struct ImportReview {
 /// The answer for one ambiguous entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
-    /// Not answered yet (Classic `Choose…`).
+    /// Not answered yet (`Choose…`).
     Unset,
     /// Skip the entry.
     Skip,
@@ -65,8 +64,8 @@ pub struct ImportDraft {
 }
 
 impl ImportDraft {
-    /// The answers a fresh review starts with (Classic: the file's name and
-    /// description, every entry unanswered).
+    /// The answers a fresh review starts with: the file's name and
+    /// description, every entry unanswered.
     #[must_use]
     pub fn from_review(review: &ImportReview) -> Self {
         Self {
@@ -115,7 +114,7 @@ impl ImportDraft {
     }
 }
 
-/// The summary lines (Classic's "Import summary" list).
+/// The summary lines (the "Import summary" list).
 #[must_use]
 pub fn summary(review: &ImportReview) -> [String; 4] {
     [

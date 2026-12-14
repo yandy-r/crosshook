@@ -1,6 +1,6 @@
 //! Prefix dependency gate: decides whether a game or trainer launch may start
 //! now, must wait for a prefix repair or a busy prefix, or needs missing
-//! prefix dependencies installed first (`useLaunchDepGate.ts`).
+//! prefix dependencies installed first.
 //!
 //! The gate is a pure state machine. Every service call (repair status,
 //! dependency status, install, repair) is a [`GateEffect`] carrying an
@@ -22,7 +22,7 @@
 //! A repair requirement seen in this session (a failed or pending restore) is
 //! remembered per prefix, so the launch stays blocked when a later status
 //! lookup fails; any other status-lookup failure is fail-soft (the check is
-//! skipped, Classic parity).
+//! skipped).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,5 +1,5 @@
-//! List rows (Classic `LibraryListRow.tsx`): thumbnail, favorite badge, game and profile name,
-//! and the details, Launch, favorite and edit buttons.
+//! List rows: thumbnail, favorite badge, game and profile name, and the details, Launch,
+//! favorite and edit buttons.
 
 use crosshook_widgets::icons::Icon;
 use crosshook_widgets::theme::styles::{self, IconSize, TextRole};

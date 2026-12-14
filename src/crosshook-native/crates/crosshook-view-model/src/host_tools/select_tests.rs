@@ -1,4 +1,4 @@
-//! The selectors against Classic's results for the parity fixture
+//! The selectors against the expected results for the parity fixture
 //! (`docs/internal/native-parity/host-tools.md`, cases A–O).
 
 use std::collections::BTreeMap;

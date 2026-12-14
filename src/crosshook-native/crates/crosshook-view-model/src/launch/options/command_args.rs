@@ -2,12 +2,6 @@
 //! (grouped by category and detail level, with its conflict rules), the
 //! enabled ids, and the ordered custom tokens ([`custom::CustomTokensDraft`]).
 //!
-//! Parity oracle: React `CommandArgumentsPanel.tsx`,
-//! `useProfileLaunchAutosave.ts` (`toggleCommandArgument`,
-//! `normalizeCommandArgumentIds`), `profileNormalize.ts`
-//! (`normalizeCommandArgumentsForSave`) and `optimization-catalog.ts`
-//! (`buildConflictMatrix`). Every string the panel shows is Classic's.
-//!
 //! All state is runtime-only; the record it saves is the profile's
 //! `launch.command_arguments`.
 
@@ -37,7 +31,7 @@ pub struct CommandArgEntry {
     pub description: String,
     /// When it helps.
     pub help_text: String,
-    /// `graphics` or `compatibility` (others are not drawn, as in Classic).
+    /// `graphics` or `compatibility` (others are not drawn).
     pub category: String,
     /// Shown under Advanced instead of Recommended.
     pub advanced: bool,
@@ -59,9 +53,8 @@ pub struct CommandArgs {
 }
 
 impl CommandArgs {
-    /// Classic's `normalizeCommandArgumentsForSave`: ids deduplicated (and,
-    /// with a catalog, unknown ids dropped), custom tokens trimmed and blank
-    /// ones dropped.
+    /// The record as saved: ids deduplicated (and, with a catalog, unknown
+    /// ids dropped), custom tokens trimmed and blank ones dropped.
     #[must_use]
     pub fn normalized_for_save(&self, catalog: Option<&CommandArgCatalog>) -> Self {
         Self {
@@ -140,7 +133,7 @@ impl ArgSection {
 pub const TITLE: &str = "Command Arguments";
 /// Panel intro.
 pub const INTRO: &str = "Curated game argv switches and ordered custom tokens appended after the executable for Proton and Steam launch options.";
-/// The method warning (Classic wraps the method ids in `<code>`).
+/// The method warning.
 pub const METHOD_WARNING: &str =
     "Command arguments are only editable when the profile method is proton_run or steam_applaunch.";
 /// Shown while the catalog loads.
@@ -269,7 +262,7 @@ impl CommandArgCatalog {
         let entry = self.entry(id)?;
         let selected = self.selected(enabled);
         let is_enabled = selected.contains(&id);
-        // Enable order, as Classic's `getConflictingLaunchOptimizationIds`.
+        // In enable order.
         let blocked_by: Vec<String> = self
             .conflicts
             .blocking(id, &selected)
@@ -304,10 +297,9 @@ impl CommandArgCatalog {
         })
     }
 
-    /// The enabled ids after the user sets `id` to `next`
-    /// (`toggleCommandArgument`): enabling appends it (normalized), disabling
-    /// removes it. Enabling one that conflicts with an enabled id is refused
-    /// with Classic's chip copy.
+    /// The enabled ids after the user sets `id` to `next`: enabling appends
+    /// it (normalized), disabling removes it. Enabling one that conflicts
+    /// with an enabled id is refused with the chip copy.
     ///
     /// # Errors
     /// [`ToggleBlocked`] when `id` conflicts with an enabled id.
@@ -345,9 +337,9 @@ impl CommandArgCatalog {
     }
 }
 
-/// The info tooltip of `entry` drawn as `row` (Classic's "What it does",
-/// "When it helps" and "Argv tokens" sections, then the blocked and conflict
-/// notes), one paragraph per line.
+/// The info tooltip of `entry` drawn as `row` (the "What it does", "When it
+/// helps" and "Argv tokens" sections, then the blocked and conflict notes),
+/// one paragraph per line.
 #[must_use]
 pub fn tooltip_text(entry: &CommandArgEntry, row: &ArgRow) -> String {
     let tokens = if entry.tokens.is_empty() {

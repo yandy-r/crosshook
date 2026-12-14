@@ -2,9 +2,7 @@
 //! badge, the checks, the blocking reasons, the launch-path warnings and
 //! their actions, drawn from the view-model's state.
 //!
-//! Parity oracle: React `OfflineTabContent.tsx`, `OfflineReadinessPanel.tsx`
-//! and `OfflineStatusBadge.tsx`. Classic's text glyphs (✓, !, ✕, ◌) come
-//! from the icon set here.
+//! The status marks (✓, !, ✕, ◌) come from the icon set.
 
 use crosshook_view_model::launch::options::{
     OfflineBadgeKind, OfflineCheck, OfflineSeverity, OfflineTabState,
@@ -32,7 +30,7 @@ use crate::screens::launch::subtabs::section::{
 /// `launch.options.offline.section`, the badge `launch.options.offline.badge`.
 pub const PREFIX: &str = "launch.options.offline";
 
-/// Longest message or help line drawn (Classic's lines wrap; one line here).
+/// Longest message or help line drawn (one line, never wrapped).
 const LINE_MAX: usize = 240;
 
 fn id(suffix: impl AsRef<str>) -> FocusId {
@@ -147,7 +145,7 @@ pub(crate) fn build(
 }
 
 /// The readiness badge and, once a report is on screen and no check runs, the
-/// readiness state (Classic `headingAfter`).
+/// readiness state.
 fn heading_after(theme: &Theme, state: &OfflineTabState, cx: &App) -> AnyElement {
     let mut row = div()
         .flex()
@@ -165,7 +163,7 @@ fn heading_after(theme: &Theme, state: &OfflineTabState, cx: &App) -> AnyElement
     row.into_any_element()
 }
 
-/// Classic's border and background of the badge kind.
+/// The border colour and background opacity of the badge kind.
 fn badge_colours(kind: OfflineBadgeKind) -> (ColorToken, f32) {
     match kind {
         OfflineBadgeKind::Computing => (ColorToken::Accent, 0.18),
@@ -215,7 +213,7 @@ fn readiness_badge(theme: &Theme, state: &OfflineTabState, cx: &App) -> AnyEleme
     observed(Region::Status.named(badge, name, cx)).into_any_element()
 }
 
-/// The check mark of a severity, from the icon set (Classic ✓, !, ✕).
+/// The check mark of a severity, from the icon set (✓, !, ✕).
 fn check_icon(severity: OfflineSeverity) -> (Icon, Tone) {
     match severity {
         OfflineSeverity::Error => (Icon::CircleX, Tone::Danger),
@@ -284,7 +282,7 @@ fn tone_color(tone: Tone) -> ColorToken {
     }
 }
 
-/// Classic shows the severity as it is written on the wire.
+/// The severity as it is written on the wire.
 fn severity_label(severity: Severity) -> &'static str {
     match severity {
         Severity::Fatal => "fatal",

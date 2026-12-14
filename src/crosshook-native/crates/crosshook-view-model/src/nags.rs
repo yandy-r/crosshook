@@ -1,18 +1,13 @@
 //! The nag registry (YAN-904, M3-12): one pure place that decides which
-//! readiness nags and platform banners are active on each surface.
-//!
-//! Parity oracle: Classic `hooks/useOnboarding.ts` and
-//! `components/wizard/WizardReviewSummary.tsx` (umu install guidance and
-//! Steam Deck caveats), `components/pages/HostToolsPage.tsx` (per-tool
-//! reminders) and `hooks/useLaunchPrefixDependencyGate.ts` (the gamescope
-//! session check).
+//! readiness nags and platform banners are active on each surface: umu
+//! install guidance and Steam Deck caveats, per-tool reminders and the
+//! gamescope session check.
 //!
 //! The service removes guidance dismissed in settings or SQLite before the
-//! snapshot reaches the registry, as it does for Classic. The registry
-//! layers the session-only dismissals on top (runtime-only), decides what
-//! each [`Surface`] shows, and runs dismissals optimistically: a nag hides
-//! in the reduce that asks for the dismissal and comes back, with the
-//! error, when the write fails.
+//! snapshot reaches the registry. The registry layers the session-only
+//! dismissals on top (runtime-only), decides what each [`Surface`] shows,
+//! and runs dismissals optimistically: a nag hides in the reduce that asks
+//! for the dismissal and comes back, with the error, when the write fails.
 
 use std::collections::BTreeSet;
 

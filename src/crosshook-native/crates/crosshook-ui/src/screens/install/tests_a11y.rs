@@ -242,8 +242,7 @@ fn every_run_executable_form_control_has_an_accessible_name(cx: &mut TestAppCont
     assert!(assert_all_named(&nodes, FOCUS_PREFIX) >= 18);
 }
 
-/// Classic: routes.a11y.test.tsx › InstallPage accessibility › has no axe violations, for each
-/// tab of the page.
+/// Every tab of the Install page has no accessibility violations.
 #[gpui::test]
 fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -270,9 +269,8 @@ fn every_install_tab_has_no_accessibility_violations(cx: &mut TestAppContext) {
     }
 }
 
-/// Classic: modals.a11y.test.tsx › ProfileReviewModal accessibility › has no axe violations when
-/// open: the install review is a named modal dialog, every control in it is named, and Tab and
-/// Shift+Tab never leave it.
+/// The open install review has no accessibility violations: it is a named modal dialog, every
+/// control in it is named, and Tab and Shift+Tab never leave it.
 #[gpui::test]
 fn the_install_review_is_a_named_modal_dialog_that_traps_focus(cx: &mut TestAppContext) {
     cx.update(record);

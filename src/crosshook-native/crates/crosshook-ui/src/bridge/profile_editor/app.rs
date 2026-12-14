@@ -33,8 +33,8 @@ pub(super) async fn resolve_steam_client_path(
     Ok((!path.as_os_str().is_empty()).then(|| path.to_string_lossy().into_owned()))
 }
 
-/// `name` as Classic's editor loads it: `profile_load` (no collection
-/// layer), unknown keys cleared, `normalizeProfileForEdit`. Runs on the app
+/// `name` as the editor loads it: the saved profile without the collection
+/// layer, unknown keys cleared, normalized for editing. Runs on the app
 /// runtime.
 pub(in crate::bridge) async fn load_for_edit(
     app: &BootstrappedApp,

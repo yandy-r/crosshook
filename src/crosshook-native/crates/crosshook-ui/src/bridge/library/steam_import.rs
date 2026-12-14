@@ -1,12 +1,12 @@
 //! The Library's Import from Steam calls over `SteamLibraryService`.
 //!
-//! The scan and the import resolve the Steam client path the way Classic's
-//! `useSteamImportFlow` does with the discovered default
-//! (`SteamService::default_client_install_path`), and pass `None` when none is
-//! found so the backend falls back to its default roots. The import sends only
-//! App IDs: the service scans again and builds every profile itself, writing
-//! through the shared `ProfileWriter`, whose `profiles-changed` event reloads
-//! the Library. Paths stay here; the view-model only sees display fields.
+//! The scan and the import resolve the Steam client path from the discovered
+//! default (`SteamService::default_client_install_path`), and pass `None`
+//! when none is found so the backend falls back to its default roots. The
+//! import sends only App IDs: the service scans again and builds every
+//! profile itself, writing through the shared `ProfileWriter`, whose
+//! `profiles-changed` event reloads the Library. Paths stay here; the
+//! view-model only sees display fields.
 
 use crosshook_app::services::steam_library::{
     SteamLibraryGame, SteamLibraryImportResult, SteamLibraryScanResult, SteamLibrarySkippedApp,
@@ -68,8 +68,7 @@ impl SteamImportPort for AppSteamImport {
     }
 }
 
-/// A blank discovered path means "let the backend discover Steam" (Classic
-/// `normalizeSteamPath`).
+/// A blank discovered path means "let the backend discover Steam".
 fn client_path(discovered: String) -> Option<String> {
     let trimmed = discovered.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())

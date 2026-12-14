@@ -1,6 +1,6 @@
-//! The flow's two read-only reports: the dry-run preview (Classic's Dry-run, shown in the
-//! preview modal and fed to the pipeline detail) and the diagnostic report of the latest own
-//! launch (the report modal).
+//! The flow's two read-only reports: the dry-run preview (shown in the preview modal and fed
+//! to the pipeline detail) and the diagnostic report of the latest own launch (the report
+//! modal).
 //!
 //! Neither logs or toasts their content: the preview's command and env and the report's text can
 //! hold secrets or user paths. Failures show a fixed text; copies happen only on a click.

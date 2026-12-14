@@ -103,7 +103,7 @@ pub(crate) fn build(
         "Add favorite"
     };
     let actions = section(theme, "Quick actions")
-        // Classic `GameInspector` Launch: Hero Detail's launch-options tab, like the card's.
+        // Launch: Hero Detail's launch-options tab, like the card's.
         .child(
             action_button(
                 theme,

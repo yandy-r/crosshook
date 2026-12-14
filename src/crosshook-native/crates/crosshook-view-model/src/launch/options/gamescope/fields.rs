@@ -1,10 +1,6 @@
 //! The gamescope panel's fields: the upscale filters, the resolution targets
 //! and presets, the check box flags, the number fields with their text rules
 //! and the extra arguments' split.
-//!
-//! Parity oracle: React `GamescopeConfigPanel.tsx` (`RESOLUTION_PRESETS`,
-//! `UPSCALE_FILTER_OPTIONS`, `CheckboxFlag`, `parseOptionalInt` and the extra
-//! arguments' `onChange`).
 
 /// The number field error for a width, height or frame rate limit.
 pub const WHOLE_NUMBER_INVALID: &str = "Enter a whole number of 1 or more.";
@@ -29,7 +25,7 @@ pub enum GamescopeFilter {
 }
 
 impl GamescopeFilter {
-    /// Every filter, in Classic's select order (after "None").
+    /// Every filter, in select order (after "None").
     pub const ALL: [Self; 5] = [
         Self::Fsr,
         Self::Nis,
@@ -73,7 +69,7 @@ pub enum ResolutionTarget {
 }
 
 impl ResolutionTarget {
-    /// Both, in Classic's order.
+    /// Both, in display order.
     pub const ALL: [Self; 2] = [Self::Internal, Self::Output];
 
     /// The field label.
@@ -122,7 +118,7 @@ impl ResolutionTarget {
     }
 }
 
-/// A resolution preset (Classic `RESOLUTION_PRESETS`).
+/// A resolution preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolutionPreset {
     /// The select value (`"1920x1080"`).
@@ -149,7 +145,7 @@ const fn preset(
     }
 }
 
-/// Every resolution preset, in Classic's select order (after "Custom").
+/// Every resolution preset, in select order (after "Custom").
 pub const RESOLUTION_PRESETS: [ResolutionPreset; 8] = [
     preset("800x400", "800 x 400", 800, 400),
     preset("1280x720", "1280 x 720 (720p)", 1280, 720),
@@ -201,7 +197,7 @@ pub enum GamescopeFlag {
 }
 
 impl GamescopeFlag {
-    /// The Display Flags section's boxes, in Classic's order.
+    /// The Display Flags section's boxes, in display order.
     pub const DISPLAY: [Self; 4] = [
         Self::Fullscreen,
         Self::Borderless,
@@ -222,7 +218,7 @@ impl GamescopeFlag {
         }
     }
 
-    /// The CLI flag shown after the label, where Classic shows one.
+    /// The CLI flag shown after the label, where one is shown.
     #[must_use]
     pub fn hint(self) -> Option<&'static str> {
         match self {
@@ -287,8 +283,8 @@ impl GamescopeNumber {
         }
     }
 
-    /// The accessible name (Classic labels only the last two; the
-    /// resolution fields sit under their resolution's label).
+    /// The accessible name (the resolution fields sit under their
+    /// resolution's label).
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
@@ -315,8 +311,8 @@ impl GamescopeNumber {
 
     /// The value `text` stands for: empty (or blank) is none, ASCII digits in
     /// the field's range (1 or more; 0 to 20 for the sharpness) a value.
-    /// Anything else is refused and nothing is saved; Classic's
-    /// `parseOptionalInt` would save the leading digits or nothing.
+    /// Anything else is refused and nothing is saved (never just the leading
+    /// digits).
     ///
     /// # Errors
     /// [`WHOLE_NUMBER_INVALID`] or [`SHARPNESS_INVALID`].
@@ -360,7 +356,7 @@ impl GamescopeText {
 }
 
 /// The extra arguments `text` stands for: split on single spaces, empty
-/// pieces dropped (Classic's `raw.split(' ').filter(a => a.length > 0)`).
+/// pieces dropped (tabs stay inside a piece).
 #[must_use]
 pub fn parse_extra_args(text: &str) -> Vec<String> {
     text.split(' ')
@@ -369,7 +365,7 @@ pub fn parse_extra_args(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The extra arguments field's text (Classic's `extra_args.join(' ')`).
+/// The extra arguments field's text: the arguments joined by single spaces.
 #[must_use]
 pub fn extra_args_text(args: &[String]) -> String {
     args.join(" ")

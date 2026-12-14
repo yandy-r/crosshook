@@ -224,7 +224,7 @@ fn without_a_metadata_store_favorites_are_read_only() {
 #[test]
 fn favorites_filter_intersects_with_currently_playing_through_search() {
     // Favorites and Currently Playing are separate chips (one filter at a
-    // time, as in Classic); search narrows whichever is active.
+    // time); search narrows whichever is active.
     let cards = vec![
         card("alpha").favorite().build(),
         card("beta").build(),

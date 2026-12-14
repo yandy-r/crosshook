@@ -1,9 +1,8 @@
-//! The Host Tools handoff of the Runtime and Review stages (YAN-2817; Classic
-//! `HostToolDashboardHandoff`): "Open Host Tool Dashboard" closes the wizard
-//! without finishing or skipping setup (`dismiss_onboarding` is not called,
-//! so `onboarding_completed` is unchanged) and shows the Host Tools page.
-//! Drawn only when the shell gave the wizard the way there
-//! ([`OnboardingWizardView::with_host_tools`]).
+//! The Host Tools handoff of the Runtime and Review stages (YAN-2817): "Open
+//! Host Tool Dashboard" closes the wizard without finishing or skipping setup
+//! (`dismiss_onboarding` is not called, so `onboarding_completed` is unchanged)
+//! and shows the Host Tools page. Drawn only when the shell gave the wizard the
+//! way there ([`OnboardingWizardView::with_host_tools`]).
 
 use std::rc::Rc;
 
@@ -25,11 +24,11 @@ pub type OpenHostTools = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The button's suffix (`overlay.<id>.<suffix>`).
 pub const OPEN_HOST_TOOLS: &str = "host-tools";
-/// The button's label (Classic's).
+/// The button's label.
 pub const OPEN_HOST_TOOLS_LABEL: &str = "Open Host Tool Dashboard";
 
-/// Classic's description of the handoff on `stage`, or `None` where it is
-/// not drawn.
+/// The description of the handoff on `stage`, or `None` where it is not
+/// drawn.
 fn description(stage: OnboardingStage) -> Option<&'static str> {
     match stage {
         OnboardingStage::Runtime => Some(

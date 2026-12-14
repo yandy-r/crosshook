@@ -82,7 +82,8 @@ fn facet_toggle_filters_and_clears() {
         }
         other => panic!("expected catalog reload, got {other:?}"),
     }
-    // Picking the same value again is a no-op (Classic replaces, never stacks).
+    // Picking the same value again is a no-op (a pick replaces, never
+    // stacks).
     assert!(vm
         .reduce(DiscoveryIntent::SetFacet(
             FacetKey::LoadingMode,

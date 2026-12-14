@@ -1,6 +1,6 @@
 //! The conflict rules both curated catalogs share: the symmetric conflict
-//! matrix (`buildConflictMatrix` in Classic's `optimization-catalog.ts`), the
-//! enabled pairs that conflict, and the label helpers the panels print.
+//! matrix, the enabled pairs that conflict, and the label helpers the panels
+//! print.
 //!
 //! The Command Arguments catalog ([`super::command_args`]) and the launch
 //! optimization catalog ([`super::optimizations`]) differ in their entries,

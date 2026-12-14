@@ -1,10 +1,8 @@
 //! The Discover page (M4-02, YAN-908): trainer catalog search, facets,
 //! external search and external sources.
 //!
-//! Parity oracle: Classic `DiscoverPage.tsx`, `TrainerDiscoveryPanel.tsx`
-//! and `components/discovery/*`. State lives in
-//! [`DiscoveryViewModel`]; this module draws it and turns input into
-//! intents. Service calls run only through the bridge's
+//! State lives in [`DiscoveryViewModel`]; this module draws it and turns input
+//! into intents. Service calls run only through the bridge's
 //! `DiscoveryEffects`. Untrusted catalog/external text goes through
 //! `crosshook_widgets::text::sanitize`; external links go through the
 //! allow-listed [`ExternalLinks`] seam (a refusal shows a toast).
@@ -290,7 +288,7 @@ pub fn build(
         .into_any_element()
 }
 
-/// The disabled gate (Classic's consent gate): explainer plus Enable.
+/// The disabled gate (a consent gate): explainer plus Enable.
 fn gate(
     screen: &Entity<DiscoverScreen>,
     theme: &Theme,
@@ -323,7 +321,7 @@ fn gate(
     section(theme, "Trainer Discovery", None, Vec::new(), body)
 }
 
-/// The degraded banner (shared text with Classic `DiscoveryDegradedBanner`).
+/// The degraded banner.
 pub fn degraded_banner(theme: &Theme) -> AnyElement {
     banner(
         theme,

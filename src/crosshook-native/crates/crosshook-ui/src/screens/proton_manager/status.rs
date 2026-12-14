@@ -1,5 +1,5 @@
 //! Banners (catalog freshness, read-only roots, refused installs and cancels, load errors) and
-//! the install progress cards (Classic `InstallProgressBar.tsx`).
+//! the install progress cards.
 //!
 //! Every text is fixed or the service's own path-free message.
 

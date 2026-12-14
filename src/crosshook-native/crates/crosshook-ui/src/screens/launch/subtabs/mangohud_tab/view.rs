@@ -2,8 +2,7 @@
 //! capability banner with its actions, the activation hint and method note,
 //! then the preset select, the display fields and the displayed stats.
 //!
-//! Parity oracle: React `MangoHudConfigPanel.tsx`. The stats sit in a
-//! collapsible section, as in Classic ([`MangoHudTab::stats_open`]).
+//! The stats sit in a collapsible section ([`MangoHudTab::stats_open`]).
 
 use std::rc::Rc;
 
@@ -318,7 +317,7 @@ fn display(
         .into_any_element()
 }
 
-/// Classic's "Displayed Stats" collapsible.
+/// The "Displayed Stats" collapsible.
 fn stats(
     tab: &Entity<MangoHudTab>,
     record: &MangoHudRecord,

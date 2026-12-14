@@ -1,6 +1,6 @@
-//! The capability coverage panel (Classic `CapabilityTilesSection` and
-//! `CapabilityTile`): tiles ordered unavailable, degraded, available, each
-//! with its coverage lines, rationale, and Copy install hint / Open docs.
+//! The capability coverage panel: tiles ordered unavailable, degraded,
+//! available, each with its coverage lines, rationale, and Copy install
+//! hint / Open docs.
 //!
 //! Controls are named `host-tools.capability.<index>.<control>`, where
 //! `index` is the tile's position in the snapshot. Labels and rationales can
@@ -50,8 +50,8 @@ fn colors(state: CapabilityState) -> (ColorToken, ColorToken, ColorToken) {
     }
 }
 
-/// The panel, or `None` when there is nothing to show (Classic hides it
-/// without capabilities unless the first load is running).
+/// The panel, or `None` when there is nothing to show (no capabilities and
+/// the first load is not running).
 pub(super) fn build(
     screen: &Entity<HostToolsScreen>,
     theme: &Theme,

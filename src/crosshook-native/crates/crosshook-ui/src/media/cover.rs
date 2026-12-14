@@ -66,7 +66,7 @@ impl TextureSize {
 
 /// What a view asks for: one profile's cover, portrait or background at one
 /// displayed size. A custom file takes precedence over the automatic app-id
-/// lookup, matching Classic's `useGameCoverArt`.
+/// lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CoverKey {
     /// Trimmed Steam App ID the art service resolves when `custom_path` is
@@ -80,7 +80,7 @@ pub struct CoverKey {
 
 impl CoverKey {
     /// The automatic cover key for `app_id` (trimmed) at `size`, or `None`
-    /// without a usable app id (empty or `"0"`, as Classic treats it).
+    /// without a usable app id (empty or `"0"`).
     pub fn new(app_id: &str, size: TextureSize) -> Option<Self> {
         Self::for_art(app_id, None, ArtKind::Cover, size)
     }

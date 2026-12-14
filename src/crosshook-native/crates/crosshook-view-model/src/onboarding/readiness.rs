@@ -3,10 +3,9 @@
 //!
 //! The types mirror what the UI needs of `crosshook_core::onboarding`
 //! (`ReadinessCheckResult`, `HealthIssue`, `HostToolCheckResult`, ...) and
-//! of the cached host snapshot; the bridge converts into them. Selectors are
-//! ports of Classic `checkBadges.ts`, `ReadinessChecklist.tsx` (category
-//! order and labels, tool state) and `WizardReviewSummary.tsx` (summary
-//! sentence and pre-run hint). Runtime-only.
+//! of the cached host snapshot; the bridge converts into them. Selectors
+//! cover the check badges, the category order and labels, the tool state,
+//! and the summary sentence and pre-run hint. Runtime-only.
 
 /// How serious a readiness check row is (`HealthIssueSeverity`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,8 +38,8 @@ pub(super) const GLYPH_CROSS: &str = "\u{2717}";
 /// `⚠`: a warning or an optional missing tool.
 const GLYPH_WARNING: &str = "\u{26A0}";
 
-/// The glyph and colour role of a check row (Classic `resolveCheckIcon` and
-/// `resolveCheckColor`): `✗` danger, `⚠` warning, `ℹ` info.
+/// The glyph and colour role of a check row: `✗` danger, `⚠` warning, `ℹ`
+/// info.
 pub fn severity_badge(severity: CheckSeverity) -> (&'static str, BadgeTone) {
     match severity {
         CheckSeverity::Error => (GLYPH_CROSS, BadgeTone::Danger),
@@ -176,8 +175,7 @@ pub fn summary_line(snapshot: &ReadinessSnapshot) -> String {
     }
 }
 
-/// The text under System Checks before any result exists (Classic renders
-/// `Run Checks` in bold inside it).
+/// The text under System Checks before any result exists.
 pub const RUN_CHECKS_HINT: &str = "Click Run Checks to verify your environment before saving.";
 
 /// The Run Checks button label.
@@ -194,7 +192,7 @@ pub fn last_checked_text(checked_at: &str) -> String {
     format!("Last checked at {checked_at}")
 }
 
-/// A host tool row's state badge (Classic `HostToolsReadinessSection`).
+/// A host tool row's state badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ToolBadge {
     /// Available.
@@ -261,9 +259,8 @@ const CATEGORY_ORDER: [&str; 5] = [
 ];
 
 /// The group key of a category: trimmed and lowercased, `other` for a blank
-/// one (Classic `groupHostToolsByCategory`). [`group_tools`] groups and ranks
-/// by it and [`category_label`] labels by it, so both agree on padded or
-/// mixed-case input.
+/// one. [`group_tools`] groups and ranks by it and [`category_label`] labels
+/// by it, so both agree on padded or mixed-case input.
 fn category_key(category: &str) -> String {
     let category = category.trim();
     if category.is_empty() {
@@ -274,8 +271,7 @@ fn category_key(category: &str) -> String {
 }
 
 /// A category's heading. Known keys have fixed labels; any other category
-/// shows trimmed as given (Classic shows an unknown category lowercased, and
-/// the `other` bucket for a blank category as `other`).
+/// shows trimmed as given, and a blank category as `Other`.
 ///
 /// The blank arm only serves direct callers: [`group_tools`] passes the key
 /// `other` for a blank category, so its groups never pass a blank key here.
@@ -301,15 +297,14 @@ pub struct ToolGroup<'a> {
     pub key: String,
     /// Heading ([`category_label`] of the key).
     pub label: String,
-    /// The category's tools, in the backend's order (Classic does not sort
-    /// within a category).
+    /// The category's tools, in the backend's order (not sorted within a
+    /// category).
     pub tools: Vec<&'a HostToolRow>,
 }
 
-/// Groups `tools` by category (Classic `groupHostToolsByCategory`): runtime,
-/// performance, overlay, compatibility and prefix tools first in that order,
-/// then every other category sorted by key (case-insensitive, an ASCII
-/// approximation of `localeCompare`).
+/// Groups `tools` by category: runtime, performance, overlay, compatibility
+/// and prefix tools first in that order, then every other category sorted by
+/// key (case-insensitive, an ASCII approximation of `localeCompare`).
 pub fn group_tools(tools: &[HostToolRow]) -> Vec<ToolGroup<'_>> {
     let mut buckets: Vec<(String, Vec<&HostToolRow>)> = Vec::new();
     for tool in tools {

@@ -1,14 +1,11 @@
 //! The onboarding wizard (YAN-870, M3-07): a modal of up to five stages that creates a first
 //! profile, with readiness checks on the review stage.
 //!
-//! Parity oracle: Classic `OnboardingWizard.tsx`, `components/onboarding/*`,
-//! `components/wizard/*` and `components/ReadinessChecklist.tsx`.
-//!
 //! State lives in `crosshook_view_model::onboarding::OnboardingWizard` (stage, readiness result,
 //! banners, the save flow); the draft being edited lives in a [`ProfileEditorView`] the wizard
 //! owns, opened on a new profile. The four editing stages draw the editor's own sections
-//! ([`ProfileEditorView::build_section`]), so they are not a second copy of the form; the
-//! review stage is [`review`], [`launch`] (the preset picker and custom environment variables,
+//! ([`ProfileEditorView::build_section`]), so they are not a second copy of the form; the review
+//! stage is [`review`], [`launch`] (the preset picker and custom environment variables,
 //! YAN-2816) and [`checklist`]. Nothing is saved until Save Profile.
 //!
 //! [`OnboardingWizardView::open`] opens one modal that re-reads this entity every frame (the gate
@@ -37,8 +34,8 @@
 //! The modal takes them itself (`ModalSpec::on_dismiss_request`): on the first stage they skip
 //! setup, asking first when something was typed; on later stages they go back. The Skip Setup
 //! button asks the same way on every stage. A backdrop click does nothing (the policy is Escape
-//! only), as in Classic. While a save or a dismissal is running, Escape, B and Skip Setup do
-//! nothing (Skip Setup is disabled): the modal stays open until it ends.
+//! only). While a save or a dismissal is running, Escape, B and Skip Setup do nothing (Skip
+//! Setup is disabled): the modal stays open until it ends.
 //!
 //! # Focus
 //!
@@ -126,7 +123,7 @@ fn changes_readiness(intent: &OnboardingIntent) -> bool {
 type CloseFn = Rc<dyn Fn(Option<String>, &mut gpui::Window, &mut App)>;
 
 /// Whether the first-run wizard is due: the startup report's `show && !has_profiles`. A failed
-/// read answers `false`, like Classic's unavailable report.
+/// read answers `false`.
 pub type FirstRunFn = Rc<dyn Fn() -> LocalFuture<bool>>;
 
 /// What the wizard needs from outside the view.

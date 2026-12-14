@@ -1,13 +1,11 @@
-//! Manage Launchers (Classic `ManageLaunchersSection`): the exported
-//! launchers on disk with their stale flags, Refresh, per-row Re-export
-//! (stale rows only) and Delete, and the bulk "Re-export stale" and
-//! "Delete all".
+//! Manage Launchers: the exported launchers on disk with their stale flags,
+//! Refresh, per-row Re-export (stale rows only) and Delete, and the bulk
+//! "Re-export stale" and "Delete all".
 //!
 //! State lives in [`LaunchersModel`]. Deletes open a destructive confirm
 //! dialog naming the launchers (focus opens on Cancel; B / Escape answers
-//! no), replacing Classic's inline Confirm/Cancel swap. Finished operations
-//! post a toast on the window's notification queue; a failure also stays
-//! on the section, like Classic's inline error.
+//! no). Finished operations post a toast on the window's notification
+//! queue; a failure also stays on the section as an inline error.
 
 use crosshook_view_model::settings::launchers::{
     DeleteConfirm, LauncherRow, LaunchersIntent, LaunchersModel, ListPhase, Notice, OpKind,

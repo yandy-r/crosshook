@@ -156,9 +156,8 @@ fn row_names(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Classic: routes.a11y.test.tsx › ProtonManagerPage accessibility › has no axe violations,
-/// and modals: the uninstall confirmation and the migration review are named modal dialogs
-/// that keep Tab inside.
+/// The Proton Manager page has no accessibility violations, and its modals (the uninstall
+/// confirmation and the migration review) are named modal dialogs that keep Tab inside.
 #[gpui::test]
 fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppContext) {
     cx.update(record);
@@ -210,8 +209,7 @@ fn the_page_and_its_dialogs_have_no_accessibility_violations(cx: &mut TestAppCon
     }
 }
 
-/// Classic: components.a11y.test.tsx › VersionRow accessibility › install button names the
-/// version: an available row's name carries its version tag and the Install action.
+/// An available row's name carries its version tag and the Install action.
 #[gpui::test]
 fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppContext) {
     cx.update(record);
@@ -233,9 +231,7 @@ fn an_available_row_names_its_version_and_its_install_action(cx: &mut TestAppCon
     }
 }
 
-/// Classic: components.a11y.test.tsx › VersionRow accessibility › install button names the
-/// version (Classic's disabled button carries the title "No writable install root available"):
-/// with no writable root the row says it is unavailable and the page says why.
+/// With no writable root the row says installing is unavailable and the page says why.
 #[gpui::test]
 fn without_a_writable_root_the_row_says_installing_is_unavailable(cx: &mut TestAppContext) {
     cx.update(record);

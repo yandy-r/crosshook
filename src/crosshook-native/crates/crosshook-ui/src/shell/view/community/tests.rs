@@ -51,7 +51,6 @@ fn community_route_mounts_native_taps_browse_and_exchange(cx: &mut TestAppContex
         sim.find(cx, "community.export").label(),
         Some("Export profile…")
     );
-    assert!(sim.try_find(cx, super::super::OPEN_CLASSIC_ID).is_none());
 }
 
 fn activate(shell: &Entity<Shell>, cx: &mut TestAppContext, path: std::path::PathBuf) {

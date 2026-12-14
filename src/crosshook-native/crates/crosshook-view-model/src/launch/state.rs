@@ -1,5 +1,5 @@
-//! Launch state machine (`useLaunchState.ts`): what the launch panel shows
-//! and which launch step runs next.
+//! Launch state machine: what the launch panel shows and which launch step
+//! runs next.
 //!
 //! ```text
 //! Idle/Ready ─launch─▶ Validating ─ok─▶ Starting ─session─▶ Running{game, trainer} ─exit─▶ Exited
@@ -18,7 +18,7 @@
 //!
 //! Every launch and every reset bumps the generation; a result carrying an
 //! older generation is ignored, so a late launch result never resurrects
-//! state the user reset (Classic `launchGenerationRef`).
+//! state the user reset.
 
 use super::preview::{Severity, ValidationIssue};
 use super::{LaunchAction, LaunchPhase};

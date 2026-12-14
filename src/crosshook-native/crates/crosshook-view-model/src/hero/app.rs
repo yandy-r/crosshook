@@ -27,11 +27,10 @@ fn non_blank(first: &str, fallback: &str) -> String {
 }
 
 impl HeroProfile {
-    /// The hero summary of `profile` (as Classic's editor loads it).
+    /// The hero summary of `profile`.
     ///
     /// Prefix and Proton fall back to the Steam compatdata and Proton paths
-    /// when the runtime ones are blank, so a Steam profile shows its paths
-    /// (Classic's `??` only fell back on a missing section, never on blank).
+    /// when the runtime ones are blank, so a Steam profile shows its paths.
     #[must_use]
     pub fn from_profile(profile: &GameProfile) -> Self {
         let method = match resolve_launch_method(profile) {

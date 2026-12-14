@@ -1,6 +1,6 @@
-//! Gate behaviour beyond the Vitest cases: the acceptance effect sequences
-//! (missing, install success, install failure then retry, skip) and edge
-//! cases.
+//! Gate behaviour beyond the `vitest_*` scenarios: the acceptance effect
+//! sequences (missing, install success, install failure then retry, skip) and
+//! edge cases.
 
 use super::*;
 
@@ -278,8 +278,7 @@ fn a_busy_prefix_after_a_repair_shows_busy_not_the_repair_modal() {
         .step(GateIntent::Repair, [])
         .step(GateIntent::Retry, [check_repair(3)])
         // The failed restore seen this session is still unverified, so a clean
-        // lookup keeps the repair modal (Classic parity: only a verified repair
-        // clears it).
+        // lookup keeps the repair modal (only a verified repair clears it).
         .step(status_loaded(3, Ok(clean())), [])
         .assert_state(|vm| {
             assert_eq!(

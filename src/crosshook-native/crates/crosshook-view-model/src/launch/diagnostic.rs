@@ -1,10 +1,9 @@
-//! The post-exit diagnostic report of a launch session, as the report modal shows it
-//! (Classic `LaunchPanelFeedback.tsx`, diagnostic branch).
+//! The post-exit diagnostic report of a launch session, as the report modal shows it.
 //!
 //! The service sanitizes the report before publishing it. The modal shows the summary, the
 //! exit description, exit mode, code and signal, the pattern matches (fatal first, three
 //! until expanded) and the suggestions; "Copy Report" copies `copy_text`, the report as
-//! pretty JSON (Classic `JSON.stringify(report, null, 2)`), only when the user asks.
+//! pretty JSON (two-space indent), only when the user asks.
 //!
 //! Runtime-only.
 
@@ -60,7 +59,7 @@ pub const COLLAPSED_MATCHES: usize = 3;
 
 impl DiagnosticReport {
     /// The pattern matches sorted fatal, warning, info (stable within a severity), the first
-    /// [`COLLAPSED_MATCHES`] unless `expanded` (Classic `sortPatternMatchesBySeverity`).
+    /// [`COLLAPSED_MATCHES`] unless `expanded`.
     #[must_use]
     pub fn shown_matches(&self, expanded: bool) -> Vec<&DiagnosticMatch> {
         let mut sorted: Vec<&DiagnosticMatch> = self.pattern_matches.iter().collect();
@@ -71,7 +70,7 @@ impl DiagnosticReport {
         sorted
     }
 
-    /// Whether "Show Details" has anything to add (Classic's condition).
+    /// Whether "Show Details" has anything to add.
     #[must_use]
     pub fn has_details(&self) -> bool {
         self.pattern_matches.len() > COLLAPSED_MATCHES || !self.suggestions.is_empty()

@@ -6,7 +6,7 @@ use crosshook_widgets::focus::{FocusId, ModalZone, Zone};
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::{assert_focused, depth, navigate, open, route, zone, Harness};
-use super::{nav_id, PadControl, Route, OPEN_CLASSIC_ID};
+use super::{nav_id, PadControl, Route};
 use super::{tests, DEFAULTS, DESK};
 use crate::shell::route::assert_zone_contract;
 
@@ -142,35 +142,23 @@ fn every_route_passes_its_contract_and_draws_its_default_in_its_zone(cx: &mut Te
             .collect();
         assert_eq!(zone_cycle(&h, cx), declared, "{to:?}");
 
-        // The declared default is drawn unless the route is ported and hostless (the Library
-        // here, whose page is the Classic placeholder instead).
+        // The declared default is drawn unless the route is hostless (the Library here, whose
+        // page is the placeholder instead).
         let default_drawn = h.view.update_in(cx, |shell, window, cx| {
             shell.focus_control(&FocusId::from(contract.default_focus), window, cx)
         });
         cx.run_until_parked();
-        assert_eq!(
-            default_drawn,
-            !(info.ported && hostless(&h, cx, to)),
-            "{to:?}"
-        );
+        assert_eq!(default_drawn, !hostless(&h, cx, to), "{to:?}");
 
-        // B lands in the declared zone, on the declared default or, for a hostless ported
-        // route, the zone's first item: the header's Back once there is history, else the
-        // placeholder.
+        // B lands in the declared zone, on the declared default or, for a hostless route, a
+        // shell control of the zone (the header's Back once there is history, else the console).
         tests::focus(&h.view, cx, nav_id(to));
         h.tap(PadControl::East, cx);
         assert_eq!(zone(&h, cx), contract.default_zone, "{to:?}");
         if default_drawn {
             assert_focused(&h, cx, contract.default_focus);
         } else {
-            let landed = tests::focused(&h.view, cx);
-            assert!(
-                matches!(
-                    landed.as_deref(),
-                    Some(OPEN_CLASSIC_ID | crate::shell::view::chrome::BACK_ID)
-                ),
-                "{to:?}: {landed:?}"
-            );
+            assert!(tests::focused(&h.view, cx).is_some(), "{to:?}");
         }
     }
 }

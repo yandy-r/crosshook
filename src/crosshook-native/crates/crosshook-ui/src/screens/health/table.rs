@@ -1,4 +1,4 @@
-//! The issue table's columns: Classic's live and cached health tables.
+//! The issue table's columns: the live and cached health tables.
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ const OFFLINE_WIDTH: f32 = 96.0;
 /// Longest profile name drawn in a cell.
 const NAME_CHARS: usize = 80;
 
-/// Classic `STALE_THRESHOLD_DAYS`: older cached snapshots are flagged in the Status cell.
+/// Cached snapshots older than this are flagged in the Status cell.
 const STALE_THRESHOLD_DAYS: i64 = 7;
 
 /// One displayed row: the report plus what the Status cell adds from the snapshots.
@@ -33,9 +33,9 @@ pub struct HealthRow {
     pub report: Arc<Report>,
     /// Status moved since the cached snapshot (`Up` is worse).
     pub trend: Option<Trend>,
-    /// Age in days of a stale cached snapshot (Classic shows "(cached Nd ago)").
+    /// Age in days of a stale cached snapshot (shown as "(cached Nd ago)").
     pub cached_days: Option<i64>,
-    /// Offline readiness (Classic `mergeOfflineReadinessForRow`).
+    /// Offline readiness.
     pub offline: Option<OfflineReport>,
 }
 
@@ -44,7 +44,7 @@ pub struct HealthRow {
 pub struct CachedRow {
     /// The health snapshot.
     pub snapshot: CachedSnapshot,
-    /// Its offline readiness (Classic `reportForProfile`).
+    /// Its offline readiness.
     pub offline: Option<OfflineReport>,
 }
 
@@ -59,7 +59,7 @@ pub fn cached_rows(vm: &HealthDashboard) -> Vec<CachedRow> {
         .collect()
 }
 
-/// Classic's compact offline badge, or a dash without a report.
+/// The compact offline badge, or a dash without a report.
 pub(super) fn offline_cell(report: Option<&OfflineReport>) -> SharedString {
     report.map_or_else(
         || "—".into(),
@@ -67,13 +67,13 @@ pub(super) fn offline_cell(report: Option<&OfflineReport>) -> SharedString {
     )
 }
 
-/// Classic `staleInfoByName`: days since the snapshot, when over the threshold (an
-/// unreadable date counts as stale, at 8 days).
+/// Days since the snapshot, when over the threshold (an unreadable date counts as stale, at
+/// 8 days).
 pub(super) fn stale_days(checked_at: &str, now: DateTime<FixedOffset>) -> Option<i64> {
     let Ok(then) = DateTime::parse_from_rfc3339(checked_at) else {
         return Some(STALE_THRESHOLD_DAYS + 1);
     };
-    // Classic compares the fractional age, then shows the whole days.
+    // Compare the fractional age, then show the whole days.
     let age = now.signed_duration_since(then);
     (age > chrono::Duration::days(STALE_THRESHOLD_DAYS)).then_some(age.num_days())
 }
@@ -140,7 +140,7 @@ fn last_success(report: &Report) -> SharedString {
     }
 }
 
-/// The column of each sortable field, in Classic header order.
+/// The column of each sortable field, in header order.
 pub fn column_of(field: SortField) -> usize {
     match field {
         SortField::Status => 0,
@@ -155,7 +155,7 @@ pub fn column_of(field: SortField) -> usize {
     }
 }
 
-/// Classic's live table: every column but Source sorts (through the view-model).
+/// The live table: every column but Source sorts (through the view-model).
 pub fn live_columns() -> Vec<Column<HealthRow>> {
     let fixed = |w: f32| ColumnWidth::Fixed(px(w));
     vec![
@@ -220,7 +220,7 @@ pub fn live_columns() -> Vec<Column<HealthRow>> {
     ]
 }
 
-/// Classic's cached table: shown before the first live batch, not sortable.
+/// The cached table: shown before the first live batch, not sortable.
 pub fn cached_columns() -> Vec<Column<CachedRow>> {
     let fixed = |w: f32| ColumnWidth::Fixed(px(w));
     vec![

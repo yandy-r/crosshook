@@ -43,7 +43,7 @@ fn the_confirmation_names_the_file_and_the_prefix() {
         field: RunField::ExecutablePath,
         value: "/".to_owned(),
     });
-    // Classic `split('/').pop() || normalized`: the bare separator itself.
+    // An empty last segment falls back to the path: the bare separator.
     assert_eq!(model.confirm_title(), "Run / through Proton?");
 }
 

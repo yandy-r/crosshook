@@ -23,7 +23,7 @@ use crate::text::sanitize;
 use crate::theme::styles::{surface, SurfaceKind};
 use crate::theme::{LengthToken, Theme};
 
-/// The scrim behind a modal: `rgba(3, 8, 20, 0.84)`, Classic's modal backdrop.
+/// The scrim behind a modal: `rgba(3, 8, 20, 0.84)`.
 pub const BACKDROP: Rgba = Rgba {
     r: 3.0 / 255.0,
     g: 8.0 / 255.0,

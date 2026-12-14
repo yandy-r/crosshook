@@ -1,13 +1,12 @@
 //! The Steam Options sub-tab: the generated Steam launch options line for the
 //! shown profile, with the Environment and Command Arguments tabs' current
-//! records (unsaved edits included, as Classic's in-memory profile has them),
-//! its capability advisories and Copy.
+//! records (unsaved edits included), its capability advisories and Copy.
 //!
-//! Parity oracle: React `SteamLaunchOptionsPanel.tsx`. The line is
-//! recomputed on the app runtime (`LaunchOptionsPort::steam_preview`), after
-//! a short debounce whenever the inputs change; only the newest result lands
-//! (the view-model's generation). Copy goes through the clipboard seam, shows
-//! "Copied" for two seconds and confirms with a toast. Nothing persists.
+//! The line is recomputed on the app runtime
+//! (`LaunchOptionsPort::steam_preview`), after a short debounce whenever the
+//! inputs change; only the newest result lands (the view-model's generation).
+//! Copy goes through the clipboard seam, shows "Copied" for two seconds and
+//! confirms with a toast. Nothing persists.
 
 use std::rc::Rc;
 use std::time::Duration;

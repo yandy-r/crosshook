@@ -1,12 +1,8 @@
-//! Table-driven parity tests against Classic's TypeScript tables:
-//! `types/install.ts` and `types/update.ts` (`*_VALIDATION_MESSAGES`,
-//! `*_VALIDATION_FIELD`), `hooks/install/installValidationMapping.ts` and
-//! `useUpdateGame.ts` (`mapValidationErrorToField`),
-//! `components/wizard/wizardValidation.ts` and
-//! `components/install/installValidation.ts` (the required-field gate).
+//! Table-driven tests of the validation texts, their request fields, the
+//! message-to-field mapping and the required-field gate.
 //!
-//! The tables below are transcribed from the TypeScript sources; the
-//! `app`-feature tests (`validation/app.rs`) pin them to core as well.
+//! The `app`-feature tests (`validation/app.rs`) pin the tables below to
+//! core as well.
 
 use crate::launch::LaunchMethod;
 use crate::{ServiceError, ServiceErrorKind};
@@ -15,7 +11,6 @@ use super::*;
 
 mod fields;
 mod required;
-mod ts_parity;
 
 /// One row of `INSTALL_GAME_VALIDATION_MESSAGES` + `_FIELD`, in the
 /// `InstallGameValidationError` union's order: (variant, message, field).
@@ -261,8 +256,8 @@ fn update_variants_match_the_ts_table_in_order() {
     }
 }
 
-/// Classic's first pass: a message that is exactly one of the texts maps by
-/// the table.
+/// The first pass: a message that is exactly one of the texts maps by the
+/// table.
 #[test]
 fn exact_messages_map_by_the_table() {
     for (_, message, field) in INSTALL_TABLE {
@@ -281,8 +276,8 @@ fn exact_messages_map_by_the_table() {
     }
 }
 
-/// Classic's second pass: the same text with anything around it is matched
-/// on its keywords, so a prefixed or wrapped backend message maps alike.
+/// The second pass: the same text with anything around it is matched on its
+/// keywords, so a prefixed or wrapped backend message maps alike.
 #[test]
 fn wrapped_messages_map_by_keyword_to_the_same_field() {
     for (_, message, field) in INSTALL_TABLE {
@@ -363,7 +358,7 @@ fn update_fallback_keywords_and_order() {
         ("Updater failed", Some("updater_path")),
         ("update executable missing", Some("updater_path")),
         ("Windows .exe expected", Some("updater_path")),
-        // Classic checks `windows .exe` before `proton path`.
+        // `windows .exe` is checked before `proton path`.
         ("The proton path is a windows .exe", Some("updater_path")),
         ("proton path ... updater", Some("updater_path")),
         ("proton path and prefix path", Some("proton_path")),
@@ -417,7 +412,7 @@ fn unknown_structured_field_falls_back_to_the_message() {
     assert_eq!(update_validation_target(&error), None);
 }
 
-/// Classic parses the message of any rejected invoke, whatever its kind.
+/// The message of any rejected call is parsed, whatever its kind.
 #[test]
 fn any_error_kind_is_parsed_like_classic() {
     let error = ServiceError::new(

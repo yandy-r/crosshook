@@ -113,9 +113,9 @@ pub enum ValidationError {
 impl ValidationError {
     /// Returns a stable snake_case identifier for this error variant.
     ///
-    /// **Frontend coupling**: consumed by `src/utils/mapValidationToNode.ts` (prefix matching).
-    /// When adding a new variant, update that file's mapping table. Unmapped codes default to
-    /// the `'launch'` summary node.
+    /// **Frontend coupling**: consumed by the view-model's `launch::validation_map::node_for_code`
+    /// (prefix matching). When adding a new variant, update that mapping table. Unmapped codes
+    /// default to the `'launch'` summary node.
     pub fn code(&self) -> &'static str {
         match self {
             Self::GamePathRequired => "game_path_required",

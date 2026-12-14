@@ -39,9 +39,9 @@ fn all_pending_report() -> StartupReport {
     }
 }
 
-/// The exact JSON the frontend contract (`src/types/startup.ts`) promises for
-/// a fresh report: snake_case keys, `JobState` tagged `"state"`, and
-/// `degraded.metadata` mirroring `MetadataStatus`.
+/// The exact JSON the frontend contract promises for a fresh report:
+/// snake_case keys, `JobState` tagged `"state"`, and `degraded.metadata`
+/// mirroring `MetadataStatus`.
 #[test]
 fn all_pending_report_serializes_the_exact_contract_shape() {
     let report = all_pending_report();

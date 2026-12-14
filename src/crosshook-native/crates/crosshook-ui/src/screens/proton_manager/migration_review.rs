@@ -1,6 +1,6 @@
-//! The migration review modal (Classic `MigrationReviewModal.tsx`, `MigrationTable.tsx`): the
-//! scan's rows (safe ones pre-selected, the rest under "Needs manual review" with their
-//! warnings), per-row Apply, Apply selected as one batch, and the profiles nothing can replace.
+//! The migration review modal: the scan's rows (safe ones pre-selected, the rest under "Needs
+//! manual review" with their warnings), per-row Apply, Apply selected as one batch, and the
+//! profiles nothing can replace.
 //!
 //! The modal has its own focus scope (the overlay layer); Escape and B close it. It is opened
 //! and closed by the view-model's review state, so it never touches route history.

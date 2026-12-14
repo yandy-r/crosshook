@@ -1,5 +1,5 @@
-//! Storage Health (Classic `PrefixStorageHealthSection`): scan, select
-//! cleanup targets, confirm, clean up, and the cleanup history.
+//! Storage Health: scan, select cleanup targets, confirm, clean up, and the
+//! cleanup history.
 //!
 //! State lives in [`PrefixStorageModel`]; this module draws it. Every
 //! control is a focusable on the content zone (controller-navigable), the

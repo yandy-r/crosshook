@@ -31,7 +31,7 @@ pub(super) fn build(
             crosshook_view_model::health::offline::merged(report, vm.offline_for(&report.name)),
         )
     };
-    // Classic shows offline readiness first, when the profile has one.
+    // Offline readiness shows first, when the profile has one.
     let offline = readiness
         .map(|r| super::offline::build(screen, theme, &report.name, &r, focus, window, cx));
     let name = report.name.clone();

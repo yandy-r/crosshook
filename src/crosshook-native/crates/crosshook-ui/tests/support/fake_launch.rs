@@ -34,8 +34,8 @@ use tokio::sync::mpsc;
 /// The fixture prefix of the launch target and the dependency gate.
 pub const PREFIX: &str = "/pfx/bench";
 
-/// The shell's launch host over the fake runner. The console starts collapsed,
-/// as Classic's does until a launch.
+/// The shell's launch host over the fake runner. The console starts collapsed
+/// until a launch.
 pub fn launch_host(fake: &FakeLaunch, clipboard: Rc<MemoryClipboard>) -> ShellLaunchHost {
     let port = Rc::new(fake.clone());
     ShellLaunchHost {

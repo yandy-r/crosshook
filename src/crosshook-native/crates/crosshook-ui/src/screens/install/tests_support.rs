@@ -507,7 +507,6 @@ pub(super) fn shell_host(
             console_drawer_height: (120, 800),
         },
         persist: Rc::new(|_| {}),
-        open_classic: Rc::new(|_, _, _| panic!("Install is ported")),
         detail: "test".into(),
         library: None,
         hero: None,

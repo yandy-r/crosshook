@@ -1,4 +1,4 @@
-//! The page body (banner and the unported-route placeholder), the inspector, the context rail
+//! The page body (banner and the hostless-route placeholder), the inspector, the context rail
 //! and the console (drawer or status bar), plus the two resize handles.
 
 use crosshook_widgets::focus::{A11y, Focusable, Role, Zone};
@@ -10,7 +10,7 @@ use gpui::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 
-use super::{DragKind, Shell, OPEN_CLASSIC_ID};
+use super::{DragKind, Shell};
 use crate::shell::route::Route;
 
 /// Focus ids of the resize handles.
@@ -18,56 +18,13 @@ pub const INSPECTOR_HANDLE_ID: &str = "inspector.resize";
 pub const DRAWER_HANDLE_ID: &str = "console.resize";
 /// Focus id of the unguarded-instance warning's dismiss button (YAN-1939).
 pub const INSTANCE_WARNING_DISMISS_ID: &str = "instance.warning.dismiss";
-/// The unguarded-instance warning text (Classic's `InstanceGuardBanner`).
+/// The unguarded-instance warning text.
 pub const INSTANCE_WARNING_TEXT: &str = "CrossHook could not confirm it is the only running copy (the instance lock or the session bus was unavailable). Avoid opening a second CrossHook window.";
 /// One keyboard step of a resize handle, in logical pixels.
 pub const RESIZE_STEP: i64 = 16;
 
-/// The page's focusables on an unported route: the Classic button. A ported page builds its
-/// own controls ([`crate::screens`]).
-pub(super) fn page(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
-    if shell.library_page().is_some()
-        || shell.community_page().is_some()
-        || shell.proton_manager_page().is_some()
-        || shell.settings_page().is_some()
-        || shell.install_page().is_some()
-        || shell.host_tools_page().is_some()
-        || shell.compatibility_page().is_some()
-    {
-        return Vec::new();
-    }
-    let me = shell.me.clone();
-    let label = if shell.handoff_pending {
-        "Opening Classic UI…"
-    } else {
-        "Open in Classic UI"
-    };
-    let button = styles::button(theme, ButtonVariant::Primary, ButtonSize::Regular)
-        .apply(div().id("button-face"), true)
-        .flex()
-        .items_center()
-        .gap(theme.spacing(8.0))
-        .child(styles::icon(
-            theme,
-            Icon::ExternalLink,
-            IconSize::Md,
-            ColorToken::Text,
-        ))
-        .child(label);
-    vec![Focusable::new(
-        OPEN_CLASSIC_ID,
-        Zone::Content,
-        A11y::new(Role::Button, "Open in Classic UI"),
-        button,
-    )
-    // Stays enabled while pending so focus does not jump away; `open_classic` ignores repeats.
-    .on_activate(move |_, cx| {
-        me.update(cx, |shell, cx| shell.open_classic(None, cx)).ok();
-    })]
-}
-
 /// The unguarded-instance warning's focusables: its dismiss button, or
-/// nothing while the warning is hidden. Built like [`page`]'s controls so
+/// nothing while the warning is hidden. Built like the page controls so
 /// the button joins the shell's Tab order.
 pub(super) fn instance_warning(shell: &Shell, theme: &Theme) -> Vec<Focusable> {
     if !shell.instance_warning_visible() {
@@ -161,16 +118,16 @@ pub(super) fn ported_frame(
         .into_any_element()
 }
 
-/// The page body: the route's banner, then the placeholder card with the built button. It
-/// scrolls when a short window or an enlarged console leaves too little height.
+/// The page body of a route whose host the shell was not given (tests of the shell alone): the
+/// route's banner, then a placeholder card. It scrolls when a short window or an enlarged
+/// console leaves too little height.
 pub(super) fn page_frame(
     theme: &Theme,
     shell: &Shell,
     warning: Option<AnyElement>,
-    built: Vec<AnyElement>,
 ) -> impl IntoElement {
     let route = shell.route();
-    let mut card = styles::surface(theme, styles::SurfaceKind::Card)
+    let card = styles::surface(theme, styles::SurfaceKind::Card)
         .apply(div())
         .flex()
         .flex_col()
@@ -178,17 +135,8 @@ pub(super) fn page_frame(
         .child(
             styles::text(theme, TextRole::Heading)
                 .apply(div())
-                .child("This page is not in the native preview yet"),
-        )
-        .child(
-            styles::text(theme, TextRole::Muted)
-                .apply(div())
-                .child("Open it in the Classic UI. CrossHook restarts there and keeps your data."),
-        )
-        .child(div().flex().children(built));
-    if let Some(error) = &shell.handoff_error {
-        card = card.child(handoff_error(theme, error.clone()));
-    }
+                .child("This page is not available"),
+        );
     div()
         .id("page.scroll")
         .size_full()
@@ -201,24 +149,6 @@ pub(super) fn page_frame(
         .child(banner(theme, route).flex_none())
         .children(warning)
         .child(card.flex_none())
-}
-
-pub(super) fn handoff_error(theme: &Theme, message: gpui::SharedString) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(theme.spacing(8.0))
-        .child(styles::icon(
-            theme,
-            Icon::TriangleAlert,
-            IconSize::Sm,
-            ColorToken::Warning,
-        ))
-        .child(
-            styles::text(theme, TextRole::Body)
-                .apply(div())
-                .child(message),
-        )
 }
 
 /// Element id of the banner title, the page's level-1 heading.

@@ -11,7 +11,7 @@
 //! All state is runtime-only. The files are user-chosen paths outside
 //! CrossHook's stores; the known-good tag is existing SQLite metadata
 //! (config revisions), so without the metadata store the action is disabled
-//! with Classic's text ([`KNOWN_GOOD_UNAVAILABLE`]).
+//! with [`KNOWN_GOOD_UNAVAILABLE`].
 
 use std::path::PathBuf;
 
@@ -19,8 +19,8 @@ use crate::file_dialog::SaveMode;
 
 use crate::{ServiceError, ViewModel};
 
-/// Classic's text when the metadata store is off
-/// (`profile_mark_known_good` → `require_metadata`).
+/// Shown when the metadata store is off (`profile_mark_known_good` →
+/// `require_metadata`).
 pub const KNOWN_GOOD_UNAVAILABLE: &str =
     "marking known-good is unavailable — metadata store is not accessible";
 /// Why the profile actions are disabled without an open saved profile.
@@ -29,7 +29,7 @@ pub const NEEDS_SAVED_PROFILE: &str = "Save the profile first.";
 /// One exchange action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExchangeAction {
-    /// Write the saved profile as shareable TOML (Classic Preview's text).
+    /// Write the saved profile as shareable TOML.
     ExportToml,
     /// Write a community profile manifest (`.json`).
     ExportCommunity,
@@ -464,9 +464,9 @@ impl<P: Clone> ViewModel for ProfileExchange<P> {
     }
 }
 
-/// Classic's suggested export file name: the profile name lowercased, runs of
-/// anything but `a-z0-9` turned into `-`, trimmed of `-`, plus `.{extension}`
-/// (`community-profile` when nothing is left).
+/// The suggested export file name: the profile name lowercased, runs of
+/// anything but `a-z0-9` turned into `-`, trimmed of `-`, plus
+/// `.{extension}` (`community-profile` when nothing is left).
 pub fn suggested_file_name(profile: &str, extension: &str) -> String {
     let mut base = String::new();
     for c in profile.trim().chars().flat_map(char::to_lowercase) {

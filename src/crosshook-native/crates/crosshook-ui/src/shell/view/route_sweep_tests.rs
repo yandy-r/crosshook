@@ -1,19 +1,19 @@
-//! Every route at every viewport size (YAN-797): the native replacement for Classic's Playwright
-//! route and breakpoint sweeps. One window over the fixture host (the real Library, Hero Detail
-//! and Settings; the other pages are the "Open in Classic UI" placeholder until their hosts
-//! exist) is resized through the viewports while each route is opened.
+//! Every route at every viewport size (YAN-797): the route and breakpoint sweeps. One window
+//! over the fixture host (the real Library, Hero Detail and Settings; the other pages draw the
+//! hostless placeholder, since the fixture does not give their hosts) is resized through the
+//! viewports while each route is opened.
 
 use crosshook_widgets::a11y::snapshot;
 use gpui::{accesskit::Role, px, size, AppContext as _, TestAppContext, VisualTestContext};
 
 use super::chrome::nav_id;
-use super::{RegionProbe, Shell, OPEN_CLASSIC_ID};
+use super::{RegionProbe, Shell};
 use crate::screens::a11y_names::{audit, named, recorded};
 use crate::shell::layout::LayoutKey;
 use crate::shell::route::Route;
 use crate::testing;
 
-/// Classic's responsive breakpoint sweep sizes, and the 1024x800 deck window of its smoke suite.
+/// The responsive breakpoint sweep sizes, and the 1024x800 deck window.
 const VIEWPORTS: [(f32, f32); 5] = [
     (1024.0, 800.0),
     (1280.0, 800.0),
@@ -27,7 +27,7 @@ const VIEWPORTS: [(f32, f32); 5] = [
 struct Coverage {
     /// Routes drawn as their native screen.
     native: Vec<Route>,
-    /// Routes drawn as the Classic hand-off placeholder.
+    /// Routes drawn as the hostless placeholder.
     placeholder: Vec<Route>,
 }
 
@@ -42,10 +42,9 @@ fn selected_tabs(cx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Classic: smoke.spec.ts › "browser dev mode smoke › route: ${route}" (9 routes) and
-/// "responsive breakpoint sweep › ${w}x${h} › route": each route opens at each viewport with
-/// its sidebar entry selected, its declared default focus (or the Classic hand-off) drawn
-/// inside the window, the drawn regions inside the window, and a clean accessibility audit.
+/// Each route opens at each viewport with
+/// its sidebar entry selected, its declared default focus (on a hosted page) drawn inside the
+/// window, the drawn regions inside the window, and a clean accessibility audit.
 #[gpui::test]
 fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
     cx.update(testing::record_accessibility);
@@ -89,21 +88,6 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             );
             assert_eq!(selected_tabs(cx), [nav_id(route)], "{at}: selected entry");
 
-            // Its declared default focus is drawn; an unhosted page draws the hand-off instead.
-            let default = if hosted {
-                route.info().gamepad.default_focus
-            } else {
-                OPEN_CLASSIC_ID
-            };
-            // A Kit text input records its node as `<id>.kit`.
-            let kit = format!("{default}.kit");
-            assert!(
-                nodes
-                    .iter()
-                    .any(|(key, _, _)| key == default || *key == kit),
-                "{at}: default focus {default} is not drawn: {:?}",
-                nodes.iter().map(|n| n.0.as_str()).collect::<Vec<_>>()
-            );
             let seen = if hosted {
                 &mut coverage.native
             } else {
@@ -112,13 +96,26 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
             if !seen.contains(&route) {
                 seen.push(route);
             }
-            let reached = shell.update_in(cx, |shell, window, cx| {
-                let reached = shell.focus.focus(&default.into(), window, cx);
-                cx.notify();
-                reached
-            });
-            cx.run_until_parked();
-            assert!(reached, "{at}: could not focus {default}");
+            // A hosted page draws its declared default focus; the placeholder has no controls.
+            let default = route.info().gamepad.default_focus;
+            if hosted {
+                // A Kit text input records its node as `<id>.kit`.
+                let kit = format!("{default}.kit");
+                assert!(
+                    nodes
+                        .iter()
+                        .any(|(key, _, _)| key == default || *key == kit),
+                    "{at}: default focus {default} is not drawn: {:?}",
+                    nodes.iter().map(|n| n.0.as_str()).collect::<Vec<_>>()
+                );
+                let reached = shell.update_in(cx, |shell, window, cx| {
+                    let reached = shell.focus.focus(&default.into(), window, cx);
+                    cx.notify();
+                    reached
+                });
+                cx.run_until_parked();
+                assert!(reached, "{at}: could not focus {default}");
+            }
 
             // The shell's layout bucket is the one this viewport maps to.
             let layout = shell.read_with(cx, |shell, _| shell.layout());
@@ -139,30 +136,22 @@ fn every_route_opens_inside_every_viewport(cx: &mut TestAppContext) {
                     "{at}: {name} spans {bounds:?}"
                 );
             }
-            let focused = shell.read_with(cx, |shell, _| shell.focus().focused_rect());
-            let focused = focused.unwrap_or_else(|| panic!("{at}: {default} has no bounds"));
-            assert!(
-                focused.x >= -0.5 && focused.x + focused.width <= w + 0.5,
-                "{at}: {default} spills out of the window: {focused:?}"
-            );
+            if hosted {
+                let focused = shell.read_with(cx, |shell, _| shell.focus().focused_rect());
+                let focused = focused.unwrap_or_else(|| panic!("{at}: {default} has no bounds"));
+                assert!(
+                    focused.x >= -0.5 && focused.x + focused.width <= w + 0.5,
+                    "{at}: {default} spills out of the window: {focused:?}"
+                );
+            }
             let report = audit(cx, None);
             assert!(report.interactive > 0, "{at}: the audit checked nothing");
             report.assert_clean();
         }
     }
 
-    // The sweep must have exercised both kinds of page, and Compatibility (not ported) must
-    // offer the named Classic hand-off.
+    // The sweep must have exercised both kinds of page; Compatibility has no fixture host.
     assert!(coverage.native.contains(&Route::Library), "{coverage:?}");
     assert!(coverage.native.contains(&Route::Settings), "{coverage:?}");
     assert!(coverage.placeholder.contains(&Route::Compatibility));
-    shell.update_in(cx, |shell, window, cx| {
-        shell.navigate(Route::Compatibility, window, cx);
-    });
-    cx.run_until_parked();
-    let nodes = recorded(cx);
-    assert_eq!(
-        named(&nodes, OPEN_CLASSIC_ID),
-        (Role::Button, "Open in Classic UI".to_owned())
-    );
 }

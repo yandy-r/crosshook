@@ -1,17 +1,17 @@
-//! The Compatibility hub's Proton tab (Classic `ProtonVersionsPanel`): a catalog source toggle,
-//! the cache line, the available releases with Install / Installed, and the installed tools.
+//! The Compatibility hub's Proton tab: a catalog source toggle, the cache line, the available
+//! releases with Install / Installed, and the installed tools.
 //!
 //! It is a thin layer over [`ProtonManagerViewModel`]: every service call is a
 //! [`ProtonManagerEffect`] and every answer a [`ProtonManagerIntent`], so the panel installs
 //! through the same supervised `protonup-install` job, the same backend-resolved install roots
 //! and the same verified catalog entries as the Proton Manager page (never a URL or path of its
-//! own). What it adds is Classic's panel behaviour:
+//! own). What it adds is the panel's own behaviour:
 //!
 //! - the catalog source is GE-Proton or Proton-CachyOS (GE-Proton first), never All, whatever
 //!   the stored Proton Manager default provider is;
-//! - every catalog row is listed, the installed ones labelled, matched like Classic (the
-//!   installed directory's tag and the release tag compared without punctuation or case);
-//! - one install at a time (Classic disables every Install button while one runs);
+//! - every catalog row is listed, the installed ones labelled (the installed directory's tag
+//!   and the release tag compared without punctuation or case);
+//! - one install at a time (every Install button is disabled while one runs);
 //! - a failed catalog read shows its error, and an install's outcome stays until dismissed.
 //!
 //! Everything here is runtime-only.
@@ -82,13 +82,13 @@ pub enum ProtonVersionsIntent {
     /// Hide the refused-install message.
     DismissRefusal,
     /// The route was entered again (or the app bus lagged): once mounted, read the providers,
-    /// install roots, installed tools and the catalog again, as Classic's remount does.
+    /// install roots, installed tools and the catalog again.
     Reload,
     /// A service answer (or install progress), handled by the Proton Manager view-model.
     Service(ProtonManagerIntent),
 }
 
-/// A finished install's outcome (Classic's result line).
+/// A finished install's outcome (the result line).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Outcome {
     /// The job id; [`ProtonVersionsIntent::Dismiss`] takes it.
@@ -276,7 +276,7 @@ impl ProtonVersionsViewModel {
         }
     }
 
-    /// The newest install refusal banner of the manager, as Classic's failure line.
+    /// The newest install refusal banner of the manager, as the failure line.
     fn install_banner(&self) -> Option<String> {
         self.manager
             .banners()
@@ -372,8 +372,7 @@ impl ProtonVersionsViewModel {
             .collect()
     }
 
-    /// The installed tools, ordered like Classic's `useProtonInstalls`: official first, then by
-    /// name, then by path.
+    /// The installed tools: official first, then by name, then by path.
     pub fn installed(&self) -> Vec<&InstalledTool> {
         let mut tools: Vec<&InstalledTool> = self.manager.installs().iter().collect();
         tools.sort_by(|a, b| {
@@ -454,7 +453,7 @@ impl ProtonVersionsViewModel {
     }
 }
 
-/// Classic's `normalizeForComparison`: ASCII letters and digits only, lower case.
+/// ASCII letters and digits only, lower case.
 fn comparable(value: &str) -> String {
     value
         .chars()
@@ -463,7 +462,7 @@ fn comparable(value: &str) -> String {
         .collect()
 }
 
-/// `localeCompare` for tool names: case-insensitive first, then the raw text.
+/// Tool name order: case-insensitive first, then the raw text.
 fn compare_names(a: &str, b: &str) -> Ordering {
     a.to_lowercase()
         .cmp(&b.to_lowercase())

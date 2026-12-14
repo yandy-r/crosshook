@@ -1,19 +1,16 @@
 //! Hero Detail (M2-03): the per-game mode of the Library. A header (portrait cover, title,
 //! status chips, quick actions), the tab strip, and the shown tab's panel.
 //!
-//! Parity oracle: Classic `GameDetail.tsx`, `HeroDetailHeader.tsx`, `HeroDetailTabs.tsx`,
-//! `HeroDetailPanels.tsx`, `HeroDetailProfilesTab.tsx` and `HeroProfileCardList.tsx`.
-//!
 //! State lives in [`HeroDetailViewModel`] (open game, active profile, per-game tab, loads);
 //! this module draws it and turns input into intents. Load effects run through the
-//! [`HeroHost`]'s runner (the bridge's `HeroEffects`); launching, the Classic handoff, the
+//! [`HeroHost`]'s runner (the bridge's `HeroEffects`); launching, the
 //! favorite toggle and closing go to the shell as [`HeroEvent`]s. What the Library owns (the
 //! card, the game's other profiles, favorites, Currently Playing) comes in each frame as a
 //! [`HeroContext`], so nothing is copied out of the Library's view-model.
 //!
 //! - **Tabs.** Overview, Profiles, Launch options (M3-08) and Trainer (M2-10)
-//!   and History (M4-13) are ported. Compatibility (M4-14) shows an "Open in
-//!   Classic" placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the
+//!   and History (M4-13) are ported. Compatibility (M4-14) shows a
+//!   placeholder naming the owning issue. Ctrl+PgUp/PgDn cycle the
 //!   visible tabs ([`PrevHeroTab`] / [`NextHeroTab`]). With a tab router
 //!   ([`HeroScreen::set_tab_router`]) every tab the user picks is a history
 //!   location the shell pushes and restores (M3-08).
@@ -23,13 +20,12 @@
 //! - **Untrusted text.** Store metadata, health messages and game names are flattened and
 //!   bounded with [`crosshook_widgets::text::one_line`] before they are drawn.
 //! - **Editor.** Profiles mounts the workspace for its active profile. The shell and Hero
-//!   wait for its autosave before leaving the profile or handing off to Classic.
+//!   wait for its autosave before leaving the profile.
 //! - **Launch.** The Launch button sends [`HeroEvent::Launch`], which the shell hands to the
 //!   launch flow (M2-07), and shows the Launch options tab. That tab ([`launch_tab`]) draws
 //!   the flow's launch section (buttons, warnings, the launch panel) above the launch
 //!   options sub-tabs (M3-01, M3-02) bound to the active profile.
 
-mod handoff;
 mod header;
 mod history_tab;
 pub use history_tab::HistoryHost;
@@ -154,13 +150,6 @@ pub enum HeroEvent {
         /// Active profile.
         profile: String,
     },
-    /// Hand the instance to Classic (flushing pending autosave first, M2-05).
-    OpenInClassic {
-        /// Tab shown.
-        tab: HeroTab,
-        /// Game shown.
-        profile: String,
-    },
     /// Flip the favorite flag of the library card `game`.
     ToggleFavorite(String),
     /// Ctrl+PgUp/PgDn (or LB/RB) changed the tab: focus on the strip follows the selection.
@@ -186,10 +175,6 @@ pub struct HeroContext {
     pub running: bool,
     /// Whether favorites can be stored.
     pub favorites_available: bool,
-    /// A Classic handoff is in progress.
-    pub handoff_pending: bool,
-    /// Why the last handoff failed.
-    pub handoff_error: Option<SharedString>,
     /// The launch flows the Launch options tab draws (`None` without a launch host).
     pub launch: Option<Entity<crate::screens::launch::flow::LaunchFlow>>,
 }
@@ -414,7 +399,7 @@ impl HeroScreen {
     }
 
     /// Reduces `intent`: load effects run through the runner and feed their answer back;
-    /// launch and the handoff go to the shell as events.
+    /// launch goes to the shell as an event.
     pub fn send(&mut self, intent: HeroIntent, cx: &mut Context<Self>) {
         let departing = self.profile_intent_departs(&intent);
         if departing && self.history_writing(cx) {
@@ -460,9 +445,6 @@ impl HeroScreen {
         for effect in effects {
             match effect {
                 HeroEffect::Launch { profile } => cx.emit(HeroEvent::Launch { profile }),
-                HeroEffect::OpenInClassic { tab, profile } => {
-                    self.hand_off_when_settled(tab, profile, cx);
-                }
                 load => {
                     call(cx, self.runner.run(load), |screen, answer, cx| {
                         if let Some(intent) = answer {
@@ -488,7 +470,7 @@ pub fn selected_tab_focus_id(screen: &HeroScreen) -> Option<FocusId> {
     Some(tab_focus_id(index))
 }
 
-/// A titled card section (`.crosshook-hero-detail__section--card`).
+/// A titled card section.
 fn section(theme: &Theme, title: &'static str) -> gpui::Div {
     styles::surface(theme, styles::SurfaceKind::Inset)
         .apply(div())
@@ -505,7 +487,7 @@ fn section(theme: &Theme, title: &'static str) -> gpui::Div {
         )
 }
 
-/// One key/value line (`.crosshook-hero-detail__kv-item`).
+/// One key/value line.
 fn kv(theme: &Theme, key: &'static str, value: impl Into<SharedString>, mono: bool) -> gpui::Div {
     let value_role = if mono { TextRole::Mono } else { TextRole::Body };
     div()

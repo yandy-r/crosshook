@@ -1,7 +1,7 @@
-//! The offline trainer dialog, opened from a profile's offline badge (Classic
-//! `OfflineTrainerInfoModal`, widened by M4-04): the trainer type and what it means
-//! offline, what limits this profile, the vendor's offline setup (Aurora, WeMod), the
-//! offline requirements, trainer hash verification, Copy details and the guide link.
+//! The offline trainer dialog, opened from a profile's offline badge (widened by
+//! M4-04): the trainer type and what it means offline, what limits this profile, the
+//! vendor's offline setup (Aurora, WeMod), the offline requirements, trainer hash
+//! verification, Copy details and the guide link.
 //!
 //! It reads the page's view-model on every draw, so the trainer catalog and a hash
 //! result show as they arrive. Copy goes through the clipboard adapter and the guide
@@ -138,7 +138,7 @@ impl Info {
         }
     }
 
-    /// The vendor's offline setup: Classic's two help texts.
+    /// The vendor's offline setup: two help texts.
     fn vendor(&self) -> Vec<&'static str> {
         match self.trainer.as_ref().and_then(|t| t.info_modal.as_deref()) {
             Some("aurora_offline_setup") if self.steam_deck => vec![AURORA_DECK],

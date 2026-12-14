@@ -1,4 +1,4 @@
-//! The missing-tool nag (Classic's Host tools page reminders): a required
+//! The missing-tool nag: a required
 //! tool that is missing warns, an optional one is a reminder; install
 //! guidance, when the catalog has one, adds the command to copy.
 

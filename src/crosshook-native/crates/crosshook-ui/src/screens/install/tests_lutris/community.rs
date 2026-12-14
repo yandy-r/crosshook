@@ -1,5 +1,4 @@
-//! Import from Lutris on the Community page (YAN-3041; Classic
-//! `CommunityProfilesSection` → `LutrisImportModal`): the button opens the
+//! Import from Lutris on the Community page (YAN-3041): the button opens the
 //! same Lutris flow in place over Community, and the outcome shows there.
 
 use std::rc::Rc;

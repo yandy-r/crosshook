@@ -51,19 +51,15 @@ fn the_compatibility_route_hosts_the_native_page_and_draws_its_default_focus(
         DEFAULT_FOCUS,
         Route::Compatibility.info().gamepad.default_focus
     );
-    // The page is native: no Classic handoff button.
-    view.update_in(cx, |shell, window, cx| {
-        assert!(!shell.focus_control(&FocusId::from(crate::shell::OPEN_CLASSIC_ID), window, cx));
-    });
 }
 
 #[gpui::test]
-fn without_a_host_the_route_keeps_the_classic_placeholder(cx: &mut TestAppContext) {
+fn without_a_host_the_route_draws_the_placeholder(cx: &mut TestAppContext) {
     let (view, cx, _) = tests::open(cx, DEFAULTS, (1440., 900.));
     tests::navigate(&view, cx, Route::Compatibility);
     view.update_in(cx, |shell, window, cx| {
         assert!(!shell.page_hosted());
-        assert!(shell.focus_control(&FocusId::from(crate::shell::OPEN_CLASSIC_ID), window, cx));
+        assert!(!shell.focus_control(&FocusId::from(DEFAULT_FOCUS), window, cx));
     });
 }
 
