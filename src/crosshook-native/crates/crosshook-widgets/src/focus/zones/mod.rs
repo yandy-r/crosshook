@@ -173,12 +173,6 @@ impl FocusZones {
             .or_else(|| self.in_zone(items, zone).next())
     }
 
-    /// Whether `item` may be focused now: enabled, and inside the active scope (the topmost modal,
-    /// or the base zones when no modal is open).
-    pub fn is_reachable(&self, item: &FocusItem) -> bool {
-        in_scope(self.modal(), item)
-    }
-
     /// The reachable items. The iterator borrows only `items`, so callers may mutate `self` while
     /// holding what it yields.
     fn reachable<'a>(&self, items: &'a [FocusItem]) -> impl Iterator<Item = &'a FocusItem> + 'a {

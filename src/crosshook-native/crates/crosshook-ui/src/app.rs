@@ -19,12 +19,12 @@ use crate::shell::{self, Shell, ShellHost};
 /// gpui's compositor name when no display server is reachable.
 const HEADLESS: &str = "headless";
 /// Default window size, in logical pixels.
-pub const DEFAULT_WINDOW: Size<f32> = Size {
+const DEFAULT_WINDOW: Size<f32> = Size {
     width: 1280.0,
     height: 800.0,
 };
 /// Smallest window size; fits the Steam Deck (1280x800) with room for UI scaling.
-pub const MIN_WINDOW: Size<f32> = Size {
+pub(crate) const MIN_WINDOW: Size<f32> = Size {
     width: 960.0,
     height: 600.0,
 };

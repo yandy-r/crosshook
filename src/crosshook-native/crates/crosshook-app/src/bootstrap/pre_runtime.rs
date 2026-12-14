@@ -95,6 +95,8 @@ impl PreRuntime {
     }
 
     /// Whether Phase A holds the single-instance lock.
+    #[cfg(feature = "test-seams")]
+    #[doc(hidden)]
     pub fn holds_instance_lock(&self) -> bool {
         matches!(self.instance, InstanceLockState::Held(_))
     }

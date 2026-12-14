@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::onboarding::global_readiness_catalog;
 
@@ -30,14 +28,8 @@ impl OnboardingService {
     pub async fn dismiss_onboarding(&self) -> Result<(), AppError> {
         let settings = self.settings.clone();
         run_blocking(move || {
-            let result = settings.update(|settings| {
-                settings.onboarding_completed = true;
-                Ok::<(), Infallible>(())
-            })?;
-            match result {
-                Ok(()) => Ok(()),
-                Err(never) => match never {},
-            }
+            settings.modify(|settings| settings.onboarding_completed = true)?;
+            Ok(())
         })
         .await
     }
@@ -46,18 +38,13 @@ impl OnboardingService {
     pub async fn dismiss_legacy_nag(&self, nag: LegacyNag) -> Result<(), AppError> {
         let service = self.clone();
         run_blocking(move || {
-            let result = service.settings.update(|settings| {
+            service.settings.modify(|settings| {
                 let timestamp = Some(chrono::Utc::now().to_rfc3339());
                 match nag {
                     LegacyNag::UmuInstall => settings.install_nag_dismissed_at = timestamp,
                     LegacyNag::SteamDeckCaveats => settings.steam_deck_caveats_dismissed_at = timestamp,
                 }
-                Ok::<(), Infallible>(())
             })?;
-            match result {
-                Ok(()) => (),
-                Err(never) => match never {},
-            }
             if service.metadata.is_available() {
                 if let Err(error) = service.metadata.dismiss_readiness_nag(nag.id(), 3650) {
                     tracing::warn!(%error, tool_id = nag.id(), "failed to persist SQLite readiness nag dismissal after settings save");
@@ -101,15 +88,10 @@ impl OnboardingService {
     pub async fn reset_nag_dismissals(&self) -> Result<(), AppError> {
         let service = self.clone();
         run_blocking(move || {
-            let result = service.settings.update(|settings| {
+            service.settings.modify(|settings| {
                 settings.install_nag_dismissed_at = None;
                 settings.steam_deck_caveats_dismissed_at = None;
-                Ok::<(), Infallible>(())
             })?;
-            match result {
-                Ok(()) => (),
-                Err(never) => match never {},
-            }
             if service.metadata.is_available() {
                 match service.metadata.clear_readiness_nag_dismissals() {
                     Ok(_) => (),

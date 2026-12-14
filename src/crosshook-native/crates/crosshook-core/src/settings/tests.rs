@@ -41,6 +41,19 @@ fn save_and_load_round_trip() {
 }
 
 #[test]
+fn modify_saves_the_change_and_returns_the_mutator_value() {
+    let temp_dir = tempdir().unwrap();
+    let store = SettingsStore::with_base_path(temp_dir.path().join("config").join("crosshook"));
+
+    let previous = store
+        .modify(|settings| std::mem::replace(&mut settings.onboarding_completed, true))
+        .unwrap();
+
+    assert!(!previous);
+    assert!(store.load().unwrap().onboarding_completed);
+}
+
+#[test]
 fn onboarding_completed_defaults_to_false_when_absent() {
     let temp_dir = tempdir().unwrap();
     let store = SettingsStore::with_base_path(temp_dir.path().join("config").join("crosshook"));

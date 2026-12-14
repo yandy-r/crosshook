@@ -5,7 +5,7 @@
 use super::{activate_running_instance, ActivationError, ActivationRequest, ACTIVATE_TIMEOUT};
 
 /// Printed after the running instance raised its window.
-pub const ACTIVATED_MESSAGE: &str = "CrossHook is already running; activated the existing window.";
+const ACTIVATED_MESSAGE: &str = "CrossHook is already running; activated the existing window.";
 
 /// Asks the running instance to raise its window (reading the launcher's
 /// activation token from the environment). `Ok` carries the message for an
@@ -18,7 +18,7 @@ pub fn activate_second_launch() -> Result<&'static str, String> {
 }
 
 /// What a failed second launch tells the user.
-pub fn second_launch_failure_message(error: &ActivationError) -> String {
+fn second_launch_failure_message(error: &ActivationError) -> String {
     const RETRY: &str = "close it or end the process and try again.";
     match error {
         ActivationError::TimedOut => format!(

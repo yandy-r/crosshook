@@ -21,7 +21,7 @@ use super::session::{shutdown_app, Session};
 use super::ui_flush::flush_ui_writers;
 use crate::platform::cli::CliArgs;
 use crate::platform::logging;
-use crate::platform::renderer::{Renderer, RendererPlan, RequestSource};
+use crate::platform::renderer::RendererPlan;
 
 /// Trace mark recorded once the shell's single-threaded platform setup ran.
 pub const PLATFORM_DONE_MARK: &str = "ui:platform:done";
@@ -153,7 +153,10 @@ pub fn start<T>(
     let (app, _report) = App::bootstrap(pre, bootstrap).map_err(start_error)?;
     trace::mark(BOOTSTRAP_DONE_MARK);
     logging::install();
-    let mut plan = slot.get().cloned().unwrap_or_else(missing_plan);
+    let mut plan = slot
+        .get()
+        .cloned()
+        .expect("Phase A always runs the renderer policy");
     // Bootstrap succeeded: from here an early end is a renderer problem.
     super::renderer_breaker::arm(&mut plan);
     log_plan(&plan);
@@ -192,16 +195,17 @@ fn start_error(error: BootstrapError) -> StartError {
     }
 }
 
-/// Phase A always runs the policy; this only guards a future refactor.
-/// The plan of a Phase A that did not run the renderer policy (and the
-/// fixture session, `test-support`).
+/// A default plan for sessions that skip the renderer policy: the fixture
+/// session (`test-support`) and tests.
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn missing_plan() -> RendererPlan {
+    use crate::platform::renderer::{DecisionReason, Renderer, RequestSource};
     RendererPlan {
         renderer: Renderer::Auto,
         requested: Renderer::Auto,
         request_source: RequestSource::Default,
         source: RequestSource::Default,
-        reason: crate::platform::renderer::DecisionReason::Preferred,
+        reason: DecisionReason::Preferred,
         gpu: Default::default(),
         notice_shown: None,
         attempted: None,

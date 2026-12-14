@@ -23,7 +23,7 @@ use crate::platform::renderer::{
 use crosshook_widgets::text::one_line;
 
 /// Exit status when no renderer could open a window.
-pub const EXIT_NO_RENDERER: i32 = 3;
+const EXIT_NO_RENDERER: i32 = 3;
 /// Longest failure reason passed to the next attempt.
 const REASON_MAX: usize = 240;
 
