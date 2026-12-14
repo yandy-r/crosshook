@@ -24,7 +24,7 @@ duplicates.
 
 ### Prerequisites
 
-- **Rust** 1.95 or newer (see the workspace's `rust-version`)
+- **Rust** 1.100 or newer (see the workspace's `rust-version`)
 - **Node.js** 24.22.1+ and **npm** (Node.js 20 is end of life and does not receive the October 2026 security fixes; 22.23.4 and 26.12.1 are the other patched lines, and CI pins 24.22.1)
 - **System libraries**: GTK3, WebKit2GTK 4.1, libsoup3, OpenSSL, patchelf; the native UI also needs xkbcommon, Wayland, Vulkan, fontconfig, XCB and udev development libraries
 - **Optional**: [direnv](https://direnv.net/) (an `.envrc` is provided)

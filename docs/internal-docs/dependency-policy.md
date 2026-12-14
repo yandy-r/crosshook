@@ -170,7 +170,8 @@ lands, CI's `cargo deny` on the real graph supersedes it.
 
 **Graph.** An isolated copy of `spike/gpui` at `6c822ca7` (the branch itself was
 not changed), checked against this `deny.toml` with cargo-deny 0.20.2 and Rust
-1.95.0. To reproduce, in `crates/crosshook-ui-spike-gpui/Cargo.toml` change every
+1.95.0. The spike crate no longer exists on `main`; to reproduce, check out
+`6c822ca7` and in its `crates/crosshook-ui-spike-gpui/Cargo.toml` change every
 `=0.3.8` to `=0.3.14` and every `=0.7.1` to `=0.11.0`, and change `lru = "0.16"`
 to `lru = "0.19"`. Then, from `src/crosshook-native/`, run
 `cargo update -p gpui-pre -p gpui-kit -p lru` and

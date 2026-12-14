@@ -351,8 +351,7 @@ pub enum HeroEffect {
         /// Numeric Steam App ID.
         app_id: String,
     },
-    /// Launch `profile` (the M2-07 launch flow consumes this; until then the
-    /// host shows the Launch options tab).
+    /// Launch `profile` (the launch flow consumes this).
     Launch {
         /// Active profile name.
         profile: String,
