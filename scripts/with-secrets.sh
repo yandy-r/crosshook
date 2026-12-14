@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a command with local secrets from 1Password (YAN-2499).
+# Run a command with local secrets from 1Password.
 #
 # The committed template (.env.op by default) holds only NAME=op://vault/item/field
 # references, never values. When it has references, the command runs under

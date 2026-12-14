@@ -145,7 +145,7 @@ impl ModalZone {
     }
 }
 
-/// The accessibility role of a focusable, consumed by the accessibility tree (M1-51).
+/// The accessibility role of a focusable, consumed by the accessibility tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     Button,

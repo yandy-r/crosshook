@@ -8,8 +8,7 @@
 //!
 //! The variables stay on this process. [`RendererPlan::originals`] keeps the
 //! user's value of each one it changed, so `bridge` can hand children (games,
-//! trainers, jobs, the relaunch and Classic) the user's environment back
-//! (YAN-2521).
+//! trainers, jobs, the relaunch and Classic) the user's environment back.
 
 use std::ffi::OsString;
 
@@ -63,7 +62,7 @@ pub struct RendererInputs {
 }
 
 /// What Phase A decided and did. Logged once logging exists and kept for
-/// diagnostics export (M1-53).
+/// diagnostics export.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RendererPlan {
     /// The renderer this process runs with.
@@ -74,7 +73,7 @@ pub struct RendererPlan {
     pub request_source: RequestSource,
     /// Where the request came from.
     pub source: RequestSource,
-    /// Why `renderer` was chosen (M5-03's `auto` decision).
+    /// Why `renderer` was chosen (the `auto` decision).
     pub reason: DecisionReason,
     /// The GPU environment probe the decision read.
     pub gpu: GpuFacts,

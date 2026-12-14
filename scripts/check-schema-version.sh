@@ -107,12 +107,7 @@ check_tree() {
 
 selftest() {
   local rc=0
-  # Prefer the approved scratch dir in this environment; fall back to TMPDIR.
-  if [[ -d /tmp/opencode ]]; then
-    SCRATCH_DIR="$(mktemp -d /tmp/opencode/schema-version-XXXXXX)"
-  else
-    SCRATCH_DIR="$(mktemp -d "${TMPDIR:-/tmp}/schema-version-XXXXXX")"
-  fi
+  SCRATCH_DIR="$(mktemp -d)"
   trap 'rm -rf "$SCRATCH_DIR"' EXIT
   local dir="$SCRATCH_DIR"
 
