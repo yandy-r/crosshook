@@ -173,7 +173,9 @@ not changed), checked against this `deny.toml` with cargo-deny 0.20.2 and Rust
 1.95.0. The spike crate no longer exists on `main`; to reproduce, check out
 `6c822ca7` and in its `crates/crosshook-ui-spike-gpui/Cargo.toml` change every
 `=0.3.8` to `=0.3.14` and every `=0.7.1` to `=0.11.0`, and change `lru = "0.16"`
-to `lru = "0.19"`. Then, from `src/crosshook-native/`, run
+to `lru = "0.19"`. Replace its `src/crosshook-native/deny.toml` with the one
+from `main` (the commit's own copy lacks the enum-iterator 0BSD exceptions the
+audit used). Then, from `src/crosshook-native/`, run
 `cargo update -p gpui-pre -p gpui-kit -p lru` and
 `cargo deny --locked check`. Cargo resolves `wgpu` 30.0.1.
 
