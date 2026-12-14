@@ -76,7 +76,7 @@ pub(crate) fn decide_next(
 
 /// Called on gpui's foreground thread when `open_window` failed. Shuts the
 /// app down on tokio, then either re-execs on the next renderer or exits with
-/// [`EXIT_NO_RENDERER`]. Returns immediately; the process ends from tokio.
+/// status 3 (`EXIT_NO_RENDERER`). Returns immediately; the process ends from tokio.
 pub fn after_window_failure(session: &Session, error: &str) {
     let plan = session.plan().clone();
     let (reason, next) = prepare_retry(&plan, error);
@@ -142,7 +142,7 @@ fn exec_attempt(plan: &RendererPlan, renderer: Renderer, reason: &str) -> ! {
 }
 
 /// gpui started headless (no Wayland or X11 display): shut down on tokio and
-/// exit with [`EXIT_NO_RENDERER`] instead of running without a window.
+/// exit with status 3 (`EXIT_NO_RENDERER`) instead of running without a window.
 pub fn exit_without_display(session: &Session) {
     tracing::error!("no Wayland or X11 display is available; not starting headless");
     let app = session.app().clone();
