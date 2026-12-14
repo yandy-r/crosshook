@@ -195,7 +195,7 @@ current environment:
 Or install manually. You need: `cargo`, `npm`, `flatpak`, `flatpak-builder`, and development
 libraries for GTK3, libsoup3, WebKitGTK 4.1, and OpenSSL; the native UI adds xkbcommon
 (`libxkbcommon`, `libxkbcommon-x11`), Wayland, the Vulkan loader and Mesa drivers, fontconfig,
-XCB and udev development libraries. Flatpak packaging also uses ImageMagick
+XCB and udev development libraries. Flatpak packaging also uses `rsvg-convert`
 for regenerating icons from `assets/*.svg` before bundling.
 
 ### Build the Release Binaries

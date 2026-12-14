@@ -220,7 +220,7 @@ The committed manifest [`dev.crosshook.CrossHook.yml`](dev.crosshook.CrossHook.y
 **Packages / tools**
 
 - **Required:** Flatpak 1.15.6 or newer and `flatpak-builder` (most distros pull `ostree` as a dependency of the Flatpak stack).
-- **Required when generated icons are missing:** `rsvg-convert` (often in `librsvg2-bin` / `librsvg2-tools` / `librsvg`) and ImageMagick (`magick` or `convert`) so `scripts/generate-assets.sh` can produce `assets/icon-128.png`, `assets/icon-256.png`, and `assets/icon-512.png`.
+- **Required when generated icons are missing:** `rsvg-convert` (often in `librsvg2-bin` / `librsvg2-tools` / `librsvg`) so `scripts/generate-assets.sh` can produce `assets/icon-128.png`, `assets/icon-256.png`, and `assets/icon-512.png`.
 - **Required for `./scripts/build-flatpak.sh --strict`:** `desktop-file-validate` (often in `desktop-file-utils`) and `appstreamcli` (often in `appstream` / `appstream-cli`, name varies by distro).
 
 **Flathub and GNOME runtime/SDK**

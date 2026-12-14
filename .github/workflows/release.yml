@@ -58,7 +58,7 @@ jobs:
         run: |
           ./scripts/install-native-build-deps.sh --yes --no-recommends --only-tauri
           sudo apt-get install -y --no-install-recommends \
-            imagemagick libayatana-appindicator3-dev librsvg2-bin librsvg2-dev patchelf
+            libayatana-appindicator3-dev librsvg2-bin librsvg2-dev patchelf
 
       - name: Install native frontend dependencies
         working-directory: src/crosshook-native

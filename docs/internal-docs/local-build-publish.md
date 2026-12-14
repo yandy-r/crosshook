@@ -10,7 +10,7 @@ artifact; the Tauri release binary is an internal packaging input.
 - Node.js 24.22.1+ and npm (CI pins 24.22.1; Node.js 20 is end of life)
 - Linux build dependencies: GTK3, WebKit2GTK 4.1, libsoup3, OpenSSL, patchelf
 - Flatpak packaging tools: `flatpak`, `flatpak-builder`, `desktop-file-utils`,
-  `appstreamcli`, `rsvg-convert`, and ImageMagick
+  `appstreamcli`, and `rsvg-convert`
 
 Install release-binary prerequisites:
 
