@@ -226,3 +226,11 @@ fn padded_custom_env_keys_are_trimmed_before_any_builder_sees_them() {
     assert_eq!(env.get("DXVK_ASYNC").map(String::as_str), Some("1"));
     assert!(env.keys().all(|key| key.trim() == key));
 }
+
+#[test]
+fn invalid_custom_env_key_name_message_escapes_control_characters() {
+    let message =
+        ValidationError::CustomEnvVarKeyInvalidName("FOO\u{1b}[2JBAR\n".to_string()).message();
+    assert!(!message.chars().any(char::is_control), "{message:?}");
+    assert!(message.contains("FOO\\u{1b}[2JBAR\\n"), "{message}");
+}

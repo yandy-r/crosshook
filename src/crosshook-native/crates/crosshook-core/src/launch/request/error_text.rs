@@ -108,8 +108,11 @@ impl ValidationError {
                 )
             }
             Self::CustomEnvVarKeyInvalidName(key) => {
+                // Escaped: the key comes from the profile as is, and the CLI
+                // prints this message to a terminal.
                 format!(
-                    "The environment variable name '{key}' is not valid; use letters, digits and underscores, not starting with a digit."
+                    "The environment variable name '{}' is not valid; use letters, digits and underscores, not starting with a digit.",
+                    key.escape_debug()
                 )
             }
             Self::GamescopeBinaryMissing => {
