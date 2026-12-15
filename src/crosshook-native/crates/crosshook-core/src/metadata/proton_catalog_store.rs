@@ -113,7 +113,13 @@ fn upsert_proton_catalog_rows(
     Ok(())
 }
 
-/// Return all cached rows for `provider_id`, ordered by `fetched_at` descending.
+/// Return all cached rows for `provider_id`, newest snapshot first.
+///
+/// A snapshot's rows share one `fetched_at`, so ties are broken by `rowid`:
+/// [`replace_proton_catalog_impl`] inserts rows in the order the provider
+/// returned them (newest release first), and `rowid` keeps that order.
+/// Without the tie-break SQLite returns tied rows in index order, which
+/// reversed the cached list against the live fetch.
 pub fn get_proton_catalog_impl(
     conn: &Connection,
     provider_id: &str,
@@ -124,7 +130,7 @@ pub fn get_proton_catalog_impl(
                     checksum_url, checksum_kind, asset_size, fetched_at, expires_at
              FROM proton_release_catalog
              WHERE provider_id = ?1
-             ORDER BY fetched_at DESC",
+             ORDER BY fetched_at DESC, rowid ASC",
         )
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare get proton catalog query",
@@ -328,5 +334,40 @@ mod tests {
 
         let rows = get_proton_catalog_impl(&conn, "ge-proton").unwrap();
         assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn get_proton_catalog_keeps_insertion_order_within_one_snapshot() {
+        let mut conn = open_v22();
+        let tags = [
+            "GE-Proton10-3",
+            "GE-Proton10-2",
+            "GE-Proton10-1",
+            "GE-Proton9-27",
+        ];
+        let rows: Vec<ProtonCatalogRow> = tags
+            .iter()
+            .map(|tag| ProtonCatalogRow {
+                provider_id: "ge-proton:stable".to_string(),
+                version_tag: (*tag).to_string(),
+                payload_json: "{}".to_string(),
+                release_url: None,
+                download_url: None,
+                checksum_url: None,
+                checksum_kind: None,
+                asset_size: None,
+                fetched_at: "2026-04-17T00:00:00Z".to_string(),
+                expires_at: None,
+            })
+            .collect();
+
+        replace_proton_catalog_impl(&mut conn, "ge-proton:stable", &rows).unwrap();
+
+        let fetched: Vec<String> = get_proton_catalog_impl(&conn, "ge-proton:stable")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.version_tag)
+            .collect();
+        assert_eq!(fetched, tags);
     }
 }
