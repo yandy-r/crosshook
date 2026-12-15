@@ -18,7 +18,7 @@ use crosshook_core::platform::trace;
 use super::renderer_policy::{read_startup_prefs_defaults, StartupEnvPolicy, StartupUi};
 use super::runtime;
 use super::session::{shutdown_app, Session};
-use super::ui_flush::flush_ui_writers;
+use super::ui_flush::flush_prefs;
 use crate::platform::cli::CliArgs;
 use crate::platform::logging;
 use crate::platform::renderer::RendererPlan;
@@ -96,18 +96,13 @@ impl Started {
     pub fn finish(self) -> bool {
         let Self { session, runtime } = self;
         let app = session.app().clone();
-        let layout_writer = session.layout_writer().clone();
-        let pane_writer = session.pane_writer().clone();
-        let last_used_profile = session.last_used_profile().clone();
+        let prefs_writer = session.prefs_writer().clone();
         drop(session);
         // Main thread, after gpui's event loop returned: nothing renders now.
         #[allow(clippy::disallowed_methods)]
         let finished = runtime
             .block_on(runtime.spawn(async move {
-                let (_, finished) = tokio::join!(
-                    flush_ui_writers(&layout_writer, &pane_writer, &last_used_profile),
-                    shutdown_app(&app)
-                );
+                let (_, finished) = tokio::join!(flush_prefs(&prefs_writer), shutdown_app(&app));
                 // A clean exit is not a renderer crash.
                 let _ = tokio::task::spawn_blocking(super::renderer_breaker::disarm).await;
                 finished

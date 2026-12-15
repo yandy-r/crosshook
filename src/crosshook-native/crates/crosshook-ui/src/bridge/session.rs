@@ -9,9 +9,9 @@ use crosshook_app::App;
 use crosshook_view_model::{settings::ControllerChoice, ServiceError};
 
 use super::controller_session::{self, ControllerSession};
-use super::last_used_profile::LastUsedProfileWriter;
-use super::layout_prefs::{LayoutWriter, WindowSize};
-use super::pane_prefs::{PaneState, PaneWriter};
+use super::layout_prefs::WindowSize;
+use super::pane_prefs::PaneState;
+use super::prefs_writer::PrefsWriter;
 use super::renderer_policy::StartupUi;
 use super::runtime;
 use super::streams::JobStream;
@@ -42,7 +42,7 @@ use crate::platform::renderer::RendererPlan;
 use crate::shell::LayoutPrefs;
 
 /// What gpui callbacks may reach: the bootstrapped app, the renderer plan,
-/// the startup display preferences, and the background settings writers. Every app call goes
+/// the startup display preferences, and the background settings writer. Every app call goes
 /// through tokio, never the foreground thread.
 #[derive(Clone)]
 pub struct Session {
@@ -50,9 +50,7 @@ pub struct Session {
     handle: tokio::runtime::Handle,
     plan: Arc<RendererPlan>,
     ui: StartupUi,
-    layout_writer: LayoutWriter,
-    pane_writer: PaneWriter,
-    last_used_profile: LastUsedProfileWriter,
+    prefs_writer: PrefsWriter,
     /// The controller resolution, fixed by [`Session::resolve_controller`].
     controller: Arc<OnceLock<ControllerSession>>,
     /// Live display preferences (Settings edits land here).
@@ -70,10 +68,7 @@ impl Session {
         plan: Arc<RendererPlan>,
         mut ui: StartupUi,
     ) -> Self {
-        let layout_writer = LayoutWriter::spawn(app.services().settings.clone(), &handle);
-        let last_used_profile =
-            LastUsedProfileWriter::spawn(app.services().settings.clone(), &handle);
-        let pane_writer = PaneWriter::spawn(
+        let prefs_writer = PrefsWriter::spawn(
             app.services().settings.clone(),
             &handle,
             std::mem::take(&mut ui.panes),
@@ -90,9 +85,7 @@ impl Session {
             handle,
             plan,
             ui,
-            layout_writer,
-            pane_writer,
-            last_used_profile,
+            prefs_writer,
             controller: Arc::default(),
             live: Arc::new(Mutex::new(live)),
             portal: Arc::new(Mutex::new(PortalAppearance::default())),
@@ -237,24 +230,16 @@ impl Session {
         self.ui.palette_recent.clone()
     }
 
-    /// Persists shell layout changes (coalesced, off the UI thread).
-    pub fn layout_writer(&self) -> &LayoutWriter {
-        &self.layout_writer
+    /// Persists the UI's settings changes: layout, window size, palette recency, panes, the
+    /// last-used profile and Settings page saves (merged and debounced, off the UI thread).
+    pub fn prefs_writer(&self) -> &PrefsWriter {
+        &self.prefs_writer
     }
 
     /// A resizable pane's newest saved size this session (`[ui.panes.<pane_id>]` at startup,
-    /// then every [`PaneWriter::save`]); `None` uses the split's default.
+    /// then every [`PrefsWriter::save_pane`]); `None` uses the split's default.
     pub fn pane_prefs(&self, pane_id: &str) -> Option<PaneState> {
-        self.pane_writer.get(pane_id)
-    }
-
-    /// Persists committed pane changes (coalesced, off the UI thread).
-    pub fn pane_writer(&self) -> &PaneWriter {
-        &self.pane_writer
-    }
-
-    pub(super) fn last_used_profile(&self) -> &LastUsedProfileWriter {
-        &self.last_used_profile
+        self.prefs_writer.pane(pane_id)
     }
 
     /// The renderer Phase A selected.

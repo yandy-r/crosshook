@@ -129,7 +129,7 @@ impl AppHero {
 
 impl HeroPort for AppHero {
     fn record_last_used_profile(&self, name: String) {
-        self.session.last_used_profile().record(name);
+        self.session.prefs_writer().record_last_used_profile(name);
     }
 
     fn load_profile(&self, name: String) -> LocalFuture<Result<HeroProfile, ServiceError>> {

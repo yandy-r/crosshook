@@ -78,11 +78,11 @@ impl ProfileActionsPort for AppProfileActions {
 
     fn rename(&self, old: String, new: String) -> LocalFuture<Result<bool, ServiceError>> {
         let app = self.session.app().clone();
-        let last_used_profile = self.session.last_used_profile().clone();
+        let prefs_writer = self.session.prefs_writer().clone();
         self.run(async move {
             // Record queued selections while the old profile name still exists.
             // ProfileWriter then moves the setting only if it names that profile.
-            last_used_profile.flush().await;
+            prefs_writer.flush().await;
             let commit = app.services().profiles.rename(old, new).await?;
             Ok(commit.into_output())
         })

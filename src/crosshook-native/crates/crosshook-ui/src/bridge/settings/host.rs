@@ -9,38 +9,30 @@ use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
 use crosshook_view_model::settings::{ContrastChoice, DensityChoice, MotionChoice};
 use crosshook_widgets::theme::Density;
 
-use super::{
-    diagnostics_host, AppSettings, LauncherEffects, SettingsEffects, SettingsWriter, StorageEffects,
-};
+use super::{diagnostics_host, AppSettings, LauncherEffects, SettingsEffects, StorageEffects};
 use crate::bridge::{external_links, file_dialogs, Session};
 use crate::screens::settings::SettingsHost;
 
-/// The production host: effects through [`AppSettings`] with debounced
-/// saves, pickers and links through the portal adapters. `on_section`
-/// starts `None`; the shell fills it with its history.
+/// The production host: effects through [`AppSettings`] with section saves
+/// debounced by the session's [`crate::bridge::PrefsWriter`], pickers and
+/// links through the portal adapters. `on_section` starts `None`; the shell
+/// fills it with its history.
 pub fn settings_host(session: &Session) -> SettingsHost {
-    let writer = SettingsWriter::spawn(session.clone(), session.handle());
-    let flush_writer = writer.clone();
     let restart_session = session.clone();
     let appearance_session = session.clone();
     SettingsHost {
-        runner: SettingsEffects::runner(AppSettings::new(session.clone()), writer),
+        runner: SettingsEffects::runner(
+            AppSettings::new(session.clone()),
+            session.prefs_writer().clone(),
+        ),
         runtime_services: Some(session.clone()),
         dialogs: file_dialogs(session),
         links: external_links(session),
         on_section: None,
         setup_wizard: None,
-        restart: Some(Rc::new(move |cx| {
-            // Flush the debounce first: a renderer/profiles edit made
-            // moments ago must persist before the re-exec (Codex P2).
-            let flush = flush_writer.flush();
-            let session = restart_session.clone();
-            cx.spawn(async move |_cx| {
-                flush.await;
-                restart_app(&session);
-            })
-            .detach();
-        })),
+        // `restart_app` writes pending saves first: a renderer/profiles
+        // edit made moments ago persists before the re-exec (Codex P2).
+        restart: Some(Rc::new(move |_cx| restart_app(&restart_session))),
         on_appearance: Some(Rc::new(
             move |contrast, motion, density, scale, controller, cx| {
                 appearance_session.update_live(
@@ -91,8 +83,8 @@ fn density_to(c: DensityChoice) -> Density {
 }
 
 /// Restarts the app so a new renderer or profiles directory applies:
-/// pending UI settings are written (bounded, as on quit) during the
-/// bounded shutdown, then re-exec of this binary with the same
+/// pending UI settings, Settings page saves included, are written
+/// (bounded, as on quit) during the bounded shutdown, then re-exec of this binary with the same
 /// arguments and the instance handoff (the fallback relaunch pattern,
 /// without a fallback marker). Shutdown and exec run on the Tokio
 /// runtime (`shutdown_app` asserts it is off the UI thread), spawned
@@ -101,16 +93,10 @@ pub fn restart_app(session: &Session) {
     let app = session.app().clone();
     let plan = session.plan().clone();
     let handle = session.handle().clone();
-    let layout_writer = session.layout_writer().clone();
-    let pane_writer = session.pane_writer().clone();
-    let last_used_profile = session.last_used_profile().clone();
+    let prefs_writer = session.prefs_writer().clone();
     handle.spawn(async move {
         tokio::join!(
-            super::super::ui_flush::flush_ui_writers(
-                &layout_writer,
-                &pane_writer,
-                &last_used_profile
-            ),
+            super::super::ui_flush::flush_prefs(&prefs_writer),
             super::super::session::shutdown_app(&app)
         );
         drop(app);

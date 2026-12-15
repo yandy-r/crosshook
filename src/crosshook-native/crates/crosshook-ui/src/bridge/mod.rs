@@ -48,7 +48,6 @@ mod hero_trainer;
 pub mod host_tools;
 mod install;
 mod keyed;
-mod last_used_profile;
 mod launch;
 mod launch_draft;
 pub mod launch_options;
@@ -61,6 +60,7 @@ mod pane_prefs;
 mod portal_parent;
 mod portals;
 mod prefix_deps;
+mod prefs_writer;
 mod profile_actions;
 mod profile_autosave;
 mod profile_editor;
@@ -141,15 +141,16 @@ pub use launch_options::{
     optimizations_test_load,
 };
 pub use launcher_export::AppLauncherExport;
-pub use layout_prefs::{layout_limits, LayoutWriter, WindowSize};
+pub use layout_prefs::{layout_limits, WindowSize};
 pub use library::{
     library_host, library_intents, AppLibrary, AppSteamImport, LibraryEffects, LibraryPort,
     SteamImportPort,
 };
 pub use nags::{nag_intent, AppNags, NagsEffects, NagsPort};
 pub use onboarding::{onboarding_host, AppOnboarding, OnboardingEffects, OnboardingPort};
-pub use pane_prefs::{PaneState, PaneWriter};
+pub use pane_prefs::PaneState;
 pub use prefix_deps::{PrefixActivityFeed, PrefixDepsPort, TOOL_INSTALL_COMMAND};
+pub use prefs_writer::PrefsWriter;
 pub use profile_actions::{
     validate_profile_name, AppProfileActions, ProfileActionsPort, INVALID_NAME,
 };
