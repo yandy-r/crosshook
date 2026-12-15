@@ -77,6 +77,56 @@ fn parse_rss_items_extracts_items() {
 }
 
 #[test]
+fn parse_rss_items_decodes_entity_and_character_references() {
+    let xml = r#"<rss><channel><item>
+      <title>Marvel&#8217;s Spider-Man &amp; Hitman 2 &amp; 3 &lt;v1.0&gt; &#x2014; &quot;Deluxe&quot; &apos;24</title>
+      <link>https://flingtrainer.com/?p=1&amp;lang=en</link>
+      <pubDate>Mon, 20 May 2024 00:55:38 &#43;0000</pubDate>
+    </item></channel></rss>"#;
+
+    let items = parse_rss_items(xml).expect("should parse");
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].title,
+        "Marvel\u{2019}s Spider-Man & Hitman 2 & 3 <v1.0> \u{2014} \"Deluxe\" '24"
+    );
+    assert_eq!(items[0].link, "https://flingtrainer.com/?p=1&lang=en");
+    assert_eq!(
+        items[0].pub_date.as_deref(),
+        Some("Mon, 20 May 2024 00:55:38 +0000")
+    );
+}
+
+#[test]
+fn parse_rss_items_keeps_cdata_title_and_link() {
+    let xml = r#"<rss><channel><item>
+      <title><![CDATA[Tom & Jerry <Remastered> Trainer]]></title>
+      <link><![CDATA[https://flingtrainer.com/trainer/tom-jerry/]]></link>
+      <pubDate><![CDATA[Mon, 20 May 2024 00:55:38 +0000]]></pubDate>
+    </item></channel></rss>"#;
+
+    let items = parse_rss_items(xml).expect("should parse");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].title, "Tom & Jerry <Remastered> Trainer");
+    assert_eq!(items[0].link, "https://flingtrainer.com/trainer/tom-jerry/");
+    assert_eq!(
+        items[0].pub_date.as_deref(),
+        Some("Mon, 20 May 2024 00:55:38 +0000")
+    );
+}
+
+#[test]
+fn parse_rss_items_keeps_unknown_entity_reference_verbatim() {
+    let xml = r#"<rss><channel><item>
+      <title>Doom&nbsp;Eternal</title>
+      <link>https://flingtrainer.com/trainer/doom-eternal/</link>
+    </item></channel></rss>"#;
+
+    let items = parse_rss_items(xml).expect("should parse");
+    assert_eq!(items[0].title, "Doom&nbsp;Eternal");
+}
+
+#[test]
 fn parse_rss_items_handles_empty_feed() {
     let xml = r#"<?xml version="1.0"?><rss><channel></channel></rss>"#;
     let items = parse_rss_items(xml).expect("should parse");
