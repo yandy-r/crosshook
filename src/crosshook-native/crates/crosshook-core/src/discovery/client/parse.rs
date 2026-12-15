@@ -26,12 +26,23 @@ pub(super) fn parse_rss_items(xml: &str) -> Result<Vec<RssItem>, DiscoveryError>
                 }
             }
             Ok(Event::Text(ref e)) if in_item => {
-                let text = e.decode().unwrap_or_default().to_string();
-                match current_tag.as_str() {
-                    "title" => title.push_str(&text),
-                    "link" => link.push_str(&text),
-                    "pubDate" => pub_date.push_str(&text),
-                    _ => {}
+                let text = e.decode().unwrap_or_default();
+                if let Some(field) = item_field(&current_tag, &mut title, &mut link, &mut pub_date)
+                {
+                    field.push_str(&text);
+                }
+            }
+            Ok(Event::CData(ref e)) if in_item => {
+                let text = e.decode().unwrap_or_default();
+                if let Some(field) = item_field(&current_tag, &mut title, &mut link, &mut pub_date)
+                {
+                    field.push_str(&text);
+                }
+            }
+            Ok(Event::GeneralRef(ref e)) if in_item => {
+                if let Some(field) = item_field(&current_tag, &mut title, &mut link, &mut pub_date)
+                {
+                    push_reference(field, e);
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -64,4 +75,38 @@ pub(super) fn parse_rss_items(xml: &str) -> Result<Vec<RssItem>, DiscoveryError>
     }
 
     Ok(items)
+}
+
+/// Returns the item field the current element's text belongs to, if any.
+fn item_field<'a>(
+    tag: &str,
+    title: &'a mut String,
+    link: &'a mut String,
+    pub_date: &'a mut String,
+) -> Option<&'a mut String> {
+    match tag {
+        "title" => Some(title),
+        "link" => Some(link),
+        "pubDate" => Some(pub_date),
+        _ => None,
+    }
+}
+
+/// Appends a decoded entity or character reference (`&amp;`, `&#8217;`, ...).
+/// quick-xml reports references as their own events; a reference it cannot
+/// resolve is kept verbatim so no text is lost.
+fn push_reference(field: &mut String, reference: &quick_xml::events::BytesRef<'_>) {
+    if let Ok(Some(ch)) = reference.resolve_char_ref() {
+        field.push(ch);
+        return;
+    }
+    let name = reference.decode().unwrap_or_default();
+    match quick_xml::escape::resolve_predefined_entity(&name) {
+        Some(value) => field.push_str(value),
+        None => {
+            field.push('&');
+            field.push_str(&name);
+            field.push(';');
+        }
+    }
 }
