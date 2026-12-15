@@ -68,6 +68,8 @@ pub enum EnvRowError {
     KeyEquals,
     /// The key contains a NUL character.
     KeyNul,
+    /// The trimmed key is not a shell identifier ([`is_shell_identifier`]).
+    KeyInvalidName,
     /// The key is managed by the runtime ([`is_reserved_env_key`]).
     KeyReserved,
     /// The value contains a NUL character.
@@ -84,6 +86,9 @@ impl EnvRowError {
             Self::DuplicateKey => "This key already exists in the table.",
             Self::KeyEquals => "Use a non-empty key without \"=\" characters.",
             Self::KeyNul => "Key cannot contain NUL characters.",
+            Self::KeyInvalidName => {
+                "Use letters, digits and underscores, not starting with a digit."
+            }
             Self::KeyReserved => {
                 "This key is managed by CrossHook runtime and cannot be overridden."
             }
@@ -112,8 +117,21 @@ pub(super) fn duplicate_row_ids(rows: &[EnvVarRow]) -> HashSet<EnvRowId> {
         .collect()
 }
 
+/// Whether `key` is a POSIX shell identifier: ASCII letters, digits and `_`,
+/// not starting with a digit. Mirrors core's `platform::is_shell_identifier`:
+/// the Flatpak launch hands custom variables to the host through a file
+/// `bash` sources, which cannot assign any other name.
+#[must_use]
+pub fn is_shell_identifier(key: &str) -> bool {
+    let mut chars = key.chars();
+    chars
+        .next()
+        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
+}
+
 /// The key field's own error: `None` for a blank key, otherwise the first of
-/// `=`, NUL, reserved.
+/// `=`, NUL, not an identifier, reserved.
 fn key_field_error(key: &str) -> Option<EnvRowError> {
     let trimmed = classic_trim(key);
     if trimmed.is_empty() {
@@ -124,6 +142,9 @@ fn key_field_error(key: &str) -> Option<EnvRowError> {
     }
     if key.contains('\0') {
         return Some(EnvRowError::KeyNul);
+    }
+    if !is_shell_identifier(trimmed) {
+        return Some(EnvRowError::KeyInvalidName);
     }
     is_reserved_env_key(trimmed).then_some(EnvRowError::KeyReserved)
 }

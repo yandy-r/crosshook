@@ -12,6 +12,7 @@ use crate::launch::command_arguments::resolve_command_arguments_for_method;
 use crate::launch::optimizations::{
     is_command_available, resolve_launch_directives, resolve_launch_directives_for_method,
 };
+use crate::platform::is_shell_identifier;
 use crate::profile::GamescopeConfig;
 use crate::protondb::is_reserved_env_key;
 
@@ -52,6 +53,12 @@ fn validate_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationErr
     }
     if key.contains('\0') {
         return Err(ValidationError::CustomEnvVarKeyContainsNul);
+    }
+    // Checked on the key as stored. Deserialized requests arrive trimmed
+    // (YAN-1520); a padded key here could only come from code that built the
+    // request, and would name a different variable on each launch path.
+    if !is_shell_identifier(key) {
+        return Err(ValidationError::CustomEnvVarKeyInvalidName(key.to_string()));
     }
     if value.contains('\0') {
         return Err(ValidationError::CustomEnvVarValueContainsNul);

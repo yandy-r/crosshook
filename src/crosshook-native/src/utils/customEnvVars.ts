@@ -27,6 +27,13 @@ const RESERVED_CUSTOM_ENV_KEYS = new Set([
 /** Blocked env key prefixes — mirrors `BLOCKED_ENV_KEY_PREFIXES` in crosshook-core `protondb/aggregation.rs`. */
 const BLOCKED_ENV_KEY_PREFIXES = ['STEAM_COMPAT_', 'LD_'];
 
+/**
+ * A POSIX shell identifier — mirrors `is_shell_identifier` in crosshook-core
+ * `platform/env.rs`. The Flatpak launch hands custom variables to the host
+ * through a file `bash` sources, which cannot assign any other name.
+ */
+const SHELL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /** One row of the custom environment variables table. */
 export type CustomEnvVarRow = { id: string; key: string; value: string };
 
@@ -59,6 +66,9 @@ export function customEnvKeyFieldError(key: string): string | null {
   }
   if (key.includes('\0')) {
     return 'Key cannot contain NUL characters.';
+  }
+  if (!SHELL_IDENTIFIER.test(trimmed)) {
+    return 'Use letters, digits and underscores, not starting with a digit.';
   }
   if (isReservedEnvKey(trimmed)) {
     return 'This key is managed by CrossHook runtime and cannot be overridden.';

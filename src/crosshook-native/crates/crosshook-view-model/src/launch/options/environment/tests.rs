@@ -58,6 +58,31 @@ fn to_env_vars_skips_blank_keys_and_lets_a_duplicate_overwrite() {
 }
 
 #[test]
+fn keys_that_are_not_shell_identifiers_are_rejected() {
+    for key in ["DXVK-HUD", "FOO.BAR", "1ABC", "F\u{00D6}O"] {
+        let draft = typed(&[(key, "1")]);
+        assert_eq!(
+            draft.row_error(draft.rows[0].id),
+            Some(EnvRowError::KeyInvalidName),
+            "{key:?}"
+        );
+    }
+    assert_eq!(
+        EnvRowError::KeyInvalidName.message(),
+        "Use letters, digits and underscores, not starting with a digit."
+    );
+    // `=` and NUL keep their own, earlier messages.
+    let draft = typed(&[("A=B", "1"), ("A\0B", "1")]);
+    assert_eq!(
+        draft.row_errors(),
+        [Some(EnvRowError::KeyEquals), Some(EnvRowError::KeyNul)]
+    );
+    for key in ["DXVK_HUD", "_X", "mangohud2"] {
+        assert!(is_shell_identifier(key), "{key}");
+    }
+}
+
+#[test]
 fn signature_follows_the_pairs_not_the_map_instance() {
     let left = record(&[("A", "1"), ("B", "2")]);
     let right = record(&[("B", "2"), ("A", "1")]);
@@ -370,10 +395,12 @@ fn whitespace_follows_classic_trim_for_zwnbsp_and_nel() {
     );
     assert!(draft.to_env_vars().is_empty());
 
-    // A NEL key is a name, not whitespace: it is kept as typed.
+    // A NEL key is not whitespace, so it is not blank: it is an invalid name.
     let draft = typed(&[("\u{0085}", "1")]);
-    assert_eq!(draft.row_error(draft.rows[0].id), None);
-    assert_eq!(draft.to_env_vars(), record(&[("\u{0085}", "1")]));
+    assert_eq!(
+        draft.row_error(draft.rows[0].id),
+        Some(EnvRowError::KeyInvalidName)
+    );
 
     // Duplicates compare keys trimmed like JavaScript's `trim()`.
     let draft = typed(&[("A", "1"), ("\u{FEFF}A", "2")]);

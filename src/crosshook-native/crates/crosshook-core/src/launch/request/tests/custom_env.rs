@@ -162,6 +162,44 @@ fn validate_all_collects_multiple_custom_env_issues() {
         .any(|issue| { issue.code.as_deref() == Some("custom_env_var_key_contains_equals") }));
 }
 
+#[test]
+fn validate_rejects_custom_env_keys_that_are_not_shell_identifiers() {
+    // The Flatpak launch sources these from a file, where bash cannot assign
+    // them; natively they would be set, so the launch rejects them everywhere.
+    for key in ["DXVK-HUD", "FOO.BAR", "1ABC", " FOO", "FOO "] {
+        let (_temp_dir, mut request) = proton_request();
+        request
+            .custom_env_vars
+            .insert(key.to_string(), "1".to_string());
+        assert_eq!(
+            validate(&request),
+            Err(ValidationError::CustomEnvVarKeyInvalidName(key.to_string())),
+            "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn validate_accepts_shell_identifier_custom_env_keys() {
+    let (_temp_dir, mut request) = proton_request();
+    request.custom_env_vars = BTreeMap::from([
+        ("DXVK_HUD".to_string(), "1".to_string()),
+        ("_PRIVATE".to_string(), "1".to_string()),
+        ("mangohud2".to_string(), "1".to_string()),
+    ]);
+    assert_eq!(validate(&request), Ok(()));
+}
+
+#[test]
+fn validate_all_reports_invalid_custom_env_key_name() {
+    let (_temp_dir, mut request) = proton_request();
+    request.custom_env_vars = BTreeMap::from([("1ABC".to_string(), "1".to_string())]);
+    let issues = validate_all(&request);
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code.as_deref() == Some("custom_env_var_key_invalid_name")));
+}
+
 /// A key typed with surrounding whitespace reaches every launch path trimmed
 /// (YAN-1520): the request sent over IPC is canonical before validation and
 /// before any builder reads it.
@@ -187,4 +225,12 @@ fn padded_custom_env_keys_are_trimmed_before_any_builder_sees_them() {
     );
     assert_eq!(env.get("DXVK_ASYNC").map(String::as_str), Some("1"));
     assert!(env.keys().all(|key| key.trim() == key));
+}
+
+#[test]
+fn invalid_custom_env_key_name_message_escapes_control_characters() {
+    let message =
+        ValidationError::CustomEnvVarKeyInvalidName("FOO\u{1b}[2JBAR\n".to_string()).message();
+    assert!(!message.chars().any(char::is_control), "{message:?}");
+    assert!(message.contains("FOO\\u{1b}[2JBAR\\n"), "{message}");
 }

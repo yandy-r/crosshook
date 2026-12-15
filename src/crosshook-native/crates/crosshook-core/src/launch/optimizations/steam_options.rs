@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::platform::is_shell_identifier;
 use crate::profile::GamescopeConfig;
 use crate::protondb::is_reserved_env_key;
 
@@ -181,16 +182,6 @@ pub fn build_steam_launch_options_command_with_arguments(
     }
 
     Ok(parts.join(" "))
-}
-
-/// Whether `key` is a POSIX shell identifier: ASCII letters, digits and `_`,
-/// not starting with a digit.
-fn is_shell_identifier(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars
-        .next()
-        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
-        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

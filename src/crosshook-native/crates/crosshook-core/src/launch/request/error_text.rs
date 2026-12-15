@@ -107,6 +107,14 @@ impl ValidationError {
                     "The environment variable name '{key}' cannot be used in Steam launch options; use letters, digits and underscores only."
                 )
             }
+            Self::CustomEnvVarKeyInvalidName(key) => {
+                // Escaped: the key comes from the profile as is, and the CLI
+                // prints this message to a terminal.
+                format!(
+                    "The environment variable name '{}' is not valid; use letters, digits and underscores, not starting with a digit.",
+                    key.escape_debug()
+                )
+            }
             Self::GamescopeBinaryMissing => {
                 "gamescope is not installed or not found on PATH.".to_string()
             }
@@ -327,7 +335,7 @@ impl ValidationError {
                 "Remove this key from the profile's custom environment; CrossHook manages it at launch."
                     .to_string()
             }
-            Self::CustomEnvVarKeyNotShellSafe(_) => {
+            Self::CustomEnvVarKeyNotShellSafe(_) | Self::CustomEnvVarKeyInvalidName(_) => {
                 "Rename the key so it starts with a letter or underscore and contains only letters, digits and underscores."
                     .to_string()
             }
