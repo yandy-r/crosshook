@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use super::collect_profile_prefix_references;
+use super::{collect_profile_prefix_references, resolve_reference_prefix};
 use crate::launch::request::{METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
 use crate::profile::{GameProfile, ProfileStore};
 use crate::storage::prefix_health::{
@@ -341,4 +341,36 @@ fn run_host_compatdata_path_protects_its_prefix_from_orphan_cleanup() {
         compatdata_reference.configured_prefix_path,
         run_host_path(&fx.steam_compatdata)
     );
+}
+
+#[test]
+fn unreadable_host_path_falls_back_to_the_readable_path_as_saved() {
+    let fx = fixture();
+    let as_saved = path_str(&fx.sibling_pfx);
+    let unreadable_host = path_str(&fx.tmp.path().join("not-visible/pfx"));
+
+    let resolved = resolve_reference_prefix(&as_saved, &|_| unreadable_host.clone());
+
+    assert_eq!(resolved, as_saved);
+}
+
+#[test]
+fn readable_host_path_wins_over_the_path_as_saved() {
+    let fx = fixture();
+    let as_saved = path_str(&fx.sibling_pfx);
+    let host = path_str(&fx.steam_pfx);
+
+    let resolved = resolve_reference_prefix(&as_saved, &|_| host.clone());
+
+    assert_eq!(resolved, host);
+}
+
+#[test]
+fn unreadable_paths_keep_the_normalized_host_path() {
+    let fx = fixture();
+    let host = path_str(&fx.tmp.path().join("host-only/pfx"));
+
+    let resolved = resolve_reference_prefix("/run/user/1000/doc/abc/pfx", &|_| host.clone());
+
+    assert_eq!(resolved, host);
 }
