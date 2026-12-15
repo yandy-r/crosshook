@@ -455,3 +455,39 @@ async fn trainer_is_registered_and_linked_to_its_game_before_spawn() {
     Harness::collect(session).await;
     harness.service.registry.deregister(parent);
 }
+
+/// YAN-2822: a profile that still holds a runtime-reserved env key launches
+/// without it, and the session carries one warning per dropped key.
+#[tokio::test]
+async fn reserved_custom_env_keys_are_dropped_with_a_warning_not_refused() {
+    let harness = Harness::new(Metadata::Disabled);
+    let mut request = harness.proton_request("reserved-env");
+    request.custom_env_vars = [
+        ("LD_PRELOAD", "/tmp/dropped-preload.so"),
+        ("path", "/tmp/dropped-path"),
+        ("DXVK_HUD", "fps"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value.to_string()))
+    .collect();
+
+    let session = harness.service.start_game(request).await.unwrap();
+
+    let reserved: Vec<_> = session
+        .warnings
+        .iter()
+        .filter(|issue| issue.code.as_deref() == Some("custom_env_var_reserved_key"))
+        .collect();
+    assert_eq!(reserved.len(), 2);
+    assert!(reserved
+        .iter()
+        .all(|issue| issue.severity == crosshook_core::launch::ValidationSeverity::Warning));
+    let captured = harness.spawner.captured();
+    assert_eq!(captured.len(), 1);
+    let values: Vec<_> = captured[0].envs.values().flatten().collect();
+    assert!(values
+        .iter()
+        .all(|value| !value.to_string_lossy().starts_with("/tmp/dropped")));
+    assert!(values.iter().any(|value| value.to_str() == Some("fps")));
+    Harness::collect(session).await;
+}

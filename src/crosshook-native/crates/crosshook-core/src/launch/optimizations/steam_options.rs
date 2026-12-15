@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::profile::GamescopeConfig;
+use crate::protondb::is_reserved_env_key;
 
 use super::super::{
     command_arguments::resolve_command_arguments_for_method,
@@ -117,7 +118,8 @@ pub fn build_steam_launch_options_command_with_arguments(
         .collect();
     for (key, value) in custom_env_vars {
         let trimmed_key = key.trim();
-        if trimmed_key.is_empty() {
+        // A reserved key is dropped, as the launch drops it.
+        if trimmed_key.is_empty() || is_reserved_env_key(trimmed_key) {
             continue;
         }
         // The key is written as is into shell text: anything but an

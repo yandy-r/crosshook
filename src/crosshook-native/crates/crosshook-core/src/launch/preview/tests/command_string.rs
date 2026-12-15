@@ -417,3 +417,16 @@ fn preview_trainer_only_does_not_include_command_arguments() {
         "trainer-only preview must not inherit custom game args: {command}"
     );
 }
+
+#[test]
+fn steam_launch_options_line_leaves_out_reserved_custom_env_keys() {
+    use std::collections::BTreeMap;
+
+    let custom = BTreeMap::from([
+        ("LD_PRELOAD".to_string(), "/tmp/dropped.so".to_string()),
+        ("Path".to_string(), "/tmp/dropped".to_string()),
+        ("DXVK_ASYNC".to_string(), "0".to_string()),
+    ]);
+    let line = build_steam_launch_options_command(&[], &custom, None).expect("steam line");
+    assert_eq!(line, "DXVK_ASYNC=0 %command%");
+}

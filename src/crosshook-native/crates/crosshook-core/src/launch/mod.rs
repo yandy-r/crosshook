@@ -56,9 +56,9 @@ pub use optimizations::{
 };
 pub use preview::{build_launch_preview, LaunchPreview};
 pub use request::{
-    is_inside_gamescope_session, validate, validate_all, LaunchRequest, LaunchRequestError,
-    LaunchValidationIssue, RuntimeLaunchConfig, SteamLaunchConfig, ValidationError,
-    ValidationSeverity, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
+    drop_reserved_custom_env, is_inside_gamescope_session, validate, validate_all, LaunchRequest,
+    LaunchRequestError, LaunchValidationIssue, RuntimeLaunchConfig, SteamLaunchConfig,
+    ValidationError, ValidationSeverity, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 pub use session::{
     drain_cancel_into_outcome, session_profile_key_for_name, LaunchSessionRegistry, SessionChange,

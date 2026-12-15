@@ -17,4 +17,4 @@ pub use models::{
     LaunchRequest, RuntimeLaunchConfig, SteamLaunchConfig, UmuGameIdLookupKey, UmuGameIdResolution,
     UmuGameIdResolutionSource, METHOD_NATIVE, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
-pub use validation::{validate, validate_all};
+pub use validation::{drop_reserved_custom_env, validate, validate_all};

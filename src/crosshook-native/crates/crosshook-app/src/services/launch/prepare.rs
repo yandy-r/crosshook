@@ -1,6 +1,7 @@
 //! Shared pre-spawn launch steps.
 //!
-//! Forces the session kind's flags, validates before any side effect, then
+//! Forces the session kind's flags, drops runtime-reserved custom env keys
+//! with a warning, validates before any side effect, then
 //! enriches the UMU GAMEID, collects warnings, and allocates the log file and
 //! gamescope plan both entry points share.
 
@@ -8,7 +9,8 @@ use std::fs::File;
 use std::path::PathBuf;
 
 use crosshook_core::launch::{
-    validate, CoexistenceAdvisoryRecord, LaunchRequest, LaunchValidationIssue, SessionKind,
+    drop_reserved_custom_env, validate, CoexistenceAdvisoryRecord, LaunchRequest,
+    LaunchValidationIssue, SessionKind,
 };
 
 use super::gamescope::{execution_method, gamescope_plan, GamescopePlan};
@@ -26,8 +28,9 @@ pub(super) struct Prepared {
     pub kind: SessionKind,
     /// Method the child actually executes with.
     pub execution_method: &'static str,
-    /// Advisories collected before spawn. `run_session` appends pre-launch
-    /// hook warnings after the command is built.
+    /// Advisories collected before spawn, dropped reserved env keys first.
+    /// `run_session` appends pre-launch hook warnings after the command is
+    /// built.
     pub warnings: Vec<LaunchValidationIssue>,
     /// Mod-coexistence subset carried into the diagnostic report.
     pub coexistence: Vec<CoexistenceAdvisoryRecord>,
@@ -42,7 +45,8 @@ pub(super) struct Prepared {
 impl LaunchService {
     /// Runs the shared steps that happen before the command is built.
     ///
-    /// The kind's flags are forced, then validation runs before UMU enrichment,
+    /// The kind's flags are forced and reserved custom env keys dropped (each
+    /// a warning, never a refusal), then validation runs before UMU enrichment,
     /// warning collection, and log-file creation, so an invalid request has no
     /// side effects.
     ///
@@ -54,6 +58,7 @@ impl LaunchService {
         kind: SessionKind,
     ) -> Result<Prepared, AppError> {
         force_kind_flags(&mut request, kind);
+        let mut warnings = drop_reserved_custom_env(&mut request);
         let fixed_env = self.env;
         // Before enrichment, warning DB writes, and log creation (H-4).
         let (mut request, env) = run_blocking(move || {
@@ -65,6 +70,7 @@ impl LaunchService {
 
         enrich_umu_gameid(&self.settings, &self.umu_cache, &mut request).await;
         let collected = collect_launch_warnings(&request, &self.profiles, &self.metadata).await;
+        warnings.extend(collected.issues);
         let method = execution_method(&request, kind);
         let log_dir = self.log_dir.clone();
         let (prefix, slug) = self
@@ -79,7 +85,7 @@ impl LaunchService {
             request,
             kind,
             execution_method: method,
-            warnings: collected.issues,
+            warnings,
             coexistence: collected.coexistence,
             log_path,
             log_file,
