@@ -33,8 +33,8 @@ pub use command_arguments::{
     CommandArgumentResolveError, ResolvedCommandArguments,
 };
 pub use command_tokens::{
-    highlight_launch_preview, highlight_role, tokenize_command, CommandHighlightRole, CommandToken,
-    CommandTokenKind, HighlightedSpan, MAX_PREVIEW_DISPLAY_FIELD_LEN, MAX_PREVIEW_FLAG_TOKENS,
+    highlight_launch_preview, CommandHighlightRole, HighlightedSpan, MAX_PREVIEW_DISPLAY_FIELD_LEN,
+    MAX_PREVIEW_FLAG_TOKENS,
 };
 pub use diagnostics::{
     analyze, should_surface_report, CoexistenceAdvisoryRecord, DiagnosticReport,
