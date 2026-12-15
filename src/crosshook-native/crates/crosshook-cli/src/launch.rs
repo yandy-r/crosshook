@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use crate::args::{GlobalOptions, LaunchCommand};
-use crate::cli_error::CliError;
+use crate::cli_error::{profile_load_error, CliError};
 use crate::session_presenter::SessionPresenter;
 use crate::store::{load_settings, profile_store, settings_store, shares_installed_metadata};
 use crosshook_app::services::launch::{CliLaunchOptions, LaunchService, LaunchStartError};
@@ -35,9 +35,9 @@ pub(crate) async fn launch_profile(
         Some(path) => ProfileStore::with_base_path(path),
         None => profile_store(&settings, &launch_settings_store)?,
     };
-    let profile = store.load(&profile_name).map_err(|e| {
-        CliError::ProfileNotFound(format!("profile \"{profile_name}\" not found: {e}"))
-    })?;
+    let profile = store
+        .load(&profile_name)
+        .map_err(|e| profile_load_error(&profile_name, e))?;
     let steam_client_install_path =
         resolve_steam_client_install_path(&profile.steam.compatdata_path, "");
     let mut request = LaunchRequest::from_profile(

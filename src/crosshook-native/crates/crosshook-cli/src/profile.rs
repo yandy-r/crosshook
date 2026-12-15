@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::args::{GlobalOptions, ProfileArgs, ProfileCommand};
-use crate::cli_error::CliError;
+use crate::cli_error::{profile_load_error, CliError};
 use crate::store::{load_settings, profile_store, settings_store, shares_installed_metadata};
 use crosshook_app::services::profiles::{LegacyImport, ProfileWriter};
 use crosshook_app::EventBus;
@@ -101,6 +101,11 @@ pub(crate) async fn handle_profile_command(
             }
 
             let store = open_profiles()?;
+            // Load first so a missing profile exits 3, as in `launch`; the
+            // exchange error no longer says which store error it was.
+            store
+                .load(&profile_name)
+                .map_err(|e| profile_load_error(&profile_name, e))?;
             export_community_profile(store.base_path.as_path(), &profile_name, &output_path)
                 .map_err(|e| format!("failed to export profile: {e}"))?;
 
