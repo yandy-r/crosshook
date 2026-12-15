@@ -1,4 +1,4 @@
-# Flatpak manifest for CrossHook (Phase 1 — pre-built binary)
+# Flatpak manifest for CrossHook (pre-built binaries)
 #
 # This manifest is invoked from a staging directory populated by
 # scripts/build-flatpak.sh. The staging directory contains:
@@ -14,11 +14,9 @@
 # The flatpak-builder `type: dir` source below resolves to the
 # staging directory because the manifest is copied into it; the
 # build script then runs flatpak-builder with this file as the
-# manifest argument. A CI/Flathub variant that builds from source
-# lives in Phase 4 work.
+# manifest argument.
 #
-# For the GNOME runtime upgrade path, see packaging/flatpak/README.md
-# (added in Phase 2 alongside the CI job).
+# For the GNOME runtime upgrade path, see packaging/flatpak/README.md.
 
 app-id: dev.crosshook.CrossHook
 runtime: org.gnome.Platform

@@ -167,9 +167,6 @@ async fn request_background_on(
     .await?;
 
     // RequestBackground(parent_window: &str, options: a{sv}) -> o
-    // parent_window is "" because CrossHook's Tauri window is not yet
-    // re-parentable via xdp-gtk/xdp-wayland handle at setup time; leaving
-    // it blank is the documented default.
     let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
     options.insert("reason", Variant::from(reason));
     options.insert("autostart", Variant::from(autostart));
