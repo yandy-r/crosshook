@@ -176,18 +176,6 @@ impl OfflineBadge {
         }
     }
 
-    /// The badge label in dense tables.
-    #[must_use]
-    pub const fn compact_label(&self) -> &'static str {
-        match self.kind {
-            OfflineBadgeKind::Computing => "…",
-            OfflineBadgeKind::Unknown => "?",
-            OfflineBadgeKind::Ready => "Ready",
-            OfflineBadgeKind::Partial => "Partial",
-            OfflineBadgeKind::NotReady => "Low",
-        }
-    }
-
     /// The accessible label (also the badge's tooltip).
     #[must_use]
     pub fn a11y_label(&self) -> String {

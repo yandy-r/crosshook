@@ -519,12 +519,6 @@ impl TrainerTab {
         self.section_resolve(keep_mine, cx);
     }
 
-    /// Notes the live trainer session of the displayed profile. `None`
-    /// (the session ended) keeps the retained tail profile-scoped.
-    pub fn note_session(&mut self, session: Option<String>) {
-        self.trainer_session = session;
-    }
-
     /// Feeds one session update: injection rows scoped to the displayed
     /// profile (and to the live trainer session, when one is noted) join
     /// the tail and the log view. Game log lines never reach here. An

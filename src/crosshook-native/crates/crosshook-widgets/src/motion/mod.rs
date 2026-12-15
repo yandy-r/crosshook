@@ -1,4 +1,4 @@
-//! The reduced-motion animation layer (M1-44): nine named animation presets, the two token
+//! The reduced-motion animation layer (M1-44): eight named animation presets, the two token
 //! transitions, and one switch that turns all of them off.
 //!
 //! # The motion preference
@@ -15,7 +15,7 @@
 //! animation it draws is unfinished. So:
 //!
 //! - When motion is not allowed, [`preset_animation`] and [`transition_animation`] return `None`
-//!   and [`animate`] / [`spin_svg`] draw the final state with no animation element at all: not
+//!   and [`animate`] draws the final state with no animation element at all: not
 //!   one frame is requested.
 //! - A one-shot preset ([`MotionPreset::SelectIn`], [`MotionPreset::ToastSlideIn`]) stops
 //!   requesting frames when it finishes.
@@ -46,10 +46,7 @@ mod preset;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use gpui::{
-    percentage, Animation, AnimationExt as _, AnyElement, App, ElementId, IntoElement, Styled, Svg,
-    Transformation,
-};
+use gpui::{Animation, AnimationExt as _, AnyElement, App, ElementId, IntoElement, Styled};
 
 pub use preset::{MotionKind, MotionPreset, Transition};
 
@@ -74,9 +71,6 @@ pub fn transition_animation(transition: Transition, theme: &Theme, cx: &App) -> 
 /// Draws `element` with `preset` while motion is allowed, else its static final state (full
 /// opacity, in place). `id` must be unique among the element's siblings and stable across frames
 /// so the animation keeps its clock.
-///
-/// [`MotionPreset::OfflineSpin`] rotates and only applies to an SVG; use [`spin_svg`] for it.
-/// Passed here it draws the element static (a div cannot rotate).
 pub fn animate<E>(
     element: E,
     id: impl Into<ElementId>,
@@ -102,18 +96,5 @@ where
                 })
                 .into_any_element()
         }
-        MotionKind::Spin => element.into_any_element(),
-    }
-}
-
-/// Spins `svg` with [`MotionPreset::OfflineSpin`] while motion is allowed; static otherwise.
-pub fn spin_svg(svg: Svg, id: impl Into<ElementId>, theme: &Theme, cx: &App) -> AnyElement {
-    match preset_animation(MotionPreset::OfflineSpin, theme, cx) {
-        Some(animation) => svg
-            .with_animation(id, animation, |svg, delta| {
-                svg.with_transformation(Transformation::rotate(percentage(delta)))
-            })
-            .into_any_element(),
-        None => svg.into_any_element(),
     }
 }

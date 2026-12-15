@@ -22,23 +22,11 @@ use super::ProfileWriter;
 use crate::{AppError, ProfileChangeReason};
 
 impl ProfileWriter {
-    /// Imports the selected Lutris entries, each under a unique profile name.
-    /// Per-entry failures and skipped entries are reported in the result,
-    /// not as errors. Publishes `Imported` with the written names; nothing
-    /// when no entry was written.
-    ///
-    /// # Errors
-    /// Only pipeline failures (cancellation); advisory metadata failures are
-    /// returned as commit warnings.
-    pub async fn import_lutris(
-        &self,
-        entries: Vec<LutrisImportEntry>,
-    ) -> Result<ProfileCommit<LutrisImportResult>, AppError> {
-        self.import_lutris_with_progress(entries, |_| {}).await
-    }
-
-    /// Like [`Self::import_lutris`], additionally reporting each entry's
-    /// terminal status through `on_progress` as soon as it is settled.
+    /// Imports the selected Lutris entries, each under a unique profile name,
+    /// reporting each entry's terminal status through `on_progress` as soon
+    /// as it is settled. Per-entry failures and skipped entries are reported
+    /// in the result, not as errors. Publishes `Imported` with the written
+    /// names; nothing when no entry was written.
     ///
     /// The whole batch is one commit: it holds the writer lock from the
     /// first entry to the one `Imported` event, so the callback runs under

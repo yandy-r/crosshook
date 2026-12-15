@@ -40,15 +40,6 @@ pub fn loading_mode_label(mode: Option<&str>) -> &'static str {
     }
 }
 
-/// The normalized loading-mode bucket of an entry.
-pub fn loading_mode_bucket(mode: Option<&str>) -> &'static str {
-    match mode {
-        Some("source_directory") => "source_directory",
-        Some("copy_to_prefix") => "copy_to_prefix",
-        _ => "unknown",
-    }
-}
-
 /// The compatibility band of an entry (unknown ratings bucket to `unknown`).
 pub fn compatibility_band(rating: Option<&str>) -> &'static str {
     match rating {

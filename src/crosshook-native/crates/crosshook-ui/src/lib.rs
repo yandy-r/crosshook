@@ -6,8 +6,6 @@
 //! runs the gpui event loop; `input` turns controller events into navigation
 //! intents; `shell` is the navigation shell (the root view); `screens`
 //! holds ported screens.
-//!
-//! Not shipped yet: the Flatpak and launchers start Classic for now.
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

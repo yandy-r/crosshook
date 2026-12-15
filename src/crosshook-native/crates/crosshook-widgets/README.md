@@ -278,8 +278,8 @@ Gallery: `cargo run -p crosshook-widgets --features gallery --example form_galle
 
 ## Motion, skeletons and selectable text (`src/motion/`, `src/skeleton/`, `src/selectable/`, M1-44)
 
-- **Motion** (`motion`): nine `MotionPreset`s plus the two token
-  transitions (`Transition::Fast`, `Transition::Standard`). `animate` and `spin_svg` draw the final
+- **Motion** (`motion`): eight `MotionPreset`s plus the two token
+  transitions (`Transition::Fast`, `Transition::Standard`). `animate` draws the final
   state, with no animation element, whenever `motion_allowed` is false: the theme's reduced motion
   (the `[ui]` preference; `auto` follows the portal's `reduced-motion` key, resolved in
   `crosshook-ui`'s bridge) or gpui's `reduce_motion`. Nothing here starts a timer, so a window with

@@ -52,10 +52,6 @@ fn typing_a_profile_name_asks_for_the_suggested_prefix_of_the_trimmed_name() {
         "As you type the profile name, CrossHook will resolve a default prefix under your local data directory.",
         "the hint does not change while loading"
     );
-    assert_eq!(
-        model.actions_guidance(),
-        "Resolving the suggested prefix path before install."
-    );
     assert_eq!(model.default_prefix_path(), "");
     assert_eq!(model.default_prefix_error(), None);
 
@@ -101,10 +97,6 @@ fn the_suggestion_fills_an_empty_prefix_and_follows_the_name() {
     assert_eq!(
         model.hint_text(),
         "CrossHook keeps the suggested prefix path editable so you can override it before running the installer."
-    );
-    assert_eq!(
-        model.actions_guidance(),
-        "The generated profile stays editable until the modal save step."
     );
 
     // Renaming asks again and the new suggestion replaces the old one.

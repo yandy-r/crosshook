@@ -54,7 +54,6 @@ fn badge_labels_follow_classic_thresholds() {
             None,
             OfflineBadgeKind::Unknown,
             "Unknown",
-            "?",
             "Offline readiness: unknown",
         ),
         (
@@ -62,7 +61,6 @@ fn badge_labels_follow_classic_thresholds() {
             Some("unconfigured"),
             OfflineBadgeKind::Unknown,
             "Unknown",
-            "?",
             "Offline readiness: unknown, state unconfigured",
         ),
         (
@@ -70,7 +68,6 @@ fn badge_labels_follow_classic_thresholds() {
             Some("unconfigured"),
             OfflineBadgeKind::Unknown,
             "Unknown",
-            "?",
             "Offline readiness: unknown, state unconfigured",
         ),
         (
@@ -78,14 +75,12 @@ fn badge_labels_follow_classic_thresholds() {
             None,
             OfflineBadgeKind::Ready,
             "Offline Ready",
-            "Ready",
             "Offline readiness: ready, score 80 of 100",
         ),
         (
             Some(79),
             Some("partial"),
             OfflineBadgeKind::Partial,
-            "Partial",
             "Partial",
             "Offline readiness: partial, score 79 of 100",
         ),
@@ -94,7 +89,6 @@ fn badge_labels_follow_classic_thresholds() {
             None,
             OfflineBadgeKind::Partial,
             "Partial",
-            "Partial",
             "Offline readiness: partial, score 50 of 100",
         ),
         (
@@ -102,7 +96,6 @@ fn badge_labels_follow_classic_thresholds() {
             None,
             OfflineBadgeKind::NotReady,
             "Not Ready",
-            "Low",
             "Offline readiness: not ready, score 49 of 100",
         ),
         (
@@ -110,7 +103,6 @@ fn badge_labels_follow_classic_thresholds() {
             Some("blocked_missing_trainer"),
             OfflineBadgeKind::NotReady,
             "Not Ready",
-            "Low",
             "Offline readiness: not ready, score 0 of 100",
         ),
         (
@@ -118,15 +110,13 @@ fn badge_labels_follow_classic_thresholds() {
             None,
             OfflineBadgeKind::Computing,
             "Computing…",
-            "…",
             "Offline readiness: computing",
         ),
     ];
-    for (score, state, kind, label, compact, a11y) in cases {
+    for (score, state, kind, label, a11y) in cases {
         let badge = OfflineBadge::derive(score, state, kind == OfflineBadgeKind::Computing);
         assert_eq!(badge.kind(), kind);
         assert_eq!(badge.label(), label);
-        assert_eq!(badge.compact_label(), compact);
         assert_eq!(badge.a11y_label(), a11y);
         // A running check hides the score; otherwise it is kept, also for
         // `unconfigured` ("Unknown 0").

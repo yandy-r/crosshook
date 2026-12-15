@@ -285,13 +285,6 @@ impl InstallGameModel {
         &self.review
     }
 
-    /// The final executable shown in the review step: after a successful
-    /// install the review's draft, before it the form's field.
-    #[must_use]
-    pub fn final_executable_path(&self) -> &str {
-        &self.form.installed_game_executable_path
-    }
-
     /// Whether the result may be handed to the review step: the last
     /// install succeeded.
     #[must_use]
@@ -425,16 +418,6 @@ impl InstallGameModel {
         }
     }
 
-    /// The guidance next to the actions.
-    #[must_use]
-    pub const fn actions_guidance(&self) -> &'static str {
-        if self.is_resolving_default_prefix() {
-            "Resolving the suggested prefix path before install."
-        } else {
-            "The generated profile stays editable until the modal save step."
-        }
-    }
-
     /// The confirmation's title: the installer's file name.
     #[must_use]
     pub fn confirm_title(&self) -> String {
@@ -456,16 +439,6 @@ impl InstallGameModel {
         format!(
             "This will run the installer through Proton in {prefix} and stream its output below. The generated profile stays editable until the save step."
         )
-    }
-
-    /// The candidate list's placeholder.
-    #[must_use]
-    pub const fn candidate_hint(&self) -> &'static str {
-        if matches!(self.stage, S::Running) {
-            "Candidate discovery will appear after the installer exits."
-        } else {
-            "Run the installer to discover candidate executables."
-        }
     }
 
     /// Whether the model waits for `run_id`'s events.

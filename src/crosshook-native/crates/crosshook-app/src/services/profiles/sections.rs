@@ -170,20 +170,6 @@ impl ProfileWriter {
             .await
     }
 
-    /// Origin-tagging variant of [`Self::save_trainer_gamescope_config`].
-    ///
-    /// # Errors
-    /// Same as [`Self::save_trainer_gamescope_config`].
-    pub async fn save_trainer_gamescope_config_with_origin(
-        &self,
-        name: String,
-        config: GamescopeConfig,
-        origin: WriteOrigin,
-    ) -> Result<ProfileCommit<()>, AppError> {
-        self.save_section(name, Section::TrainerGamescope(config), Some(origin))
-            .await
-    }
-
     async fn save_launch_selection(
         &self,
         name: String,

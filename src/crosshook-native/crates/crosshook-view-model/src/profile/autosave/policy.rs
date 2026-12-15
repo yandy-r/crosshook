@@ -184,19 +184,3 @@ impl Default for AutosaveStatus {
         Self::idle()
     }
 }
-
-/// Combines multiple autosave statuses by priority order
-/// (`Error > Saving > Warning > Success > Idle`, keeping the first status on a
-/// tie).
-#[must_use]
-pub fn combine_statuses<'a>(
-    statuses: impl IntoIterator<Item = &'a AutosaveStatus>,
-) -> AutosaveStatus {
-    let mut best = AutosaveStatus::idle();
-    for status in statuses {
-        if status.tone.priority() > best.tone.priority() {
-            best = status.clone();
-        }
-    }
-    best
-}

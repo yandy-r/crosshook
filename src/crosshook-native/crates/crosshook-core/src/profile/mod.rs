@@ -38,10 +38,9 @@ pub use config_semantic_diff::{
 };
 pub use creation_defaults::apply_profile_creation_defaults_from_settings;
 pub use exchange::{
-    community_profile_json, export_community_profile, import_community_profile,
-    import_community_profile_contents, preview_community_profile_contents,
-    preview_community_profile_import, CommunityExchangeError, CommunityExportResult,
-    CommunityImportPreview, CommunityImportResult,
+    community_profile_json, export_community_profile, import_community_profile_contents,
+    preview_community_profile_contents, preview_community_profile_import, CommunityExchangeError,
+    CommunityExportResult, CommunityImportPreview, CommunityImportResult,
 };
 pub use legacy::{load, parse as parse_legacy, validate_name};
 pub use lutris_import::{

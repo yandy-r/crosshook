@@ -12,7 +12,7 @@ use super::fetch::{
     is_protondb_url, report_feed_id, COUNTS_MAX_BYTES, REPORT_FEED_MAX_BYTES, SUMMARY_MAX_BYTES,
 };
 use super::models::{cache_key_for_app_id, normalize_app_id, ProtonDbLookupState, ProtonDbTier};
-use super::{lookup_protondb, lookup_protondb_with_endpoints, ProtonDbEndpoints};
+use super::{lookup_protondb_with_endpoints, ProtonDbEndpoints};
 use crate::metadata::MetadataStore;
 use crate::net::build_client;
 use crate::net::test_support::origin_rule;
@@ -112,7 +112,8 @@ async fn invalid_app_id_never_reads_cache_or_network() {
         )
         .unwrap();
 
-    let result = lookup_protondb(&store, app_id, false).await;
+    let result =
+        lookup_protondb_with_endpoints(&store, app_id, false, &ProtonDbEndpoints::default()).await;
 
     assert_eq!(result, super::ProtonDbLookupResult::default());
 }

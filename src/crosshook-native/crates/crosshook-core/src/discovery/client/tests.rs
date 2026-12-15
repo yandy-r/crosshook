@@ -8,8 +8,8 @@ use super::cache::{cache_key_for_source_query, load_cached_rss_row};
 use super::fetch::wordpress_rss_search_url;
 use super::parse::parse_rss_items;
 use super::response::{build_response_from_cache, build_response_from_items};
-use super::search_external_trainers;
 use super::MAX_CACHED_ITEMS;
+use super::{search_external_trainers_with_mode, ExternalSearchMode};
 
 fn test_store() -> MetadataStore {
     MetadataStore::open_in_memory().expect("in-memory store")
@@ -131,7 +131,9 @@ async fn cache_hit_returns_without_http_fetch() {
         force_refresh: None,
     };
 
-    let result = search_external_trainers(&store, &[source], &query).await;
+    let result =
+        search_external_trainers_with_mode(&store, &[source], &query, ExternalSearchMode::Online)
+            .await;
     assert!(result.cached);
     assert!(!result.is_stale);
     assert!(!result.offline);
@@ -189,7 +191,8 @@ async fn empty_sources_returns_empty() {
         steam_app_id: None,
         force_refresh: None,
     };
-    let result = search_external_trainers(&store, &[], &query).await;
+    let result =
+        search_external_trainers_with_mode(&store, &[], &query, ExternalSearchMode::Online).await;
     assert!(result.results.is_empty());
     assert!(!result.offline);
 }
@@ -205,7 +208,9 @@ async fn disabled_source_is_skipped() {
         steam_app_id: None,
         force_refresh: None,
     };
-    let result = search_external_trainers(&store, &[source], &query).await;
+    let result =
+        search_external_trainers_with_mode(&store, &[source], &query, ExternalSearchMode::Online)
+            .await;
     assert!(result.results.is_empty());
     assert!(!result.offline);
 }
