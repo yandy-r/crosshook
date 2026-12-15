@@ -39,10 +39,12 @@ export function isReservedEnvKey(key: string): boolean {
 export function customEnvRowsToRecord(rows: CustomEnvVarRow[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const row of rows) {
-    if (row.key.trim().length === 0) {
+    // Trimmed, so a padded key names the same variable on every launch path (YAN-1520).
+    const key = row.key.trim();
+    if (key.length === 0) {
       continue;
     }
-    out[row.key] = row.value;
+    out[key] = row.value;
   }
   return out;
 }

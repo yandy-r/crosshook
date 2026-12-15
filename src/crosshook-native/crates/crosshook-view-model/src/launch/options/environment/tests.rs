@@ -50,9 +50,11 @@ fn to_env_vars_skips_blank_keys_and_lets_a_duplicate_overwrite() {
         ("  ", "x"),
     ]);
     assert_eq!(draft.to_env_vars(), record(&[("KEY", "second")]));
-    // Untrimmed keys are kept as typed, so a padded duplicate is its own key.
+    // Keys are trimmed, so a padded duplicate overwrites the earlier row.
     let draft = typed(&[("FOO", "1"), (" FOO ", "2")]);
-    assert_eq!(draft.to_env_vars(), record(&[("FOO", "1"), (" FOO ", "2")]));
+    assert_eq!(draft.to_env_vars(), record(&[("FOO", "2")]));
+    let draft = typed(&[("DXVK_ASYNC ", "1")]);
+    assert_eq!(draft.to_env_vars(), record(&[("DXVK_ASYNC", "1")]));
 }
 
 #[test]

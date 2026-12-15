@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::profile::deserialize_trimmed_env_keys;
 use crate::profile::{GamescopeConfig, LaunchHook, MangoHudConfig, TrainerLoadingMode};
 use crate::settings::UmuPreference;
 
@@ -50,6 +51,7 @@ pub struct LaunchRequest {
     #[serde(
         rename = "custom_env_vars",
         default,
+        deserialize_with = "deserialize_trimmed_env_keys",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub custom_env_vars: BTreeMap<String, String>,
