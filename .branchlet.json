@@ -11,9 +11,7 @@
     "*.config.json",
     ".gitignore",
     ".editorconfig",
-    ".prettierrc*",
-    ".eslintrc*",
-    "temp.md"
+    ".prettierrc*"
   ],
   "worktreeCopyIgnores": [
     "**/node_modules/**",
@@ -27,7 +25,7 @@
     "**/logs/**",
     "**/*.log"
   ],
-  "worktreePathTemplate": "$BASE_PATH/../worktrees/crosshook/$BRANCH_NAME",
+  "worktreePathTemplate": "../../../.claude-worktrees",
   "postCreateCmd": [
     "npm install || echo 'No package.json found, skipping npm install'",
     "git config --local init.defaultBranch main || echo 'Using existing default branch'"
