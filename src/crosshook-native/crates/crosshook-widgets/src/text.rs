@@ -10,6 +10,8 @@
 //! `max` characters are kept, though a long run of dropped characters is still
 //! scanned (without allocating).
 
+use crosshook_view_model::text::is_unsafe_display_char;
+
 /// The most combining marks kept on one base character; the rest are dropped.
 pub const MAX_COMBINING_RUN: usize = 2;
 
@@ -124,34 +126,14 @@ fn is_combining_mark(c: char) -> bool {
     )
 }
 
+/// The shared unsafe set ([`is_unsafe_display_char`]) plus what only a display
+/// needs flattened: blank-looking and private-use code points.
 fn is_unsafe(c: char) -> bool {
-    c.is_control()
+    is_unsafe_display_char(c)
         || matches!(
             c,
-            // Default-ignorable and format code points.
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{0600}'..='\u{0605}'
-                | '\u{061C}'
-                | '\u{06DD}'
-                | '\u{070F}'
-                | '\u{08E2}'
-                | '\u{115F}'..='\u{1160}'
-                | '\u{17B4}'..='\u{17B5}'
-                | '\u{180B}'..='\u{180F}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{3164}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{FFA0}'
-                | '\u{FFF0}'..='\u{FFFB}'
-                | '\u{1BCA0}'..='\u{1BCA3}'
-                | '\u{1D173}'..='\u{1D17A}'
-                | '\u{E0000}'..='\u{E0FFF}'
-                // Blank-looking: Braille blank, object replacement.
-                | '\u{2800}'
+            // Blank-looking: Braille blank, object replacement.
+            '\u{2800}'
                 | '\u{FFFC}'
                 // Private use: spoofable glyphs, meaningless outside one font.
                 | '\u{E000}'..='\u{F8FF}'

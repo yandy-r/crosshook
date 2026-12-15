@@ -14,6 +14,8 @@ use super::readiness::{
     CheckSeverity, DeckCaveats, HostToolRow, ReadinessCheck, ReadinessSnapshot, UmuGuidance,
 };
 
+use crate::text::is_unsafe_display_char;
+
 /// The scheme a documentation link must have to be kept.
 const HTTPS_SCHEME: &str = "https://";
 
@@ -83,48 +85,13 @@ fn valid_authority(authority: &str) -> bool {
     host_ok && port_ok
 }
 
-/// A character that must never reach a shell or a single-line label: a
-/// control character, a line or paragraph separator, or an invisible
-/// default-ignorable or format character (zero-width, direction marks and
-/// overrides, isolates, the Arabic letter mark, word joiners, variation
-/// selectors, tags, the byte-order mark) that can make a command read
-/// differently from what it runs. It is the default-ignorable and format set
-/// the widgets sanitizer flattens.
-fn is_unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{00AD}'
-                | '\u{034F}'
-                | '\u{0600}'..='\u{0605}'
-                | '\u{061C}'
-                | '\u{06DD}'
-                | '\u{070F}'
-                | '\u{08E2}'
-                | '\u{115F}'..='\u{1160}'
-                | '\u{17B4}'..='\u{17B5}'
-                | '\u{180B}'..='\u{180F}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{3164}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{FFA0}'
-                | '\u{FFF0}'..='\u{FFFB}'
-                | '\u{1BCA0}'..='\u{1BCA3}'
-                | '\u{1D173}'..='\u{1D17A}'
-                | '\u{E0000}'..='\u{E0FFF}'
-        )
-}
-
 /// A command is kept, trimmed, only when it is non-blank and has no unsafe
-/// character ([`is_unsafe_char`]) once surrounding whitespace is removed: a
+/// character ([`is_unsafe_display_char`]) once surrounding whitespace is removed: a
 /// newline inside would run a second command when the text is pasted into a
 /// shell, and a bidi override would hide what it runs. A trailing newline from
 /// a multi-line catalog string is whitespace, not a second command.
 pub(crate) fn plain_command(text: &str) -> Option<String> {
-    non_blank(text.trim()).filter(|text| !text.chars().any(is_unsafe_char))
+    non_blank(text.trim()).filter(|text| !text.chars().any(is_unsafe_display_char))
 }
 
 /// Prose shown on a row (a check message or remediation, which core can
@@ -132,7 +99,7 @@ pub(crate) fn plain_command(text: &str) -> Option<String> {
 /// text stays one paragraph and keeps its words.
 fn plain_text(text: &str) -> String {
     text.chars()
-        .map(|c| if is_unsafe_char(c) { ' ' } else { c })
+        .map(|c| if is_unsafe_display_char(c) { ' ' } else { c })
         .collect()
 }
 
