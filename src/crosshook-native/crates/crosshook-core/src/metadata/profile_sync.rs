@@ -8,6 +8,12 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+/// Upserts the metadata row of a profile that was just written.
+///
+/// `source` records the profile's provenance: it is set when the row is
+/// created or revived from a tombstone, and replaced on a live row only by an
+/// import ([`SyncSource::sets_provenance`]). Saves and the startup census keep
+/// it, so a community import stays marked as one.
 pub fn observe_profile_write(
     conn: &Connection,
     name: &str,
@@ -43,8 +49,14 @@ pub fn observe_profile_write(
             current_path = excluded.current_path,
             game_name = excluded.game_name,
             launch_method = excluded.launch_method,
-            source = COALESCE(excluded.source, profiles.source),
-            source_profile_id = COALESCE(excluded.source_profile_id, profiles.source_profile_id),
+            source = CASE
+                WHEN profiles.deleted_at IS NOT NULL OR ?11 THEN excluded.source
+                ELSE profiles.source
+            END,
+            source_profile_id = CASE
+                WHEN profiles.deleted_at IS NOT NULL OR ?11 THEN excluded.source_profile_id
+                ELSE COALESCE(excluded.source_profile_id, profiles.source_profile_id)
+            END,
             content_hash = excluded.content_hash,
             deleted_at = NULL,
             updated_at = excluded.updated_at",
@@ -59,6 +71,7 @@ pub fn observe_profile_write(
             content_hash,
             created_at,
             now,
+            source.sets_provenance(),
         ],
     )
     .map_err(|source| MetadataStoreError::Database {
