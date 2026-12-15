@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use super::super::gateway::{
-    flatpak_custom_env_directory_with, host_command_lifecycle_with, host_command_with,
-    host_command_with_env_and_directory_inner, host_command_with_env_and_directory_lifecycle_inner,
-    host_command_with_env_inner, host_std_command_lifecycle_with, host_std_command_with,
-    host_std_command_with_env_inner,
+    host_command_lifecycle_with, host_command_with, host_command_with_env_and_directory_inner,
+    host_command_with_env_and_directory_lifecycle_inner, host_command_with_env_inner,
+    host_std_command_lifecycle_with, host_std_command_with, host_std_command_with_env_inner,
+    write_custom_env_lines,
 };
 
 fn command_args(cmd: &tokio::process::Command) -> Vec<String> {
@@ -215,26 +214,17 @@ fn host_command_with_env_uses_envs_method_when_not_flatpak() {
 }
 
 #[test]
-fn flatpak_custom_env_directory_prefers_xdg_cache_home() {
-    let directory = flatpak_custom_env_directory_with(
-        Some(PathBuf::from("/home/alice/.cache")),
-        Some(PathBuf::from("/home/alice")),
+fn custom_env_lines_are_single_quoted_and_invalid_keys_skipped() {
+    let vars = BTreeMap::from([
+        ("GOOD_KEY".to_string(), "it's $HOME".to_string()),
+        ("bad-key".to_string(), "x".to_string()),
+    ]);
+    let mut out = Vec::new();
+    write_custom_env_lines(&mut out, &vars).unwrap();
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "GOOD_KEY='it'\\''s $HOME'\n"
     );
-
-    assert_eq!(directory, PathBuf::from("/home/alice/.cache/crosshook"));
-}
-
-#[test]
-fn flatpak_custom_env_directory_falls_back_to_home_cache() {
-    let directory = flatpak_custom_env_directory_with(None, Some(PathBuf::from("/home/alice")));
-
-    assert_eq!(directory, PathBuf::from("/home/alice/.cache/crosshook"));
-}
-
-#[test]
-fn flatpak_custom_env_directory_falls_back_to_temp_dir() {
-    let directory = flatpak_custom_env_directory_with(None, None);
-    assert_eq!(directory, std::env::temp_dir().join("crosshook"));
 }
 
 #[test]

@@ -86,7 +86,7 @@ fn is_safe_stem(stem: &str) -> bool {
     !stem.is_empty() && !stem.starts_with('.') && !stem.contains(['/', '\0'])
 }
 
-fn open_new_file(dir: &PrivateDir, name: &str) -> Result<OwnedFd, Errno> {
+pub(super) fn open_new_file(dir: &PrivateDir, name: &str) -> Result<OwnedFd, Errno> {
     openat(
         dir,
         name,

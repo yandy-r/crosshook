@@ -1,12 +1,10 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::{Command as StdCommand, Stdio};
 
 use tokio::process::Command;
-use uuid::Uuid;
 
 use super::detect::{is_flatpak, normalize_flatpak_host_path};
 use super::host_env_policy::native_session_passthrough;
@@ -277,47 +275,26 @@ fn shell_single_quote_escape(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-pub(crate) fn flatpak_custom_env_directory_with(
-    xdg_cache_home: Option<PathBuf>,
-    home_path: Option<PathBuf>,
-) -> PathBuf {
-    if let Some(path) = xdg_cache_home {
-        return path.join("crosshook");
-    }
-    if let Some(path) = home_path {
-        return path.join(".cache").join("crosshook");
-    }
-    std::env::temp_dir().join("crosshook")
-}
-
+/// Writes `custom_env_vars` to a fresh private host env file (see
+/// [`crate::runtime_files::create_host_env_file`]) that the host `bash`
+/// sources and removes. A partially written file is removed.
 fn write_flatpak_custom_env_file(
     custom_env_vars: &BTreeMap<String, String>,
 ) -> io::Result<PathBuf> {
-    let target_directory = flatpak_custom_env_directory_with(
-        std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
-        std::env::var_os("HOME").map(PathBuf::from),
-    );
-    std::fs::create_dir_all(&target_directory)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut permissions = std::fs::metadata(&target_directory)?.permissions();
-        permissions.set_mode(0o700);
-        std::fs::set_permissions(&target_directory, permissions)?;
+    let (path, mut file) = crate::runtime_files::create_host_env_file()
+        .map_err(|error| io::Error::other(error.to_string()))?;
+    let written = write_custom_env_lines(&mut file, custom_env_vars).and_then(|()| file.sync_all());
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&path);
+        return Err(error);
     }
-    let path = target_directory.join(format!("crosshook-host-env-{}.env", Uuid::new_v4()));
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .truncate(true)
-        .open(&path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = file.metadata()?.permissions();
-        perms.set_mode(0o600);
-        file.set_permissions(perms)?;
-    }
+    Ok(path)
+}
+
+pub(crate) fn write_custom_env_lines(
+    out: &mut impl Write,
+    custom_env_vars: &BTreeMap<String, String>,
+) -> io::Result<()> {
     for (key, value) in custom_env_vars {
         if !is_valid_shell_env_key(key) {
             tracing::warn!(
@@ -326,10 +303,9 @@ fn write_flatpak_custom_env_file(
             );
             continue;
         }
-        writeln!(file, "{}={}", key, shell_single_quote_escape(value))?;
+        writeln!(out, "{}={}", key, shell_single_quote_escape(value))?;
     }
-    file.sync_all()?;
-    Ok(path)
+    Ok(())
 }
 
 fn normalize_host_working_directory(directory: Option<&str>) -> Option<String> {
