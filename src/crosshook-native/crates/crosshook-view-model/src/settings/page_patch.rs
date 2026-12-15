@@ -1,6 +1,7 @@
 //! Patch construction for [`SettingsPageModel`]: diffing drafts
 //! against baseline + in-flight values (extracted from `page_vm` to
-//! keep each file near the ~500-line soft cap).
+//! keep each file near the ~500-line soft cap), and
+//! [`SettingsPatch::merge`], shared with the bridge's settings writer.
 
 use super::page::SettingsSection;
 use super::page_model::{
