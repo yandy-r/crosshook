@@ -9,6 +9,7 @@ use crosshook_core::export::{
 };
 
 use super::settings::umu_preference_or_auto;
+use super::shared::hide_shared_launcher;
 use super::LauncherExportService;
 use crate::services::run_blocking;
 use crate::{AppError, AppErrorKind};
@@ -85,16 +86,24 @@ impl LauncherExportService {
         .await
     }
 
-    /// Loads a saved profile and checks whether its exported launcher files
-    /// exist. Read-only: a settings load failure falls back to the `Auto` umu
-    /// preference (see [the module docs](super)).
+    /// Loads a saved profile and checks whether it has exported launcher
+    /// files of its own, the ones deleting it would remove. Files another
+    /// saved profile also resolves to (a duplicate and its source, YAN-1526)
+    /// are reported as absent, since profile delete keeps them. Read-only: a
+    /// settings load failure falls back to the `Auto` umu preference (see
+    /// [the module docs](super)).
     pub async fn check_for_profile(&self, name: String) -> Result<LauncherInfo, AppError> {
         let profiles = self.profiles.clone();
         let settings = self.settings.clone();
         run_blocking(move || {
             let profile = profiles.load(&name)?;
             let global_umu_preference = umu_preference_or_auto(&settings, "check_for_profile");
-            check_launcher_for_profile(&profile, "", "", global_umu_preference).map_err(store_error)
+            let mut info = check_launcher_for_profile(&profile, "", "", global_umu_preference)
+                .map_err(store_error)?;
+            if info.script_exists || info.desktop_entry_exists {
+                hide_shared_launcher(&profiles, &name, &profile, &mut info);
+            }
+            Ok(info)
         })
         .await
     }

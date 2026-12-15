@@ -12,5 +12,6 @@ mod migration;
 mod names;
 mod reads;
 mod sections;
+mod shared_launchers;
 mod suggestions;
 mod writer;

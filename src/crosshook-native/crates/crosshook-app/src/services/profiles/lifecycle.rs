@@ -12,7 +12,7 @@ use crosshook_core::profile::{
 use crosshook_core::steam::validate_steam_app_id;
 
 use super::defaults_art::{apply_new_profile_defaults, auto_import_custom_art};
-use super::launcher_cleanup::cleanup_launchers_for_profile_delete;
+use super::launcher_cleanup::{cleanup_launchers_for_profile_delete, shared_launcher_paths};
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
@@ -264,8 +264,10 @@ impl ProfileMutation for DeleteProfile {
         let Self { name } = self;
         // Best-effort: the profile delete must succeed even if cleanup fails.
         if let Ok(profile) = ctx.profiles.load(&name) {
-            if let Err(error) = cleanup_launchers_for_profile_delete(&name, &profile) {
-                tracing::warn!(%error, profile_name = %name, "launcher cleanup before profile delete failed");
+            if let Some(shared) = shared_launcher_paths(ctx.profiles, &[name.as_str()]) {
+                if let Err(error) = cleanup_launchers_for_profile_delete(&name, &profile, &shared) {
+                    tracing::warn!(%error, profile_name = %name, "launcher cleanup before profile delete failed");
+                }
             }
         }
 
@@ -358,9 +360,11 @@ impl ProfileMutation for RenameProfile {
         }
 
         // Best-effort: delete the old launcher files so the UI can re-export
-        // them under the new name.
-        let had_launcher = old_profile.as_ref().is_some_and(|profile| {
-            match cleanup_launchers_for_profile_delete(&old_name, profile) {
+        // them under the new name. The renamed profile still resolves to them
+        // until its display name is rewritten below, so it claims nothing.
+        let shared = shared_launcher_paths(ctx.profiles, &[old_name.as_str(), new_name.as_str()]);
+        let had_launcher = old_profile.as_ref().zip(shared.as_ref()).is_some_and(|(profile, shared)| {
+            match cleanup_launchers_for_profile_delete(&old_name, profile, shared) {
                 Ok(Some(result)) => result.script_deleted || result.desktop_entry_deleted,
                 Ok(None) => false,
                 Err(error) => {

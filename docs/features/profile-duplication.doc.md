@@ -138,7 +138,7 @@ Duplication performs a deep copy of all profile fields. The duplicate is identic
 - **Exported launchers**: If you exported a launcher (`.sh` script and `.desktop` entry) from the original profile, the duplicate does not inherit those files. You must export a new launcher from the duplicate if you need one.
 - **Community provenance**: Community profiles downloaded from taps are plain TOML files after installation. No community metadata is stored in the profile, so there is nothing extra to copy or omit.
 
-The duplicate starts as a clean profile with no launcher files on disk. This is intentional -- launcher files embed the profile name and slug in their content, so sharing them between profiles would produce incorrect results.
+The duplicate starts as a clean profile with no launcher files of its own. Because it copies the launcher display name, it resolves to the same launcher paths as the original until you rename it or change its launcher name. While both profiles resolve to those paths, deleting or renaming either one leaves the original's launcher files in place, and the delete confirmation does not list them.
 
 ## Using the Duplicate
 
