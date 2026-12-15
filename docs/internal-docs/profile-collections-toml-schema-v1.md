@@ -6,13 +6,13 @@ CrossHook collection presets use the `*.crosshook-collection.toml` file format t
 
 The top-level manifest is defined by `CollectionPresetManifest` in `src/crosshook-native/crates/crosshook-core/src/profile/collection_schema.rs`.
 
-| Field            | Type                                     | Required | Description                                                           |
-| ---------------- | ---------------------------------------- | -------- | --------------------------------------------------------------------- |
-| `schema_version` | `String`                                 | Yes      | Must be `"1"`. Validated before any other field is read.              |
-| `name`           | `String`                                 | Yes      | Collection display name. Must be non-empty after trimming whitespace. |
-| `description`    | `Option<String>`                         | No       | Human-readable description of the collection.                         |
-| `defaults`       | `Option<CollectionDefaultsSection>`      | No       | Per-collection launch defaults (see merge-layer doc).                 |
-| `profiles`       | `Vec<CollectionPresetProfileDescriptor>` | No       | Array of profile identity descriptors for matching.                   |
+| Field            | Type                                     | Required | Description                                                                                                                                                   |
+| ---------------- | ---------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version` | `String`                                 | Yes      | Must be `"1"`. Validated before any other field is read.                                                                                                      |
+| `name`           | `String`                                 | Yes      | Collection display name. Must be non-empty after trimming whitespace.                                                                                         |
+| `description`    | `Option<String>`                         | No       | Human-readable description of the collection.                                                                                                                 |
+| `defaults`       | `Option<CollectionDefaultsSection>`      | No       | Per-collection launch defaults, applied by `GameProfile::effective_profile_with` (`profile/models/profile.rs`) between the base profile and `local_override`. |
+| `profiles`       | `Vec<CollectionPresetProfileDescriptor>` | No       | Array of profile identity descriptors for matching.                                                                                                           |
 
 ## Profile descriptor
 
@@ -36,7 +36,7 @@ Unmatched descriptors (no local profile found) are reported separately so the us
 
 ## Forward compatibility
 
-`schema_version` is validated in `CollectionPresetManifest::validate` and in `parse_collection_preset_toml` (`collection_exchange.rs`). The importer rejects **any non-empty** `schema_version` string other than `"1"`: during parsing, that case is surfaced as `CollectionExchangeError::UnsupportedSchemaVersion { version, supported }` (with `supported` set to the current `COLLECTION_PRESET_SCHEMA_VERSION`).
+`schema_version` is validated in `CollectionPresetManifest::validate` and in `parse_collection_preset_toml` (`collection_exchange/import.rs`). The importer rejects **any non-empty** `schema_version` string other than `"1"`: during parsing, that case is surfaced as `CollectionExchangeError::UnsupportedSchemaVersion { version, supported }` (with `supported` set to the current `COLLECTION_PRESET_SCHEMA_VERSION`).
 
 An **empty** `schema_version` (string `""`) is treated differently: `validate()` fails with `"collection preset must include schema_version"`, and the mapper returns `CollectionExchangeError::InvalidManifest` instead of `UnsupportedSchemaVersion`, because the manifest is missing a required version rather than declaring an unsupported future version.
 
@@ -66,7 +66,7 @@ trainer_community_trainer_sha256 = ""
 
 ## Roundtrip contract
 
-The export-then-import roundtrip is tested at `src/crosshook-native/crates/crosshook-core/src/profile/collection_exchange.rs:492-537` (`export_preview_roundtrip_with_effective_app_id`). The test creates a profile with a runtime-resolved app ID, exports it to a TOML file, then imports and verifies that the manifest name, matched profiles, defaults, and descriptor counts all survive the roundtrip intact.
+The export-then-import roundtrip is tested by `export_preview_roundtrip_with_effective_app_id` in `src/crosshook-native/crates/crosshook-core/src/profile/collection_exchange/mod.rs`. The test creates a profile with a runtime-resolved app ID, exports it to a TOML file, then imports and verifies that the manifest name, matched profiles, defaults, and descriptor counts all survive the roundtrip intact.
 
 Run with:
 
@@ -76,7 +76,7 @@ cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-core exp
 
 ## Source files
 
-| File                                                                            | Purpose                                                                     |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `src/crosshook-native/crates/crosshook-core/src/profile/collection_schema.rs`   | `CollectionPresetManifest`, `CollectionPresetProfileDescriptor`, validation |
-| `src/crosshook-native/crates/crosshook-core/src/profile/collection_exchange.rs` | Export, import preview, matching logic, `CollectionExchangeError`           |
+| File                                                                          | Purpose                                                                     |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `src/crosshook-native/crates/crosshook-core/src/profile/collection_schema.rs` | `CollectionPresetManifest`, `CollectionPresetProfileDescriptor`, validation |
+| `src/crosshook-native/crates/crosshook-core/src/profile/collection_exchange/` | Export, import preview, matching logic, `CollectionExchangeError`           |
