@@ -230,3 +230,55 @@ fn test_query_launch_history_survives_profile_rename() {
     assert_eq!(history[0].operation_id, op);
     assert_eq!(history[0].status, "succeeded");
 }
+
+/// Records a failed launch for `profile` and backdates its `started_at` to `started_at`.
+fn record_failed_launch_at(store: &MetadataStore, profile: &str, started_at: &str) {
+    let op = store
+        .record_launch_started(Some(profile), "native", None)
+        .unwrap();
+    let mut report = clean_exit_report();
+    report.exit_info.code = Some(1);
+    report.exit_info.failure_mode = FailureMode::NonZeroExit;
+    store
+        .record_launch_finished(&op, Some(1), None, &report)
+        .unwrap();
+    store
+        .with_conn("backdate launch", |conn| {
+            conn.execute(
+                "UPDATE launch_operations SET started_at = ?1 WHERE operation_id = ?2",
+                rusqlite::params![started_at, op],
+            )
+            .map_err(|source| super::MetadataStoreError::Database {
+                action: "backdate launch",
+                source,
+            })
+        })
+        .unwrap();
+}
+
+#[test]
+fn failure_trend_window_excludes_launches_earlier_on_the_cutoff_day() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let cutoff = chrono::Utc::now() - chrono::Duration::days(30);
+    // Midnight of the cutoff's calendar day: before the cutoff, but on the same
+    // date, so a `datetime('now', '-30 days')` text comparison counted it.
+    let same_day_before = cutoff
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc()
+        .to_rfc3339();
+    let inside = (cutoff + chrono::Duration::hours(1)).to_rfc3339();
+
+    record_failed_launch_at(&store, "boundary-profile", &same_day_before);
+    record_failed_launch_at(&store, "boundary-profile", &inside);
+
+    let (failures, successes) = store
+        .query_failure_trend_for_profile("boundary-profile", 30)
+        .unwrap();
+    assert_eq!((failures, successes), (1, 0));
+
+    let trends = store.query_failure_trends(30).unwrap();
+    assert_eq!(trends.len(), 1);
+    assert_eq!(trends[0].failures, 1);
+}

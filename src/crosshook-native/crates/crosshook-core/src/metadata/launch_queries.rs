@@ -2,6 +2,7 @@
 //! tables. Free functions so they stay testable without a `MetadataStore`; thin
 //! delegating methods on `MetadataStore` at the bottom preserve the public API.
 
+use chrono::{Duration, Utc};
 use rusqlite::{params_from_iter, Connection, OptionalExtension};
 
 use super::profile_sync::lookup_profile_id;
@@ -81,18 +82,27 @@ pub(super) fn query_last_success_per_profile(
     Ok(result)
 }
 
+/// Lower bound of a `days`-long failure-trend window, in the same RFC 3339 form
+/// `record_launch_started` writes to `started_at`, so the text comparison in
+/// SQL orders the same way as the instants. SQLite's `datetime('now', ..)`
+/// yields `YYYY-MM-DD HH:MM:SS`, whose space sorts below the stored `T`, so it
+/// let a whole extra calendar day of launches into the window.
+pub(super) fn failure_window_cutoff(days: u32) -> String {
+    (Utc::now() - Duration::days(i64::from(days))).to_rfc3339()
+}
+
 pub(super) fn query_failure_trend_for_profile(
     conn: &Connection,
     profile_name: &str,
     days: u32,
 ) -> Result<(i64, i64), MetadataStoreError> {
-    let interval = format!("-{days} days");
+    let cutoff = failure_window_cutoff(days);
     conn.query_row(
         "SELECT COUNT(*) FILTER (WHERE status = 'failed') as failures, \
                 COUNT(*) FILTER (WHERE status = 'succeeded') as successes \
          FROM launch_operations \
-         WHERE started_at >= datetime('now', ?1) AND profile_name = ?2",
-        rusqlite::params![&interval, profile_name],
+         WHERE started_at >= ?1 AND profile_name = ?2",
+        rusqlite::params![&cutoff, profile_name],
         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
     )
     .map_err(|source| MetadataStoreError::Database {
@@ -269,7 +279,7 @@ pub(super) fn query_failure_trends(
     conn: &Connection,
     days: u32,
 ) -> Result<Vec<FailureTrendRow>, MetadataStoreError> {
-    let interval = format!("-{days} days");
+    let cutoff = failure_window_cutoff(days);
     let mut stmt = conn
         .prepare(
             "SELECT profile_name, \
@@ -277,7 +287,7 @@ pub(super) fn query_failure_trends(
                     COUNT(*) FILTER (WHERE status = 'failed') as failures, \
                     GROUP_CONCAT(DISTINCT failure_mode) as failure_modes \
              FROM launch_operations \
-             WHERE started_at >= datetime('now', ?1) AND profile_name IS NOT NULL \
+             WHERE started_at >= ?1 AND profile_name IS NOT NULL \
              GROUP BY profile_name \
              HAVING failures > 0 \
              ORDER BY failures DESC",
@@ -288,7 +298,7 @@ pub(super) fn query_failure_trends(
         })?;
 
     let rows = stmt
-        .query_map(rusqlite::params![&interval], |row| {
+        .query_map(rusqlite::params![&cutoff], |row| {
             Ok(FailureTrendRow {
                 profile_name: row.get(0)?,
                 successes: row.get(1)?,
