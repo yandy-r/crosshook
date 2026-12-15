@@ -247,6 +247,9 @@ async fn spawn_failure_publishes_started_then_exited_without_status() {
 /// Dropping `start_game` after the session is registered but before the
 /// session task's guard exists (it is parked on the history-row write) still
 /// deregisters the session with exactly one `SessionExited`.
+///
+/// A permit-less history gate holds the start right before the history-row
+/// write, so it cannot finish before the test drops it (YAN-2701).
 #[tokio::test]
 async fn a_start_cancelled_after_registration_still_publishes_one_exit() {
     use std::future::Future;
@@ -254,20 +257,20 @@ async fn a_start_cancelled_after_registration_still_publishes_one_exit() {
 
     let harness = Harness::new(Metadata::Enabled);
     let mut rx = harness.events.subscribe();
-    let mut start = Box::pin(
-        harness
-            .service
-            .start_game(harness.proton_request("cancelled-start")),
-    );
+    let gated = harness
+        .service
+        .clone()
+        .with_history_gate(Arc::new(tokio::sync::Semaphore::new(0)));
+    let mut start = Box::pin(gated.start_game(harness.proton_request("cancelled-start")));
 
-    // Poll until the session is registered; the only await between
-    // registration and the guard is `record_launch_started`.
+    // Poll until the session is registered; the start then waits on the gate.
     let deadline = tokio::time::Instant::now() + EVENT_TIMEOUT;
     loop {
         let registered = std::future::poll_fn(|cx| {
-            if start.as_mut().poll(cx).is_ready() {
-                panic!("start_game finished before it could be cancelled");
-            }
+            assert!(
+                start.as_mut().poll(cx).is_pending(),
+                "start_game finished while its history gate was closed"
+            );
             Poll::Ready(
                 !harness
                     .service

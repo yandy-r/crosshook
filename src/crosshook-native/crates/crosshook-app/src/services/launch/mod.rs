@@ -140,6 +140,11 @@ pub struct LaunchService {
     /// kind-based prefix and the request's slug. Only
     /// [`LaunchService::for_cli`] sets it.
     log_name: Option<(&'static str, String)>,
+    /// Awaited by [`LaunchService::run_session`] right before the history-row
+    /// write, after the session is registered (test seam). A semaphore with
+    /// no permits parks every start there until the test drops it.
+    #[cfg(test)]
+    history_gate: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 impl LaunchService {
@@ -174,6 +179,8 @@ impl LaunchService {
             env: None,
             log_dir,
             log_name: None,
+            #[cfg(test)]
+            history_gate: None,
         }
     }
 
@@ -206,6 +213,15 @@ impl LaunchService {
     #[must_use]
     pub(crate) fn with_helper_source(mut self, helpers: HelperSource) -> Self {
         self.helpers = helpers;
+        self
+    }
+
+    /// Parks every start on `gate` right before the history-row write
+    /// (test seam).
+    #[cfg(test)]
+    #[must_use]
+    pub(super) fn with_history_gate(mut self, gate: Arc<tokio::sync::Semaphore>) -> Self {
+        self.history_gate = Some(gate);
         self
     }
 
