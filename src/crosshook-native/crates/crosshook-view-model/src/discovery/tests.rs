@@ -2,6 +2,7 @@
 //! state, source validation. No I/O.
 
 use super::*;
+use crate::ServiceError;
 
 fn entry(game: &str, tap: &str, path: &str) -> CatalogEntry {
     CatalogEntry {

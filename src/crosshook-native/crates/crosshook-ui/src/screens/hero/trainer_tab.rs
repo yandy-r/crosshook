@@ -23,28 +23,24 @@ use std::rc::Rc;
 
 use crate::bridge::{
     call, trainer_draft_revision, FileChooser, ProfileBase, SessionUpdate, TrainerLoad,
-    TrainerPort, TrainerSaveJob, TrainerSaveOutcome, VersionPort,
+    TrainerPort, VersionPort,
 };
 use crate::platform::clipboard::Clipboard;
-use crosshook_view_model::hero::{TailScope, TrainerDraft, TrainerTail, MAX_TAIL_ROWS};
+use crosshook_view_model::hero::{TrainerDraft, TrainerTail, MAX_TAIL_ROWS};
 use crosshook_view_model::launch::LaunchMethod;
-use crosshook_view_model::library::SessionKind;
-use crosshook_view_model::profile::autosave::{
-    AutosavePolicy, AutosaveScope, AutosaveSection, SaveId,
-};
+use crosshook_view_model::profile::autosave::{AutosavePolicy, AutosaveScope, AutosaveSection};
 use crosshook_view_model::profile::editor::TrainerTypeOption;
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::form::{SelectState, TextInputState};
 use crosshook_widgets::r#virtual::{LogChunk, LogRing, LogViewState};
-use crosshook_widgets::theme::styles::Tone;
 use gpui::{App, AppContext as _, Context, Entity, Window};
 
-use crate::screens::profiles::section_autosave::{
-    SectionAutosave, SectionAutosaveHost, SectionSave,
-};
+use crate::screens::profiles::section_autosave::{SectionAutosave, SectionAutosaveHost};
 
+mod autosave;
 mod dll_browse;
 mod merge;
+mod tail;
 mod version;
 mod view;
 
@@ -438,220 +434,6 @@ impl TrainerTab {
         // completes a retained profile switch.
         self.section_settle(cx);
         cx.notify();
-    }
-
-    /// Records a trainer edit and feeds the autosave machine.
-    fn edited(&mut self, cx: &mut Context<Self>) {
-        let (Some(base), Some(draft), Some(_)) = (&self.base, &self.draft, &self.profile) else {
-            return;
-        };
-        if self.seen_draft.as_ref() == Some(draft) {
-            return;
-        }
-        let revision = trainer_draft_revision(base, draft);
-        self.seen_draft = Some(draft.clone());
-        self.section_edited(AutosaveSection::Trainer, revision, cx);
-    }
-
-    /// Adopts a committed write's re-read base; edits made during the write stay
-    /// dirty against it through their own revision.
-    fn adopt_committed(&mut self, load: TrainerLoad, written: TrainerDraft) {
-        self.base = Some(load.base);
-        if Some(&written) == self.draft.as_ref() {
-            self.draft = Some(load.draft);
-            self.seen_draft = self.draft.clone();
-        }
-    }
-
-    /// Reports a write's outcome to the autosave.
-    fn finish_save(
-        &mut self,
-        id: SaveId,
-        written: TrainerDraft,
-        outcome: TrainerSaveOutcome,
-        cx: &mut Context<Self>,
-    ) {
-        match outcome {
-            TrainerSaveOutcome::Committed { loaded, revision } => self.section_committed(
-                id,
-                revision,
-                |tab, _| tab.adopt_committed(*loaded, written),
-                cx,
-            ),
-            TrainerSaveOutcome::ChangedOnDisk { revision } => {
-                self.section_changed_on_disk(id, revision, cx);
-            }
-            TrainerSaveOutcome::Failed(error) => self.section_failed(id, error, cx),
-        }
-    }
-
-    /// Flushes, then runs `then` once the writes settle (committed or
-    /// definitively failed). Runs at once when nothing is pending. The
-    /// window close guard waits on this so quitting cannot cancel a save.
-    pub fn settle_then(&mut self, then: Rc<dyn Fn(bool, &mut gpui::App)>, cx: &mut Context<Self>) {
-        self.section_settle_then(then, cx);
-    }
-
-    /// Writes pending edits now (profile switch, window close).
-    pub fn flush(&mut self, cx: &mut Context<Self>) {
-        self.section_flush(cx);
-    }
-
-    /// Drops the draft and stops queued autosaves before the window closes.
-    pub fn discard_for_close(&mut self, cx: &mut Context<Self>) {
-        self.section_discard(cx);
-        self.pending_switch = None;
-        self.load_generation += 1;
-        self.load_snapshot = None;
-        self.port = None;
-        self.draft = None;
-        self.seen_draft = None;
-        cx.notify();
-    }
-
-    /// The chip's Retry.
-    pub fn retry(&mut self, cx: &mut Context<Self>) {
-        self.section_retry(cx);
-    }
-
-    /// Resolves the open conflict.
-    pub fn resolve_conflict(&mut self, keep_mine: bool, cx: &mut Context<Self>) {
-        self.section_resolve(keep_mine, cx);
-    }
-
-    /// Feeds one session update: injection rows scoped to the displayed
-    /// profile (and to the live trainer session, when one is noted) join
-    /// the tail and the log view. Game log lines never reach here. An
-    /// `Exited` for the noted session returns the tail to profile scope,
-    /// keeping its rows.
-    pub fn on_session_update(
-        &mut self,
-        session_id: &str,
-        update: &SessionUpdate,
-        cx: &mut Context<Self>,
-    ) {
-        if matches!(update, SessionUpdate::Exited { .. }) {
-            if self.trainer_session.as_deref() == Some(session_id) {
-                self.trainer_session = None;
-            }
-            return;
-        }
-        let Some(row) = update.injection_row(session_id) else {
-            return;
-        };
-        // Only a row for the displayed profile itself may name the live
-        // session; a foreign profile's row must not pin this tail to its
-        // session before the profile filter rejects it.
-        let profile_scope = TailScope {
-            profile_name: self.tail_profile.clone(),
-            session_id: None,
-            session_kind: Some(SessionKind::Trainer),
-        };
-        if !TrainerTail::accepts(&profile_scope, &row) {
-            return;
-        }
-        // The first matching injection names its (trainer) session live.
-        // Before the tab knows its profile any row matches, so none may pin
-        // the session: another profile's trainer would hide this one's rows.
-        if self.trainer_session.is_none() && !self.tail_profile.is_empty() {
-            self.trainer_session = Some(session_id.to_owned());
-        }
-        let scope = TailScope {
-            profile_name: self.tail_profile.clone(),
-            session_id: self.trainer_session.clone(),
-            session_kind: Some(SessionKind::Trainer),
-        };
-        if self.tail.push(&scope, row.clone()) {
-            self.log.push(LogChunk::Lines(vec![row.line_text()]));
-            cx.notify();
-        }
-    }
-
-    /// The autosave chip text and tone (trainer labels).
-    fn chip(&self) -> (Tone, String, Option<String>) {
-        use crosshook_view_model::profile::autosave::AutosaveTone as T;
-        let status = self.autosave.status();
-        match status.tone {
-            T::Saving => (Tone::Accent, "Saving trainer settings...".into(), None),
-            T::Success => (Tone::Success, "Trainer settings saved".into(), None),
-            T::Error => (
-                Tone::Danger,
-                "Trainer settings failed to save".into(),
-                status.detail.clone(),
-            ),
-            T::Warning => (
-                Tone::Warning,
-                status.label.to_owned(),
-                status.detail.clone(),
-            ),
-            T::Idle => (Tone::Neutral, "Trainer settings saved".into(), None),
-        }
-    }
-}
-
-impl SectionAutosaveHost for TrainerTab {
-    fn autosave(&mut self) -> &mut SectionAutosave {
-        &mut self.autosave
-    }
-
-    fn autosave_profile(&self) -> Option<&str> {
-        self.profile.as_deref()
-    }
-
-    fn set_section_conflict(&mut self, conflict: bool, _: &mut Context<Self>) {
-        self.conflict = conflict;
-    }
-
-    /// The write the machine asked for: the trainer draft as it stands, through
-    /// `ProfileWriter` with the revision check.
-    fn save_section(&mut self, save: SectionSave, cx: &mut Context<Self>) {
-        let (Some(base), Some(draft)) = (self.base.clone(), self.draft.clone()) else {
-            return;
-        };
-        let Some(port) = self.port.clone() else {
-            return;
-        };
-        let SectionSave {
-            id,
-            profile_name,
-            expected,
-            keep_mine,
-        } = save;
-        let written = draft.clone();
-        let job = TrainerSaveJob {
-            origin: id.into(),
-            name: profile_name,
-            base,
-            draft,
-            expected,
-            keep_mine,
-        };
-        call(cx, port.save(job), move |tab: &mut Self, outcome, cx| {
-            tab.finish_save(id, written, outcome, cx);
-        })
-        .detach();
-    }
-
-    /// The machine asked for the file as it is now ("Reload from disk").
-    fn reload_section(&mut self, profile_name: &str, cx: &mut Context<Self>) {
-        // Force a fresh load of the same profile.
-        self.profile = None;
-        self.seen_draft = None;
-        self.sync_profile(profile_name, LaunchMethod::ProtonRun, cx);
-    }
-
-    /// A deferred profile switch completes once the outgoing writes settle. On
-    /// failure the switch is retained: `sync_profile` already returns early for
-    /// its target, so renders cannot retry the write on their own; only Retry, a
-    /// conflict resolution or a later successful save (which re-enters here)
-    /// completes it. The outgoing profile and its edits stay meanwhile.
-    fn section_settled(&mut self, ok: bool, cx: &mut Context<Self>) {
-        if !ok {
-            return;
-        }
-        if let Some((profile, method)) = self.pending_switch.take() {
-            self.switch_to(profile, method, cx);
-        }
     }
 }
 
