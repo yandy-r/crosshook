@@ -12,23 +12,41 @@ const MAX_VISITED_DIRECTORIES: usize = 1_024;
 const MAX_SCANNED_FILES: usize = 4_096;
 const MAX_RETURNED_CANDIDATES: usize = 24;
 
+/// Directory names made only of these tokens (plus [`SKIP_DIRECTORY_QUALIFIERS`])
+/// hold no game executable, so their subtrees are not scanned. Matching is by
+/// whole token, never substring, so "Crash Bandicoot" or "Temple Run" are kept.
 const SKIP_DIRECTORY_TERMS: &[&str] = &[
     "cache",
+    "commonredist",
     "crash",
     "crashhandler",
+    "crashpad",
     "crashreport",
+    "crashreportclient",
+    "crashreporter",
+    "crashreports",
     "directx",
     "dotnet",
+    "dotnetfx",
     "easyanticheat",
     "logs",
     "prereq",
+    "prereqs",
     "prerequisites",
     "redist",
     "redistributable",
+    "redistributables",
+    "redists",
     "support",
     "temp",
     "tmp",
     "vcredist",
+];
+
+/// Tokens that may accompany a skip term without making the name a game's,
+/// such as the architecture in "vcredist_x64" or "Handler" in "Crash-Handler".
+const SKIP_DIRECTORY_QUALIFIERS: &[&str] = &[
+    "amd64", "arm64", "handler", "report", "reporter", "reports", "win32", "win64", "x64", "x86",
 ];
 
 const SUSPICIOUS_FILE_TERMS: &[&str] = &[
@@ -329,106 +347,22 @@ fn is_windows_executable(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
 }
 
+/// True when the directory name is only skip terms, qualifiers and version
+/// numbers, with at least one skip term ("_CommonRedist", "vcredist_x64",
+/// "DirectX 9", "Logs"). A name with any other word is a game's own folder.
 fn should_skip_directory(name: &OsStr) -> bool {
-    let lowered = name.to_string_lossy().to_lowercase();
-    SKIP_DIRECTORY_TERMS
+    let tokens = tokenize(&name.to_string_lossy());
+    let has_skip_term = tokens
         .iter()
-        .any(|term| lowered.contains(term))
+        .any(|token| SKIP_DIRECTORY_TERMS.contains(&token.as_str()));
+    has_skip_term
+        && tokens.iter().all(|token| {
+            SKIP_DIRECTORY_TERMS.contains(&token.as_str())
+                || SKIP_DIRECTORY_QUALIFIERS.contains(&token.as_str())
+                || token.chars().all(|character| character.is_ascii_digit())
+        })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn discovery_prefers_game_like_executables_over_setup_and_redist_binaries() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let drive_c = temp_dir.path().join("drive_c");
-        let game_dir = drive_c.join("Games").join("Example Game");
-        let redist_dir = drive_c.join("Program Files").join("Common Files");
-        let setup_dir = drive_c.join("Downloads");
-
-        fs::create_dir_all(&game_dir).expect("game dir");
-        fs::create_dir_all(&redist_dir).expect("redist dir");
-        fs::create_dir_all(&setup_dir).expect("setup dir");
-
-        fs::write(game_dir.join("ExampleGame.exe"), b"game").expect("game exe");
-        fs::write(game_dir.join("ExampleGameLauncher.exe"), b"launcher").expect("launcher exe");
-        fs::write(redist_dir.join("vcredist_x64.exe"), b"redist").expect("redist exe");
-        fs::write(setup_dir.join("setup.exe"), b"setup").expect("setup exe");
-
-        let candidates = discover_game_executable_candidates(
-            temp_dir.path(),
-            "example-game",
-            "Example Game",
-            setup_dir.join("setup.exe").to_string_lossy().as_ref(),
-        );
-
-        assert_eq!(
-            candidates
-                .first()
-                .map(|path| path.file_name().unwrap().to_string_lossy()),
-            Some("ExampleGame.exe".into())
-        );
-        assert!(
-            candidates
-                .iter()
-                .position(|path| path == &setup_dir.join("setup.exe"))
-                .unwrap()
-                > 0,
-            "installer media should be de-ranked behind the main executable"
-        );
-    }
-
-    #[test]
-    fn discovery_uses_bounded_recursive_scan_under_drive_c() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let drive_c = temp_dir.path().join("drive_c");
-        let deep_dir = drive_c
-            .join("level1")
-            .join("level2")
-            .join("level3")
-            .join("level4")
-            .join("level5")
-            .join("level6");
-
-        fs::create_dir_all(&deep_dir).expect("deep dir");
-        fs::write(deep_dir.join("DeepGame.exe"), b"deep game").expect("deep game exe");
-
-        let candidates =
-            discover_game_executable_candidates(temp_dir.path(), "deep-game", "Deep Game", "");
-
-        assert!(
-            candidates
-                .iter()
-                .any(|path| path.file_name().and_then(|value| value.to_str())
-                    == Some("DeepGame.exe")),
-            "deep executables within the configured scan depth should still be discovered"
-        );
-    }
-
-    #[test]
-    fn discovery_uses_pfx_child_when_prefix_path_is_compatdata_root() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let compatdata_root = temp_dir.path().join("compatdata-root");
-        let drive_c = compatdata_root.join("pfx").join("drive_c");
-        let game_dir = drive_c.join("Games").join("Example Game");
-
-        fs::create_dir_all(&game_dir).expect("game dir");
-        fs::write(game_dir.join("ExampleGame.exe"), b"game").expect("game exe");
-
-        let candidates = discover_game_executable_candidates(
-            &compatdata_root,
-            "example-game",
-            "Example Game",
-            "",
-        );
-
-        assert_eq!(
-            candidates
-                .first()
-                .map(|path| path.file_name().and_then(|value| value.to_str())),
-            Some(Some("ExampleGame.exe"))
-        );
-    }
-}
+#[path = "discovery_tests.rs"]
+mod tests;
