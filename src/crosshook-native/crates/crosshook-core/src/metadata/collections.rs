@@ -5,13 +5,24 @@ use crate::profile::CollectionDefaultsSection;
 use chrono::Utc;
 use rusqlite::{params, Connection};
 
+/// `profile_count` column for a collection aliased `c`: members whose profile
+/// is not soft-deleted, so the count matches `list_profiles_in_collection`.
+/// Profile delete only sets `deleted_at`, so membership rows outlive it.
+macro_rules! live_member_count_sql {
+    () => {
+        "(SELECT COUNT(*) FROM collection_profiles m \
+          JOIN profiles mp ON mp.profile_id = m.profile_id \
+          WHERE m.collection_id = c.collection_id AND mp.deleted_at IS NULL) AS profile_count"
+    };
+}
+
 pub fn list_collections(conn: &Connection) -> Result<Vec<CollectionRow>, MetadataStoreError> {
     let mut stmt = conn
-        .prepare(
-            "SELECT c.collection_id, c.name, c.description, c.created_at, c.updated_at, \
-             (SELECT COUNT(*) FROM collection_profiles cp WHERE cp.collection_id = c.collection_id) as profile_count \
-             FROM collections c ORDER BY c.name ASC",
-        )
+        .prepare(concat!(
+            "SELECT c.collection_id, c.name, c.description, c.created_at, c.updated_at, ",
+            live_member_count_sql!(),
+            " FROM collections c ORDER BY c.name ASC",
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare list_collections query",
             source,
@@ -285,14 +296,14 @@ pub fn collections_for_profile(
     };
 
     let mut stmt = conn
-        .prepare(
-            "SELECT c.collection_id, c.name, c.description, c.created_at, c.updated_at, \
-             (SELECT COUNT(*) FROM collection_profiles cp2 WHERE cp2.collection_id = c.collection_id) as profile_count \
-             FROM collections c \
-             INNER JOIN collection_profiles cp ON cp.collection_id = c.collection_id \
-             WHERE cp.profile_id = ?1 \
-             ORDER BY c.name ASC",
-        )
+        .prepare(concat!(
+            "SELECT c.collection_id, c.name, c.description, c.created_at, c.updated_at, ",
+            live_member_count_sql!(),
+            " FROM collections c \
+                 INNER JOIN collection_profiles cp ON cp.collection_id = c.collection_id \
+                 WHERE cp.profile_id = ?1 \
+                 ORDER BY c.name ASC",
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare collections_for_profile query",
             source,
