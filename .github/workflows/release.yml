@@ -107,6 +107,7 @@ jobs:
           install -Dm755 "packaging/flatpak/crosshook-native-shim.sh" "$stage_dir/crosshook-native-shim.sh"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-launch-helper.sh" "$stage_dir/runtime-helpers/steam-launch-helper.sh"
           install -Dm755 "src/crosshook-native/runtime-helpers/steam-host-trainer-runner.sh" "$stage_dir/runtime-helpers/steam-host-trainer-runner.sh"
+          install -Dm755 "src/crosshook-native/runtime-helpers/steam-helper-common.sh" "$stage_dir/runtime-helpers/steam-helper-common.sh"
 
           install -Dm644 "assets/icon-128.png" "$stage_dir/icon-128.png"
           install -Dm644 "assets/icon-256.png" "$stage_dir/icon-256.png"

@@ -133,3 +133,42 @@ fn helper_script_log_guards_refuse_missing_symlinked_and_non_regular_files() {
         assert_eq!(run(dir.path()), Some(3), "{script}: directory");
     }
 }
+
+/// Both Steam helpers source `steam-helper-common.sh` from their own
+/// directory: its `fail` reports an unknown argument with each helper's own
+/// log prefix, and a helper copied without the library stops before parsing
+/// arguments.
+#[test]
+fn steam_helpers_source_the_shared_library_from_their_directory() {
+    let helpers = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime-helpers");
+    let run = |script: &std::path::Path| {
+        std::process::Command::new("bash")
+            .arg(script)
+            .arg("--bogus")
+            .env_remove("FLATPAK_ID")
+            .output()
+            .expect("run helper")
+    };
+    for (script, prefix) in [
+        ("steam-launch-helper.sh", "[steam-helper]"),
+        ("steam-host-trainer-runner.sh", "[steam-trainer-runner]"),
+    ] {
+        let output = run(&helpers.join(script));
+        assert_eq!(output.status.code(), Some(1), "{script}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(&format!("{prefix} Unknown argument: --bogus")),
+            "{script}: {stderr}"
+        );
+
+        let lone = tempfile::tempdir().expect("temp dir");
+        std::fs::copy(helpers.join(script), lone.path().join(script)).expect("copy helper");
+        let output = run(&lone.path().join(script));
+        assert_ne!(output.status.code(), Some(0), "{script} without library");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("steam-helper-common.sh") && !stderr.contains("Unknown argument"),
+            "{script} without library: {stderr}"
+        );
+    }
+}

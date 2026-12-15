@@ -6,7 +6,8 @@
 #     metainfo XML (copied from packaging/flatpak/)
 #   - crosshook-classic (the Classic binary, cargo target crosshook-native),
 #     crosshook-ui-gnome-sdk, crosshook-gnome-sdk (CLI) and crosshook-native-shim.sh
-#   - the two runtime helper scripts under runtime-helpers/
+#   - the runtime helper scripts under runtime-helpers/ (two helpers and the
+#     shell library they source)
 #   - icon-128.png, icon-256.png, icon-512.png
 #   - licenses/*.txt (third-party icon and font licences from packaging/licenses/)
 #
@@ -103,6 +104,7 @@ modules:
       # candidate in crosshook_core::runtime_helpers when is_flatpak() is true).
       - install -Dm755 runtime-helpers/steam-launch-helper.sh -t /app/resources/
       - install -Dm755 runtime-helpers/steam-host-trainer-runner.sh -t /app/resources/
+      - install -Dm755 runtime-helpers/steam-helper-common.sh -t /app/resources/
 
       # Desktop entry and AppStream metadata
       - install -Dm644 dev.crosshook.CrossHook.desktop /app/share/applications/dev.crosshook.CrossHook.desktop
