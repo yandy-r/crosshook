@@ -258,16 +258,21 @@ async fn kill_abandons_a_held_pipe_without_waiting_out_the_grace() {
 async fn cooperative_cancel_still_drains_output_written_after_the_leader_exited() {
     let dir = TempDir::new().unwrap();
     let exiting = make_named_fifo(dir.path(), "exiting");
+    let detached = make_named_fifo(dir.path(), "detached");
     let pid_file = dir.path().join("descendant.pid");
     let jobs = JobRegistry::default();
     // A detached descendant (own session, so the group SIGTERM misses it)
     // holds both pipes. The leader announces its SIGTERM exit on `exiting`;
     // only then — after a margin far shorter than DRAIN_GRACE but far
     // longer than the supervisor needs to notice the exit — does the
-    // descendant write its last line and close the pipes.
+    // descendant write its last line and close the pipes. The leader prints
+    // `ready` only after the descendant reports on `detached` that it runs
+    // in its own session: until `setsid` has run it is still in the group,
+    // and a SIGTERM sent then would kill it before it writes anything.
     let script =
-        "setsid sh -c 'echo $$ > \"$1\"; read x < \"$0\"; sleep 0.5; echo late' \"$0\" \"$1\" &\n\
+        "setsid sh -c 'echo $$ > \"$1\"; echo up > \"$2\"; read x < \"$0\"; sleep 0.5; echo late' \"$0\" \"$1\" \"$2\" &\n\
                   trap 'echo x > \"$0\"; exit 0' TERM\n\
+                  read x < \"$2\"\n\
                   echo ready\n\
                   sleep 30 &\n\
                   wait";
@@ -275,7 +280,11 @@ async fn cooperative_cancel_still_drains_output_written_after_the_leader_exited(
         &jobs,
         dir.path(),
         script,
-        &[exiting.to_str().unwrap(), pid_file.to_str().unwrap()],
+        &[
+            exiting.to_str().unwrap(),
+            pid_file.to_str().unwrap(),
+            detached.to_str().unwrap(),
+        ],
         ChildOutput::Piped,
         CancellationToken::new(),
     )
