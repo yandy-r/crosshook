@@ -33,6 +33,7 @@ pub mod secret;
 pub mod settings;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod text;
 pub mod version;
 
 pub use error::{ServiceError, ServiceErrorKind};
