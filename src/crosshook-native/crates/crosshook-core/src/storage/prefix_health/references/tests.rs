@@ -284,3 +284,61 @@ fn a_stopped_scan_returns_none_before_walking_and_a_running_one_completes() {
         .expect("completes");
     assert!(!full.prefixes.is_empty());
 }
+
+/// `path` as a Flatpak sandbox would have saved it: under `/run/host`.
+fn run_host_path(path: &Path) -> String {
+    format!("/run/host{}", path_str(path))
+}
+
+#[test]
+fn run_host_runtime_prefix_keys_to_the_same_reference_as_the_host_path() {
+    let fx = fixture();
+    let mut profile = proton_profile(&fx.sibling_pfx);
+    profile.runtime.prefix_path = run_host_path(&fx.sibling_pfx);
+    fx.store.save("flatpak-saved", &profile).unwrap();
+    fx.store
+        .save("host-saved", &proton_profile(&fx.sibling_pfx))
+        .unwrap();
+
+    let mut profiles = referencing_profiles(&fx.store, &fx.sibling_pfx);
+    profiles.sort();
+    assert_eq!(profiles, vec!["flatpak-saved", "host-saved"]);
+}
+
+#[test]
+fn run_host_compatdata_path_protects_its_prefix_from_orphan_cleanup() {
+    let fx = fixture();
+    fx.store
+        .save("sibling", &proton_profile(&fx.sibling_pfx))
+        .unwrap();
+    let mut profile = steam_profile(&fx.steam_compatdata);
+    profile.steam.compatdata_path = run_host_path(&fx.steam_compatdata);
+    fx.store.save("steam-game", &profile).unwrap();
+
+    let (references, result) = scan(&fx.store);
+
+    let steam_entry = result
+        .prefixes
+        .iter()
+        .find(|entry| entry.resolved_prefix_path == path_str(&fx.steam_pfx))
+        .expect("steam prefix is scanned");
+    assert!(!steam_entry.is_orphan);
+    assert_eq!(steam_entry.referenced_by_profiles, vec!["steam-game"]);
+    assert!(
+        result.orphan_targets.is_empty(),
+        "unexpected orphans: {:?}",
+        result.orphan_targets
+    );
+    let compatdata_reference = references
+        .iter()
+        .find(|reference| reference.profile_name == "steam-game")
+        .expect("steam-game reference");
+    assert_eq!(
+        compatdata_reference.source,
+        PrefixReferenceSource::SteamCompatdataPath
+    );
+    assert_eq!(
+        compatdata_reference.configured_prefix_path,
+        run_host_path(&fx.steam_compatdata)
+    );
+}
