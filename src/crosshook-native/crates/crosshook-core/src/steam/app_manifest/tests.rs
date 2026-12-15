@@ -125,14 +125,40 @@ fn app_id_is_used_verbatim() {
 }
 
 #[test]
-fn app_id_with_separators_resolves_only_through_a_literal_appmanifest_dir() {
-    // No sanitization here: App ID validation stays with callers (YAN-3287).
+fn invalid_app_ids_are_never_joined_into_a_path() {
     let root = tempfile::tempdir().unwrap();
     let libraries = [library(&root, "a")];
-    // `appmanifest_../x.acf` needs a directory literally named `appmanifest_..`.
+    // Even a directory literally named `appmanifest_..` cannot route a
+    // separator-bearing App ID out of `steamapps`.
+    fs::create_dir_all(libraries[0].steamapps_path.join("appmanifest_..")).unwrap();
     fs::write(libraries[0].steamapps_path.join("x.acf"), "").unwrap();
     fs::write(libraries[0].path.join("x.acf"), "").unwrap();
+    // Files named after the invalid IDs exist, so only validation skips them.
+    write_manifest(&libraries[0], "abc", "1");
+    write_manifest(&libraries[0], "1234567890123", "1");
 
-    assert_eq!(installed_app_manifests(&libraries, "../x").next(), None);
-    assert_eq!(installed_app_manifests(&libraries, "/../../x").next(), None);
+    for app_id in ["../x", "/../../x", "abc", "1234567890123", "", " 10"] {
+        assert_eq!(
+            app_manifest_candidates(&libraries, app_id).next(),
+            None,
+            "{app_id:?}"
+        );
+        assert_eq!(
+            installed_app_manifests(&libraries, app_id).next(),
+            None,
+            "{app_id:?}"
+        );
+    }
+}
+
+#[test]
+fn the_longest_valid_app_id_is_looked_up() {
+    let root = tempfile::tempdir().unwrap();
+    let libraries = [library(&root, "a")];
+    let path = write_manifest(&libraries[0], "123456789012", "1");
+
+    assert_eq!(
+        installed_app_manifests(&libraries, "123456789012").next(),
+        Some(path)
+    );
 }

@@ -1,6 +1,6 @@
-//! Characterization tests for the startup version scan's manifest lookup
-//! (YAN-1680): the first existing `appmanifest_<App ID>.acf` wins, in
-//! discovery order, even when it is not a regular file.
+//! Tests for the startup version scan's manifest lookup: the first
+//! `appmanifest_<App ID>.acf` that is a regular file wins, in discovery order
+//! (YAN-3287), and an invalid App ID finds nothing.
 
 use std::fs;
 
@@ -36,15 +36,40 @@ fn returns_the_first_library_with_the_manifest() {
 }
 
 #[test]
-fn a_directory_named_like_the_manifest_still_wins() {
+fn a_directory_named_like_the_manifest_falls_through_to_the_next_library() {
     let root = tempfile::tempdir().unwrap();
     let first = library(&root, "a");
     let second = library(&root, "b");
-    let dir = first.steamapps_path.join("appmanifest_10.acf");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(second.steamapps_path.join("appmanifest_10.acf"), "").unwrap();
+    fs::create_dir_all(first.steamapps_path.join("appmanifest_10.acf")).unwrap();
+    let file = second.steamapps_path.join("appmanifest_10.acf");
+    fs::write(&file, "").unwrap();
 
-    assert_eq!(manifest_path_for_app(&[first, second], "10"), Some(dir));
+    assert_eq!(manifest_path_for_app(&[first, second], "10"), Some(file));
+}
+
+#[test]
+fn a_fifo_named_like_the_manifest_is_never_picked() {
+    let root = tempfile::tempdir().unwrap();
+    let first = library(&root, "a");
+    let second = library(&root, "b");
+    let fifo = first.steamapps_path.join("appmanifest_10.acf");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let file = second.steamapps_path.join("appmanifest_10.acf");
+    fs::write(&file, "").unwrap();
+
+    assert_eq!(manifest_path_for_app(&[first, second], "10"), Some(file));
+}
+
+#[test]
+fn an_invalid_app_id_finds_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let only = library(&root, "a");
+    fs::write(only.steamapps_path.join("appmanifest_abc.acf"), "").unwrap();
+
+    assert_eq!(
+        manifest_path_for_app(std::slice::from_ref(&only), "abc"),
+        None
+    );
 }
 
 #[test]
