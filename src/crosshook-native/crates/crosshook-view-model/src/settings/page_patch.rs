@@ -224,13 +224,17 @@ impl SettingsPageModel {
             Some(patch)
         }
     }
+}
 
-    /// Merges `newer` into `patch`; fields set in `newer` win.
-    pub(super) fn merge_into(patch: &mut SettingsPatch, newer: &SettingsPatch) {
+impl SettingsPatch {
+    /// Merges `newer` into `self`; fields set in `newer` win. The view
+    /// model folds a section's in-flight saves with it, and the bridge's
+    /// settings writer folds queued saves, so both keep the same fields.
+    pub fn merge(&mut self, newer: SettingsPatch) {
         macro_rules! take {
             ($field:ident) => {
                 if newer.$field.is_some() {
-                    patch.$field = newer.$field.clone();
+                    self.$field = newer.$field;
                 }
             };
         }

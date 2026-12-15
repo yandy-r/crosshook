@@ -1,5 +1,5 @@
-//! Bridge mapping tests: patches touch only their fields, layout keys
-//! and the SteamGridDB key survive, and merges keep the newest value.
+//! Bridge mapping tests: patches touch only their fields, and layout
+//! keys and the SteamGridDB key survive.
 
 use crosshook_core::settings::{AppSettingsData, UiRenderer};
 use crosshook_view_model::settings::{
@@ -7,7 +7,7 @@ use crosshook_view_model::settings::{
 };
 use crosshook_view_model::ViewModel;
 
-use super::{apply_patch, merge_patch, snapshot_from};
+use super::{apply_patch, snapshot_from};
 use crate::platform::renderer::{DecisionReason, Renderer, RequestSource};
 
 #[test]
@@ -81,22 +81,4 @@ fn renderer_spellings_round_trip_through_core() {
         RendererChoice::parse("tiny-skia"),
         Some(RendererChoice::LlvmpipeGl)
     );
-}
-
-#[test]
-fn merging_keeps_the_newest_value_of_each_field() {
-    let mut patch = SettingsPatch {
-        default_proton_path: Some("/old".to_owned()),
-        auto_load_last_profile: Some(true),
-        ..Default::default()
-    };
-    merge_patch(
-        &mut patch,
-        SettingsPatch {
-            default_proton_path: Some("/new".to_owned()),
-            ..Default::default()
-        },
-    );
-    assert_eq!(patch.default_proton_path.as_deref(), Some("/new"));
-    assert_eq!(patch.auto_load_last_profile, Some(true));
 }
