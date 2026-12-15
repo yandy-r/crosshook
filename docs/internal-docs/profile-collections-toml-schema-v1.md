@@ -6,13 +6,13 @@ CrossHook collection presets use the `*.crosshook-collection.toml` file format t
 
 The top-level manifest is defined by `CollectionPresetManifest` in `src/crosshook-native/crates/crosshook-core/src/profile/collection_schema.rs`.
 
-| Field            | Type                                     | Required | Description                                                           |
-| ---------------- | ---------------------------------------- | -------- | --------------------------------------------------------------------- |
-| `schema_version` | `String`                                 | Yes      | Must be `"1"`. Validated before any other field is read.              |
-| `name`           | `String`                                 | Yes      | Collection display name. Must be non-empty after trimming whitespace. |
-| `description`    | `Option<String>`                         | No       | Human-readable description of the collection.                         |
-| `defaults`       | `Option<CollectionDefaultsSection>`      | No       | Per-collection launch defaults (see merge-layer doc).                 |
-| `profiles`       | `Vec<CollectionPresetProfileDescriptor>` | No       | Array of profile identity descriptors for matching.                   |
+| Field            | Type                                     | Required | Description                                                                                                                                                   |
+| ---------------- | ---------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version` | `String`                                 | Yes      | Must be `"1"`. Validated before any other field is read.                                                                                                      |
+| `name`           | `String`                                 | Yes      | Collection display name. Must be non-empty after trimming whitespace.                                                                                         |
+| `description`    | `Option<String>`                         | No       | Human-readable description of the collection.                                                                                                                 |
+| `defaults`       | `Option<CollectionDefaultsSection>`      | No       | Per-collection launch defaults, applied by `GameProfile::effective_profile_with` (`profile/models/profile.rs`) between the base profile and `local_override`. |
+| `profiles`       | `Vec<CollectionPresetProfileDescriptor>` | No       | Array of profile identity descriptors for matching.                                                                                                           |
 
 ## Profile descriptor
 
