@@ -72,9 +72,9 @@ pub(crate) async fn handle_profile_command(
             }
         }
         ProfileCommand::Export(command) => {
-            let profile_name = command
+            let profile_name = global
                 .profile
-                .or_else(|| global.profile.clone())
+                .clone()
                 .ok_or("a profile name is required; use --profile or -p")?;
 
             let output_path = command.output.unwrap_or_else(|| {

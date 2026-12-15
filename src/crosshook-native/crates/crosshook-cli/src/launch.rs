@@ -19,9 +19,9 @@ pub(crate) async fn launch_profile(
     command: LaunchCommand,
     global: &GlobalOptions,
 ) -> Result<(), CliError> {
-    let profile_name = command
+    let profile_name = global
         .profile
-        .or_else(|| global.profile.clone())
+        .clone()
         .ok_or("a profile name is required via --profile")?;
     let installed_settings_store = settings_store(None)?;
     let launch_settings_store = match &global.config {
