@@ -15,7 +15,7 @@ use super::cleanup::CleanupOutcome;
 use super::types::{RunCompletion, RunExecutableResponse, RunExecutableStartError};
 use super::{CleanupFn, RunExecutableService, SweepFn, RUN_EXECUTABLE_JOB_KIND};
 use crate::jobs::{
-    create_log_file_in, require, slugify_target, JobContext, JobKey, JobSpec, LogDir, PrefixSweep,
+    describe_log_failure, slugify_target, JobContext, JobKey, JobSpec, LogDir, PrefixSweep,
 };
 use crate::services::process::child::LogFile;
 use crate::services::process::owned::{start_owned, FailureText, OwnedRun};
@@ -255,16 +255,9 @@ fn key_and_log(
         .and_then(|stem| stem.to_str())
         .unwrap_or("");
     let slug = slugify_target(stem, "run-executable");
-    let dir = require(log_dir).map_err(RunExecutableStartError::Failed)?;
-    let (path, file) = create_log_file_in(dir, "run-executable", &slug).map_err(|error| {
-        AppError::new(
-            AppErrorKind::Io,
-            format!(
-                "failed to create the run-executable log: {}",
-                error.message()
-            ),
-        )
-    })?;
+    let (path, file) = log_dir
+        .create_log_file("run-executable", &slug)
+        .map_err(|error| describe_log_failure(error, "run-executable"))?;
     Ok((key, LogFile { path, file }))
 }
 

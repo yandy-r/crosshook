@@ -15,20 +15,24 @@ use crosshook_core::launch::{
 };
 use crosshook_core::platform::inherited_env::InheritedEnvRestore;
 use crosshook_core::profile::{HookStage, LaunchHook};
-use crosshook_core::runtime_files::PrivateDir;
+use crosshook_core::runtime_files::{open_private_dir, CandidateRoot, LogDirCandidate, PrivateDir};
 
 use super::super::finalizer::SessionGuard;
 use super::super::types::EventPublisher;
 use super::super::{CliLaunchOptions, InheritedEnvSource, LaunchEnv, LaunchEvent, LaunchService};
 use super::helpers::{seeded, session_context, Harness, LaunchCase, Metadata, GUARD_PROFILE};
-use crate::jobs::test_log_dir;
 use crate::log_tail::LogBatch;
 
 const HELPER: &str = "steam-launch-helper.sh";
 const SIBLING_HELPER: &str = "steam-host-trainer-runner.sh";
 
 fn log_dir(harness: &Harness) -> PrivateDir {
-    Arc::try_unwrap(test_log_dir(harness.root.path()).expect("usable log dir")).expect("sole owner")
+    open_private_dir(&LogDirCandidate {
+        root: harness.root.path().to_path_buf(),
+        relative: vec!["logs"],
+        kind: CandidateRoot::State,
+    })
+    .expect("usable log dir")
 }
 
 /// The CLI service over the harness stores and its recording spawner.

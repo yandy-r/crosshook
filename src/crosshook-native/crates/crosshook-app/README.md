@@ -1021,14 +1021,17 @@ requires Windows version repair before installing dependencies.` while one
   `$XDG_RUNTIME_DIR/app/dev.crosshook.CrossHook/logs`, native
   `$XDG_RUNTIME_DIR/crosshook/logs`, fallback `$XDG_STATE_HOME/crosshook/logs`,
   never `/tmp`), opened and verified once at bootstrap and pruned there (7 days,
-  newest 200). `create_log_file_in` creates the file relative to that directory
+  newest 200). `LogDir::create_log_file` creates the file relative to that directory
   handle (mode `0600`, `O_EXCL|O_NOFOLLOW`); child stdio is attached to clones
   of the returned handle (prefix-deps output goes through the lossy pipe tee and
   is sanitized before it reaches subscribers), never reopened by path. An
   unusable directory fails job starts with the error text
-  `no private log directory available`; bootstrap continues. The directory is
-  verified once, so deleting it while the app runs fails log-writing jobs until
-  restart. Path-based reopens (helper scripts, `attach_log_stdio`, the capture
+  `no private log directory available`; bootstrap continues. When the
+  directory is deleted while the app runs, the next log creation fails with
+  `ENOENT`, re-resolves the directory once through the same resolution as
+  bootstrap (`runtime_files::launch_log_dir`, or `<data_dir>/logs` for explicit
+  roots), swaps the shared handle under its lock and retries; a failed
+  re-resolve fails that start with the same text. Path-based reopens (helper scripts, `attach_log_stdio`, the capture
   file) check only the final file (`O_NOFOLLOW`, regular, owned), so they rely
   on the verified directory not being replaced; a group-writable state root
   weakens that. The live tail uses
@@ -1109,8 +1112,9 @@ other public `host_command*` builders omit `--watch-bus`, so cancelling a job
 that uses them leaves the host process running.
 
 `jobs` also hosts the process helpers the services share:
-`create_log_file_in(dir, …)` (`dir` is the verified `PrivateDir` opened at
-bootstrap by `crosshook_core::runtime_files`, which refuses a symlinked,
+`LogDir::create_log_file(…)` (the shared `LogDir` holds the verified
+`PrivateDir` that `crosshook_core::runtime_files` opens at bootstrap and
+re-resolves once when it was deleted; the resolver refuses a symlinked,
 non-directory or foreign-owned directory and tightens a group/world-accessible
 one of ours to `0700`; the file `<prefix>-<slug>-<millis>.log` is created
 relative to that handle with mode `0600` and `O_EXCL|O_NOFOLLOW`, and the call

@@ -39,7 +39,7 @@ impl Fixture {
         fs::write(&installer, b"installer").unwrap();
         let prefix = dir.path().join("prefix");
         let log = test_log_dir(dir.path());
-        let log_dir = log.as_ref().expect("usable log dir").path().to_path_buf();
+        let log_dir = log.path().expect("usable log dir");
         let gate = make_fifo(dir.path());
         let runner = dir.path().join("fake-runner");
         let body = runner_body

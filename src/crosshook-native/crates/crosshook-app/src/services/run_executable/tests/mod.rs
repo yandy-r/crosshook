@@ -48,7 +48,7 @@ impl Fixture {
         std::fs::write(&exe, b"MZ").unwrap();
         let adhoc_root = root.join("prefixes").join("_run-adhoc");
         let log = test_log_dir(&root);
-        let log_dir = log.as_ref().expect("usable log dir").path().to_path_buf();
+        let log_dir = log.path().expect("usable log dir");
         let jobs = JobRegistry::default();
         let service =
             RunExecutableService::with_dirs(jobs.clone(), log.clone(), adhoc_root.clone());

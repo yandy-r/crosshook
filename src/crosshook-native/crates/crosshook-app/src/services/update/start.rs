@@ -10,13 +10,13 @@ use crosshook_core::update::{
 
 use super::types::{UpdateCompletion, UpdateGameResponse};
 use super::{validation_error, UpdateService, UPDATE_GAME_JOB_KIND};
-use crate::jobs::{create_log_file_in, require, slugify_target, JobKey, JobSpec, LogDir};
+use crate::jobs::{describe_log_failure, slugify_target, JobKey, JobSpec, LogDir};
 use crate::services::process::child::LogFile;
 use crate::services::process::owned::{start_owned, FailureText, OwnedRun};
 use crate::services::process::sweep::sweep_after_cancel;
 use crate::services::process::{prefix_job_key, JobOwner, ProcessRun};
 use crate::services::run_blocking;
-use crate::{AppError, AppErrorKind};
+use crate::AppError;
 
 /// Text of the successful launch result (unchanged wire text).
 const MSG_LAUNCHED: &str = "Update process launched.";
@@ -83,12 +83,9 @@ fn prepare(
     validate_update_request(request).map_err(validation_error)?;
     let (prefix, key) = prefix_job_key(request.prefix_path.trim())?;
     let slug = slugify_target(&request.profile_name, "update");
-    let (path, file) = create_log_file_in(require(log_dir)?, "update", &slug).map_err(|error| {
-        AppError::new(
-            AppErrorKind::Io,
-            format!("failed to create the update log: {}", error.message()),
-        )
-    })?;
+    let (path, file) = log_dir
+        .create_log_file("update", &slug)
+        .map_err(|error| describe_log_failure(error, "update"))?;
     Ok((
         PathBuf::from(prefix),
         key,

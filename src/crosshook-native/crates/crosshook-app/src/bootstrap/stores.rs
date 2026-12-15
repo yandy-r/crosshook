@@ -17,7 +17,8 @@ use crosshook_core::community::CommunityTapStore;
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
 use crosshook_core::runtime_files::{
-    self, open_private_dir, CandidateRoot, LogDirCandidate, RetentionPolicy,
+    self, open_private_dir, CandidateRoot, LogDirCandidate, PrivateDir, RetentionPolicy,
+    RuntimeDirError,
 };
 use crosshook_core::settings::{AppSettingsData, RecentFilesStore, SettingsStore};
 
@@ -240,27 +241,32 @@ impl Services {
 /// synchronous bootstrap, before any job runs.
 ///
 /// An unusable directory is not fatal: it is logged (reason only, no path in
-/// the error) and returned as `Err`, so only job starts that need a log fail.
-/// Pruning is best-effort and never fails the open.
+/// the error) and held as unusable, so only job starts that need a log fail.
+/// Pruning is best-effort and never fails the open. The same resolution
+/// re-resolves the directory when it is deleted while the app runs (see
+/// [`LogDir::create_log_file`]).
 pub(crate) fn open_log_dir(roots: &StoreRoots) -> LogDir {
-    let opened = match roots {
-        StoreRoots::Xdg => runtime_files::launch_log_dir(),
-        StoreRoots::Explicit { data_dir, .. } => open_private_dir(&LogDirCandidate {
-            root: data_dir.clone(),
-            relative: vec![runtime_files::LOG_SUBDIR],
-            kind: CandidateRoot::State,
-        }),
+    let reopen: Box<dyn Fn() -> Result<PrivateDir, RuntimeDirError> + Send + Sync> = match roots {
+        StoreRoots::Xdg => Box::new(runtime_files::launch_log_dir),
+        StoreRoots::Explicit { data_dir, .. } => {
+            let candidate = LogDirCandidate {
+                root: data_dir.clone(),
+                relative: vec![runtime_files::LOG_SUBDIR],
+                kind: CandidateRoot::State,
+            };
+            Box::new(move || open_private_dir(&candidate))
+        }
     };
-    match opened {
+    let opened = reopen();
+    match &opened {
         Ok(dir) => {
-            runtime_files::prune_stale(&dir, &RetentionPolicy::default(), SystemTime::now());
-            Ok(Arc::new(dir))
+            runtime_files::prune_stale(dir, &RetentionPolicy::default(), SystemTime::now());
         }
         Err(error) => {
             tracing::warn!(reason = %error, "no private launch log directory; log-writing jobs will fail to start");
-            Err(Arc::new(error))
         }
     }
+    LogDir::new(opened, reopen)
 }
 
 /// Initializes the settings store. Fatal on failure (the caller converts the

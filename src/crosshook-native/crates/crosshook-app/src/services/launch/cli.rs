@@ -6,7 +6,6 @@
 //! process's only session registry. Everything else is the shared pipeline.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::profile::ProfileStore;
@@ -15,7 +14,7 @@ use crosshook_core::settings::SettingsStore;
 
 use super::{HelperSource, LaunchService};
 use crate::events::EventBus;
-use crate::jobs::slugify_target;
+use crate::jobs::{slugify_target, LogDir};
 
 /// The CLI's log name prefix; the diagnostic bundle files `cli-*.log` under
 /// `logs/launch-cli`.
@@ -56,7 +55,7 @@ impl LaunchService {
             metadata,
             EventBus::default(),
             None,
-            Ok(Arc::new(log_dir)),
+            LogDir::fixed(log_dir),
         );
         service.log_name = Some((
             CLI_LOG_PREFIX,
