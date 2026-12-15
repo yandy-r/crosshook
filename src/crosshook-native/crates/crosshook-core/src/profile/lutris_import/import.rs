@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::profile::naming::{derive_unique_profile_name, slugify_profile_name};
-use crate::profile::ProfileStore;
+use crate::profile::{ProfileStore, ProfileStoreError};
 
 use super::error::LutrisImportError;
 use super::map::{is_wine_or_proton_runner, map_lutris_to_profile, MappedLutrisInput};
@@ -17,6 +17,7 @@ use super::types::{
 use crate::fs_util::PinnedRoot;
 
 const LUTRIS_FALLBACK_PROFILE_NAME: &str = "lutris-game";
+const NO_FREE_NAME_MESSAGE: &str = "No free profile name.";
 
 pub fn preview_lutris_import(
     root: Option<PathBuf>,
@@ -135,17 +136,23 @@ pub fn preview_lutris_import(
 /// and before the next entry is attempted, on the calling thread. The loop
 /// never stops at a failing entry: per-entry failures and skips are reported,
 /// not returned as errors.
+///
+/// # Errors
+///
+/// Returns the store error, before any entry is attempted or reported, when
+/// the existing profiles cannot be listed: without that list every name would
+/// look free and an import could overwrite an existing profile.
 pub fn apply_lutris_import_with_progress(
     store: &ProfileStore,
     entries: Vec<LutrisImportEntry>,
     mut on_progress: impl FnMut(LutrisImportProgress),
-) -> LutrisImportResult {
+) -> Result<LutrisImportResult, ProfileStoreError> {
     let total = entries.len();
     let mut results = Vec::with_capacity(total);
     let mut imported_count = 0usize;
     let mut skipped_count = 0usize;
     let mut failed_count = 0usize;
-    let mut reserved_names = store.list().unwrap_or_default();
+    let mut reserved_names = store.list()?;
 
     for (index, entry) in entries.into_iter().enumerate() {
         let result = apply_entry(store, &mut reserved_names, entry);
@@ -158,12 +165,12 @@ pub fn apply_lutris_import_with_progress(
         results.push(result);
     }
 
-    LutrisImportResult {
+    Ok(LutrisImportResult {
         results,
         imported_count,
         skipped_count,
         failed_count,
-    }
+    })
 }
 
 /// Imports one entry, reserving its written name in `reserved_names` so a
@@ -203,6 +210,17 @@ fn apply_entry(
         &entry.suggested_name,
         reserved_names.iter().map(String::as_str),
     );
+    // Every candidate name, the last fallback included, is already taken:
+    // saving it would overwrite that profile.
+    if reserved_names.contains(&profile_name) {
+        return LutrisImportEntryResult {
+            entry,
+            outcome: LutrisImportOutcome::Failed,
+            profile_name: None,
+            profile_path: None,
+            error: Some(NO_FREE_NAME_MESSAGE.to_string()),
+        };
+    }
 
     match store.save(&profile_name, &entry.mapped) {
         Ok(()) => {
@@ -310,7 +328,7 @@ system:
 
         let preview = preview_lutris_import(Some(temp.path().to_path_buf()), None).unwrap();
         let store = ProfileStore::with_base_path(profiles_dir.clone());
-        let result = apply_lutris_import_with_progress(&store, preview.entries, |_| {});
+        let result = apply_lutris_import_with_progress(&store, preview.entries, |_| {}).unwrap();
         assert_eq!(result.imported_count, 1);
         assert!(profiles_dir.join("sample-game.toml").exists());
     }

@@ -33,7 +33,9 @@ impl ProfileWriter {
     /// that lock on the blocking pool and must not block or write profiles.
     ///
     /// # Errors
-    /// Only pipeline failures (cancellation); advisory metadata failures are
+    /// Pipeline failures (cancellation), and a failure to list the existing
+    /// profiles, which aborts the import before any entry is written so no
+    /// existing profile can be overwritten. Advisory metadata failures are
     /// returned as commit warnings.
     pub async fn import_lutris_with_progress(
         &self,
@@ -120,7 +122,7 @@ impl ProfileMutation for LutrisImport {
             entries,
             on_progress,
         } = self;
-        let result = apply_lutris_import_with_progress(ctx.profiles, entries, on_progress);
+        let result = apply_lutris_import_with_progress(ctx.profiles, entries, on_progress)?;
         let mut effects = Vec::with_capacity(result.imported_count * 3);
         let mut names = Vec::with_capacity(result.imported_count);
         for entry in &result.results {
