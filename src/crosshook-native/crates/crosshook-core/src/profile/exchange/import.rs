@@ -16,7 +16,8 @@ const MAX_UNIQUE_NAME_SUFFIX: u32 = 1000;
 ///
 /// The profile is saved under the name derived from the manifest, or under the first free
 /// `<name>-2` … `<name>-1000` when that name is taken; an existing profile is never
-/// overwritten, also not one another process creates between the name check and the write. [`CommunityImportResult::profile_name`] reports the name actually used.
+/// overwritten, also not one another process creates between the name check and the write.
+/// [`CommunityImportResult::profile_name`] reports the name actually used.
 ///
 /// Callers contain the read themselves (for example through
 /// [`crate::fs_util::PinnedRoot`]) and pass the bytes here, so the importer never
