@@ -113,3 +113,23 @@ fn community_import_fails_with_no_free_name_when_every_name_is_taken() {
         ""
     );
 }
+
+#[test]
+fn community_import_takes_the_next_name_when_a_profile_appears_before_publication() {
+    let temp_dir = tempdir().unwrap();
+    let manifest = write_manifest(temp_dir.path());
+    let import_dir = temp_dir.path().join("imported");
+    let racing = "# created by another process\n[game]\nname = \"Racing\"\n";
+    crate::profile::toml_store::publish_hook::before_next_publish(move |path| {
+        fs::write(path, racing).unwrap();
+    });
+
+    let imported = import_community_profile(&manifest, &import_dir).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(import_dir.join("elden-ring.toml")).unwrap(),
+        racing
+    );
+    assert_eq!(imported.profile_name, "elden-ring-2");
+    assert!(imported.profile_path.exists());
+}

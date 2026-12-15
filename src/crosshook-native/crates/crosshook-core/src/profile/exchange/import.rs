@@ -1,5 +1,5 @@
 use super::super::community_schema::CommunityProfileManifest;
-use super::super::ProfileStore;
+use super::super::{GameProfile, ProfileStore, ProfileStoreError};
 use super::error::CommunityExchangeError;
 use super::types::{CommunityImportPreview, CommunityImportResult};
 use super::utils::{derive_import_name, hydrate_imported_profile};
@@ -16,7 +16,8 @@ const MAX_UNIQUE_NAME_SUFFIX: u32 = 1000;
 ///
 /// The profile is saved under the name derived from the manifest, or under the first free
 /// `<name>-2` … `<name>-1000` when that name is taken; an existing profile is never
-/// overwritten. [`CommunityImportResult::profile_name`] reports the name actually used.
+/// overwritten, also not one another process creates between the name check and the write.
+/// [`CommunityImportResult::profile_name`] reports the name actually used.
 ///
 /// Callers contain the read themselves (for example through
 /// [`crate::fs_util::PinnedRoot`]) and pass the bytes here, so the importer never
@@ -36,8 +37,7 @@ pub fn import_community_profile_contents(
     manifest.apply_trainer_hash(&mut profile);
 
     let store = ProfileStore::with_base_path(profiles_dir.to_path_buf());
-    let profile_name = unique_profile_name(&store, &preview.profile_name)?;
-    store.save(&profile_name, &profile)?;
+    let profile_name = save_under_free_name(&store, &preview.profile_name, &profile)?;
 
     Ok(CommunityImportResult {
         profile_path: profiles_dir.join(format!("{profile_name}.toml")),
@@ -45,6 +45,29 @@ pub fn import_community_profile_contents(
         source_path: json_path.to_path_buf(),
         profile,
         manifest,
+    })
+}
+
+/// Saves `profile` as a new profile under the first free name for `base` and returns that name.
+///
+/// The publish never replaces a file: when another process takes the chosen name between the
+/// check and the write, the next free name is tried, up to `MAX_UNIQUE_NAME_SUFFIX` attempts.
+fn save_under_free_name(
+    store: &ProfileStore,
+    base: &str,
+    profile: &GameProfile,
+) -> Result<String, CommunityExchangeError> {
+    for _ in 0..MAX_UNIQUE_NAME_SUFFIX {
+        let name = unique_profile_name(store, base)?;
+        match store.save_new(&name, profile) {
+            Ok(()) => return Ok(name),
+            Err(ProfileStoreError::AlreadyExists(_)) => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(CommunityExchangeError::NoFreeName {
+        base: base.to_string(),
+        max_suffix: MAX_UNIQUE_NAME_SUFFIX,
     })
 }
 

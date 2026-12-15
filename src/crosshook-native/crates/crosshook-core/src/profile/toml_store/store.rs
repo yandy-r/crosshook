@@ -63,7 +63,45 @@ impl ProfileStore {
     /// write failure is logged and does not fail the save.
     pub fn save(&self, name: &str, profile: &GameProfile) -> Result<(), ProfileStoreError> {
         self.save_without_companion(name, profile)?;
+        self.write_companion(name, profile);
+        Ok(())
+    }
 
+    /// Persists `profile` as a new profile named `name` and writes its MangoHud companion
+    /// config, never replacing anything already at `<name>.toml`.
+    ///
+    /// The file is published with a no-replace rename, so a profile (or any other entry, a
+    /// dangling symlink included) created by another process after a caller's existence check
+    /// is left untouched.
+    ///
+    /// # Errors
+    /// - `ProfileStoreError::InvalidName` if `name` is not a valid profile name.
+    /// - `ProfileStoreError::AlreadyExists` if anything occupies `<name>.toml` at publication.
+    /// - `ProfileStoreError::Io` or `ProfileStoreError::TomlSer` on write failure.
+    pub fn save_new(&self, name: &str, profile: &GameProfile) -> Result<(), ProfileStoreError> {
+        let name = validate_name(name)?;
+        let path = self.profile_path(&name)?;
+        fs::create_dir_all(&self.base_path)?;
+        let bytes = toml::to_string_pretty(&profile.storage_profile())?;
+        #[cfg(test)]
+        super::publish_hook::run(&path);
+        match crate::fs_util::write_atomic_regular_file(&path, bytes.as_bytes(), false) {
+            Ok(()) => {}
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AlreadyExists
+                    || (error.kind() == std::io::ErrorKind::InvalidInput
+                        && self.name_taken(&name)) =>
+            {
+                return Err(ProfileStoreError::AlreadyExists(name));
+            }
+            Err(error) => return Err(error.into()),
+        }
+        self.write_companion(&name, profile);
+        Ok(())
+    }
+
+    /// Writes the MangoHud companion config for `name`; a failure is logged, not returned.
+    fn write_companion(&self, name: &str, profile: &GameProfile) {
         if let Err(err) =
             mangohud::write_mangohud_conf(&self.base_path, name, &profile.launch.mangohud)
         {
@@ -73,8 +111,6 @@ impl ProfileStore {
                 "failed to write MangoHud companion config; profile save succeeded"
             );
         }
-
-        Ok(())
     }
 
     /// Serializes the storage form of `profile` as pretty TOML and writes it atomically, without
@@ -200,8 +236,9 @@ impl ProfileStore {
     ///
     /// # Errors
     /// - `ProfileStoreError::InvalidName` if `name` is not a valid profile name.
-    /// - `ProfileStoreError::AlreadyExists` if a profile of that name exists; it is left
-    ///   untouched (import never overwrites).
+    /// - `ProfileStoreError::AlreadyExists` if a profile of that name exists, also one
+    ///   another process creates before the file is published; it is left untouched
+    ///   (import never overwrites).
     /// - `ProfileStoreError::Io` or `ProfileStoreError::TomlSer` on write failure.
     pub fn import_legacy_content(
         &self,
@@ -213,7 +250,7 @@ impl ProfileStore {
             return Err(ProfileStoreError::AlreadyExists(profile_name));
         }
         let profile = GameProfile::from(legacy::parse(content));
-        self.save(&profile_name, &profile)?;
+        self.save_new(&profile_name, &profile)?;
         Ok(profile)
     }
 

@@ -94,3 +94,51 @@ fn import_legacy_content_never_overwrites_and_rejects_invalid_names() {
         Err(ProfileStoreError::InvalidName(_))
     ));
 }
+
+#[test]
+fn import_legacy_content_does_not_replace_a_profile_created_before_publication() {
+    let temp_dir = tempdir().unwrap();
+    let store = ProfileStore::with_base_path(temp_dir.path().join("profiles"));
+    let racing = "# created by another process\n[game]\nname = \"Racing\"\n";
+    crate::profile::toml_store::publish_hook::before_next_publish(move |path| {
+        std::fs::write(path, racing).unwrap();
+    });
+
+    let error = store
+        .import_legacy_content("elden-ring", LEGACY_GAME_ONLY)
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, ProfileStoreError::AlreadyExists(name) if name == "elden-ring"),
+        "{error:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(store.base_path.join("elden-ring.toml")).unwrap(),
+        racing
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn save_new_reports_a_symlink_created_before_publication_as_existing() {
+    let temp_dir = tempdir().unwrap();
+    let store = ProfileStore::with_base_path(temp_dir.path().join("profiles"));
+    let target = temp_dir.path().join("missing-target.toml");
+    let link_target = target.clone();
+    crate::profile::toml_store::publish_hook::before_next_publish(move |path| {
+        std::os::unix::fs::symlink(&link_target, path).unwrap();
+    });
+
+    let error = store
+        .save_new("elden-ring", &crate::profile::GameProfile::default())
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, ProfileStoreError::AlreadyExists(name) if name == "elden-ring"),
+        "{error:?}"
+    );
+    assert!(
+        !target.exists(),
+        "save_new must not write through the symlink"
+    );
+}
