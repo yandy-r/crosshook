@@ -43,7 +43,8 @@ fn progress_reports_every_entry_in_order_with_its_terminal_status() {
     let sink = reports.clone();
     let result = apply_lutris_import_with_progress(&store, mixed_batch(), |report| {
         sink.lock().unwrap().push(report);
-    });
+    })
+    .unwrap();
     let reports = reports.lock().unwrap();
 
     assert_eq!(reports.len(), 4);
@@ -113,7 +114,8 @@ fn progress_for_an_imported_entry_is_reported_after_its_toml_is_written() {
         for (position, exists) in written.iter().enumerate() {
             assert_eq!(*exists, position <= report.index);
         }
-    });
+    })
+    .unwrap();
 }
 
 #[test]
@@ -123,9 +125,10 @@ fn the_progress_seam_leaves_the_result_unchanged() {
     let plain_store = ProfileStore::with_base_path(plain.path().join("profiles"));
     let traced_store = ProfileStore::with_base_path(traced.path().join("profiles"));
 
-    let expected = apply_lutris_import_with_progress(&plain_store, mixed_batch(), |_| {});
+    let expected = apply_lutris_import_with_progress(&plain_store, mixed_batch(), |_| {}).unwrap();
     let mut count = 0usize;
-    let actual = apply_lutris_import_with_progress(&traced_store, mixed_batch(), |_| count += 1);
+    let actual =
+        apply_lutris_import_with_progress(&traced_store, mixed_batch(), |_| count += 1).unwrap();
 
     assert_eq!(actual.imported_count, expected.imported_count);
     assert_eq!(actual.skipped_count, expected.skipped_count);
@@ -147,8 +150,64 @@ fn an_empty_batch_reports_nothing() {
     let store = ProfileStore::with_base_path(temp.path().join("profiles"));
 
     let result =
-        apply_lutris_import_with_progress(&store, Vec::new(), |_| panic!("no entry to report"));
+        apply_lutris_import_with_progress(&store, Vec::new(), |_| panic!("no entry to report"))
+            .unwrap();
 
     assert!(result.results.is_empty());
     assert_eq!(result.imported_count, 0);
+}
+
+#[test]
+fn a_failed_profile_listing_aborts_the_import_before_any_entry() {
+    let temp = tempdir().unwrap();
+    // A regular file where the profiles directory should be: listing fails.
+    let profiles_path = temp.path().join("profiles");
+    fs::write(&profiles_path, "not a directory").unwrap();
+    let store = ProfileStore::with_base_path(profiles_path.clone());
+
+    let result =
+        apply_lutris_import_with_progress(&store, vec![entry("sample-game", true)], |_| {
+            panic!("no entry is attempted when the listing fails")
+        });
+
+    assert!(result.is_err(), "a listing failure is an error");
+    assert_eq!(
+        fs::read_to_string(&profiles_path).unwrap(),
+        "not a directory"
+    );
+}
+
+#[test]
+fn an_entry_with_no_free_name_fails_instead_of_overwriting() {
+    let temp = tempdir().unwrap();
+    let profiles_dir = temp.path().join("profiles");
+    fs::create_dir_all(&profiles_dir).unwrap();
+    // Occupy the base name and every name the unique-name series tries,
+    // the final `-copy-1001` fallback included.
+    let mut taken = vec!["game".to_string(), "game-copy".to_string()];
+    for index in 2..=1000 {
+        taken.push(format!("game-{index}"));
+        taken.push(format!("game-copy-{index}"));
+    }
+    taken.push("game-copy-1001".to_string());
+    for name in &taken {
+        fs::write(profiles_dir.join(format!("{name}.toml")), "sentinel").unwrap();
+    }
+    let store = ProfileStore::with_base_path(profiles_dir.clone());
+
+    let result =
+        apply_lutris_import_with_progress(&store, vec![entry("game", true)], |_| {}).unwrap();
+
+    assert_eq!(result.failed_count, 1);
+    assert_eq!(result.imported_count, 0);
+    assert_eq!(result.results[0].outcome, LutrisImportOutcome::Failed);
+    assert_eq!(result.results[0].profile_name, None);
+    assert_eq!(
+        result.results[0].error.as_deref(),
+        Some("No free profile name.")
+    );
+    assert_eq!(
+        fs::read_to_string(profiles_dir.join("game-copy-1001.toml")).unwrap(),
+        "sentinel"
+    );
 }
