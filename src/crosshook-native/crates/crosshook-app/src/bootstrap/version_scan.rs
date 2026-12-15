@@ -16,7 +16,7 @@ use crosshook_core::profile::ProfileStore;
 use crosshook_core::steam::discovery::discover_steam_root_candidates;
 use crosshook_core::steam::libraries::discover_steam_libraries;
 use crosshook_core::steam::manifest::parse_manifest_full;
-use crosshook_core::steam::{app_manifest_candidates, SteamLibrary};
+use crosshook_core::steam::{installed_app_manifests, SteamLibrary};
 
 use super::report::VersionScanSummary;
 
@@ -142,12 +142,12 @@ pub(crate) fn run(
     }
 }
 
-/// First `appmanifest_<app_id>.acf` path that exists in `libraries`, in
-/// discovery order. Unlike the other lookups it accepts any existing path,
-/// not only regular files; a non-file then fails to parse and the profile is
-/// skipped.
+/// First `appmanifest_<app_id>.acf` in `libraries` that is a regular file, in
+/// discovery order, like every other manifest lookup: a directory or FIFO
+/// with that name is passed over for the next library. An invalid App ID
+/// finds nothing.
 fn manifest_path_for_app(libraries: &[SteamLibrary], app_id: &str) -> Option<PathBuf> {
-    app_manifest_candidates(libraries, app_id).find(|path| path.exists())
+    installed_app_manifests(libraries, app_id).next()
 }
 
 #[cfg(test)]
