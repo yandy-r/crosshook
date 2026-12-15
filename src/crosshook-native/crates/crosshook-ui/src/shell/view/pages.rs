@@ -138,6 +138,12 @@ impl Shell {
             screen.update(cx, |screen, cx| {
                 screen.reload_proton(crate::screens::install::Flow::Install, cx);
             });
+        } else {
+            // The navigation that showed the route ran before the page
+            // existed, so its tab restore found nothing: apply it now, or
+            // the page opens on Install while history records another tab.
+            let tab = self.route_state().install_tab;
+            screen.update(cx, |screen, cx| screen.restore_tab(tab, cx));
         }
     }
 

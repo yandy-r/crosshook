@@ -52,20 +52,9 @@ pub(super) fn open(
 ) -> anyhow::Result<AnyWindowHandle> {
     let mut host = m3_shell::base_host();
     host.install = install_host();
-    // The page is built when its route first draws, so a tab requested
-    // before that is dropped (the shell's restore finds no page yet). Open
-    // the page first, then select the tab as the strip does: a history push.
     let (window, shell) = m3_shell::open(cx, viewport, host, |shell, window, cx| {
-        shell.navigate_to_install_tab(InstallTab::Install, window, cx);
+        shell.navigate_to_install_tab(tab, window, cx);
     })?;
-    if tab != InstallTab::Install {
-        cx.update_window(window, |_, window, cx| {
-            shell.update(cx, |shell, cx| {
-                shell.navigate_to_install_tab(tab, window, cx);
-            });
-        })?;
-        m3_shell::settle(cx, window)?;
-    }
     let screen = cx
         .update(|cx| shell.read(cx).install().cloned())
         .ok_or_else(|| anyhow::anyhow!("the Install & Run page was not built"))?;
