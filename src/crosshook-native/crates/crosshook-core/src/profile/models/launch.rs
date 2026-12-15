@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use super::env_keys::deserialize_trimmed_env_keys;
 use super::gamescope::GamescopeConfig;
 use super::mangohud::MangoHudConfig;
 
@@ -79,6 +80,7 @@ pub struct LaunchSection {
     #[serde(
         rename = "custom_env_vars",
         default,
+        deserialize_with = "deserialize_trimmed_env_keys",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub custom_env_vars: BTreeMap<String, String>,
@@ -168,7 +170,11 @@ pub struct CollectionDefaultsSection {
     pub method: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optimizations: Option<LaunchOptimizationsSection>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_trimmed_env_keys",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub custom_env_vars: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network_isolation: Option<bool>,

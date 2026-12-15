@@ -47,6 +47,7 @@ pub use lutris_import::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportError, LutrisImportOutcome,
     LutrisImportPreview, LutrisImportProgress, LutrisImportResult,
 };
+pub(crate) use models::deserialize_trimmed_env_keys;
 pub use models::{
     resolve_art_app_id, resolve_display_art_app_id, resolve_launch_method,
     resolve_trainer_launch_method, validate_steam_app_id, CollectionDefaultsSection, GameProfile,
