@@ -1,7 +1,7 @@
 //! Mutating launcher operations: delete.
 
 use super::fs_ops::{remove_file_if_exists, verify_crosshook_file};
-use super::paths::{derive_launcher_paths, derive_launcher_paths_from_slug};
+use super::paths::{derive_launcher_paths_from_slug, launcher_file_paths};
 use super::types::{LauncherDeleteResult, LauncherStoreError};
 use super::{DESKTOP_ENTRY_WATERMARK, SCRIPT_WATERMARK};
 
@@ -43,7 +43,7 @@ pub fn delete_launcher_files(
     target_home_path: &str,
     steam_client_install_path: &str,
 ) -> Result<LauncherDeleteResult, LauncherStoreError> {
-    let (_resolved_name, _slug, script_path, desktop_entry_path) = derive_launcher_paths(
+    let (script_path, desktop_entry_path) = launcher_file_paths(
         display_name,
         steam_app_id,
         trainer_path,

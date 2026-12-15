@@ -350,6 +350,8 @@ When you delete a profile, CrossHook automatically attempts to clean up its expo
 
 The cascade only applies to non-native profiles. Native profiles do not generate launcher files.
 
+The cascade never removes launcher files another saved profile still resolves to. Launcher paths come from the launcher display name, Steam App ID and trainer path, not the profile name, so a duplicate and its source point at the same files until one of them is renamed or its launcher name changes. Deleting or renaming either one keeps those files for the other, and the delete confirmation does not list them.
+
 ### Renaming launchers
 
 When you rename a profile or change its display name, CrossHook can update the corresponding launcher files. The rename uses a **write-then-delete** strategy rather than a filesystem rename, because both the `.sh` script and `.desktop` entry embed display names and paths as plaintext content that must be regenerated.

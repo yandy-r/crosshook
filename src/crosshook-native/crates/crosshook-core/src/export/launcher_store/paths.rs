@@ -31,6 +31,25 @@ pub(super) fn derive_launcher_paths(
     (resolved_name, slug, script_path, desktop_entry_path)
 }
 
+/// Script and desktop entry paths a launcher exported under `display_name`
+/// would occupy. Pure path derivation: touches no files.
+pub fn launcher_file_paths(
+    display_name: &str,
+    steam_app_id: &str,
+    trainer_path: &str,
+    target_home_path: &str,
+    steam_client_install_path: &str,
+) -> (String, String) {
+    let (_resolved_name, _slug, script_path, desktop_entry_path) = derive_launcher_paths(
+        display_name,
+        steam_app_id,
+        trainer_path,
+        target_home_path,
+        steam_client_install_path,
+    );
+    (script_path, desktop_entry_path)
+}
+
 pub(super) fn derive_launcher_paths_from_slug(
     launcher_slug: &str,
     target_home_path: &str,

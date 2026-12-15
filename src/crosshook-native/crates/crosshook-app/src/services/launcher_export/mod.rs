@@ -17,6 +17,7 @@ mod paths;
 mod preview;
 mod profile;
 mod settings;
+pub(crate) mod shared;
 
 // Preserve the app-level helpers for existing callers.
 pub use crosshook_core::export::launcher::{
