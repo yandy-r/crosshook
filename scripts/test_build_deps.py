@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "scripts/lib/native-build-deps.sh"
 # Must match CROSSHOOK_RUNTIME_HELPERS in scripts/lib/runtime-helpers.sh.
-RUNTIME_HELPERS = ("steam-launch-helper.sh", "steam-host-trainer-runner.sh")
+RUNTIME_HELPERS = ("steam-launch-helper.sh", "steam-host-trainer-runner.sh", "steam-helper-common.sh")
 
 # One native UI package per package manager, to tell the sets apart.
 UI_PACKAGE = {"fedora": "libxkbcommon-devel", "debian": "libxkbcommon-x11-dev",

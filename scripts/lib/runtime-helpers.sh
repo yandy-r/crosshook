@@ -9,6 +9,7 @@
 CROSSHOOK_RUNTIME_HELPERS=(
   steam-launch-helper.sh
   steam-host-trainer-runner.sh
+  steam-helper-common.sh
 )
 
 runtime_helpers_source_dir() {

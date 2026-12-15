@@ -24,34 +24,8 @@ log() {
   printf '[steam-trainer-runner] %s\n' "$*"
 }
 
-fail() {
-  log "$*" >&2
-  exit 1
-}
-
-ensure_standard_path() {
-  local current_path="${PATH:-}"
-  if [[ -z "$current_path" ]]; then
-    export PATH="/usr/bin:/bin"
-    return
-  fi
-
-  case ":$current_path:" in
-    *:/usr/bin:*|*:/bin:*)
-      ;;
-    *)
-      export PATH="/usr/bin:/bin:$current_path"
-      ;;
-  esac
-}
-
-run_host() {
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    flatpak-spawn --host "$@"
-  else
-    "$@"
-  fi
-}
+# shellcheck source=steam-helper-common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/steam-helper-common.sh"
 
 capture_preserved_trainer_env() {
   local list_name="$1"
@@ -205,37 +179,6 @@ run_host_in_directory() {
       cd "$directory"
       "$@"
     )
-  fi
-}
-
-host_test() {
-  local flag="$1"
-  local path="$2"
-
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host test "$flag" "$path"
-  else
-    test "$flag" "$path"
-  fi
-}
-
-host_realpath() {
-  local path="$1"
-
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host realpath "$path"
-  else
-    realpath "$path"
-  fi
-}
-
-log_shell_process() {
-  if [[ -x /usr/bin/ps ]]; then
-    log "shell_process=$(/usr/bin/ps -o pid=,ppid=,comm=,args= -p $$)"
-  elif command -v ps >/dev/null 2>&1; then
-    log "shell_process=$(ps -o pid=,ppid=,comm=,args= -p $$)"
-  else
-    log "shell_process=unavailable (ps not found)"
   fi
 }
 

@@ -22,78 +22,13 @@ log() {
   printf '[steam-helper] %s\n' "$*"
 }
 
-ensure_standard_path() {
-  local current_path="${PATH:-}"
-  if [[ -z "$current_path" ]]; then
-    export PATH="/usr/bin:/bin"
-    return
-  fi
-
-  case ":$current_path:" in
-    *:/usr/bin:*|*:/bin:*)
-      ;;
-    *)
-      export PATH="/usr/bin:/bin:$current_path"
-      ;;
-  esac
-}
-
-# Host-only executables (steam, pgrep) must run on the host when CrossHook is sandboxed.
-run_host() {
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    flatpak-spawn --host "$@"
-  else
-    "$@"
-  fi
-}
-
-host_test() {
-  local flag="$1"
-  local path="$2"
-
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host test "$flag" "$path"
-  else
-    test "$flag" "$path"
-  fi
-}
-
-host_realpath() {
-  local path="$1"
-
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host realpath "$path"
-  else
-    realpath "$path"
-  fi
-}
+# shellcheck source=steam-helper-common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/steam-helper-common.sh"
 
 resolve_runner_script() {
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   printf '%s\n' "$script_dir/steam-host-trainer-runner.sh"
-}
-
-log_shell_process() {
-  if [[ -x /usr/bin/ps ]]; then
-    log "shell_process=$(/usr/bin/ps -o pid=,ppid=,comm=,args= -p $$)"
-  elif command -v ps >/dev/null 2>&1; then
-    log "shell_process=$(ps -o pid=,ppid=,comm=,args= -p $$)"
-  else
-    log "shell_process=unavailable (ps not found)"
-  fi
-}
-
-copy_support_directory_if_present() {
-  local source_dir="$1"
-  local target_dir="$2"
-  local child_name="$3"
-
-  if [[ -d "$source_dir/$child_name" ]]; then
-    mkdir -p "$target_dir"
-    cp -R "$source_dir/$child_name" "$target_dir/"
-    log "Staged trainer support directory: $child_name"
-  fi
 }
 
 log_runtime_context() {
@@ -110,11 +45,6 @@ log_runtime_context() {
   log "trainer_loading_mode=$trainer_loading_mode"
   log "game_exe_name=$game_exe_name"
   log_shell_process
-}
-
-fail() {
-  log "$*" >&2
-  exit 1
 }
 
 while (($# > 0)); do

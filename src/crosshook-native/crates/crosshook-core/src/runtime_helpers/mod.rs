@@ -1,5 +1,6 @@
 //! Filesystem resolution of the bundled runtime helper shell scripts
-//! (`steam-launch-helper.sh`, `steam-host-trainer-runner.sh`).
+//! (`steam-launch-helper.sh`, `steam-host-trainer-runner.sh`, and the
+//! `steam-helper-common.sh` library both of them source).
 //!
 //! This module only answers "where is the helper script on disk?". It is
 //! distinct from [`crate::launch::runtime_helpers`], which builds the
@@ -26,18 +27,23 @@ const FLATPAK_RESOURCES_DIR: &str = "/app/resources";
 pub enum RuntimeHelper {
     SteamLaunchHelper,
     SteamHostTrainerRunner,
+    /// Shell functions sourced by the two Steam helpers from their own
+    /// directory; shipped and trust-checked with them, never run directly.
+    SteamHelperCommon,
 }
 
 impl RuntimeHelper {
-    pub const ALL: [RuntimeHelper; 2] = [
+    pub const ALL: [RuntimeHelper; 3] = [
         RuntimeHelper::SteamLaunchHelper,
         RuntimeHelper::SteamHostTrainerRunner,
+        RuntimeHelper::SteamHelperCommon,
     ];
 
     pub fn file_name(&self) -> &'static str {
         match self {
             RuntimeHelper::SteamLaunchHelper => "steam-launch-helper.sh",
             RuntimeHelper::SteamHostTrainerRunner => "steam-host-trainer-runner.sh",
+            RuntimeHelper::SteamHelperCommon => "steam-helper-common.sh",
         }
     }
 }
@@ -211,8 +217,8 @@ pub fn resolve(helper: RuntimeHelper) -> Result<PathBuf, RuntimeHelperError> {
 
 /// Canonicalizes `path` and returns the real path when it, and every sibling
 /// helper present in the real parent directory, passes [`is_trusted`]. The
-/// helpers exec each other via `$script_dir/<name>`, so one untrusted sibling
-/// taints the whole directory.
+/// helpers exec and source each other via `$script_dir/<name>`, so one
+/// untrusted sibling taints the whole directory.
 fn trusted_real_path(path: &Path) -> Option<PathBuf> {
     let real = std::fs::canonicalize(path).ok()?;
     if !is_trusted(&real) {
@@ -503,6 +509,17 @@ mod tests {
         let helper = place(f.dev());
         let runner = place_named(f.dev(), RuntimeHelper::SteamHostTrainerRunner);
         chmod(&runner, 0o666);
+
+        let untrusted = untrusted_of(resolve_with(&f.roots, HELPER).unwrap_err());
+        assert_eq!(untrusted, vec![helper]);
+    }
+
+    #[test]
+    fn untrusted_shared_library_rejects_directory() {
+        let f = fixture();
+        let helper = place(f.dev());
+        let common = place_named(f.dev(), RuntimeHelper::SteamHelperCommon);
+        chmod(&common, 0o666);
 
         let untrusted = untrusted_of(resolve_with(&f.roots, HELPER).unwrap_err());
         assert_eq!(untrusted, vec![helper]);
