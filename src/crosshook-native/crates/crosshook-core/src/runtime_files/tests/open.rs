@@ -11,9 +11,11 @@ use std::time::Duration;
 use nix::sys::stat::Mode;
 use tempfile::TempDir;
 
+use super::super::open::create_first_free;
 use super::super::{
-    create_unique_log_file, open_private_append, open_private_dir, open_private_read,
-    CandidateRoot, LogDirCandidate, PrivateDir, RuntimeDirError,
+    create_private_file_with_random_suffix, create_unique_log_file, open_private_append,
+    open_private_dir, open_private_read, CandidateRoot, LogDirCandidate, PrivateDir,
+    RuntimeDirError,
 };
 
 fn private_dir(root: &Path) -> PrivateDir {
@@ -197,5 +199,72 @@ fn unsafe_stems_are_refused_without_creating_anything() {
         );
     }
     assert!(!root.path().join("escape.log").exists());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn random_suffix_file_is_new_0600_and_unpredictable() {
+    let (_root, dir) = setup();
+    let (first, _f) = create_private_file_with_random_suffix(&dir, "bundle", "tar.gz").unwrap();
+    let (second, _s) = create_private_file_with_random_suffix(&dir, "bundle", "tar.gz").unwrap();
+    assert_ne!(first, second);
+    for path in [&first, &second] {
+        assert_eq!(path.parent(), Some(dir.path()));
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let random = name
+            .strip_prefix("bundle-")
+            .and_then(|rest| rest.strip_suffix(".tar.gz"))
+            .unwrap();
+        assert_eq!(random.len(), 16, "{name}");
+        assert!(random.chars().all(|c| c.is_ascii_hexdigit()), "{name}");
+        let mode = fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode, 0o600);
+    }
+}
+
+#[test]
+fn first_free_skips_a_planted_symlink_and_an_existing_file() {
+    let (root, dir) = setup();
+    let victim = root.path().join("victim.txt");
+    fs::write(&victim, b"keep").unwrap();
+    symlink(&victim, dir.path().join("a")).unwrap();
+    fs::write(dir.path().join("b"), b"old").unwrap();
+
+    let names = ["a", "b", "c"].map(String::from);
+    let (path, mut file) = create_first_free(&dir, names).unwrap();
+    file.write_all(b"new").unwrap();
+
+    assert_eq!(path, dir.path().join("c"));
+    assert_eq!(fs::read(&victim).unwrap(), b"keep");
+    assert_eq!(fs::read(dir.path().join("b")).unwrap(), b"old");
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+}
+
+#[test]
+fn first_free_with_every_name_taken_is_names_exhausted() {
+    let (_root, dir) = setup();
+    fs::write(dir.path().join("a"), b"").unwrap();
+    assert!(matches!(
+        create_first_free(&dir, ["a".to_string()]),
+        Err(RuntimeDirError::NamesExhausted)
+    ));
+}
+
+#[test]
+fn random_suffix_refuses_unsafe_stems_and_extensions() {
+    let (_root, dir) = setup();
+    for (stem, extension) in [
+        ("", "gz"),
+        ("a/b", "gz"),
+        (".x", "gz"),
+        ("x", ""),
+        ("x", "../gz"),
+        ("x", ".gz"),
+    ] {
+        assert!(matches!(
+            create_private_file_with_random_suffix(&dir, stem, extension),
+            Err(RuntimeDirError::UnsafeFile)
+        ));
+    }
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }

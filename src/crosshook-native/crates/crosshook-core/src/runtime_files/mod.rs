@@ -13,7 +13,14 @@ mod location;
 pub(crate) use location::{resolve, RuntimeDirInputs};
 pub use location::{CandidateRoot, LogDirCandidate};
 mod open;
-pub use open::{create_unique_log_file, open_private_append, open_private_read};
+pub use open::{
+    create_private_file_with_random_suffix, create_unique_log_file, open_private_append,
+    open_private_read,
+};
+mod diagnostics_dir;
+#[cfg(test)]
+pub(crate) use diagnostics_dir::diagnostics_dir_candidate;
+pub use diagnostics_dir::{diagnostics_dir, DIAGNOSTICS_SUBDIR};
 mod prune;
 pub use prune::{prune_stale, RetentionPolicy};
 mod secure_dir;

@@ -16,6 +16,7 @@ use nix::fcntl::{openat, OFlag};
 use nix::libc;
 use nix::sys::stat::Mode;
 use nix::unistd::geteuid;
+use uuid::Uuid;
 
 use super::{PrivateDir, RuntimeDirError};
 
@@ -23,6 +24,10 @@ use super::{PrivateDir, RuntimeDirError};
 const LOG_FILE_MODE: u32 = 0o600;
 /// Highest numeric suffix tried after the bare `<stem>.log` name.
 const MAX_NAME_SUFFIX: u32 = 999;
+/// Fresh random names tried by [`create_private_file_with_random_suffix`].
+const MAX_RANDOM_ATTEMPTS: u32 = 16;
+/// Hex digits in a random file-name suffix.
+const RANDOM_SUFFIX_LEN: usize = 16;
 
 /// Creates a new, exclusive `0600` log file `<stem>.log` in `dir`.
 ///
@@ -38,12 +43,45 @@ pub fn create_unique_log_file(
     if !is_safe_stem(stem) {
         return Err(RuntimeDirError::UnsafeFile);
     }
-    for attempt in 0..=MAX_NAME_SUFFIX {
-        let name = if attempt == 0 {
+    let names = (0..=MAX_NAME_SUFFIX).map(|attempt| {
+        if attempt == 0 {
             format!("{stem}.log")
         } else {
             format!("{stem}-{attempt}.log")
-        };
+        }
+    });
+    create_first_free(dir, names)
+}
+
+/// Creates a new, exclusive `0600` file `<stem>-<random>.<extension>` in `dir`.
+///
+/// The random part is 16 hex digits, so the name cannot be predicted and
+/// planted in advance. A name that exists (including a planted symlink) is
+/// skipped, never opened or truncated, and a fresh name is drawn, up to
+/// [`MAX_RANDOM_ATTEMPTS`] times. `stem` and `extension` follow the same rules
+/// as the stem of [`create_unique_log_file`].
+pub fn create_private_file_with_random_suffix(
+    dir: &PrivateDir,
+    stem: &str,
+    extension: &str,
+) -> Result<(PathBuf, File), RuntimeDirError> {
+    if !is_safe_stem(stem) || !is_safe_stem(extension) {
+        return Err(RuntimeDirError::UnsafeFile);
+    }
+    let names = (0..MAX_RANDOM_ATTEMPTS).map(|_| format!("{stem}-{}.{extension}", random_suffix()));
+    create_first_free(dir, names)
+}
+
+/// Creates the first of `names` that does not exist yet in `dir`.
+///
+/// Existing names and symlinks (`EEXIST`/`ELOOP`) are skipped; any other
+/// failure ends the search. [`RuntimeDirError::NamesExhausted`] when every
+/// name was taken.
+pub(super) fn create_first_free(
+    dir: &PrivateDir,
+    names: impl IntoIterator<Item = String>,
+) -> Result<(PathBuf, File), RuntimeDirError> {
+    for name in names {
         match open_new_file(dir, &name) {
             Ok(fd) => return Ok((dir.path().join(&name), File::from(fd))),
             Err(Errno::EEXIST | Errno::ELOOP) => continue,
@@ -51,6 +89,13 @@ pub fn create_unique_log_file(
         }
     }
     Err(RuntimeDirError::NamesExhausted)
+}
+
+/// 16 lowercase hex digits from a fresh v4 UUID (OS randomness).
+fn random_suffix() -> String {
+    let mut suffix = Uuid::new_v4().simple().to_string();
+    suffix.truncate(RANDOM_SUFFIX_LEN);
+    suffix
 }
 
 /// Opens an existing log file for appending without following a symlink.

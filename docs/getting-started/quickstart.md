@@ -416,8 +416,10 @@ crosshook completions bash > /etc/bash_completion.d/crosshook
 
 ```bash
 crosshook diagnostics export
-crosshook diagnostics export --redact-paths --output /tmp/diag
+crosshook diagnostics export --redact-paths --output ~/crosshook-diag
 ```
+
+Without `--output`, the bundle is saved in a private folder only you can read: `~/.local/state/crosshook/diagnostics` (`$XDG_STATE_HOME/crosshook/diagnostics`). Each bundle gets a new file name with a random suffix. The command prints the path.
 
 ## Troubleshooting
 
