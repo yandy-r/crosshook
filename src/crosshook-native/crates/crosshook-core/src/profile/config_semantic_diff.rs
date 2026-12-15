@@ -114,12 +114,15 @@ fn collect_changes(path: &str, old: &Value, new: &Value, out: &mut Vec<SemanticC
                 }
             }
         }
-        _ => out.push(SemanticChange {
-            path: path.to_string(),
-            change_type: SemanticChangeKind::Changed,
-            old_value: Some(value_to_display(old)),
-            new_value: Some(value_to_display(new)),
-        }),
+        _ => {
+            let (old_display, new_display) = changed_pair_display(old, new);
+            out.push(SemanticChange {
+                path: path.to_string(),
+                change_type: SemanticChangeKind::Changed,
+                old_value: Some(old_display),
+                new_value: Some(new_display),
+            });
+        }
     }
 }
 
@@ -128,6 +131,19 @@ fn join_path(prefix: &str, key: &str) -> String {
         key.to_string()
     } else {
         format!("{prefix}.{key}")
+    }
+}
+
+/// Renders both sides of a changed value. When the readable forms match (a
+/// type-only change such as `"60"` to `60`), both sides fall back to TOML
+/// literal syntax so strings keep their quotes and the change stays visible.
+fn changed_pair_display(old: &Value, new: &Value) -> (String, String) {
+    let old_display = value_to_display(old);
+    let new_display = value_to_display(new);
+    if old_display == new_display {
+        (old.to_string(), new.to_string())
+    } else {
+        (old_display, new_display)
     }
 }
 
@@ -211,6 +227,14 @@ mod tests {
             shown("launch.args"),
             (Some("[\"a\"]".into()), Some("[\"a\", \"b\"]".into()))
         );
+    }
+
+    #[test]
+    fn type_only_change_keeps_string_quotes() {
+        let result = compute_semantic_diff("timeout = \"60\"\n", "timeout = 60\n");
+        assert_eq!(result.changes.len(), 1);
+        assert_eq!(result.changes[0].old_value.as_deref(), Some("\"60\""));
+        assert_eq!(result.changes[0].new_value.as_deref(), Some("60"));
     }
 
     #[test]
