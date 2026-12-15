@@ -161,7 +161,8 @@ pub struct DiagnosticsExportCommand {
     #[arg(long)]
     pub redact_paths: bool,
 
-    /// Output directory for the archive (default: system temp directory)
+    /// Output directory for the archive (default: a private per-user directory,
+    /// `$XDG_STATE_HOME/crosshook/diagnostics`)
     #[arg(long, value_name = "PATH")]
     pub output: Option<PathBuf>,
 }

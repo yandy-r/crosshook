@@ -222,6 +222,10 @@ impl From<crosshook_core::export::DiagnosticBundleError> for AppError {
                 AppErrorKind::Internal,
                 "failed to write the diagnostic archive",
             ),
+            E::PrivateDir(source) => Self::new(
+                AppErrorKind::Io,
+                format!("failed to create the archive in the private directory: {source}"),
+            ),
         }
     }
 }

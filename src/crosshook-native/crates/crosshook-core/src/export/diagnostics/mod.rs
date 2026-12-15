@@ -33,6 +33,7 @@ use tar::Builder;
 use crate::fs_util::redact_home;
 use crate::metadata::MetadataStatus;
 use crate::profile::ProfileStore;
+use crate::runtime_files::{self, PrivateDir, RuntimeDirError};
 use crate::settings::SettingsStore;
 
 use self::crosshook_info::collect_crosshook_info;
@@ -52,7 +53,9 @@ pub struct DiagnosticBundleOptions {
     /// (profiles, settings, logs, Steam diagnostics, the health summary and the
     /// extra files).
     pub redact_paths: bool,
-    /// Override the output directory. Defaults to the system temp directory.
+    /// Override the output directory. Without one the bundle is created as a
+    /// new `0600` file with a random name suffix in the private per-user
+    /// directory of [`runtime_files::diagnostics_dir`].
     pub output_dir: Option<PathBuf>,
     /// Metadata store health. When `Some`, the bundle includes
     /// `metadata-status.json`.
@@ -116,6 +119,9 @@ pub enum DiagnosticBundleError {
         source: io::Error,
     },
     Archive(String),
+    /// The private default directory or the archive file in it could not be
+    /// opened or created.
+    PrivateDir(RuntimeDirError),
 }
 
 impl Display for DiagnosticBundleError {
@@ -127,6 +133,12 @@ impl Display for DiagnosticBundleError {
                 source,
             } => write!(f, "failed to {action} '{}': {source}", path.display()),
             Self::Archive(message) => write!(f, "archive error: {message}"),
+            Self::PrivateDir(source) => {
+                write!(
+                    f,
+                    "failed to create the archive in the private directory: {source}"
+                )
+            }
         }
     }
 }
@@ -136,6 +148,7 @@ impl Error for DiagnosticBundleError {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Archive(_) => None,
+            Self::PrivateDir(source) => Some(source),
         }
     }
 }
@@ -147,27 +160,29 @@ pub fn export_diagnostic_bundle(
     settings_store: &SettingsStore,
     options: &DiagnosticBundleOptions,
 ) -> Result<DiagnosticBundleResult, DiagnosticBundleError> {
+    export_diagnostic_bundle_in(
+        profile_store,
+        settings_store,
+        options,
+        runtime_files::diagnostics_dir,
+    )
+}
+
+/// [`export_diagnostic_bundle`] with the private default directory supplied
+/// by `default_dir` (test seam). `default_dir` is only called without an
+/// explicit `output_dir`.
+fn export_diagnostic_bundle_in(
+    profile_store: &ProfileStore,
+    settings_store: &SettingsStore,
+    options: &DiagnosticBundleOptions,
+    default_dir: impl FnOnce() -> Result<PrivateDir, RuntimeDirError>,
+) -> Result<DiagnosticBundleResult, DiagnosticBundleError> {
     check_extra_files(options)?;
     let prefix = bundle_prefix();
-    let archive_name = format!("{prefix}.tar.gz");
-
-    let output_dir = match &options.output_dir {
-        Some(dir) => dir.clone(),
-        None => env::temp_dir(),
+    let (archive_path, archive_file) = match &options.output_dir {
+        Some(dir) => create_in_chosen_dir(dir, &prefix)?,
+        None => create_in_private_dir(default_dir, &prefix)?,
     };
-
-    fs::create_dir_all(&output_dir).map_err(|source| DiagnosticBundleError::Io {
-        action: "create the output directory",
-        path: output_dir.clone(),
-        source,
-    })?;
-
-    let archive_path = output_dir.join(&archive_name);
-    let archive_file = File::create(&archive_path).map_err(|source| DiagnosticBundleError::Io {
-        action: "create the archive file",
-        path: archive_path.clone(),
-        source,
-    })?;
 
     let (_file, summary) = write_bundle(
         archive_file,
@@ -181,6 +196,36 @@ pub fn export_diagnostic_bundle(
         archive_path: archive_path.to_string_lossy().into_owned(),
         summary,
     })
+}
+
+/// Creates `<prefix>.tar.gz` in the user-chosen `dir`, creating `dir` first.
+fn create_in_chosen_dir(
+    dir: &Path,
+    prefix: &str,
+) -> Result<(PathBuf, File), DiagnosticBundleError> {
+    fs::create_dir_all(dir).map_err(|source| DiagnosticBundleError::Io {
+        action: "create the output directory",
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    let archive_path = dir.join(format!("{prefix}.tar.gz"));
+    let archive_file = File::create(&archive_path).map_err(|source| DiagnosticBundleError::Io {
+        action: "create the archive file",
+        path: archive_path.clone(),
+        source,
+    })?;
+    Ok((archive_path, archive_file))
+}
+
+/// Creates a new `0600` `<prefix>-<random>.tar.gz` in the private default
+/// directory, exclusively and without following a symlink.
+fn create_in_private_dir(
+    default_dir: impl FnOnce() -> Result<PrivateDir, RuntimeDirError>,
+    prefix: &str,
+) -> Result<(PathBuf, File), DiagnosticBundleError> {
+    let dir = default_dir().map_err(DiagnosticBundleError::PrivateDir)?;
+    runtime_files::create_private_file_with_random_suffix(&dir, prefix, "tar.gz")
+        .map_err(DiagnosticBundleError::PrivateDir)
 }
 
 /// Builds the same bundle as [`export_diagnostic_bundle`] in memory and
@@ -412,6 +457,8 @@ impl<W: io::Write> BundleWriter<W> {
     }
 }
 
+#[cfg(test)]
+mod default_dir_tests;
 #[cfg(test)]
 mod leak_tests;
 #[cfg(test)]

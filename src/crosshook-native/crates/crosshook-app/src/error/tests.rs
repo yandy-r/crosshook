@@ -7,6 +7,7 @@ use crosshook_core::export::DiagnosticBundleError;
 use crosshook_core::launch::ValidationError;
 use crosshook_core::metadata::MetadataStoreError;
 use crosshook_core::profile::ProfileStoreError;
+use crosshook_core::runtime_files::RuntimeDirError;
 use crosshook_core::settings::{RecentFilesStoreError, SettingsStoreError};
 
 use super::{AppError, AppErrorKind};
@@ -195,6 +196,10 @@ fn diagnostic_bundle_errors_hide_paths() {
             source: IoError::new(ErrorKind::PermissionDenied, "/mnt/secret"),
         },
         DiagnosticBundleError::Archive("/mnt/secret/entry".to_string()),
+        DiagnosticBundleError::PrivateDir(RuntimeDirError::Io(IoError::new(
+            ErrorKind::PermissionDenied,
+            "/mnt/secret",
+        ))),
     ];
     for case in cases {
         let error = AppError::from(case);
