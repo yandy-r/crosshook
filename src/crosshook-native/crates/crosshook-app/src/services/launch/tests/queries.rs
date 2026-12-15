@@ -372,7 +372,7 @@ fn steam_launch_options_command_joins_env_wrappers_and_tokens() {
 }
 
 #[test]
-fn steam_launch_options_command_keeps_debug_text_for_unknown_arguments() {
+fn steam_launch_options_command_explains_unknown_arguments_in_words() {
     let harness = Harness::new(Metadata::Enabled);
 
     let error = harness
@@ -385,12 +385,40 @@ fn steam_launch_options_command_keeps_debug_text_for_unknown_arguments() {
             &[],
         )
         .unwrap_err();
-    // `CommandArgumentResolveError` has no `Display`; the text is its Debug
-    // form (flagged follow-up in the plan).
-    assert!(
-        error.message().contains("Unknown"),
-        "debug text, got: {}",
-        error.message()
+    assert!(matches!(
+        error.kind(),
+        AppErrorKind::Validation {
+            field: "command_arguments"
+        }
+    ));
+    assert_eq!(
+        error.message(),
+        "Unknown command argument 'no-such-argument-id'."
+    );
+}
+
+#[test]
+fn steam_launch_options_command_explains_duplicate_arguments_in_words() {
+    let harness = Harness::new(Metadata::Enabled);
+    let argument_id = crosshook_core::launch::global_command_argument_catalog()
+        .entries
+        .first()
+        .map(|entry| entry.id.clone())
+        .expect("the default catalog has at least one command argument");
+
+    let error = harness
+        .service
+        .steam_launch_options_command(
+            &[],
+            &std::collections::BTreeMap::new(),
+            None,
+            &[argument_id.clone(), argument_id.clone()],
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(
+        error.message(),
+        format!("Command argument '{argument_id}' was selected more than once.")
     );
 }
 

@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use crosshook_core::launch::{
     self, build_launch_preview, escape_steam_token, resolve_command_arguments_for_method,
     session_profile_key_for_name, LaunchPreview, LaunchRequest, LaunchRequestError,
-    LaunchValidationIssue, TeardownReason, ValidationSeverity, METHOD_STEAM_APPLAUNCH,
+    LaunchValidationIssue, TeardownReason, ValidationError, ValidationSeverity,
+    METHOD_STEAM_APPLAUNCH,
 };
 use crosshook_core::metadata::{LaunchHistoryEntry, MetadataStore, MAX_HISTORY_LIST_LIMIT};
 use crosshook_core::profile::{resolve_launch_method, GameProfile, GamescopeConfig};
@@ -211,8 +212,6 @@ impl LaunchService {
             return Ok(command);
         }
 
-        // `CommandArgumentResolveError` has no `Display` impl (flagged
-        // follow-up); the `{:?}` text is today's wire behaviour.
         let resolved = resolve_command_arguments_for_method(
             enabled_argument_ids,
             custom_command_args,
@@ -223,7 +222,7 @@ impl LaunchService {
                 crate::AppErrorKind::Validation {
                     field: "command_arguments",
                 },
-                format!("{error:?}"),
+                ValidationError::from(error).message(),
             )
         })?;
 
