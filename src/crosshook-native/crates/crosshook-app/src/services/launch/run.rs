@@ -136,6 +136,11 @@ impl LaunchService {
             );
         }
 
+        #[cfg(test)]
+        if let Some(gate) = &self.history_gate {
+            let _permit = gate.acquire().await;
+        }
+
         let operation_id = record_launch_started(
             &self.metadata,
             request.profile_name.as_deref(),
