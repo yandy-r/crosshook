@@ -118,6 +118,21 @@ pub fn observe_profile_rename(
         })?;
 
     let now = Utc::now().to_rfc3339();
+    // A deleted profile keeps its row (and its UNIQUE `current_filename`), so
+    // renaming onto its name would hit the constraint. Move the tombstone to a
+    // name no profile can have (profile names cannot contain ':'), keeping its
+    // history and ensuring the startup census never revives it.
+    tx.execute(
+        "UPDATE profiles
+         SET current_filename = current_filename || ':deleted:' || profile_id
+         WHERE current_filename = ?1 AND deleted_at IS NOT NULL",
+        params![new_name],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "move a deleted profile's metadata row off the rename target",
+        source,
+    })?;
+
     tx.execute(
         "UPDATE profiles
          SET current_filename = ?1,

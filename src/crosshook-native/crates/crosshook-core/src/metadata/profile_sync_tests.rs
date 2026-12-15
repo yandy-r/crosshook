@@ -103,6 +103,103 @@ fn test_observe_profile_rename_creates_history() {
 }
 
 #[test]
+fn test_observe_profile_rename_onto_deleted_name_keeps_renamed_profile_metadata() {
+    let temp_dir = tempdir().unwrap();
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile_store = ProfileStore::with_base_path(temp_dir.path().join("profiles"));
+    let profile = sample_profile();
+    let game_path = profile_store.base_path.join("Game.toml");
+    let copy_path = profile_store.base_path.join("Game (Copy).toml");
+
+    store
+        .observe_profile_write("Game", &profile, &game_path, SyncSource::AppWrite, None)
+        .unwrap();
+    let deleted_id = store.lookup_profile_id("Game").unwrap().unwrap();
+    store.observe_profile_delete("Game").unwrap();
+    store
+        .observe_profile_write(
+            "Game (Copy)",
+            &profile,
+            &copy_path,
+            SyncSource::AppDuplicate,
+            None,
+        )
+        .unwrap();
+    let copy_id = store.lookup_profile_id("Game (Copy)").unwrap().unwrap();
+
+    store
+        .observe_profile_rename("Game (Copy)", "Game", &copy_path, &game_path)
+        .unwrap();
+
+    assert_eq!(
+        store.lookup_profile_id("Game").unwrap(),
+        Some(copy_id.clone())
+    );
+    assert_eq!(store.lookup_profile_id("Game (Copy)").unwrap(), None);
+    {
+        let conn = connection(&store);
+        let (tombstone_name, deleted_at): (String, Option<String>) = conn
+            .query_row(
+                "SELECT current_filename, deleted_at FROM profiles WHERE profile_id = ?1",
+                params![deleted_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(tombstone_name, format!("Game:deleted:{deleted_id}"));
+        assert!(deleted_at.is_some());
+    }
+
+    // The next startup census must keep the renamed profile's own row and
+    // must not revive the deleted profile's row.
+    profile_store.save("Game", &profile).unwrap();
+    let report = store.sync_profiles_from_store(&profile_store).unwrap();
+
+    assert!(report.errors.is_empty());
+    assert_eq!(report.deleted, 0);
+    assert_eq!(store.lookup_profile_id("Game").unwrap(), Some(copy_id));
+    let conn = connection(&store);
+    let deleted_still_tombstoned: bool = conn
+        .query_row(
+            "SELECT deleted_at IS NOT NULL FROM profiles WHERE profile_id = ?1",
+            params![deleted_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(deleted_still_tombstoned);
+}
+
+#[test]
+fn test_observe_profile_rename_onto_active_name_fails_without_changes() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile = sample_profile();
+    let a_path = std::path::Path::new("/profiles/a.toml");
+    let b_path = std::path::Path::new("/profiles/b.toml");
+
+    store
+        .observe_profile_write("a", &profile, a_path, SyncSource::AppWrite, None)
+        .unwrap();
+    store
+        .observe_profile_write("b", &profile, b_path, SyncSource::AppWrite, None)
+        .unwrap();
+    let a_id = store.lookup_profile_id("a").unwrap();
+    let b_id = store.lookup_profile_id("b").unwrap();
+
+    assert!(store
+        .observe_profile_rename("a", "b", a_path, b_path)
+        .is_err());
+
+    assert_eq!(store.lookup_profile_id("a").unwrap(), a_id);
+    assert_eq!(store.lookup_profile_id("b").unwrap(), b_id);
+    let conn = connection(&store);
+    let history_rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM profile_name_history", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(history_rows, 0);
+}
+
+#[test]
 fn test_observe_profile_delete_tombstones() {
     let store = MetadataStore::open_in_memory().unwrap();
     let profile = sample_profile();
