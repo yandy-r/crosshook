@@ -89,3 +89,21 @@ fn test_compute_correlation_status_both_changed() {
         VersionCorrelationStatus::BothChanged
     ));
 }
+
+#[test]
+fn test_compute_correlation_status_unknown_build_compares_only_the_trainer() {
+    // YAN-1496: an empty current build (no readable manifest) is unknown, not
+    // a game update.
+    assert!(matches!(
+        compute_correlation_status("", Some("build1"), Some("hash-a"), Some("hash-a"), None),
+        VersionCorrelationStatus::Matched
+    ));
+    assert!(matches!(
+        compute_correlation_status("", Some("build1"), Some("hash-new"), Some("hash-old"), None),
+        VersionCorrelationStatus::TrainerChanged
+    ));
+    assert!(matches!(
+        compute_correlation_status("", None, Some("hash-a"), Some("hash-a"), None),
+        VersionCorrelationStatus::Untracked
+    ));
+}

@@ -107,6 +107,39 @@ fn game_version_is_dropped_when_the_steam_app_changed() {
 }
 
 #[test]
+fn an_unknown_build_keeps_the_recorded_baseline() {
+    // YAN-1496: no readable manifest at launch must not erase the build.
+    let store = store_with_profile();
+    seed_prior(&store, Some("b1"), Some("h1"));
+    let row = launch(&store, None, Some("h1"));
+    assert_eq!(row.steam_build_id.as_deref(), Some("b1"));
+    assert_eq!(row.human_game_ver.as_deref(), Some("1.0.4"));
+    assert_eq!(row.trainer_version.as_deref(), Some("2.1"));
+
+    let row = launch(&store, Some(""), Some("h1"));
+    assert_eq!(
+        row.steam_build_id.as_deref(),
+        Some("b1"),
+        "empty is unknown"
+    );
+}
+
+#[test]
+fn an_unknown_build_is_not_carried_across_steam_apps() {
+    let store = store_with_profile();
+    seed_prior(&store, Some("b1"), Some("h1"));
+    store
+        .record_launch_snapshot(PROFILE, "80", None, Some("h1"), "matched")
+        .unwrap();
+    let row = store
+        .lookup_latest_version_snapshot(PROFILE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.steam_build_id, None);
+    assert_eq!(row.human_game_ver, None);
+}
+
+#[test]
 fn first_launch_writes_a_row_without_versions() {
     let store = store_with_profile();
     let row = launch(&store, Some("b1"), Some("h1"));
