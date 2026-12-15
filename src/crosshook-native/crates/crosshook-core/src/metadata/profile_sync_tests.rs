@@ -309,3 +309,92 @@ fn test_symlink_rejected() {
     };
     assert!(matches!(error, MetadataStoreError::SymlinkDetected(path) if path == symlink_path));
 }
+
+#[test]
+fn test_import_source_survives_census_and_saves() {
+    let temp_dir = tempdir().unwrap();
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile_store = ProfileStore::with_base_path(temp_dir.path().join("profiles"));
+    let profile = sample_profile();
+    profile_store.save("imported", &profile).unwrap();
+    let path = temp_dir.path().join("profiles/imported.toml");
+
+    store
+        .observe_profile_write("imported", &profile, &path, SyncSource::Import, None)
+        .unwrap();
+    store.sync_profiles_from_store(&profile_store).unwrap();
+    assert_eq!(
+        store.query_profile_source("imported").unwrap().as_deref(),
+        Some("import"),
+        "the startup census must keep the import provenance"
+    );
+
+    store
+        .observe_profile_write("imported", &profile, &path, SyncSource::AppWrite, None)
+        .unwrap();
+    assert_eq!(
+        store.query_profile_source("imported").unwrap().as_deref(),
+        Some("import"),
+        "a later save must keep the import provenance"
+    );
+}
+
+#[test]
+fn test_import_over_existing_profile_sets_import_source() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile = sample_profile();
+    let path = std::path::Path::new("/profiles/elden-ring.toml");
+
+    store
+        .observe_profile_write("elden-ring", &profile, path, SyncSource::AppWrite, None)
+        .unwrap();
+    store
+        .observe_profile_write("elden-ring", &profile, path, SyncSource::Import, None)
+        .unwrap();
+
+    assert_eq!(
+        store.query_profile_source("elden-ring").unwrap().as_deref(),
+        Some("import")
+    );
+}
+
+#[test]
+fn test_write_over_tombstone_replaces_source() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile = sample_profile();
+    let path = std::path::Path::new("/profiles/elden-ring.toml");
+    let origin_path = std::path::Path::new("/profiles/origin.toml");
+
+    store
+        .observe_profile_write("origin", &profile, origin_path, SyncSource::AppWrite, None)
+        .unwrap();
+    let origin_id = store.lookup_profile_id("origin").unwrap().unwrap();
+    store
+        .observe_profile_write(
+            "elden-ring",
+            &profile,
+            path,
+            SyncSource::AppDuplicate,
+            Some(&origin_id),
+        )
+        .unwrap();
+    store.observe_profile_delete("elden-ring").unwrap();
+    store
+        .observe_profile_write("elden-ring", &profile, path, SyncSource::AppWrite, None)
+        .unwrap();
+
+    assert_eq!(
+        store.query_profile_source("elden-ring").unwrap().as_deref(),
+        Some("app_write"),
+        "a new profile under a deleted profile's name gets its own provenance"
+    );
+    let conn = connection(&store);
+    let source_profile_id: Option<String> = conn
+        .query_row(
+            "SELECT source_profile_id FROM profiles WHERE current_filename = ?1",
+            params!["elden-ring"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(source_profile_id, None);
+}

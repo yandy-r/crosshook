@@ -160,6 +160,14 @@ impl SyncSource {
             Self::AppMigration => "app_migration",
         }
     }
+
+    /// Whether a write from this source replaces the provenance of a live
+    /// profile row. Only imports do: they replace the profile's content with
+    /// the imported one. Saves, renames, scans and the startup census keep the
+    /// provenance the row was created with.
+    pub fn sets_provenance(self) -> bool {
+        matches!(self, Self::Import | Self::LutrisImport)
+    }
 }
 
 /// Maps to the `launch_operations.status` TEXT column.
