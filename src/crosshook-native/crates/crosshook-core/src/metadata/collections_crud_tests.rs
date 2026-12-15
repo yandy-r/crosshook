@@ -225,6 +225,47 @@ fn test_profile_delete_cascades_collection_membership() {
 }
 
 #[test]
+fn test_profile_count_excludes_soft_deleted_profiles() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile = sample_profile();
+    for name in ["kept", "gone"] {
+        let path = std::path::PathBuf::from(format!("/profiles/{name}.toml"));
+        store
+            .observe_profile_write(name, &profile, &path, SyncSource::AppWrite, None)
+            .unwrap();
+    }
+
+    let collection_id = store.create_collection("Shelf").unwrap();
+    store
+        .add_profile_to_collection(&collection_id, "kept")
+        .unwrap();
+    store
+        .add_profile_to_collection(&collection_id, "gone")
+        .unwrap();
+    assert_eq!(store.list_collections().unwrap()[0].profile_count, 2);
+
+    store.observe_profile_delete("gone").unwrap();
+
+    let listed = store.list_collections().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        listed[0].profile_count, 1,
+        "list_collections must not count soft-deleted members"
+    );
+    let for_profile = store.collections_for_profile("kept").unwrap();
+    assert_eq!(for_profile.len(), 1);
+    assert_eq!(
+        for_profile[0].profile_count, 1,
+        "collections_for_profile must not count soft-deleted members"
+    );
+    assert_eq!(
+        store.list_profiles_in_collection(&collection_id).unwrap(),
+        vec!["kept".to_string()],
+        "the count must match the member list"
+    );
+}
+
+#[test]
 fn test_collection_delete_cascades() {
     let store = MetadataStore::open_in_memory().unwrap();
     let profile = sample_profile();
