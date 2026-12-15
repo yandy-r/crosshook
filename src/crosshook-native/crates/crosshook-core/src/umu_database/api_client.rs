@@ -13,25 +13,37 @@ const MAX_UMU_API_BODY_BYTES: u64 = 256 * 1024;
 
 static UMU_API_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
-fn api_url() -> String {
+/// The GAMEID API URL lookups use: [`UMU_API_URL`], unless a test or debug
+/// build names a mock server in `CROSSHOOK_TEST_UMU_GAMEID_API_URL`.
+pub(super) fn api_url() -> String {
     #[cfg(any(test, debug_assertions))]
     {
-        if let Ok(url) = std::env::var("CROSSHOOK_TEST_UMU_GAMEID_API_URL") {
-            let trimmed = url.trim();
-            if !trimmed.is_empty() && test_api_url_allowed(trimmed) {
-                return trimmed.to_string();
-            }
+        let override_url = std::env::var("CROSSHOOK_TEST_UMU_GAMEID_API_URL").ok();
+        let allow_remote =
+            std::env::var("CROSSHOOK_TEST_ALLOW_REMOTE_HTTP").is_ok_and(|value| value == "1");
+        api_url_with_override(override_url.as_deref(), allow_remote)
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        UMU_API_URL.to_string()
+    }
+}
+
+/// Picks the API URL from a debug override without reading the environment:
+/// a non-empty override is used when it names a loopback host, or any host
+/// when `allow_remote` is set; otherwise [`UMU_API_URL`].
+#[cfg(any(test, debug_assertions))]
+fn api_url_with_override(override_url: Option<&str>, allow_remote: bool) -> String {
+    if let Some(url) = override_url.map(str::trim) {
+        if !url.is_empty() && (allow_remote || is_loopback_url(url)) {
+            return url.to_string();
         }
     }
     UMU_API_URL.to_string()
 }
 
 #[cfg(any(test, debug_assertions))]
-fn test_api_url_allowed(url: &str) -> bool {
-    if std::env::var("CROSSHOOK_TEST_ALLOW_REMOTE_HTTP").is_ok_and(|value| value == "1") {
-        return true;
-    }
-
+fn is_loopback_url(url: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -108,14 +120,9 @@ fn umu_api_http_client() -> Result<&'static reqwest::Client, UmuGameIdApiError> 
         .expect("umu API HTTP client should be initialized"))
 }
 
-pub async fn lookup_umu_game_id(
-    store: &str,
-    codename: &str,
-) -> Result<UmuGameIdApiLookup, UmuGameIdApiError> {
-    lookup_umu_game_id_with_api_url(&api_url(), store, codename).await
-}
-
-async fn lookup_umu_game_id_with_api_url(
+/// Looks up the umu GAMEID for a store and codename at the given API URL
+/// (normally [`api_url`]).
+pub(super) async fn lookup_umu_game_id_with_api_url(
     api_url: &str,
     store: &str,
     codename: &str,
@@ -206,38 +213,6 @@ mod tests {
     use super::*;
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    fn lock_env() -> tokio::sync::MutexGuard<'static, ()> {
-        crate::umu_database::API_URL_ENV_LOCK.blocking_lock()
-    }
-
-    struct EnvGuard {
-        key: &'static str,
-        previous: Option<String>,
-    }
-
-    impl EnvGuard {
-        fn set(key: &'static str, value: &str) -> Self {
-            let previous = std::env::var(key).ok();
-            unsafe { std::env::set_var(key, value) };
-            Self { key, previous }
-        }
-
-        fn remove(key: &'static str) -> Self {
-            let previous = std::env::var(key).ok();
-            unsafe { std::env::remove_var(key) };
-            Self { key, previous }
-        }
-    }
-
-    impl Drop for EnvGuard {
-        fn drop(&mut self) {
-            match &self.previous {
-                Some(value) => unsafe { std::env::set_var(self.key, value) },
-                None => unsafe { std::env::remove_var(self.key) },
-            }
-        }
-    }
 
     #[tokio::test]
     async fn lookup_builds_expected_url_and_returns_first_valid_entry() {
@@ -427,31 +402,31 @@ mod tests {
 
     #[test]
     fn debug_api_url_override_requires_loopback_unless_explicitly_allowed() {
-        let _env_lock = lock_env();
-        let _api_url = EnvGuard::set(
-            "CROSSHOOK_TEST_UMU_GAMEID_API_URL",
-            "https://remote.example/umu_api.php",
-        );
-        let _allow_remote = EnvGuard::remove("CROSSHOOK_TEST_ALLOW_REMOTE_HTTP");
+        let remote = "https://remote.example/umu_api.php";
 
-        assert_eq!(api_url(), UMU_API_URL);
-
-        let _allow_remote = EnvGuard::set("CROSSHOOK_TEST_ALLOW_REMOTE_HTTP", "1");
-        assert_eq!(api_url(), "https://remote.example/umu_api.php");
+        assert_eq!(api_url_with_override(Some(remote), false), UMU_API_URL);
+        assert_eq!(api_url_with_override(Some(remote), true), remote);
     }
 
     #[test]
     fn debug_api_url_override_allows_loopback_mock_hosts() {
-        let _env_lock = lock_env();
-        let _allow_remote = EnvGuard::remove("CROSSHOOK_TEST_ALLOW_REMOTE_HTTP");
-
         for url in [
             "http://localhost:1234/umu_api.php",
             "http://127.0.0.1:1234/umu_api.php",
             "http://[::1]:1234/umu_api.php",
         ] {
-            let _api_url = EnvGuard::set("CROSSHOOK_TEST_UMU_GAMEID_API_URL", url);
-            assert_eq!(api_url(), url);
+            assert_eq!(api_url_with_override(Some(url), false), url);
         }
+    }
+
+    #[test]
+    fn debug_api_url_override_ignores_missing_blank_and_invalid_values() {
+        for override_url in [None, Some(""), Some("   "), Some("not a url")] {
+            assert_eq!(api_url_with_override(override_url, false), UMU_API_URL);
+        }
+        assert_eq!(
+            api_url_with_override(Some("  http://127.0.0.1:1234/umu_api.php  "), false),
+            "http://127.0.0.1:1234/umu_api.php"
+        );
     }
 }

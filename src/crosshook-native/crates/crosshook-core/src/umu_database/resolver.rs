@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use chrono::{Duration as ChronoDuration, Utc};
 use tokio::sync::Mutex as AsyncMutex;
 
-use super::api_client::{lookup_umu_game_id, validate_umu_id, UmuGameIdApiLookup};
+use super::api_client::{
+    api_url, lookup_umu_game_id_with_api_url, validate_umu_id, UmuGameIdApiLookup,
+};
 use crate::launch::request::{
     LaunchRequest, UmuGameIdLookupKey, UmuGameIdResolution, UmuGameIdResolutionSource,
     METHOD_PROTON_RUN,
@@ -284,8 +286,9 @@ async fn put_cache_entry_blocking(
 async fn live_lookup(
     metadata_store: &MetadataStore,
     key: UmuGameIdLookupKey,
+    api_url: &str,
 ) -> UmuGameIdResolution {
-    match lookup_umu_game_id(&key.store, &key.codename).await {
+    match lookup_umu_game_id_with_api_url(api_url, &key.store, &key.codename).await {
         Ok(UmuGameIdApiLookup::Found(entry, payload_json)) => {
             let row = UmuGameIdCacheRow::found(
                 &key.store,
@@ -345,6 +348,16 @@ pub async fn resolve_umu_game_id(
     lookup_preference: UmuDatabaseLookupPreference,
     metadata_store: &MetadataStore,
 ) -> UmuGameIdResolution {
+    resolve_umu_game_id_with_api_url(request, lookup_preference, metadata_store, &api_url()).await
+}
+
+/// [`resolve_umu_game_id`] with live lookups sent to the given API URL.
+async fn resolve_umu_game_id_with_api_url(
+    request: &LaunchRequest,
+    lookup_preference: UmuDatabaseLookupPreference,
+    metadata_store: &MetadataStore,
+    api_url: &str,
+) -> UmuGameIdResolution {
     if let Some(resolution) = explicit_or_steam_resolution(request) {
         return resolution;
     }
@@ -385,7 +398,7 @@ pub async fn resolve_umu_game_id(
     let _lookup_guard = lock.lock().await;
     let resolution = match read_fresh_cache_blocking(metadata_store, &key).await {
         Ok(Some(resolution)) => resolution,
-        Ok(None) => live_lookup(metadata_store, key.clone()).await,
+        Ok(None) => live_lookup(metadata_store, key.clone(), api_url).await,
         Err(error) => {
             tracing::warn!(%error, "failed to read fresh umu GAMEID cache entry after lock");
             stale_or_unavailable_blocking(
@@ -410,32 +423,6 @@ mod tests {
     use crate::settings::{UmuDatabaseLookupPreference, UmuPreference};
     use wiremock::matchers::{method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
-
-    struct EnvGuard {
-        key: &'static str,
-        previous: Option<std::ffi::OsString>,
-    }
-
-    impl EnvGuard {
-        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-            let previous = std::env::var_os(key);
-            unsafe { std::env::set_var(key, value) };
-            Self { key, previous }
-        }
-    }
-
-    impl Drop for EnvGuard {
-        fn drop(&mut self) {
-            match &self.previous {
-                Some(value) => unsafe { std::env::set_var(self.key, value) },
-                None => unsafe { std::env::remove_var(self.key) },
-            }
-        }
-    }
-
-    async fn lock_env() -> tokio::sync::MutexGuard<'static, ()> {
-        crate::umu_database::API_URL_ENV_LOCK.lock().await
-    }
 
     fn request() -> (tempfile::TempDir, LaunchRequest) {
         let temp_dir = tempfile::tempdir().expect("temp dir");
@@ -540,7 +527,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_reports_lookup_disabled_with_hints() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let (_temp, request) = request();
         let metadata_store = MetadataStore::open_in_memory().unwrap();
@@ -565,7 +551,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_reports_missing_hints_when_lookup_enabled() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let (_temp, mut request) = request();
         request.runtime.umu_store.clear();
@@ -586,7 +571,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_returns_fresh_cache_hit_without_http_lookup() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let (_temp, request) = request();
         let metadata_store = MetadataStore::open_in_memory().unwrap();
@@ -617,7 +601,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_rejects_invalid_cached_umu_id() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let (_temp, request) = request();
         let metadata_store = MetadataStore::open_in_memory().unwrap();
@@ -668,7 +651,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_live_lookup_found_persists_fresh_cache() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let mock_server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -683,17 +665,15 @@ mod tests {
             ])))
             .mount(&mock_server)
             .await;
-        let _api_url = EnvGuard::set(
-            "CROSSHOOK_TEST_UMU_GAMEID_API_URL",
-            format!("{}/umu_api.php", mock_server.uri()),
-        );
+        let api_url = format!("{}/umu_api.php", mock_server.uri());
         let (_temp, request) = request();
         let metadata_store = MetadataStore::open_in_memory().unwrap();
 
-        let resolution = resolve_umu_game_id(
+        let resolution = resolve_umu_game_id_with_api_url(
             &request,
             UmuDatabaseLookupPreference::Enabled,
             &metadata_store,
+            &api_url,
         )
         .await;
 
@@ -709,7 +689,6 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_live_lookup_not_found_persists_cached_miss() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let mock_server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -719,17 +698,15 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
             .mount(&mock_server)
             .await;
-        let _api_url = EnvGuard::set(
-            "CROSSHOOK_TEST_UMU_GAMEID_API_URL",
-            format!("{}/umu_api.php", mock_server.uri()),
-        );
+        let api_url = format!("{}/umu_api.php", mock_server.uri());
         let (_temp, request) = request();
         let metadata_store = MetadataStore::open_in_memory().unwrap();
 
-        let resolution = resolve_umu_game_id(
+        let resolution = resolve_umu_game_id_with_api_url(
             &request,
             UmuDatabaseLookupPreference::Enabled,
             &metadata_store,
+            &api_url,
         )
         .await;
 
@@ -746,13 +723,9 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_retries_after_cached_error_and_uses_stale_found_fallback() {
-        let _env_lock = lock_env().await;
         let (_umu_temp, _path) = make_umu_available();
         let (_temp, request) = request();
-        let _api_url = EnvGuard::set(
-            "CROSSHOOK_TEST_UMU_GAMEID_API_URL",
-            "http://127.0.0.1:9/umu_api.php",
-        );
+        let api_url = "http://127.0.0.1:9/umu_api.php".to_string();
 
         let metadata_store = MetadataStore::open_in_memory().unwrap();
         metadata_store
@@ -768,10 +741,11 @@ mod tests {
             )
             .unwrap();
 
-        let resolution = resolve_umu_game_id(
+        let resolution = resolve_umu_game_id_with_api_url(
             &request,
             UmuDatabaseLookupPreference::Enabled,
             &metadata_store,
+            &api_url,
         )
         .await;
         assert_eq!(resolution.source, UmuGameIdResolutionSource::ApiUnavailable);
@@ -794,10 +768,11 @@ mod tests {
             )
             .unwrap();
 
-        let resolution = resolve_umu_game_id(
+        let resolution = resolve_umu_game_id_with_api_url(
             &request,
             UmuDatabaseLookupPreference::Enabled,
             &metadata_store,
+            &api_url,
         )
         .await;
 
