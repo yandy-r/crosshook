@@ -3,7 +3,7 @@
 //! - [`modal`]: the backdrop and centred surface of a modal, and the spec and content types a
 //!   modal is opened with.
 //! - [`dialog`]: the confirm and alert dialogs, the content of a modal.
-//! - [`menu`]: the context-menu and popover surfaces.
+//! - [`menu`]: the context-menu and list box surface.
 //! - [`listbox`]: the specs of a list box, an open select's list on the menu surface.
 //! - [`toast`]: the toast region.
 //! - [`tooltip`]: the tooltip bubble.

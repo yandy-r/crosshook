@@ -1,7 +1,6 @@
 use super::super::{
-    preview_desktop_entry_content, preview_trainer_script_content,
-    SteamExternalLauncherExportError, SteamExternalLauncherExportRequest,
-    SteamExternalLauncherExportValidationError,
+    preview_desktop_entry_content, preview_trainer_script, SteamExternalLauncherExportError,
+    SteamExternalLauncherExportRequest, SteamExternalLauncherExportValidationError,
 };
 
 #[test]
@@ -21,7 +20,9 @@ fn preview_script_contains_placement_header_before_shebang() {
         ..Default::default()
     };
 
-    let content = preview_trainer_script_content(&request).expect("preview script");
+    let content = preview_trainer_script(&request)
+        .expect("preview script")
+        .with_placement();
     assert!(content.starts_with(
         "# Save this file to: /home/user/.local/share/crosshook/launchers/witcher-3-trainer.sh\n"
     ));
@@ -63,7 +64,9 @@ fn preview_script_fails_when_trainer_path_empty() {
         ..Default::default()
     };
 
-    let error = preview_trainer_script_content(&request).unwrap_err();
+    let Err(error) = preview_trainer_script(&request) else {
+        panic!("an empty trainer path must fail the preview");
+    };
     assert!(matches!(
         error,
         SteamExternalLauncherExportError::InvalidRequest(

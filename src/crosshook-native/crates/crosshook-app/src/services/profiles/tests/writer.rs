@@ -75,13 +75,15 @@ fn saved(name: &str) -> AppEvent {
 }
 
 #[tokio::test]
-async fn save_with_origin_publishes_the_caller_token_and_save_stays_untagged() {
+async fn a_checked_save_publishes_the_caller_token_and_save_stays_untagged() {
     let mut harness = Harness::new(Metadata::Enabled);
     let origin = WriteOrigin::new(7, 11);
 
     harness
         .writer
-        .save_with_origin("Alpha".to_string(), GameProfile::default(), origin)
+        .save_checked_with_origin("Alpha".to_string(), origin, None, true, |_| {
+            GameProfile::default()
+        })
         .await
         .unwrap();
 

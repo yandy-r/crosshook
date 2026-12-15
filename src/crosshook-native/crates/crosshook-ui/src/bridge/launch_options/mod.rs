@@ -12,10 +12,10 @@
 //!   offline service's own checks, run on the app runtime; without a usable
 //!   metadata store both still answer, marked `uncached`.
 //! - **Environment.** The record is the profile's whole `launch.custom_env_vars`. Every write goes
-//!   through `ProfileWriter::save_with_origin` (tagged with its save request id) with the autosave
-//!   revision check, the flow shared with the Trainer tab ([`super::hero_trainer`]): a file changed
-//!   since the tab loaded it is refused instead of overwritten, and "Keep my changes" writes the
-//!   record onto the newer file. This is a full profile save, which invalidates the cached health
+//!   through `ProfileWriter::save_checked_with_origin` (tagged with its save request id) with the
+//!   autosave revision check, the flow shared with the Trainer tab ([`super::hero_trainer`]): a
+//!   file changed since the tab loaded it is refused instead of overwritten, and "Keep my changes"
+//!   writes the record onto the newer file. This is a full profile save, which invalidates the cached health
 //!   snapshot.
 //! - **Optimizations.** The record is `launch.optimizations` with the active
 //!   preset and the saved presets; toggles are a section save
@@ -96,7 +96,7 @@ pub trait LaunchOptionsPort: 'static {
     ) -> LocalFuture<Result<VerifiedTrainerHash, ServiceError>>;
     /// The custom environment variables of profile `name`, as the tab loads them.
     fn load_environment(&self, name: String) -> LocalFuture<Result<EnvironmentLoad, ServiceError>>;
-    /// Writes `job` through `ProfileWriter::save_with_origin`.
+    /// Writes `job` through `ProfileWriter::save_checked_with_origin`.
     fn save_environment(&self, job: EnvironmentSaveJob) -> LocalFuture<EnvironmentSaveOutcome>;
     /// The curated command-argument catalog, in catalog order.
     fn command_argument_catalog(&self) -> LocalFuture<Result<Vec<CommandArgEntry>, ServiceError>>;

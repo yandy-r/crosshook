@@ -16,14 +16,6 @@ impl TrainerScriptPreview {
     }
 }
 
-/// Generates the trainer launcher script content with placement comment headers,
-/// suitable for clipboard copy. Does NOT write to disk.
-pub fn preview_trainer_script_content(
-    request: &SteamExternalLauncherExportRequest,
-) -> Result<String, SteamExternalLauncherExportError> {
-    Ok(preview_trainer_script(request)?.with_placement())
-}
-
 /// Generates both parts of a trainer script preview without writing to disk.
 pub fn preview_trainer_script(
     request: &SteamExternalLauncherExportRequest,

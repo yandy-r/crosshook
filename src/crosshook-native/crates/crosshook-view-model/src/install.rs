@@ -41,7 +41,7 @@ pub use step::InstallStep;
 pub use tab::InstallTab;
 
 #[cfg(feature = "app")]
-pub use install_form::{install_start_error, install_validation_outcome};
+pub use install_form::install_validation_outcome;
 pub use install_form::{
     install_start_failure, install_validation_failure, DefaultPrefixState, InstallCandidate,
     InstallCompletion, InstallEffect, InstallField, InstallGameForm, InstallGameModel,
@@ -56,7 +56,7 @@ pub use run_executable::{
     RunValidationState, NO_COMPLETION,
 };
 #[cfg(feature = "app")]
-pub use update_form::{update_start_error, update_validation_outcome};
+pub use update_form::update_validation_outcome;
 pub use update_form::{
     update_start_failure, update_validation_failure, UpdateCompletion, UpdateCoverSource,
     UpdateEffect, UpdateField, UpdateGameForm, UpdateGameModel, UpdateIntent, UpdateProfileList,

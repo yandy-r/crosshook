@@ -1,12 +1,12 @@
 #![forbid(unsafe_code)]
-//! The overlay layer: a modal stack, toasts, popovers and context menus, a tooltip, and confirm
+//! The overlay layer: a modal stack, toasts and context menus, a tooltip, and confirm
 //! and alert dialogs, for keyboard, mouse and Steam Deck use.
 //!
 //! The layer follows the split of the focus layer ([`crate::focus`]), in two parts:
 //!
 //! - **The model, toolkit-free.** Pure state with explicit `Instant` inputs, tested without a
 //!   window: `model` ([`OverlayStack`], [`ToastQueue`], [`TooltipModel`]), `placement`
-//!   (edge-collision placement of a popover or tooltip) and [`Confirmation`] / [`Resolver`] (the
+//!   (edge-collision placement of a menu or tooltip) and [`Confirmation`] / [`Resolver`] (the
 //!   answer to a confirm).
 //! - **The gpui layer.** The host (`host`, [`Overlays`]) and its root-view wiring (`install`),
 //!   the views it draws with `deferred`, the triggers that open overlays for a control,
@@ -21,7 +21,7 @@
 //!
 //! | Band | Priority | Holds |
 //! | --- | --- | --- |
-//! | Modals | `1 + i` | The `i`-th open modal, dialog, menu, list box or popover, bottom to top |
+//! | Modals | `1 + i` | The `i`-th open modal, dialog, menu or list box, bottom to top |
 //! | Toasts | `900` without a modal | The toast region, between the topmost modal’s backdrop and surface when a modal is open |
 //! | Tooltip | `1000` | The tooltip bubble, above everything |
 //!
@@ -50,7 +50,7 @@
 //! - **No idle timers.** The toasts and the tooltip delay each schedule one timer on gpui's
 //!   executor clock and cancel it by dropping the task. Each confirm schedules one redraw when
 //!   its arming delay elapses. Nothing ticks or polls while idle.
-//! - **Enter-only motion.** Modals, menus and popovers animate in through `motion::enter` and
+//! - **Enter-only motion.** Modals and menus animate in through `motion::enter` and
 //!   never out; toasts and tooltips appear at once. Under reduced motion everything draws its
 //!   final state at once.
 //! - **Path-free text.** Toast and alert text never contains a filesystem path or a raw error

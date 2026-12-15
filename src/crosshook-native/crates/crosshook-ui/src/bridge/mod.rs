@@ -9,8 +9,8 @@
 //!
 //! Views use the UI-owned API below and never name an app or core type:
 //! [`call`] (work off the foreground thread, result applied to a view),
-//! [`job_subscription`] / [`session_subscription`] kept in a [`Keyed`] under
-//! their stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
+//! [`job_subscription`] (for a job or launch session stream) kept in a
+//! [`Keyed`] under its stable id, one [`app_events`] subscription ([`UiEvent::Resync`]
 //! means refetch), [`Session::startup_snapshot`], and [`dispatch`] for
 //! view-model effects (the Library runs through [`LibraryEffects`], the
 //! profile editor through [`ProfileEditorEffects`]), the profile autosave
@@ -172,8 +172,8 @@ pub use proton_manager::{
 pub(crate) use startup_report::{MigrationCounts, StartupNotices};
 pub use startup_report::{OnboardingPrompt, StartupJob, StartupPhase, StartupSnapshot};
 pub use streams::{
-    job_subscription, session_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate,
-    LogUpdate, SessionStream, SessionUpdate,
+    job_subscription, InjectionSeverity, JobOutcome, JobStream, JobUpdate, LogUpdate,
+    SessionStream, SessionUpdate,
 };
 
 pub(crate) use relaunch::after_egl_startup_panic;

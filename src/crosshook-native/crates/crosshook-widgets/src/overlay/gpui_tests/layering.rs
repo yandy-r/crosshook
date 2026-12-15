@@ -115,12 +115,10 @@ fn while_a_modal_is_open_a_toast_can_be_dismissed_above_its_backdrop(cx: &mut Te
 }
 
 #[gpui::test]
-fn a_menu_opened_inside_a_popover_keeps_the_popover_open(cx: &mut TestAppContext) {
+fn a_menu_opened_inside_a_modal_keeps_the_modal_open(cx: &mut TestAppContext) {
     let (window, view) = open(cx, HarnessOpts::default());
     update(&view, window, cx, |shell, _, cx| {
-        shell.overlays.open_popover(
-            AnchorTarget::Point { x: 200.0, y: 200.0 },
-            crate::overlay::Placement::BELOW_START,
+        shell.overlays.open_modal(
             ModalSpec::new("Filters"),
             |_, _, _, _| gpui::IntoElement::into_any_element(div().w(px(100.)).h(px(40.))),
             cx,
@@ -136,11 +134,7 @@ fn a_menu_opened_inside_a_popover_keeps_the_popover_open(cx: &mut TestAppContext
         )
     })
     .expect("the stack has room");
-    assert_eq!(
-        depth(window, &view, cx),
-        2,
-        "the menu stacked on the popover"
-    );
+    assert_eq!(depth(window, &view, cx), 2, "the menu stacked on the modal");
 
     update(&view, window, cx, |shell, _, cx| {
         shell.overlays.open_menu(
@@ -154,7 +148,7 @@ fn a_menu_opened_inside_a_popover_keeps_the_popover_open(cx: &mut TestAppContext
     assert_eq!(
         depth(window, &view, cx),
         2,
-        "a second menu replaced the first, not the popover"
+        "a second menu replaced the first, not the modal"
     );
 }
 

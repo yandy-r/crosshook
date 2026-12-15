@@ -101,7 +101,7 @@ pub(super) type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 ///
 /// Enter, Space, the gamepad's A or a click opens the list on the selected option. When the
 /// window's root view attached [`Overlays`] (see [`Overlays::for_window`]) the list opens there,
-/// as a list box in the overlay focus zone: it stacks above an open modal or popover, focus moves
+/// as a list box in the overlay focus zone: it stacks above an open modal, focus moves
 /// to the selected option and returns to the trigger on close, Up, Down (the D-pad), Home and End
 /// move between enabled options, letters jump by label, Enter, Space or A picks, Escape, B, Tab
 /// or a press outside (the trigger included) closes without a change, and LB/RB stay inside the
@@ -116,7 +116,7 @@ pub(super) type PickFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// collapsed section, a dropped [`SelectState`]); focus then returns as for any close. A list
 /// under a dialog opened above it waits until that dialog closes. A pick reports
 /// through the latest frame's `on_change`. Do not draw a select inside a cached view
-/// (`AnyView::cached`), or in a virtual list's row inside a modal or popover: the overlays would
+/// (`AnyView::cached`), or in a virtual list's row inside a modal: the overlays would
 /// not see it drawn and would close its list.
 ///
 /// The select holds no value: pass the current one each frame and apply

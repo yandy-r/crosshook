@@ -2,18 +2,14 @@
 
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::overlay::{
-    AlertSpec, AnchorTarget, ConfirmSpec, DismissReason, ModalCx, ModalSpec, OverlayId, Placement,
-    Severity, ToastSpec,
+    AlertSpec, ConfirmSpec, DismissReason, ModalCx, ModalSpec, OverlayId, Severity, ToastSpec,
 };
 use crosshook_widgets::theme::styles::ButtonVariant;
 use gpui::{App, Window};
 
 use super::{Gallery, Gate, Ui};
 
-/// Where the popover opens when no control has focus, in logical pixels.
-const POPOVER_FALLBACK: (f32, f32) = (400.0, 300.0);
-
-/// What a modal or popover prints when it closes.
+/// What a modal prints when it closes.
 fn report_close(name: &'static str) -> impl Fn(OverlayId, DismissReason, &mut Window, &mut App) {
     move |id, reason, _, _| println!("close {name} {} {reason:?}", id.get())
 }
@@ -88,40 +84,6 @@ impl Gallery {
             println!("alert {} {:?}", outcome.answer, outcome.reason);
         })
         .detach();
-    }
-
-    /// Opens a popover below the focused control, holding a focusable of its own.
-    pub(super) fn open_popover(&self, cx: &mut App) {
-        let anchor = self.focus.focused_rect().map_or(
-            AnchorTarget::Point {
-                x: POPOVER_FALLBACK.0,
-                y: POPOVER_FALLBACK.1,
-            },
-            AnchorTarget::Rect,
-        );
-        let gate = self.gate();
-        let spec = ModalSpec::new("Popover").on_dismiss(report_close("popover"));
-        let content =
-            move |mcx: &ModalCx, focus: &mut FocusLayer, window: &mut Window, cx: &mut App| {
-                let mut ui = Ui::new(focus, window, cx);
-                let (gate, id) = (gate.clone(), mcx.id);
-                let close = ui.modal_button(
-                    mcx,
-                    "close",
-                    "Got it",
-                    ButtonVariant::Primary,
-                    move |_, cx| gate.with(cx, |g, cx| g.overlays.close(id, cx)),
-                );
-                ui.panel(
-                    "Popover",
-                    "Focus stays inside until it closes.",
-                    vec![close],
-                )
-            };
-        let opened = self
-            .overlays
-            .open_popover(anchor, Placement::BELOW_START, spec, content, cx);
-        report_open("popover", opened.is_some());
     }
 
     pub(super) fn toast(&self, spec: ToastSpec, cx: &mut App) {

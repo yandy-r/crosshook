@@ -103,7 +103,7 @@ pub(crate) type RegionProbe = Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>
 /// The navigation shell.
 pub struct Shell {
     focus: FocusLayer,
-    /// The window's modals, menus, popovers, toasts and tooltip; its stack drives the focus
+    /// The window's modals, menus, toasts and tooltip; its stack drives the focus
     /// layer's modal scopes.
     overlays: Overlays,
     /// The window's live regions; screens announce through it.

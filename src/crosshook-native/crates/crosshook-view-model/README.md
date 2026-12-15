@@ -643,7 +643,8 @@ into one pure state machine:
   and forward `ProfilesChanged` / `Resync` via `external_changes_from_app_event`
   (`app` feature; revision hashes and `WriteOrigin` → `SaveId` correlation
   attach only to single-profile changes). Native editor and Hero trainer
-  autosave pass `SaveRequest.id` through `ProfileWriter::save_with_origin`;
+  autosave pass `SaveRequest.id` through
+  `ProfileWriter::save_checked_with_origin`;
   dedicated section bridges must likewise use the matching
   `save_*_with_origin` writer method.
   `FullProfile` edits update `latest_draft_revision` and `base_revision`, and

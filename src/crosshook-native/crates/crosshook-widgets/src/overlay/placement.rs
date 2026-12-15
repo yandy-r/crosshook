@@ -1,4 +1,4 @@
-//! Toolkit-free edge-collision placement for popovers, tooltips and menus.
+//! Toolkit-free edge-collision placement for tooltips and menus.
 //!
 //! [`place`] positions a box of a given [`Size`] next to an [`AnchorTarget`] inside a viewport.
 //! It tries the preferred [`Side`], flips to the opposite side when that overflows less, keeps the
@@ -6,7 +6,7 @@
 //! window coordinates in logical pixels ([`Rect`]); nothing here knows about gpui.
 //!
 //! A point anchor (a context-menu click, say) also flips its cross-axis alignment when that
-//! overflows less, so a popover opened at the bottom-right corner lands above and to the left of
+//! overflows less, so a menu opened at the bottom-right corner lands above and to the left of
 //! the point. A rectangle anchor keeps its alignment and is shifted back into view instead.
 
 use crate::focus::geometry::Rect;

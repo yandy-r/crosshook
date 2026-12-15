@@ -1,6 +1,6 @@
 //! The overlay models: pure state with no toolkit types.
 //!
-//! - [`stack`]: the stack of open modals, dialogs, popovers and menus ([`OverlayStack`]).
+//! - [`stack`]: the stack of open modals, dialogs and menus ([`OverlayStack`]).
 //! - [`toasts`]: the toast queue.
 //! - [`tooltip`]: the tooltip delay and trigger model.
 //!

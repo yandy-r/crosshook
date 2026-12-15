@@ -17,14 +17,14 @@ use gpui::{
 use super::host::{Effect, Layer, LayerContent, Overlays, Snapshot};
 use super::keys::{DismissOverlay, DismissOverlayBack};
 use super::model::{DismissReason, OverlayId};
-use super::view::menu::{render_menu, render_popover, SelectFn};
+use super::view::menu::{render_menu, SelectFn};
 use super::view::modal::{render_modal, DismissRequestFn, ModalCx};
 use super::view::toast::{render_toasts, ToastCallbacks};
 use super::view::tooltip::render_tooltip;
 use crate::focus::{FocusLayer, ModalZone};
 use crate::theme::Theme;
 
-/// The paint priority of the toast region when there is no modal, above menus and popovers.
+/// The paint priority of the toast region when there is no modal, above menus.
 const TOAST_PRIORITY: usize = 900;
 
 /// The paint priority of the tooltip: above everything.
@@ -272,25 +272,6 @@ impl Overlays {
                     cx,
                 )
             }
-            LayerContent::Popover {
-                label,
-                description,
-                anchor,
-                placement,
-                content,
-            } => render_popover(
-                &ids,
-                label.clone(),
-                description.clone(),
-                *anchor,
-                *placement,
-                content,
-                self.close_fn(id),
-                is_top,
-                focus,
-                window,
-                cx,
-            ),
             LayerContent::Menu {
                 anchor,
                 label,
@@ -310,7 +291,7 @@ impl Overlays {
         }
     }
 
-    /// The callback a menu or popover reports its closing through: a user dismissal closes it only
+    /// The callback a menu reports its closing through: a user dismissal closes it only
     /// when its policy honours the reason.
     fn close_fn(&self, id: OverlayId) -> DismissRequestFn {
         let overlays = self.clone();

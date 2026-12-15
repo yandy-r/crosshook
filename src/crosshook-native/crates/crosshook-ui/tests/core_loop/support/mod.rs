@@ -389,7 +389,7 @@ impl Harness {
         self.shell.read_with(cx, visible_names)
     }
 
-    /// How many modals, menus and popovers are open.
+    /// How many modals and menus are open.
     pub fn depth(&self, cx: &mut TestAppContext) -> usize {
         self.shell
             .read_with(cx, |shell, cx| shell.overlays().depth(cx))

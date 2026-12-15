@@ -1,10 +1,9 @@
-//! The menu and popover surfaces: a raised surface placed next to an anchor.
+//! The menu surface: a raised surface placed next to an anchor.
 //!
-//! The host draws one of these per open menu or popover inside `deferred(..)`. Both are an
+//! The host draws one of these per open menu inside `deferred(..)`. It is an
 //! elevated surface in a [`Positioned`] element that flips and shifts to stay inside the window.
 //! A menu holds [`MenuItem`]s, each a focus target on the menu's layer, so arrows move between
-//! them and a disabled item is skipped; Tab closes the menu through [`CloseMenu`]. A popover holds
-//! whatever its content builds. Only the top overlay reacts to a press outside it, because
+//! them and a disabled item is skipped; Tab closes the menu through [`CloseMenu`]. Only the top overlay reacts to a press outside it, because
 //! `on_mouse_down_out` is pure geometry and ignores occlusion: a click inside an upper overlay
 //! counts as outside every lower one.
 
@@ -23,7 +22,7 @@ use crate::overlay::model::DismissReason;
 use crate::overlay::motion;
 use crate::overlay::placement::{AnchorTarget, Placement};
 use crate::overlay::positioned::{room, Positioned};
-use crate::overlay::view::modal::{ContentFn, DismissRequestFn, ModalCx};
+use crate::overlay::view::modal::{DismissRequestFn, ModalCx};
 use crate::theme::styles::{icon, surface, text, IconSize, SurfaceKind, TextRole};
 use crate::theme::{ColorToken, LengthToken, Theme};
 
@@ -104,7 +103,7 @@ fn action_row(
         })
 }
 
-/// The elevated surface shared by menus and popovers, with its enter animation.
+/// The elevated surface of a menu or list box, with its enter animation.
 fn raised(
     theme: &Theme,
     mcx: &ModalCx,
@@ -121,7 +120,7 @@ fn raised(
         .id((name, mcx.id.get()))
         .role(role)
         .aria_label(label)
-        // Never larger than the window: a long menu or tall popover scrolls instead.
+        // Never larger than the window: a long menu scrolls instead.
         .max_w(room.width)
         .max_h(room.height)
         .overflow_y_scroll()
@@ -276,47 +275,6 @@ pub(crate) fn render_menu(
         cx,
     );
     Positioned::new(anchor, Placement::BELOW_START, menu).into_any_element()
-}
-
-/// Draws one popover: an elevated surface holding `content`, placed on the `placement` side of
-/// `anchor`. Only when `is_top` does a press outside close it with
-/// [`DismissReason::OutsideClick`].
-pub(crate) fn render_popover(
-    mcx: &ModalCx,
-    label: SharedString,
-    description: Option<SharedString>,
-    anchor: AnchorTarget,
-    placement: Placement,
-    content: &ContentFn,
-    on_close: DismissRequestFn,
-    is_top: bool,
-    focus: &mut FocusLayer,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let body = content(mcx, focus, window, cx);
-    let theme = Theme::global(cx);
-    let animation = motion::enter(theme, cx);
-    let outside = is_top.then_some(on_close);
-    let popover = raised(
-        theme,
-        mcx,
-        "overlay-popover",
-        Role::Dialog,
-        label,
-        room(window),
-        animation,
-        move |base| {
-            base.when_some(
-                description,
-                gpui::StatefulInteractiveElement::aria_description,
-            )
-            .when_some(outside, light_dismiss)
-            .child(body)
-        },
-        cx,
-    );
-    Positioned::new(anchor, placement, popover).into_any_element()
 }
 
 /// Closes on a press outside the surface. gpui runs `on_mouse_down_out` in the capture phase, so

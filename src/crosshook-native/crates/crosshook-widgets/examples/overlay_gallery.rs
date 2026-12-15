@@ -1,4 +1,4 @@
-//! A gallery of every overlay (modals, confirms, an alert, a popover, context menus, toasts and a
+//! A gallery of every overlay (modals, confirms, an alert, context menus, toasts and a
 //! tooltip) for walking the overlay layer on a real display with the keyboard and the mouse.
 //!
 //! ```sh
@@ -152,7 +152,7 @@ impl<'a> Ui<'a> {
         .build(self.focus, self.window, self.cx)
     }
 
-    /// The content of a dialog or popover: a heading, a line of text and a row of buttons.
+    /// The content of a dialog: a heading, a line of text and a row of buttons.
     fn panel(&self, title: &str, body: &str, buttons: Vec<AnyElement>) -> AnyElement {
         let theme = &self.theme;
         div()
@@ -226,12 +226,11 @@ type Action = fn(&Gallery, &mut App);
 type Entry = (&'static str, &'static str, Action);
 
 #[rustfmt::skip]
-const DIALOGS: [Entry; 5] = [
+const DIALOGS: [Entry; 4] = [
     ("open.modal", "Modal", |g, cx| g.open_modal(false, cx)),
     ("open.confirm", "Confirm", |g, cx| g.open_confirm(false, cx)),
     ("open.destructive", "Destructive confirm", |g, cx| g.open_confirm(true, cx)),
     ("open.alert", "Alert", Gallery::open_alert),
-    ("open.popover", "Popover", Gallery::open_popover),
 ];
 
 #[rustfmt::skip]

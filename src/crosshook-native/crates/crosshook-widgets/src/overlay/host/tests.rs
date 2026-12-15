@@ -362,36 +362,6 @@ fn a_pointer_tooltip_shows_after_500ms_unless_suppressed(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn a_popover_carries_its_spec_label_as_its_accessible_name(cx: &mut TestAppContext) {
-    let (window, _) = open(cx);
-    window
-        .update(cx, |shell, _, cx| {
-            shell.overlays.open_popover(
-                AnchorTarget::Point { x: 100.0, y: 100.0 },
-                crate::overlay::Placement::BELOW_START,
-                ModalSpec::new("Filters").description("Changes apply at once"),
-                |_, _, _, _| gpui::IntoElement::into_any_element(div()),
-                cx,
-            )
-        })
-        .unwrap()
-        .expect("the stack has room");
-    cx.run_until_parked();
-    let label = window
-        .update(cx, |shell, _, cx| {
-            let snapshot = shell.overlays.0.read(cx).snapshot();
-            match &snapshot.layers[0].content {
-                super::LayerContent::Popover {
-                    label, description, ..
-                } => format!("{label} | {}", description.as_deref().unwrap_or("")),
-                _ => panic!("the open layer is a popover"),
-            }
-        })
-        .unwrap();
-    assert_eq!(label, "Filters | Changes apply at once");
-}
-
-#[gpui::test]
 fn a_weak_handle_does_not_keep_the_host_alive(cx: &mut TestAppContext) {
     let (overlays, weak) = cx.update(|cx| {
         let overlays = crate::overlay::Overlays::new(cx);

@@ -65,7 +65,7 @@ impl ProfileWriter {
     /// Loads the profile, compares its revision, runs `build`, and persists
     /// under the shared writer lock. A stale revision publishes no event
     /// and runs no advisory effects. A successful save uses the same TOML
-    /// and effects as [`Self::save_with_origin`].
+    /// and effects as [`Self::save`], with the event tagged with `origin`.
     ///
     /// `expected: None` skips comparison. With `keep_mine`, comparison is
     /// skipped and a deleted profile can be recreated by building from `None`.
