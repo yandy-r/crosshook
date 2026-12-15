@@ -162,9 +162,9 @@ Trainer-only Proton commands also receive the profile custom map. This includes 
 
 On multi-GPU systems, numeric `DRI_PRIME` indices are enumeration-dependent. Verify the selected adapter with `DRI_PRIME=<selector> glxinfo -B` and prefer Mesa's stable PCI form, such as `DRI_PRIME=pci-0000_0a_00_0`. Add `!` when Vulkan should expose only that selected device.
 
-CrossHook blocks custom overrides for `WINEPREFIX`, `STEAM_COMPAT_DATA_PATH`, and `STEAM_COMPAT_CLIENT_INSTALL_PATH`. For precedence, syntax, and preview behavior, see the [quickstart § Custom environment variables](../getting-started/quickstart.md#custom-environment-variables).
+CrossHook manages some variables itself: `WINEPREFIX`, `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT`, `LD_DEBUG`, `PATH`, `HOME`, `SHELL`, `NODE_OPTIONS`, `PYTHONPATH`, and any key starting with `STEAM_COMPAT_` or `LD_` (in any letter case). A launch, the launch preview and the Steam launch options line leave such a custom key out and show a warning instead of refusing the launch. For precedence, syntax, and preview behavior, see the [quickstart § Custom environment variables](../getting-started/quickstart.md#custom-environment-variables).
 
-Standalone launcher export requires shell-compatible variable names: a letter or underscore followed by letters, digits, or underscores.
+Standalone launcher export requires shell-compatible variable names: a letter or underscore followed by letters, digits, or underscores. Exported launchers leave reserved keys out the same way, with a comment in the script naming each one; the name of a key left out is not checked. The one exception is a custom `WINEPREFIX` (spelled exactly so): an exported launcher still exports it, and its umu-run branch then sets no `WINEPREFIX` of its own.
 
 ## Prefix dependencies
 
@@ -301,7 +301,7 @@ The `.desktop` entry runs the script with `/bin/bash`, making the trainer launch
 1. Start the game through Steam first and wait for the in-game menu.
 2. Run the exported trainer launcher from your desktop menu or the terminal.
 3. The launcher uses the same Proton environment and compatdata prefix as CrossHook itself.
-4. Re-export the launcher after changing custom environment variables; stale detection includes those values.
+4. Re-export the launcher after changing custom environment variables; stale detection includes those values. A launcher exported before reserved keys were left out shows as stale until you re-export it.
 
 ## Launcher Lifecycle Management
 

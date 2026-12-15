@@ -397,3 +397,78 @@ fn auto_export_keeps_umu_for_an_explicit_gameid_a_standalone_prefix_or_valve_pro
     standalone.prefix_path = "/home/u/Games/prefixes/game".to_string();
     assert!(build_trainer_script_content(&standalone, "Test Game").contains("exec umu-run"));
 }
+
+/// YAN-3534: reserved custom env keys are left out of the exported launcher,
+/// as the launch leaves them out, and each one is named in a comment.
+#[test]
+fn reserved_custom_environment_keys_are_left_out_of_the_launcher() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    for (key, value) in [
+        ("LD_PRELOAD", "/tmp/dropped-preload.so"),
+        ("PATH", "/tmp/dropped-path"),
+        ("path", "/tmp/dropped-lower-path"),
+        ("STEAM_COMPAT_DATA_PATH", "/tmp/dropped-compat"),
+        ("DXVK_HUD", "fps"),
+    ] {
+        request
+            .custom_env_vars
+            .insert(key.to_string(), value.to_string());
+    }
+
+    assert!(super::super::types::validate(&request).is_ok());
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(!content.contains("/tmp/dropped"), "{content}");
+    assert!(content.contains("export DXVK_HUD='fps'"));
+    for key in ["LD_PRELOAD", "PATH", "path", "STEAM_COMPAT_DATA_PATH"] {
+        assert!(
+            content.contains(&format!(
+                "# Left out reserved custom environment variable \"{key}\"; CrossHook manages it.\n"
+            )),
+            "{key}: {content}"
+        );
+    }
+}
+
+/// A reserved key is never written, so a shape bash cannot export does not
+/// refuse the export.
+#[test]
+fn reserved_custom_environment_key_shape_does_not_refuse_the_export() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request
+        .custom_env_vars
+        .insert("LD_PRELOAD-X\nrm -rf /".to_string(), "x".to_string());
+
+    assert!(super::super::types::validate(&request).is_ok());
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(!content.contains("\nrm -rf /"), "{content}");
+    assert!(content.contains("\"LD_PRELOAD-X\\nrm -rf /\""));
+}
+
+/// The kept exception: an exact custom `WINEPREFIX` is still exported.
+#[test]
+fn custom_wineprefix_is_still_exported() {
+    let mut request = make_gamescope_request(
+        GamescopeConfig::default(),
+        TrainerLoadingMode::SourceDirectory,
+    );
+    request
+        .custom_env_vars
+        .insert("WINEPREFIX".to_string(), "/custom/prefix".to_string());
+    request
+        .custom_env_vars
+        .insert("wineprefix".to_string(), "/tmp/dropped".to_string());
+
+    let content = build_trainer_script_content(&request, "Test Game");
+
+    assert!(content.contains("export WINEPREFIX='/custom/prefix'"));
+    assert!(!content.contains("/tmp/dropped"));
+    assert!(!content.contains("Left out reserved custom environment variable \"WINEPREFIX\""));
+}

@@ -6,6 +6,7 @@ use crate::launch::script_runner::resolve_launch_proton_path;
 use crate::profile::GamescopeConfig;
 use crate::settings::UmuPreference;
 
+use super::custom_env::{without_dropped_custom_env, KEPT_RESERVED_KEY};
 use super::paths::{escape_desktop_exec_argument, resolve_desktop_icon_value, shell_single_quoted};
 use super::types::SteamExternalLauncherExportRequest;
 
@@ -13,6 +14,9 @@ pub(crate) fn build_trainer_script_content(
     request: &SteamExternalLauncherExportRequest,
     display_name: &str,
 ) -> String {
+    // Reserved custom env keys are left out, as the launch leaves them out.
+    let (request, dropped_env_keys) = without_dropped_custom_env(request);
+    let request = &request;
     let resolved_proton_path =
         resolve_launch_proton_path(&request.proton_path, &request.steam_client_install_path);
     let mut content = String::new();
@@ -73,6 +77,11 @@ fi
     ));
     for (key, value) in &request.custom_env_vars {
         content.push_str(&format!("export {key}={}\n", shell_single_quoted(value)));
+    }
+    for key in &dropped_env_keys {
+        content.push_str(&format!(
+            "# Left out reserved custom environment variable {key:?}; CrossHook manages it.\n"
+        ));
     }
     if request.gamescope.enabled {
         content.push_str(&build_gamescope_script_block(&request.gamescope));
@@ -271,7 +280,7 @@ fn build_umu_env_exports(request: &SteamExternalLauncherExportRequest) -> String
         resolve_launch_proton_path(&request.proton_path, &request.steam_client_install_path);
     // umu-run takes WINEPREFIX as the compat-data directory; a Steam
     // compatdata `pfx` there would get umu's `pfx -> .` link (YAN-2829).
-    let wineprefix_export = if request.custom_env_vars.contains_key("WINEPREFIX") {
+    let wineprefix_export = if request.custom_env_vars.contains_key(KEPT_RESERVED_KEY) {
         ""
     } else {
         "  export WINEPREFIX=\"$STEAM_COMPAT_DATA_PATH\"\n"
