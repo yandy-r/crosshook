@@ -194,7 +194,7 @@ For multi-GPU systems, prefer a stable PCI selector over a numeric index. Verify
 
 **Steam App Launch:** CrossHook does not write into Steam. Custom variables are included in the **Steam launch options** copy/paste line (after optimization env assignments, before wrappers), consistent with [Dry run / preview mode](#dry-run--preview-mode).
 
-**Reserved keys:** You cannot override runtime-managed variables through custom env. CrossHook rejects `WINEPREFIX`, `STEAM_COMPAT_DATA_PATH`, and `STEAM_COMPAT_CLIENT_INSTALL_PATH` so prefix and Steam paths stay under CrossHook’s control.
+**Reserved keys:** You cannot override runtime-managed variables through custom env. CrossHook leaves out `WINEPREFIX`, `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, `LD_PRELOAD`, `PATH`, `HOME` and the other reserved keys (see [Custom environment variables](../features/steam-proton-trainer-launch.doc.md#custom-environment-variables)) and shows a warning, so prefix and Steam paths stay under CrossHook’s control. Exported trainer launchers leave them out too, except a custom `WINEPREFIX`, which they still export.
 
 **Syntax rules:** Keys must be non-empty, must not contain `=`, and neither keys nor values may contain NUL bytes. Duplicate keys are avoided by the editor shape; invalid entries are surfaced in validation.
 

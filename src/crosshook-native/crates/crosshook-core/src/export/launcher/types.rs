@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::custom_env::is_dropped_from_export;
 use super::paths::normalize_host_unix_path;
 use crate::platform::{path_exists_visible_or_host_with, GatewayHostPathProbe, HostPathProbe};
 use crate::profile::{GamescopeConfig, TrainerLoadingMode};
@@ -179,7 +180,12 @@ pub(crate) fn validate_with(
         return Err(SteamExternalLauncherExportValidationError::SteamAppIdRequired);
     }
 
-    for (key, value) in &request.custom_env_vars {
+    // A key the launcher leaves out is never written, so its shape is moot.
+    for (key, value) in request
+        .custom_env_vars
+        .iter()
+        .filter(|(key, _)| !is_dropped_from_export(key))
+    {
         let mut characters = key.chars();
         let valid_start = characters
             .next()
