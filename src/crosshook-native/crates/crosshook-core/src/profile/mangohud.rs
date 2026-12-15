@@ -48,8 +48,15 @@ pub fn render_mangohud_conf(config: &MangoHudConfig) -> String {
     if config.battery {
         out.push_str("battery\n");
     }
+    // MangoHud has no `watt` parameter: the "power draw" flag maps to its
+    // `gpu_power` and `cpu_power` readouts, plus `battery_watt` when the
+    // battery readout is shown too.
     if config.watt {
-        out.push_str("watt\n");
+        out.push_str("gpu_power\n");
+        out.push_str("cpu_power\n");
+        if config.battery {
+            out.push_str("battery_watt\n");
+        }
     }
 
     if let Some(limit) = config.fps_limit {
@@ -128,6 +135,7 @@ mod tests {
         assert!(!result.contains("frametime"));
         assert!(!result.contains("battery"));
         assert!(!result.contains("watt"));
+        assert!(!result.contains("power"));
     }
 
     #[test]
@@ -148,9 +156,23 @@ mod tests {
         assert!(result.contains("ram\n"));
         assert!(result.contains("frametime\n"));
         assert!(result.contains("battery\n"));
-        assert!(result.contains("watt\n"));
+        assert!(result.contains("gpu_power\n"));
+        assert!(result.contains("cpu_power\n"));
+        assert!(result.contains("battery_watt\n"));
+        // MangoHud has no bare `watt` parameter.
+        assert!(!result.lines().any(|line| line == "watt"));
         // Must NOT use key=true syntax
         assert!(!result.contains("gpu_stats=true"));
+    }
+
+    #[test]
+    fn render_power_draw_without_battery_omits_battery_watt() {
+        let config = MangoHudConfig {
+            enabled: true,
+            watt: true,
+            ..Default::default()
+        };
+        assert_eq!(render_mangohud_conf(&config), "gpu_power\ncpu_power\n");
     }
 
     #[test]
