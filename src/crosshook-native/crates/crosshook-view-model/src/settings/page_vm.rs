@@ -174,7 +174,7 @@ impl SettingsPageModel {
         let id = SaveId(self.save_seq);
         self.pending.insert(section, id);
         match self.inflight.get_mut(&section) {
-            Some(existing) => Self::merge_into(existing, &patch),
+            Some(existing) => existing.merge(patch.clone()),
             None => {
                 self.inflight.insert(section, patch.clone());
             }

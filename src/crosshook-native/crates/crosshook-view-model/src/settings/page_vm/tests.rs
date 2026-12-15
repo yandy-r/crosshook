@@ -466,3 +466,60 @@ fn entering_the_proton_or_prefix_sections_refetches_the_live_lists() {
         .reduce(PageIntent::SelectSection(SettingsSection::Appearance))
         .is_empty());
 }
+
+#[test]
+fn merging_keeps_the_newest_value_of_each_field() {
+    let mut patch = SettingsPatch {
+        default_proton_path: Some("/old".to_owned()),
+        auto_load_last_profile: Some(true),
+        ..Default::default()
+    };
+    patch.merge(SettingsPatch {
+        default_proton_path: Some("/new".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(patch.default_proton_path.as_deref(), Some("/new"));
+    assert_eq!(patch.auto_load_last_profile, Some(true));
+}
+
+/// Every field is listed without `..Default::default()`, so a new
+/// `SettingsPatch` field fails to compile here until it is added, and
+/// the assertion fails if `merge` then drops it.
+#[test]
+fn merging_a_full_patch_into_an_empty_one_keeps_every_field() {
+    use super::super::page::{
+        ContrastChoice, ControllerChoice, DensityChoice, MotionChoice, RunnerChoice,
+    };
+    use super::super::LogFilter;
+
+    let full = SettingsPatch {
+        auto_load_last_profile: Some(true),
+        default_proton_path: Some("/proton".to_owned()),
+        default_launch_method: Some("proton_run".to_owned()),
+        default_bundled_preset_id: Some("preset".to_owned()),
+        default_trainer_loading_mode: Some("copy_to_prefix".to_owned()),
+        runner: Some(RunnerChoice::Umu),
+        umu_lookup_enabled: Some(true),
+        proton_provider: Some("ge".to_owned()),
+        proton_install_root: Some("/root".to_owned()),
+        proton_include_prereleases: Some(true),
+        proton_auto_suggest: Some(false),
+        proton_binary_path: Some("/bin/proton".to_owned()),
+        ui_scale: Some(1.25),
+        density: Some(DensityChoice::Compact),
+        renderer: Some(RendererChoice::Vulkan),
+        log_filter: Some(LogFilter::Debug),
+        console_collapsed_default: Some(true),
+        recent_files_limit: Some(20),
+        contrast: Some(ContrastChoice::On),
+        motion: Some(MotionChoice::Reduced),
+        controller: Some(ControllerChoice::On),
+        protontricks_path: Some("/bin/protontricks".to_owned()),
+        auto_install_prefix_deps: Some(true),
+        profiles_directory: Some("/profiles".to_owned()),
+        config_history_max: Some(30),
+    };
+    let mut merged = SettingsPatch::default();
+    merged.merge(full.clone());
+    assert_eq!(merged, full);
+}

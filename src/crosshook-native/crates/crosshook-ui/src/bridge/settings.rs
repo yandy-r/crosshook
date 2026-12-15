@@ -332,42 +332,6 @@ pub fn apply_patch(data: &mut crosshook_core::settings::AppSettingsData, patch: 
     }
 }
 
-/// Merges `newer` into `patch`; fields set in `newer` win.
-pub fn merge_patch(patch: &mut SettingsPatch, newer: SettingsPatch) {
-    macro_rules! take {
-        ($field:ident) => {
-            if newer.$field.is_some() {
-                patch.$field = newer.$field;
-            }
-        };
-    }
-    take!(auto_load_last_profile);
-    take!(default_proton_path);
-    take!(default_launch_method);
-    take!(default_bundled_preset_id);
-    take!(default_trainer_loading_mode);
-    take!(runner);
-    take!(umu_lookup_enabled);
-    take!(proton_provider);
-    take!(proton_install_root);
-    take!(proton_include_prereleases);
-    take!(proton_auto_suggest);
-    take!(proton_binary_path);
-    take!(ui_scale);
-    take!(density);
-    take!(renderer);
-    take!(log_filter);
-    take!(console_collapsed_default);
-    take!(recent_files_limit);
-    take!(contrast);
-    take!(motion);
-    take!(controller);
-    take!(protontricks_path);
-    take!(auto_install_prefix_deps);
-    take!(profiles_directory);
-    take!(config_history_max);
-}
-
 fn density_from(d: crosshook_core::settings::UiDensity) -> DensityChoice {
     use crosshook_core::settings::UiDensity as D;
     match d {

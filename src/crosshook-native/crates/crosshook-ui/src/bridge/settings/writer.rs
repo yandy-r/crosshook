@@ -14,7 +14,7 @@ use crosshook_view_model::settings::{SaveId, SettingsPatch, SettingsSection, Set
 use crosshook_view_model::ServiceError;
 use tokio::sync::{mpsc, oneshot};
 
-use super::{apply_patch, load_snapshot, merge_patch, QueuedSave};
+use super::{apply_patch, load_snapshot, QueuedSave};
 use crate::bridge::Session;
 
 /// Queues section saves for debounced writing. Cheap to clone; the
@@ -126,7 +126,7 @@ async fn write_all(session: &Session, pending: &mut BTreeMap<SettingsSection, Qu
 fn insert(pending: &mut BTreeMap<SettingsSection, QueuedSave>, save: QueuedSave) {
     match pending.get_mut(&save.section) {
         Some(existing) => {
-            merge_patch(&mut existing.patch, save.patch);
+            existing.patch.merge(save.patch);
             existing.id = save.id;
             existing.replies.extend(save.replies);
         }
