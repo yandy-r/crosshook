@@ -337,3 +337,29 @@ fn a_user_navigation_cancels_a_pending_open(cx: &mut TestAppContext) {
         .shell
         .read_with(cx, |shell, _| shell.pending_open().is_none()));
 }
+
+/// YAN-3360: a tab requested before the Install & Run page exists (the page
+/// is built on its route's first frame) is the tab the page opens on, and
+/// the one history records.
+#[gpui::test]
+fn a_tab_requested_before_the_page_is_built_is_the_one_it_opens_on(cx: &mut TestAppContext) {
+    let h = open(cx);
+    assert!(
+        h.shell.read_with(cx, |shell, _| shell.install().is_none()),
+        "the Install & Run page is not built before its route draws"
+    );
+
+    let mut window_cx = VisualTestContext::from_window(h.sim.window(), cx);
+    h.shell.update_in(&mut window_cx, |shell, window, cx| {
+        shell.navigate_to_install_tab(InstallTab::RunExecutable, window, cx);
+    });
+    drop(window_cx);
+    h.sim.render(cx);
+
+    h.shell.read_with(cx, |shell, cx| {
+        assert_eq!(shell.route(), ShellRoute::Install);
+        assert_eq!(shell.route_state().install_tab, InstallTab::RunExecutable);
+        let screen = shell.install().expect("the first frame builds the page");
+        assert_eq!(screen.read(cx).tab(), InstallTab::RunExecutable);
+    });
+}
