@@ -1,5 +1,6 @@
 //! Profile data models — structs, enums, serde shapes, and the core `GameProfile` type.
 
+mod env_keys;
 mod extra;
 mod game_meta;
 mod gamescope;
@@ -16,6 +17,7 @@ mod trainer;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use env_keys::deserialize_trimmed_env_keys;
 pub(crate) use game_meta::InjectionNormalizePolicy;
 pub use game_meta::{
     GameSection, InjectionFallback, InjectionMethod, InjectionSection, InjectionStage,

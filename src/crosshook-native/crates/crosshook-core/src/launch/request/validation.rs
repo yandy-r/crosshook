@@ -54,8 +54,9 @@ fn validate_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationErr
     if key.contains('\0') {
         return Err(ValidationError::CustomEnvVarKeyContainsNul);
     }
-    // Checked on the key as stored: surrounding whitespace would reach the
-    // environment as part of the name natively and be dropped under Flatpak.
+    // Checked on the key as stored. Deserialized requests arrive trimmed
+    // (YAN-1520); a padded key here could only come from code that built the
+    // request, and would name a different variable on each launch path.
     if !is_shell_identifier(key) {
         return Err(ValidationError::CustomEnvVarKeyInvalidName(key.to_string()));
     }

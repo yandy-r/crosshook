@@ -110,14 +110,16 @@ impl EnvironmentDraft {
     }
 
     /// The record the table stands for: rows with a blank key are skipped,
-    /// keys are saved trimmed (the launch accepts only shell identifiers as
-    /// names), and a later duplicate key overwrites an earlier one.
+    /// keys are trimmed (a padded key would otherwise name a different
+    /// variable on some launch paths, YAN-1520), and a later duplicate key
+    /// overwrites an earlier one.
     #[must_use]
     pub fn to_env_vars(&self) -> EnvVarRecord {
         self.rows
             .iter()
-            .filter(|row| !classic_trim(&row.key).is_empty())
-            .map(|row| (classic_trim(&row.key).to_owned(), row.value.clone()))
+            .map(|row| (classic_trim(&row.key), &row.value))
+            .filter(|(key, _)| !key.is_empty())
+            .map(|(key, value)| (key.to_owned(), value.clone()))
             .collect()
     }
 

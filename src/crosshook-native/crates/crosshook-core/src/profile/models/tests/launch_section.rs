@@ -359,3 +359,20 @@ type = "fling"
         .is_empty());
     assert!(parsed.launch.command_arguments.custom_args.is_empty());
 }
+
+#[test]
+fn custom_env_var_keys_are_trimmed_when_a_profile_is_read() {
+    let launch: LaunchSection =
+        toml::from_str("[custom_env_vars]\n\"DXVK_ASYNC \" = \"1\"\n\" FOO\" = \"bar\"\n").unwrap();
+    assert_eq!(
+        launch.custom_env_vars.keys().collect::<Vec<_>>(),
+        ["DXVK_ASYNC", "FOO"]
+    );
+
+    let defaults: CollectionDefaultsSection =
+        toml::from_str("[custom_env_vars]\n\"DXVK_ASYNC \" = \"1\"\n").unwrap();
+    assert_eq!(
+        defaults.custom_env_vars.keys().collect::<Vec<_>>(),
+        ["DXVK_ASYNC"]
+    );
+}

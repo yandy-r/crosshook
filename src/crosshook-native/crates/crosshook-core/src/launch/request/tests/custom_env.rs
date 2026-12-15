@@ -199,3 +199,30 @@ fn validate_all_reports_invalid_custom_env_key_name() {
         .iter()
         .any(|issue| issue.code.as_deref() == Some("custom_env_var_key_invalid_name")));
 }
+
+/// A key typed with surrounding whitespace reaches every launch path trimmed
+/// (YAN-1520): the request sent over IPC is canonical before validation and
+/// before any builder reads it.
+#[test]
+fn padded_custom_env_keys_are_trimmed_before_any_builder_sees_them() {
+    let request: crate::launch::request::LaunchRequest = serde_json::from_str(
+        r#"{"method":"proton_run","custom_env_vars":{"DXVK_ASYNC ":"1"," PROTON_LOG":"1"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        request.custom_env_vars,
+        BTreeMap::from([
+            ("DXVK_ASYNC".to_string(), "1".to_string()),
+            ("PROTON_LOG".to_string(), "1".to_string()),
+        ])
+    );
+
+    let mut env = BTreeMap::new();
+    crate::launch::runtime_helpers::merge_optimization_and_custom_into_map(
+        &mut env,
+        &[],
+        &request.custom_env_vars,
+    );
+    assert_eq!(env.get("DXVK_ASYNC").map(String::as_str), Some("1"));
+    assert!(env.keys().all(|key| key.trim() == key));
+}
