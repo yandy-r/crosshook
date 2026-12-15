@@ -628,7 +628,7 @@ into one pure state machine:
 | Launch hooks, trainer and DLL injection | `LaunchHooks` and `Trainer` (350 ms, `FullProfile`)               |
 | Custom environment variables            | `Environment` (400 ms blur debounce, `FullProfile`)               |
 | Launch optimizations and other sections | Five dedicated `SectionSaveKind` writers (`350 ms`, method-gated) |
-| The status chip                         | `combine_statuses` priority order + 3,000 ms `"Saved"` hold       |
+| The status chip                         | `merge_launch_statuses` priority order + 3,000 ms `"Saved"` hold  |
 
 - **Grouping**: dedicated launch sections (`LaunchOptimizations`,
   `Gamescope`, `TrainerGamescope`, `MangoHud`, `CommandArguments`) persist via

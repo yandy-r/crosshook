@@ -180,7 +180,7 @@ async fn padded_lutris_name_neither_overwrites_nor_splits_metadata() {
 
     let result = harness
         .writer
-        .import_lutris(vec![lutris_entry(&harness, " foo ")])
+        .import_lutris_with_progress(vec![lutris_entry(&harness, " foo ")], |_| {})
         .await
         .unwrap()
         .into_output();
@@ -209,10 +209,13 @@ async fn invalid_lutris_name_fails_only_that_entry() {
 
     let result = harness
         .writer
-        .import_lutris(vec![
-            lutris_entry(&harness, TRAVERSAL),
-            lutris_entry(&harness, "good"),
-        ])
+        .import_lutris_with_progress(
+            vec![
+                lutris_entry(&harness, TRAVERSAL),
+                lutris_entry(&harness, "good"),
+            ],
+            |_| {},
+        )
         .await
         .unwrap()
         .into_output();

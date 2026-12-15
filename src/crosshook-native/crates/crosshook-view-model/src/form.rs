@@ -276,17 +276,6 @@ impl<T: FormModel> Form<T> {
         self.submit = SubmitState::Idle;
     }
 
-    /// Replaces only the baseline with `baseline` (the profile as written by
-    /// an autosave), keeping the value, touched state and errors. Fields the
-    /// user changed after the saved snapshot stay dirty. Ignored while a
-    /// submit is in flight: that attempt's result owns the baseline.
-    pub fn rebase(&mut self, baseline: T) {
-        if matches!(self.submit, SubmitState::Submitting(_)) {
-            return;
-        }
-        self.baseline = baseline;
-    }
-
     /// Replaces the baseline with `baseline` and the value with `value`,
     /// keeping touched state and errors (an autosave's result merged with
     /// edits made while it ran). Ignored while a submit is in flight.

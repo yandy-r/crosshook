@@ -99,28 +99,6 @@ fn dot(preset: MotionPreset) -> Draw {
 }
 
 #[test]
-fn there_is_one_preset_per_classic_keyframes_rule() {
-    let names: std::collections::BTreeSet<_> = MotionPreset::ALL
-        .iter()
-        .map(|p| p.classic_keyframes())
-        .collect();
-    assert_eq!(names.len(), 9);
-    for expected in [
-        "crosshook-pulse",
-        "crosshook-pulse-waiting",
-        "crosshook-launch-optimizations-pulse",
-        "crosshook-host-tool-dashboard-pulse",
-        "crosshook-skeleton-pulse",
-        "crosshook-skeleton-shimmer",
-        "crosshook-offline-spin",
-        "crosshook-select-in",
-        "crosshook-toast-slide-in",
-    ] {
-        assert!(names.contains(expected), "{expected}");
-    }
-}
-
-#[test]
 fn presets_keep_classic_timing() {
     let theme = Theme::default();
     let ms = |p: MotionPreset| p.duration(&theme).as_millis();
@@ -134,7 +112,6 @@ fn presets_keep_classic_timing() {
         1800,
         "--crosshook-skeleton-duration"
     );
-    assert_eq!(ms(MotionPreset::OfflineSpin), 900);
     assert_eq!(ms(MotionPreset::SelectIn), 120);
     assert_eq!(ms(MotionPreset::ToastSlideIn), 200);
     assert_eq!(Transition::Fast.duration(&theme).as_millis(), 140);
@@ -199,17 +176,6 @@ fn a_one_shot_preset_stops_requesting_frames_when_done(cx: &mut TestAppContext) 
     // Well past the 200 ms enter: the finishing frame may still be pending once.
     frames_over(window, cx, 1);
     assert_eq!(frames_over(window, cx, 5), 0, "a finished enter is idle");
-}
-
-#[gpui::test]
-fn the_spinner_is_static_without_motion(cx: &mut TestAppContext) {
-    for mode in Mode::ALL {
-        let draw: Draw =
-            Box::new(|theme, _, cx| super::spin_svg(gpui::svg().size(px(12.)), "spin", theme, cx));
-        let (window, _) = open(cx, mode, draw);
-        let frames = frames_over(window, cx, 2);
-        assert_eq!(frames > 0, mode.allows_motion(), "{mode:?}");
-    }
 }
 
 /// The bench idle gate: once the last animation has finished, a window requests no frame and

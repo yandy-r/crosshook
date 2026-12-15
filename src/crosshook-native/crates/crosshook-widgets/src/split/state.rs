@@ -41,15 +41,6 @@ impl SplitState {
         &self.model
     }
 
-    /// Replaces the model (restored preferences, new limits) and drops any drag in progress. The
-    /// measured room is kept.
-    pub fn set_model(&mut self, mut model: SplitModel, cx: &mut Context<Self>) {
-        model.set_room(self.model.room());
-        self.model = model;
-        self.drag = None;
-        cx.notify();
-    }
-
     /// Records the room the container leaves for the sized pane (logical pixels), measured by
     /// the view while it draws. Redraws only when the room changed.
     pub(crate) fn measure(&mut self, room: u32, cx: &mut Context<Self>) {

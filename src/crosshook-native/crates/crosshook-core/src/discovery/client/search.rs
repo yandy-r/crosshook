@@ -20,21 +20,12 @@ pub enum ExternalSearchMode {
     CacheOnly,
 }
 
-/// Searches all enabled external sources for trainers matching the query.
+/// Searches all enabled external sources for trainers matching the query, under
+/// an explicit network policy, preserving cached empty results.
 ///
 /// Each source runs the 3-stage cache-first flow in parallel, up to a bounded
 /// concurrency limit.
 /// Results from all sources are merged and sorted by relevance.
-pub async fn search_external_trainers(
-    metadata_store: &MetadataStore,
-    sources: &[ExternalTrainerSourceSubscription],
-    query: &ExternalTrainerSearchQuery,
-) -> ExternalTrainerSearchResponse {
-    search_external_trainers_with_mode(metadata_store, sources, query, ExternalSearchMode::Online)
-        .await
-}
-
-/// Searches sources with an explicit network policy, preserving cached empty results.
 pub async fn search_external_trainers_with_mode(
     metadata_store: &MetadataStore,
     sources: &[ExternalTrainerSourceSubscription],

@@ -63,7 +63,10 @@ fn the_final_executable_follows_the_result_and_the_stage_follows_it() {
     let mut model = reviewed();
     // The backend confirmed the first candidate; the stage still asks for
     // the confirmation.
-    assert_eq!(model.final_executable_path(), CANDIDATES[0]);
+    assert_eq!(
+        model.field_text(InstallField::InstalledGameExecutablePath),
+        CANDIDATES[0]
+    );
     assert_eq!(
         model.field_text(InstallField::WorkingDirectory),
         "/pfx/drive_c/Game"
@@ -102,7 +105,10 @@ fn the_final_executable_follows_the_result_and_the_stage_follows_it() {
 
     // Choosing the other candidate changes the draft and the directory.
     assert!(model.reduce(I::SelectCandidate { index: 1 }).is_empty());
-    assert_eq!(model.final_executable_path(), CANDIDATES[1]);
+    assert_eq!(
+        model.field_text(InstallField::InstalledGameExecutablePath),
+        CANDIDATES[1]
+    );
     assert_eq!(
         model.field_text(InstallField::WorkingDirectory),
         "/pfx/drive_c/Game"

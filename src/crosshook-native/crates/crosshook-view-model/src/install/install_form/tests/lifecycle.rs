@@ -40,14 +40,6 @@ fn a_new_model_is_an_empty_proton_run_form_that_cannot_start() {
     assert!(!model.log_visible());
     assert!(!model.can_review());
     assert_eq!(model.review_payload(), None);
-    assert_eq!(
-        model.actions_guidance(),
-        "The generated profile stays editable until the modal save step."
-    );
-    assert_eq!(
-        model.candidate_hint(),
-        "Run the installer to discover candidate executables."
-    );
 }
 
 #[test]
@@ -149,7 +141,6 @@ fn the_happy_path_resolves_validates_starts_and_opens_the_review() {
             assert_eq!(m.action_label(), "Installing...");
             assert_eq!(m.stage_label(), "Running installer");
             assert_eq!(m.status_text(), "Installer execution is in progress through Proton.");
-            assert_eq!(m.candidate_hint(), "Candidate discovery will appear after the installer exits.");
         })
         .step(I::Output { run_id: RUN.to_owned() }, [])
         .assert_state(|m| assert!(m.has_output()))

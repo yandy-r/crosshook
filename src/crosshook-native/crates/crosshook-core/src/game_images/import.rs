@@ -74,16 +74,6 @@ pub fn import_custom_art(source_path: &str, art_type: GameImageType) -> Result<S
     import_custom_art_impl(source_path, art_type, None).map_err(|e| e.to_string())
 }
 
-/// Imports art into an explicit media root, using the same validation and layout
-/// as [`import_custom_art`]. Useful for callers with an already resolved root.
-pub fn import_custom_art_into(
-    source_path: &str,
-    art_type: GameImageType,
-    media_base: &Path,
-) -> Result<String, String> {
-    import_custom_art_impl(source_path, art_type, Some(media_base)).map_err(|e| e.to_string())
-}
-
 /// How a source the sandbox cannot see is read on the host: the host path and
 /// the byte cap, returning at most cap + 1 bytes.
 type HostRead<'a> = &'a dyn Fn(&Path, u64) -> io::Result<Vec<u8>>;
@@ -241,6 +231,10 @@ fn mime_extension(mime_type: &str) -> &'static str {
         _ => "img",
     }
 }
+
+#[cfg(test)]
+#[path = "import_policy_tests.rs"]
+mod policy_tests;
 
 #[cfg(test)]
 mod tests {
@@ -485,17 +479,25 @@ mod tests {
         let media = tmp.path().join("media");
         let dir_source = tmp.path().join("source-dir-marker");
         std::fs::create_dir(&dir_source).unwrap();
-        let error =
-            import_custom_art_into(dir_source.to_str().unwrap(), GameImageType::Cover, &media)
-                .unwrap_err();
+        let error = import_custom_art_impl(
+            dir_source.to_str().unwrap(),
+            GameImageType::Cover,
+            Some(&media),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(!error.contains("source-dir-marker"), "{error}");
         assert!(!error.contains(tmp.path().to_str().unwrap()), "{error}");
 
         let text_source = tmp.path().join("notes-marker.txt");
         std::fs::write(&text_source, b"not an image").unwrap();
-        let error =
-            import_custom_art_into(text_source.to_str().unwrap(), GameImageType::Cover, &media)
-                .unwrap_err();
+        let error = import_custom_art_impl(
+            text_source.to_str().unwrap(),
+            GameImageType::Cover,
+            Some(&media),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("image validation failed"));
         assert!(!error.contains("notes-marker"), "{error}");
         assert!(!error.contains(tmp.path().to_str().unwrap()), "{error}");
@@ -505,9 +507,13 @@ mod tests {
         let png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
         let png_source = tmp.path().join("ok.png");
         std::fs::write(&png_source, png).unwrap();
-        let error =
-            import_custom_art_into(png_source.to_str().unwrap(), GameImageType::Cover, &blocker)
-                .unwrap_err();
+        let error = import_custom_art_impl(
+            png_source.to_str().unwrap(),
+            GameImageType::Cover,
+            Some(&blocker),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(!error.contains(tmp.path().to_str().unwrap()), "{error}");
     }
 

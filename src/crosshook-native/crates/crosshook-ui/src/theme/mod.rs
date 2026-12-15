@@ -1,3 +1,3 @@
-//! Native backdrop substitutions and cached art processing.
+//! Cached art processing for native backdrops.
 
 pub mod backdrop;

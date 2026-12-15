@@ -24,10 +24,11 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 fn lookup_result(app_id: &str) -> ProtonDbLookupResult {
-    runtime().block_on(super::lookup_protondb(
+    runtime().block_on(super::lookup_protondb_with_endpoints(
         &MetadataStore::disabled(),
         app_id,
         false,
+        &super::ProtonDbEndpoints::default(),
     ))
 }
 

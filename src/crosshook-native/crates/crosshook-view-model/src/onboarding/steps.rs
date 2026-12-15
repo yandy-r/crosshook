@@ -158,14 +158,6 @@ impl OnboardingStage {
             _ => "Next",
         }
     }
-
-    /// The back action's label: the first stage skips the whole setup.
-    pub fn back_label(self) -> &'static str {
-        match self {
-            Self::IdentityGame => "Skip Setup",
-            _ => "Back",
-        }
-    }
 }
 
 #[cfg(test)]
@@ -285,8 +277,6 @@ mod tests {
     fn footer_labels_and_buttons_match_classic() {
         let confirm: Vec<_> = S::ALL.iter().map(|stage| stage.confirm_label()).collect();
         assert_eq!(confirm, ["Next", "Next", "Next", "Next", "Save Profile"]);
-        assert_eq!(S::IdentityGame.back_label(), "Skip Setup");
-        assert_eq!(S::Review.back_label(), "Back");
         assert!(!S::IdentityGame.has_back());
         assert!(S::Runtime.has_back() && S::Review.has_back());
         assert!(S::Media.has_next() && !S::Review.has_next());

@@ -79,7 +79,11 @@ async fn lutris_import_writes_records_and_publishes_imported_names() {
         lutris_entry(&harness, "skipped", false),
     ];
 
-    let commit = harness.writer.import_lutris(entries).await.unwrap();
+    let commit = harness
+        .writer
+        .import_lutris_with_progress(entries, |_| {})
+        .await
+        .unwrap();
 
     let result = commit.output;
     assert_eq!(result.imported_count, 1);
@@ -109,7 +113,7 @@ async fn lutris_import_with_nothing_written_is_silent() {
 
     let result = harness
         .writer
-        .import_lutris(entries)
+        .import_lutris_with_progress(entries, |_| {})
         .await
         .unwrap()
         .into_output();

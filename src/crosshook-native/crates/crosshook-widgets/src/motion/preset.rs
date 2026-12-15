@@ -1,27 +1,24 @@
-//! [`MotionPreset`]: the nine named animations.
+//! [`MotionPreset`]: the eight named animations.
 
 use std::time::Duration;
 
-use gpui::{ease_in_out, ease_out_quint, linear, pulsating_between, Animation};
+use gpui::{ease_in_out, ease_out_quint, pulsating_between, Animation};
 
 use crate::theme::{DurationToken, Theme};
 
-/// What a preset changes. Every preset animates opacity, position or rotation only, never layout,
+/// What a preset changes. Every preset animates opacity or position only, never layout,
 /// colour, blur or shadow, so a frame is a cheap compositor update.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MotionKind {
     /// A looping opacity pulse between `low` and `high` (`high` at the ends of a cycle, `low`
     /// midway).
     Pulse { low: f32, high: f32 },
-    /// One full clockwise turn per cycle, looping (an SVG icon; see [`super::spin_svg`]).
-    Spin,
     /// A one-shot enter: opacity 0 → 1 while moving `rise` logical pixels into place. Positive
     /// starts below and rises (a toast); negative starts above and drops (a dropdown).
     Enter { rise: f32 },
 }
 
-/// A named animation. Use it through [`super::animate`]
-/// (or [`super::spin_svg`] for [`MotionPreset::OfflineSpin`]), which draws the static final state
+/// A named animation. Use it through [`super::animate`], which draws the static final state
 /// whenever motion is not allowed.
 ///
 /// | Preset | Keyframes name | Duration |
@@ -32,7 +29,6 @@ pub enum MotionKind {
 /// | `HostToolPulse` | `crosshook-host-tool-dashboard-pulse` | 1.4 s |
 /// | `SkeletonPulse` | `crosshook-skeleton-pulse` | 1.5 s |
 /// | `SkeletonShimmer` | `crosshook-skeleton-shimmer` | `SkeletonDuration` token |
-/// | `OfflineSpin` | `crosshook-offline-spin` | 0.9 s, linear |
 /// | `SelectIn` | `crosshook-select-in` | 120 ms |
 /// | `ToastSlideIn` | `crosshook-toast-slide-in` | 200 ms |
 ///
@@ -53,8 +49,6 @@ pub enum MotionPreset {
     SkeletonPulse,
     /// The shared `crosshook-skeleton` placeholder ([`crate::skeleton::Skeleton`]).
     SkeletonShimmer,
-    /// The offline badge's spinner.
-    OfflineSpin,
     /// A select's dropdown opening.
     SelectIn,
     /// A toast entering.
@@ -63,32 +57,16 @@ pub enum MotionPreset {
 
 impl MotionPreset {
     /// Every preset, in the table's order.
-    pub const ALL: [MotionPreset; 9] = [
+    pub const ALL: [MotionPreset; 8] = [
         MotionPreset::LaunchPulse,
         MotionPreset::LaunchPulseWaiting,
         MotionPreset::LaunchOptimizationsPulse,
         MotionPreset::HostToolPulse,
         MotionPreset::SkeletonPulse,
         MotionPreset::SkeletonShimmer,
-        MotionPreset::OfflineSpin,
         MotionPreset::SelectIn,
         MotionPreset::ToastSlideIn,
     ];
-
-    /// The preset's CSS `@keyframes` name, kept for reference.
-    pub const fn classic_keyframes(self) -> &'static str {
-        match self {
-            MotionPreset::LaunchPulse => "crosshook-pulse",
-            MotionPreset::LaunchPulseWaiting => "crosshook-pulse-waiting",
-            MotionPreset::LaunchOptimizationsPulse => "crosshook-launch-optimizations-pulse",
-            MotionPreset::HostToolPulse => "crosshook-host-tool-dashboard-pulse",
-            MotionPreset::SkeletonPulse => "crosshook-skeleton-pulse",
-            MotionPreset::SkeletonShimmer => "crosshook-skeleton-shimmer",
-            MotionPreset::OfflineSpin => "crosshook-offline-spin",
-            MotionPreset::SelectIn => "crosshook-select-in",
-            MotionPreset::ToastSlideIn => "crosshook-toast-slide-in",
-        }
-    }
 
     /// What the preset animates, with its keyframe values.
     pub const fn kind(self) -> MotionKind {
@@ -117,7 +95,6 @@ impl MotionPreset {
                 low: 0.5,
                 high: 0.9,
             },
-            MotionPreset::OfflineSpin => MotionKind::Spin,
             MotionPreset::SelectIn => MotionKind::Enter { rise: -4.0 },
             MotionPreset::ToastSlideIn => MotionKind::Enter { rise: 12.0 },
         }
@@ -139,7 +116,6 @@ impl MotionPreset {
             MotionPreset::SkeletonShimmer => {
                 return theme.duration(DurationToken::SkeletonDuration)
             }
-            MotionPreset::OfflineSpin => 900,
             MotionPreset::SelectIn => 120,
             MotionPreset::ToastSlideIn => 200,
         };
@@ -157,7 +133,6 @@ impl MotionPreset {
                 // (`high` for the launch pulses, `low` for the skeletons). Both read the same
                 // once looping, so the shared easing is kept.
                 .with_easing(pulsating_between(low, high)),
-            MotionKind::Spin => animation.repeat().with_easing(linear),
             MotionKind::Enter { .. } => animation.with_easing(ease_out_quint()),
         }
     }

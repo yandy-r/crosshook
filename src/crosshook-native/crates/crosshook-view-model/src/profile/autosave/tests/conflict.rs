@@ -356,22 +356,6 @@ fn undo_back_to_baseline_and_section_status_gating() {
 }
 
 #[test]
-fn combine_statuses_matches_classic_priority_and_tie_break() {
-    let err = AutosaveStatus::error("Err", None);
-    let saving = AutosaveStatus::saving();
-    let warn = AutosaveStatus::warning("Warn", None);
-    let ok = AutosaveStatus::saved();
-    let idle = AutosaveStatus::idle();
-    let warn2 = AutosaveStatus::warning("Second warn", None);
-
-    assert_eq!(combine_statuses([&idle, &ok, &warn, &saving, &err]), err);
-    assert_eq!(combine_statuses([&idle, &ok, &warn, &saving]), saving);
-    assert_eq!(combine_statuses([&idle, &warn, &warn2, &ok]), warn);
-    assert_eq!(combine_statuses([&idle, &ok]), ok);
-    assert_eq!(combine_statuses([&idle]), idle);
-}
-
-#[test]
 fn external_renamed_from_active_reloads_clean_or_conflicts_when_dirty() {
     use crate::{ServiceError, ServiceErrorKind};
 

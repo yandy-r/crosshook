@@ -33,9 +33,8 @@ pub use events::{
     AutosaveEvent, AutosaveIntent, ConflictResolution, ExternalChange, ProfileChangeKind,
 };
 pub use policy::{
-    combine_statuses, AutosavePolicy, AutosaveStatus, AutosaveTone, DEFAULT_ENVIRONMENT_DEBOUNCE,
-    DEFAULT_MAX_WAIT, DEFAULT_RETRY_BACKOFF_MS, DEFAULT_SAVED_STATUS_HOLD,
-    DEFAULT_SECTION_DEBOUNCE,
+    AutosavePolicy, AutosaveStatus, AutosaveTone, DEFAULT_ENVIRONMENT_DEBOUNCE, DEFAULT_MAX_WAIT,
+    DEFAULT_RETRY_BACKOFF_MS, DEFAULT_SAVED_STATUS_HOLD, DEFAULT_SECTION_DEBOUNCE,
 };
 pub use state::{
     AutosaveInstant, AutosaveScope, AutosaveSection, AutosaveState, ReloadId, RevisionHash, SaveId,
@@ -241,7 +240,7 @@ impl ProfileAutosave {
     }
 
     #[cfg(test)]
-    /// Per-section status for UI badges and [`combine_statuses`].
+    /// Per-section status for UI badges.
     #[must_use]
     pub fn section_status(&self, section: AutosaveSection) -> AutosaveStatus {
         if !self.scope.method_supports_section(section) {

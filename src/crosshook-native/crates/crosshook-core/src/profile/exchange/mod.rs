@@ -8,8 +8,8 @@ mod validation;
 pub use error::CommunityExchangeError;
 pub use export::{community_profile_json, export_community_profile};
 pub use import::{
-    import_community_profile, import_community_profile_contents,
-    preview_community_profile_contents, preview_community_profile_import,
+    import_community_profile_contents, preview_community_profile_contents,
+    preview_community_profile_import,
 };
 pub use types::{CommunityExportResult, CommunityImportPreview, CommunityImportResult};
 
@@ -19,6 +19,17 @@ pub use validation::validate_manifest_value;
 
 #[cfg(test)]
 mod import_names_tests;
+
+/// Reads the manifest at `json_path` and imports it, as the production callers do after their
+/// contained read.
+#[cfg(test)]
+fn import_community_profile(
+    json_path: &std::path::Path,
+    profiles_dir: &std::path::Path,
+) -> Result<CommunityImportResult, CommunityExchangeError> {
+    let content = std::fs::read_to_string(json_path).expect("read the test manifest");
+    import_community_profile_contents(json_path, &content, profiles_dir)
+}
 
 #[cfg(test)]
 mod tests {

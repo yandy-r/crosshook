@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use tempfile::tempdir;
 
-use crate::profile::lutris_import::{apply_lutris_import, apply_lutris_import_with_progress};
+use crate::profile::lutris_import::apply_lutris_import_with_progress;
 use crate::profile::{GameProfile, LutrisImportEntry, LutrisImportOutcome, ProfileStore};
 
 /// A hand-built entry named `suggested_name`; `importable` as given.
@@ -123,7 +123,7 @@ fn the_progress_seam_leaves_the_result_unchanged() {
     let plain_store = ProfileStore::with_base_path(plain.path().join("profiles"));
     let traced_store = ProfileStore::with_base_path(traced.path().join("profiles"));
 
-    let expected = apply_lutris_import(&plain_store, mixed_batch());
+    let expected = apply_lutris_import_with_progress(&plain_store, mixed_batch(), |_| {});
     let mut count = 0usize;
     let actual = apply_lutris_import_with_progress(&traced_store, mixed_batch(), |_| count += 1);
 

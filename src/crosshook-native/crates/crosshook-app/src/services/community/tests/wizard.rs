@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
-use crosshook_core::profile::import_community_profile;
+use crosshook_core::profile::import_community_profile_contents;
 
 use super::helpers::{write_manifest, Harness};
 use crate::AppErrorKind;
@@ -105,7 +105,10 @@ async fn assert_classic_twin(metadata_hash: bool) {
         // Start from the profile produced by the legacy importer, then send
         // the same edit through Classic's managed save.
         let staging = classic.root.path().join("legacy-import");
-        import_community_profile(&path, &staging).unwrap().profile
+        let contents = fs::read_to_string(&path).unwrap();
+        import_community_profile_contents(&path, &contents, &staging)
+            .unwrap()
+            .profile
     } else {
         classic.service.prepare_import(path).await.unwrap().profile
     };

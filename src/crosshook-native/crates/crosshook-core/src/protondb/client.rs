@@ -18,28 +18,13 @@ struct CachedLookupRow {
     expires_at: Option<String>,
 }
 
-/// Looks up ProtonDB data for a Steam app id, using a six-hour cache with a
-/// stale fallback when the live lookup fails.
+/// Looks up ProtonDB data for a Steam app id against `endpoints` (still under
+/// the ProtonDB URL rule), using a six-hour cache with a stale fallback when
+/// the live lookup fails.
 ///
 /// `app_id` must be a bounded positive ASCII decimal
 /// ([`normalize_app_id`]); anything else returns the default result before
 /// any URL or cache key is built.
-pub async fn lookup_protondb(
-    metadata_store: &MetadataStore,
-    app_id: &str,
-    force_refresh: bool,
-) -> ProtonDbLookupResult {
-    lookup_protondb_with_endpoints(
-        metadata_store,
-        app_id,
-        force_refresh,
-        &ProtonDbEndpoints::default(),
-    )
-    .await
-}
-
-/// [`lookup_protondb`] against `endpoints`, still under the ProtonDB URL
-/// rule.
 pub async fn lookup_protondb_with_endpoints(
     metadata_store: &MetadataStore,
     app_id: &str,
@@ -62,7 +47,7 @@ pub async fn lookup_protondb_with_endpoints(
     .await
 }
 
-/// [`lookup_protondb`] with an explicit client and URL rule. The client must
+/// [`lookup_protondb_with_endpoints`] with an explicit client and URL rule. The client must
 /// have been built with the same rule.
 pub(super) async fn lookup_protondb_with(
     metadata_store: &MetadataStore,

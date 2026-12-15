@@ -127,16 +127,9 @@ pub fn preview_lutris_import(
     })
 }
 
-/// Applies a Lutris import batch, importing each entry under a unique name.
-pub fn apply_lutris_import(
-    store: &ProfileStore,
-    entries: Vec<LutrisImportEntry>,
-) -> LutrisImportResult {
-    apply_lutris_import_with_progress(store, entries, |_| {})
-}
-
-/// Applies a Lutris import batch and reports every entry through
-/// `on_progress` as soon as it is settled, in submission order.
+/// Applies a Lutris import batch, importing each entry under a unique name, and
+/// reports every entry through `on_progress` as soon as it is settled, in
+/// submission order.
 ///
 /// A report is issued after the entry's TOML write (for an imported entry)
 /// and before the next entry is attempted, on the calling thread. The loop
@@ -317,7 +310,7 @@ system:
 
         let preview = preview_lutris_import(Some(temp.path().to_path_buf()), None).unwrap();
         let store = ProfileStore::with_base_path(profiles_dir.clone());
-        let result = apply_lutris_import(&store, preview.entries);
+        let result = apply_lutris_import_with_progress(&store, preview.entries, |_| {});
         assert_eq!(result.imported_count, 1);
         assert!(profiles_dir.join("sample-game.toml").exists());
     }

@@ -12,7 +12,7 @@ mod types;
 mod tests;
 
 pub use error::LutrisImportError;
-pub use import::{apply_lutris_import, apply_lutris_import_with_progress, preview_lutris_import};
+pub use import::{apply_lutris_import_with_progress, preview_lutris_import};
 pub use types::{
     LutrisImportEntry, LutrisImportEntryResult, LutrisImportOutcome, LutrisImportPreview,
     LutrisImportProgress, LutrisImportResult,

@@ -43,13 +43,6 @@ impl ProtonManagerViewModel {
         self.uninstall.as_ref()
     }
 
-    /// Whether `path` is being planned, confirmed or removed.
-    pub fn is_uninstalling(&self, path: &str) -> bool {
-        self.uninstall
-            .as_ref()
-            .is_some_and(|pending| pending.tool.path == path)
-    }
-
     pub(super) fn request_uninstall(&mut self, path: &str) -> Vec<Effect> {
         if self.uninstall.is_some() {
             return Vec::new();
