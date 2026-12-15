@@ -1,6 +1,8 @@
 //! Profile TOML persistence — store, error type, and related utilities.
 
 mod error;
+#[cfg(test)]
+pub(crate) mod publish_hook;
 mod store;
 mod utils;
 
