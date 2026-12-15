@@ -77,6 +77,32 @@ async fn check_status_untracked_when_no_manifest() {
 }
 
 #[tokio::test]
+async fn check_status_missing_manifest_is_not_a_game_update() {
+    // YAN-1496: a recorded build with no readable manifest is an unknown
+    // build, not a changed one.
+    let harness = Harness::new();
+    let profile_id = harness.registered_profile("game");
+    let hash = hash_trainer_file(&harness.trainer_path).unwrap();
+    harness
+        .metadata
+        .upsert_version_snapshot(
+            &profile_id,
+            "12345",
+            Some("100"),
+            None,
+            Some(&hash),
+            None,
+            "matched",
+        )
+        .unwrap();
+
+    let result = harness.service.check_status("game".into()).await.unwrap();
+    assert_eq!(result.current_build_id, None);
+    assert_eq!(result.status.as_str(), "matched");
+    assert!(!result.update_in_progress);
+}
+
+#[tokio::test]
 async fn check_status_unreadable_trainer_hash_is_none() {
     let harness = Harness::new();
     let profile_id = harness.registered_profile("game");

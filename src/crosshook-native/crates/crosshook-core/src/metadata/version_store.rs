@@ -145,7 +145,12 @@ pub fn record_trainer_version(
 /// when both rows have the same trainer file hash, and its `human_game_ver`
 /// only when both rows have the same Steam app ID and the same non-empty
 /// build. An absent hash or build proves nothing, so the versions may be
-/// stale and are dropped (SQL `=` is never true against `NULL`). The carry happens in the same
+/// stale and are dropped (SQL `=` is never true against `NULL`).
+///
+/// An absent `steam_build_id` (no readable Steam manifest) means the build is
+/// unknown, not removed: the row keeps the latest snapshot's non-empty build
+/// when both rows have the same Steam app ID, so the stored baseline survives
+/// a launch without a manifest. The carry happens in the same
 /// `INSERT ... SELECT`, so a version set while the launch ran is never
 /// replaced by an older one.
 pub fn record_launch_snapshot(
@@ -169,18 +174,22 @@ pub fn record_launch_snapshot(
             "INSERT INTO version_snapshots
                  (profile_id, steam_app_id, steam_build_id, trainer_version,
                   trainer_file_hash, human_game_ver, status, checked_at)
-             SELECT ?1, ?2, ?3,
+             SELECT ?1, ?2, COALESCE(?3, latest.carried_build_id),
                     CASE WHEN latest.trainer_file_hash = ?4
                          THEN latest.trainer_version END,
                     ?4,
                     CASE WHEN latest.steam_app_id = ?2
-                              AND latest.steam_build_id = ?3
+                              AND latest.steam_build_id =
+                                  COALESCE(?3, latest.carried_build_id)
                          THEN latest.human_game_ver END,
                     ?5, ?6
              FROM (SELECT 1)
              LEFT JOIN (
                  SELECT steam_app_id, steam_build_id, trainer_version,
-                        trainer_file_hash, human_game_ver
+                        trainer_file_hash, human_game_ver,
+                        CASE WHEN steam_app_id = ?2
+                             THEN NULLIF(steam_build_id, '') END
+                            AS carried_build_id
                  FROM version_snapshots
                  WHERE id = (",
             latest_snapshot_id!(),
@@ -322,7 +331,9 @@ pub fn acknowledge_version_change(
 /// Returns `UpdateInProgress` when `state_flags` is `Some(n)` where `n != 4`
 /// (Steam is actively updating the game). When `state_flags` is `None` (manifest
 /// not found), proceeds normally. Returns `Untracked` when no snapshot exists.
-/// Otherwise compares build ID and trainer hash to detect changes.
+/// Otherwise compares build ID and trainer hash to detect changes. An empty
+/// `current_build_id` (no readable manifest) means the build is unknown, not
+/// changed, so only the trainer hash is compared.
 pub fn compute_correlation_status(
     current_build_id: &str,
     snapshot_build_id: Option<&str>,
@@ -340,7 +351,7 @@ pub fn compute_correlation_status(
         return VersionCorrelationStatus::Untracked;
     };
 
-    let build_changed = current_build_id != snapshot_build;
+    let build_changed = !current_build_id.is_empty() && current_build_id != snapshot_build;
     let trainer_changed = current_trainer_hash != snapshot_trainer_hash;
 
     match (build_changed, trainer_changed) {
