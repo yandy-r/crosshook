@@ -99,7 +99,7 @@ impl ValidationError {
             }
             Self::CustomEnvVarReservedKey(key) => {
                 format!(
-                    "The environment variable '{key}' is reserved and cannot be set via custom env vars."
+                    "The environment variable '{key}' is reserved; CrossHook dropped it from this launch."
                 )
             }
             Self::CustomEnvVarKeyNotShellSafe(key) => {
@@ -324,7 +324,7 @@ impl ValidationError {
                     .to_string()
             }
             Self::CustomEnvVarReservedKey(_) => {
-                "Remove this key from custom env vars; CrossHook sets WINEPREFIX and Steam compat paths from your profile at launch."
+                "Remove this key from the profile's custom environment; CrossHook manages it at launch."
                     .to_string()
             }
             Self::CustomEnvVarKeyNotShellSafe(_) => {

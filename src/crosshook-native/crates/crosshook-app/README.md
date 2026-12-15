@@ -357,7 +357,9 @@ lets the CLI wait for the finalizer's post-`Exited` steps, and for a gamescope
 watchdog that ended the session, before it exits.
 
 `start_game`/`start_trainer` share one `prepare` step (kind flags forced,
-validate **first** — an invalid request has no side effect — UMU enrichment,
+runtime-reserved custom env keys (`protondb::is_reserved_env_key`) dropped,
+each a warning, never a refusal (YAN-2822; the preview and the Steam launch
+options line drop them too), validate **first** — an invalid request has no side effect — UMU enrichment,
 warning collection, log-file creation, gamescope plan), then dispatch to a
 core builder and hand the built command to `run_session`. The session is
 registered in one `LaunchSessionRegistry` **owned by `Services`** (clones

@@ -13,19 +13,36 @@ use crate::launch::optimizations::{
     is_command_available, resolve_launch_directives, resolve_launch_directives_for_method,
 };
 use crate::profile::GamescopeConfig;
-
-/// Keys the user may not override via `custom_env_vars` (runtime-managed).
-const RESERVED_CUSTOM_ENV_KEYS: &[&str] = &[
-    "WINEPREFIX",
-    "STEAM_COMPAT_DATA_PATH",
-    "STEAM_COMPAT_CLIENT_INSTALL_PATH",
-];
+use crate::protondb::is_reserved_env_key;
 
 const MAX_COMMAND_ARGUMENT_TOKEN_LEN: usize = 512;
 const MAX_COMMAND_ARGUMENT_TOKENS: usize = 64;
 
-/// Validates one custom env entry and returns the canonical **trimmed** key for emission paths.
-fn validate_custom_env_entry(key: &str, value: &str) -> Result<String, ValidationError> {
+/// Removes every runtime-reserved key ([`is_reserved_env_key`]) from the
+/// request's `custom_env_vars` and returns one warning per dropped key.
+///
+/// A profile edited by hand, imported, or saved before the editor rule existed
+/// can still hold such a key. The launch drops it with a warning instead of
+/// refusing to start (YAN-2822). Call this before building any command.
+pub fn drop_reserved_custom_env(request: &mut LaunchRequest) -> Vec<LaunchValidationIssue> {
+    let reserved: Vec<String> = request
+        .custom_env_vars
+        .keys()
+        .filter(|key| is_reserved_env_key(key))
+        .cloned()
+        .collect();
+    reserved
+        .into_iter()
+        .map(|key| {
+            request.custom_env_vars.remove(&key);
+            ValidationError::CustomEnvVarReservedKey(key.trim().to_string()).issue()
+        })
+        .collect()
+}
+
+/// Validates one non-reserved custom env entry. Reserved keys are not an
+/// error: [`drop_reserved_custom_env`] removes them before the launch.
+fn validate_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationError> {
     let trimmed_key = key.trim();
     if trimmed_key.is_empty() {
         return Err(ValidationError::CustomEnvVarKeyEmpty);
@@ -39,24 +56,30 @@ fn validate_custom_env_entry(key: &str, value: &str) -> Result<String, Validatio
     if value.contains('\0') {
         return Err(ValidationError::CustomEnvVarValueContainsNul);
     }
-    if RESERVED_CUSTOM_ENV_KEYS.contains(&trimmed_key) {
-        return Err(ValidationError::CustomEnvVarReservedKey(
-            trimmed_key.to_string(),
-        ));
-    }
-    Ok(trimmed_key.to_string())
+    Ok(())
 }
 
 fn validate_custom_env(request: &LaunchRequest) -> Result<(), ValidationError> {
     for (key, value) in &request.custom_env_vars {
-        validate_custom_env_entry(key, value)?;
+        if !is_reserved_env_key(key) {
+            validate_custom_env_entry(key, value)?;
+        }
     }
     Ok(())
 }
 
+/// Reports each reserved key as the warning the launch will raise when it
+/// drops it, and every other invalid entry as its error.
 fn collect_custom_env_issues(request: &LaunchRequest, issues: &mut Vec<LaunchValidationIssue>) {
     for (key, value) in &request.custom_env_vars {
-        if let Err(err) = validate_custom_env_entry(key, value) {
+        let result = if is_reserved_env_key(key) {
+            Err(ValidationError::CustomEnvVarReservedKey(
+                key.trim().to_string(),
+            ))
+        } else {
+            validate_custom_env_entry(key, value)
+        };
+        if let Err(err) = result {
             issues.push(err.issue());
         }
     }

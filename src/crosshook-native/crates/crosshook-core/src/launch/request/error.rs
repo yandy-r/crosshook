@@ -53,7 +53,7 @@ pub enum ValidationError {
     CustomEnvVarKeyContainsNul,
     /// Custom env value contains a NUL byte.
     CustomEnvVarValueContainsNul,
-    /// Custom env must not override runtime-reserved keys.
+    /// Custom env holds a runtime-reserved key; the launch drops it (warning).
     CustomEnvVarReservedKey(String),
     /// A custom env key in the Steam launch options line must be a shell
     /// identifier (letters, digits and `_`, not starting with a digit): the
@@ -216,7 +216,8 @@ impl ValidationError {
             Self::GamescopeNestedSession
             | Self::UnshareNetUnavailable
             | Self::OfflineReadinessInsufficient { .. }
-            | Self::LowDiskSpaceAdvisory { .. } => ValidationSeverity::Warning,
+            | Self::LowDiskSpaceAdvisory { .. }
+            | Self::CustomEnvVarReservedKey(_) => ValidationSeverity::Warning,
             _ => ValidationSeverity::Fatal,
         }
     }

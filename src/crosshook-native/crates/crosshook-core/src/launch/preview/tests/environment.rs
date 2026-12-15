@@ -354,3 +354,33 @@ fn preview_steam_identity_and_umu_prefix_match_the_runtime_command() {
         }
     }
 }
+
+/// YAN-2822: the preview mirrors the launch, which drops reserved keys with a
+/// warning instead of refusing.
+#[test]
+fn preview_drops_reserved_custom_env_keys_with_a_warning() {
+    use std::collections::BTreeMap;
+
+    let (_td, mut request) = proton_request();
+    request.custom_env_vars = BTreeMap::from([
+        ("ld_preload".to_string(), "/tmp/dropped.so".to_string()),
+        ("DXVK_ASYNC".to_string(), "0".to_string()),
+    ]);
+
+    let preview = build_launch_preview(&request).expect("preview");
+
+    let environment = preview.environment.expect("environment");
+    assert!(environment.iter().all(|v| v.value != "/tmp/dropped.so"));
+    assert!(environment.iter().any(|v| v.key == "DXVK_ASYNC"));
+    let reserved: Vec<_> = preview
+        .validation
+        .issues
+        .iter()
+        .filter(|issue| issue.code.as_deref() == Some("custom_env_var_reserved_key"))
+        .collect();
+    assert_eq!(reserved.len(), 1);
+    assert_eq!(
+        reserved[0].severity,
+        crate::launch::request::ValidationSeverity::Warning
+    );
+}

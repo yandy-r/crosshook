@@ -13,8 +13,8 @@ use crate::launch::optimizations::{
     resolve_launch_directives_for_method, LaunchDirectives,
 };
 use crate::launch::request::{
-    is_inside_gamescope_session, validate_all, LaunchRequest, LaunchValidationIssue,
-    ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
+    drop_reserved_custom_env, is_inside_gamescope_session, validate_all, LaunchRequest,
+    LaunchValidationIssue, ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 use crate::launch::runtime_helpers::is_unshare_net_available;
 use crate::launch::script_runner::{
@@ -38,7 +38,12 @@ pub(super) fn build_launch_preview_with(
     request: &LaunchRequest,
     flatpak: bool,
 ) -> Result<LaunchPreview, String> {
+    // Reserved keys are reported as warnings and left out of the preview,
+    // as the launch drops them.
     let validation_issues = validate_all(request);
+    let mut stripped = request.clone();
+    drop_reserved_custom_env(&mut stripped);
+    let request = &stripped;
     if force_no_umu_for_launch_request(request) {
         build_preview(
             &steam_trainer_request(request),
