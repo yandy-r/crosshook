@@ -104,7 +104,7 @@ pub(crate) async fn spawn_pipe_tee(child: &mut Child, log_path: &Path) -> PipeTe
 }
 
 /// [`spawn_pipe_tee`] writing through an already open handle of `log_path`
-/// (the one returned by `create_log_file_in`), so the log is never reopened
+/// (the one returned by `LogDir::create_log_file`), so the log is never reopened
 /// by path. `log_path` only labels diagnostics.
 pub(crate) fn spawn_pipe_tee_to_file(
     child: &mut Child,

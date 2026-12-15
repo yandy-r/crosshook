@@ -17,7 +17,6 @@ use super::gamescope::{execution_method, gamescope_plan, GamescopePlan};
 use super::queries::enrich_umu_gameid;
 use super::warnings::collect_launch_warnings;
 use super::{run_blocking, LaunchEnv, LaunchService};
-use crate::jobs::{create_log_file_in, require};
 use crate::AppError;
 
 /// Validated launch plus the facts both entry points need before building a command.
@@ -78,7 +77,7 @@ impl LaunchService {
             .clone()
             .unwrap_or_else(|| (log_prefix(kind), request.log_target_slug()));
         let (log_path, log_file) =
-            run_blocking(move || create_log_file_in(require(&log_dir)?, prefix, &slug)).await?;
+            run_blocking(move || log_dir.create_log_file(prefix, &slug)).await?;
         let gamescope = gamescope_plan(&request, kind, env, &log_path);
 
         Ok(Prepared {

@@ -204,7 +204,7 @@ impl Harness {
             (unusable_log_dir_handle(), root.path().join("logs"))
         } else {
             let log = test_log_dir(root.path());
-            let log_dir = log.as_ref().expect("usable log dir").path().to_path_buf();
+            let log_dir = log.path().expect("usable log dir");
             (log, log_dir)
         };
 

@@ -38,7 +38,7 @@ impl Fixture {
         let updater = updater_dir.join("patch.exe");
         std::fs::write(&updater, b"MZ").unwrap();
         let log = test_log_dir(&root);
-        let log_dir = log.as_ref().expect("usable log dir").path().to_path_buf();
+        let log_dir = log.path().expect("usable log dir");
         let jobs = JobRegistry::default();
         let service = UpdateService::new(jobs.clone(), log);
         Self {

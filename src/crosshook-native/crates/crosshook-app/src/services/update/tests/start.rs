@@ -56,6 +56,28 @@ async fn lines_stream_then_completion_reports_exit_code_zero() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_log_directory_deleted_after_bootstrap_is_re_resolved_on_the_next_start() {
+    let fixture = Fixture::new();
+    fixture.install_proton("echo done");
+    std::fs::remove_dir_all(&fixture.log_dir).unwrap();
+
+    let (response, mut run) = fixture
+        .service
+        .start(JobOwner::new("main"), fixture.request())
+        .await
+        .expect("the start succeeds in the re-resolved directory");
+
+    assert!(response.result.succeeded);
+    assert!(Path::new(&response.result.helper_log_path).starts_with(&fixture.log_dir));
+    let (lines, _) = drain(&mut run).await;
+    assert_eq!(lines, vec!["done".to_string()]);
+    assert_eq!(
+        std::fs::read_to_string(&response.result.helper_log_path).unwrap(),
+        "done\n"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn failing_updater_reports_its_exit_code() {
     let fixture = Fixture::new();
     fixture.install_proton("echo failing; exit 3");

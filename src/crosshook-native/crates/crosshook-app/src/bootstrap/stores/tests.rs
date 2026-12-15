@@ -122,11 +122,34 @@ fn open_log_dir_explicit_creates_private_logs_under_data_dir() {
     let data = temp.path().join("data");
     let roots = explicit_roots(&temp.path().join("config"), &data);
 
-    let log_dir = open_log_dir(&roots).expect("log dir under the explicit data dir");
+    let log_dir = open_log_dir(&roots)
+        .path()
+        .expect("log dir under the explicit data dir");
 
-    assert_eq!(log_dir.path(), data.join("logs"));
-    let mode = fs::metadata(log_dir.path()).unwrap().permissions().mode() & 0o777;
+    assert_eq!(log_dir, data.join("logs"));
+    let mode = fs::metadata(&log_dir).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o700);
+}
+
+#[test]
+fn open_log_dir_explicit_re_resolves_a_directory_deleted_after_bootstrap() {
+    let temp = tempdir().unwrap();
+    let data = temp.path().join("data");
+    let roots = explicit_roots(&temp.path().join("config"), &data);
+    let log_dir = open_log_dir(&roots);
+    fs::remove_dir_all(data.join("logs")).unwrap();
+
+    let (path, _) = log_dir
+        .create_log_file("game", "quest")
+        .expect("the deleted directory is re-resolved");
+
+    assert_eq!(path.parent(), Some(data.join("logs").as_path()));
+    let mode = fs::metadata(data.join("logs"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o700, "the recreated directory is private");
 }
 
 #[test]
@@ -138,7 +161,10 @@ fn open_log_dir_unusable_root_degrades_instead_of_failing() {
 
     let log_dir = open_log_dir(&roots);
 
-    assert!(log_dir.is_err(), "a file as data root yields no log dir");
+    assert!(
+        !log_dir.is_usable(),
+        "a file as data root yields no log dir"
+    );
 }
 
 #[tokio::test]

@@ -13,9 +13,7 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use super::{install_error, InstallCompletion, InstallService, INSTALL_GAME_JOB_KIND};
-use crate::jobs::{
-    create_log_file_in, require, slugify_target, JobContext, JobKey, JobSpec, LogDir, Outcome,
-};
+use crate::jobs::{slugify_target, JobContext, JobKey, JobSpec, LogDir, Outcome};
 use crate::services::process::child::{run_child, ChildError, ChildOutput, LogFile};
 use crate::services::process::owner::OwnerSlot;
 use crate::services::process::priority::run_in_background;
@@ -146,11 +144,8 @@ fn prepare_run(request: &InstallGameRequest, log_dir: &LogDir) -> Result<Prepare
         prefix_path,
     } = prepare_install(request).map_err(install_error)?;
     let (_, key) = prefix_job_key(&prefix_path.to_string_lossy())?;
-    let (path, file) = create_log_file_in(
-        require(log_dir)?,
-        "install",
-        &slugify_target(&request.profile_name, "install"),
-    )?;
+    let (path, file) =
+        log_dir.create_log_file("install", &slugify_target(&request.profile_name, "install"))?;
     Ok(PreparedRun {
         command,
         prefix_path,

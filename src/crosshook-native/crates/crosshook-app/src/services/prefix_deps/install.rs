@@ -23,9 +23,7 @@ use super::messages::{deps_error, msg_already_installing, MSG_OFFLINE};
 use super::tools::ResolvedTool;
 use super::types::{completion_payload, DepInstallCompletion};
 use super::{PrefixDepsService, PREFIX_DEPS_INSTALL_JOB_KIND};
-use crate::jobs::{
-    create_log_file_in, require, slugify_target, ChildExit, JobContext, JobSpec, Outcome,
-};
+use crate::jobs::{slugify_target, ChildExit, JobContext, JobSpec, Outcome};
 use crate::log_tail::LogBatch;
 use crate::services::process::child::{run_child, ChildError, ChildOutput, LogFile};
 use crate::services::process::run::start_run;
@@ -114,11 +112,9 @@ impl PrefixDepsService {
         let tool = self.resolve_profile_tool(&settings, &profile_name, &prefix_path, false)?;
         validate_protontricks_verbs(&packages).map_err(|error| deps_error("packages", error))?;
         let (canonical, _) = prefix_job_key(&prefix_path)?;
-        let (path, file) = create_log_file_in(
-            require(&self.log_dir)?,
-            "prefix-deps",
-            &slugify_target(&profile_name, "prefix-deps"),
-        )?;
+        let (path, file) = self
+            .log_dir
+            .create_log_file("prefix-deps", &slugify_target(&profile_name, "prefix-deps"))?;
         Ok(InstallJob {
             service: self,
             profile_name,
