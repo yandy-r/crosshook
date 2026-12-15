@@ -269,10 +269,6 @@ fn host_command_with_env_and_directory_mode_inner(
     }
 }
 
-fn is_valid_shell_env_key(key: &str) -> bool {
-    !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
 fn shell_single_quote_escape(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
@@ -319,7 +315,7 @@ fn write_flatpak_custom_env_file(
         file.set_permissions(perms)?;
     }
     for (key, value) in custom_env_vars {
-        if !is_valid_shell_env_key(key) {
+        if !super::is_shell_identifier(key) {
             tracing::warn!(
                 key = %key,
                 "skipping invalid custom env key for flatpak host env file handoff"

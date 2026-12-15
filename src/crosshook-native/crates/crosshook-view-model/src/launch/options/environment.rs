@@ -23,7 +23,8 @@ mod app_tests;
 mod tests;
 
 pub use validation::{
-    classic_trim, is_reserved_env_key, EnvRowError, BLOCKED_ENV_KEY_PREFIXES, RESERVED_ENV_KEYS,
+    classic_trim, is_reserved_env_key, is_shell_identifier, EnvRowError, BLOCKED_ENV_KEY_PREFIXES,
+    RESERVED_ENV_KEYS,
 };
 
 /// Identifies one row of the table across edits (the row's `crypto.randomUUID`).
@@ -109,14 +110,14 @@ impl EnvironmentDraft {
     }
 
     /// The record the table stands for: rows with a blank key are skipped,
-    /// untrimmed keys are kept as typed, and a later duplicate key
-    /// overwrites an earlier one.
+    /// keys are saved trimmed (the launch accepts only shell identifiers as
+    /// names), and a later duplicate key overwrites an earlier one.
     #[must_use]
     pub fn to_env_vars(&self) -> EnvVarRecord {
         self.rows
             .iter()
             .filter(|row| !classic_trim(&row.key).is_empty())
-            .map(|row| (row.key.clone(), row.value.clone()))
+            .map(|row| (classic_trim(&row.key).to_owned(), row.value.clone()))
             .collect()
     }
 
@@ -139,7 +140,7 @@ impl EnvironmentDraft {
     }
 
     /// Why the row `id` is invalid, in this order: a duplicate trimmed key
-    /// first, then the key field (`=`, NUL, reserved), then a NUL in the
+    /// first, then the key field (`=`, NUL, not an identifier, reserved), then a NUL in the
     /// value, then a value without a name. `None` for a valid row or an
     /// unknown id.
     #[must_use]
