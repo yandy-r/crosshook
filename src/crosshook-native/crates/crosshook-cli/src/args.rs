@@ -76,10 +76,6 @@ impl Command {
 
 #[derive(Debug, Args)]
 pub struct LaunchCommand {
-    /// Name of the profile to launch (overrides --profile global flag)
-    #[arg(long, value_name = "NAME")]
-    pub profile: Option<String>,
-
     /// Override the profiles directory (default: ~/.config/crosshook/profiles/)
     #[arg(long, hide = true, value_name = "PATH")]
     pub profile_dir: Option<PathBuf>,
@@ -119,10 +115,6 @@ pub struct ProfileImportCommand {
 
 #[derive(Debug, Args)]
 pub struct ProfileExportCommand {
-    /// Name of the profile to export (overrides --profile global flag)
-    #[arg(long, value_name = "NAME")]
-    pub profile: Option<String>,
-
     /// Output path for the exported JSON file (default: <cwd>/<profile-name>.crosshook.json)
     #[arg(long, value_name = "PATH")]
     pub output: Option<PathBuf>,
@@ -217,12 +209,35 @@ mod tests {
             Some(std::path::Path::new("/tmp/crosshook.toml"))
         );
 
-        match cli.command {
-            Command::Launch(command) => {
-                assert_eq!(command.profile.as_deref(), Some("elden-ring"));
-            }
-            other => panic!("unexpected command: {other:?}"),
+        assert_eq!(cli.global.profile.as_deref(), Some("elden-ring"));
+        assert!(matches!(cli.command, Command::Launch(_)));
+    }
+
+    #[test]
+    fn short_profile_flag_is_accepted_before_and_after_the_subcommand() {
+        let profile_of = |args: &[&str]| {
+            Cli::try_parse_from(args)
+                .unwrap_or_else(|e| panic!("parser should accept {args:?}: {e}"))
+                .global
+                .profile
+        };
+        for args in [
+            &["crosshook", "launch", "-p", "elden-ring"][..],
+            &["crosshook", "-p", "elden-ring", "launch"],
+            &["crosshook", "launch", "--profile", "elden-ring"],
+            &["crosshook", "profile", "export", "-p", "elden-ring"],
+            &["crosshook", "-p", "elden-ring", "profile", "export"],
+            &["crosshook", "profile", "export", "--profile", "elden-ring"],
+        ] {
+            assert_eq!(profile_of(args).as_deref(), Some("elden-ring"), "{args:?}");
         }
+    }
+
+    #[test]
+    fn profile_flag_after_the_subcommand_wins_over_one_before_it() {
+        let cli = Cli::try_parse_from(["crosshook", "-p", "first", "launch", "-p", "second"])
+            .expect("parser should accept a repeated global profile");
+        assert_eq!(cli.global.profile.as_deref(), Some("second"));
     }
 
     #[test]
@@ -283,10 +298,10 @@ mod tests {
         match cli.command {
             Command::Launch(command) => {
                 assert!(command.dry_run);
-                assert_eq!(command.profile.as_deref(), Some("test"));
             }
             other => panic!("unexpected command: {other:?}"),
         }
+        assert_eq!(cli.global.profile.as_deref(), Some("test"));
     }
 
     #[test]
