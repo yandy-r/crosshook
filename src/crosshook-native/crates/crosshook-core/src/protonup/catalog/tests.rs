@@ -293,3 +293,28 @@ fn stale_fallback_drops_arm_downloads() {
     let versions: Vec<&str> = resp.versions.iter().map(|v| v.version.as_str()).collect();
     assert_eq!(versions, vec!["GE-Proton9-1"]);
 }
+
+#[test]
+fn cached_catalog_keeps_the_live_fetch_order() {
+    let store = open_store();
+    let scoped = "ge-proton:stable";
+    let live: Vec<ProtonUpAvailableVersion> = [
+        "GE-Proton10-3",
+        "GE-Proton10-2",
+        "GE-Proton10-1",
+        "GE-Proton9-27",
+    ]
+    .into_iter()
+    .map(make_version)
+    .collect();
+    let fetched = Utc::now().to_rfc3339();
+    let expires = (Utc::now() + ChronoDuration::hours(5)).to_rfc3339();
+
+    persist_catalog(&store, scoped, &live, &fetched, &expires);
+
+    let resp = build_response_from_rows(&load_catalog_rows(&store, scoped), false)
+        .expect("fresh cache should produce a response");
+    let cached: Vec<&str> = resp.versions.iter().map(|v| v.version.as_str()).collect();
+    let expected: Vec<&str> = live.iter().map(|v| v.version.as_str()).collect();
+    assert_eq!(cached, expected, "cache hit must match the live order");
+}
