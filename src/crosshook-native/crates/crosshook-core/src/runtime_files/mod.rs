@@ -1,5 +1,5 @@
-//! Private runtime files (launch logs, watchdog PID captures and the native
-//! UI's renderer crash marker).
+//! Private runtime files (launch logs, watchdog PID captures, the native UI's
+//! renderer crash marker and the host gateway's custom env handoff files).
 //!
 //! Resolves the per-user private log directory, verifies it without following
 //! symlinks, opens log files relative to that verified directory and prunes old
@@ -9,6 +9,8 @@ use std::{fmt, io};
 
 use nix::errno::Errno;
 
+mod host_env;
+pub use host_env::create_host_env_file;
 mod location;
 pub(crate) use location::{resolve, RuntimeDirInputs};
 pub use location::{CandidateRoot, LogDirCandidate};

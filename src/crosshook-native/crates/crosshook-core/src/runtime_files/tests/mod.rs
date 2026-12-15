@@ -1,6 +1,7 @@
 //! Tests for the `runtime_files` module.
 
 mod entry;
+mod host_env;
 mod location;
 mod open;
 mod prune;
