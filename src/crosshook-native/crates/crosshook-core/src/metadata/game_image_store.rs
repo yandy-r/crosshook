@@ -18,6 +18,13 @@ pub struct GameImageCacheRow {
     pub updated_at: String,
 }
 
+/// Records the cached image for `(steam_app_id, image_type)` from `source`.
+///
+/// One image serves each `(steam_app_id, image_type)`, so rows another source
+/// wrote for the same pair are deleted first; otherwise a stale row from the
+/// other source could be the one [`get_game_image`] reads back. Run it inside
+/// the store's transaction (`MetadataStore::upsert_game_image`) so the delete
+/// and the insert land together.
 pub fn upsert_game_image(
     conn: &Connection,
     steam_app_id: &str,
@@ -30,6 +37,16 @@ pub fn upsert_game_image(
     source_url: Option<&str>,
     expires_at: Option<&str>,
 ) -> Result<(), MetadataStoreError> {
+    conn.execute(
+        "DELETE FROM game_image_cache
+         WHERE steam_app_id = ?1 AND image_type = ?2 AND source <> ?3",
+        params![steam_app_id, image_type, source],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "delete game image cache rows from other sources",
+        source,
+    })?;
+
     conn.execute(
         "INSERT INTO game_image_cache
              (cache_id, steam_app_id, image_type, source, file_path, file_size,
@@ -64,6 +81,9 @@ pub fn upsert_game_image(
     Ok(())
 }
 
+/// The cached image for `(steam_app_id, image_type)`. Should rows from several
+/// sources exist (written before [`upsert_game_image`] removed the other
+/// sources), the most recently written one is returned.
 pub fn get_game_image(
     conn: &Connection,
     steam_app_id: &str,
@@ -76,6 +96,7 @@ pub fn get_game_image(
                     expires_at, fetched_at, created_at, updated_at
              FROM game_image_cache
              WHERE steam_app_id = ?1 AND image_type = ?2
+             ORDER BY updated_at DESC, rowid DESC
              LIMIT 1",
         )
         .map_err(|source| MetadataStoreError::Database {
@@ -214,5 +235,114 @@ mod tests {
         let conn = open_test_db();
         let result = get_game_image(&conn, "999999", "cover").unwrap();
         assert!(result.is_none());
+    }
+
+    fn insert_row(conn: &Connection, source: &str, expires_at: &str, updated_at: &str) {
+        conn.execute(
+            "INSERT INTO game_image_cache
+                 (cache_id, steam_app_id, image_type, source, file_path, file_size,
+                  content_hash, mime_type, source_url, fetched_at, created_at, updated_at,
+                  expires_at)
+             VALUES (?1, '440', 'cover', ?1, ?2, 0, '', 'image/jpeg', '', ?3, ?3, ?3, ?4)",
+            params![
+                source,
+                format!("/cache/{source}.jpg"),
+                updated_at,
+                expires_at
+            ],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn upsert_replaces_the_row_another_source_wrote() {
+        let conn = open_test_db();
+        upsert_game_image(
+            &conn,
+            "440",
+            "cover",
+            "steam_cdn",
+            "/cache/cover_steam_cdn.jpg",
+            None,
+            None,
+            None,
+            None,
+            Some("2000-01-01T00:00:00Z"),
+        )
+        .unwrap();
+        upsert_game_image(
+            &conn,
+            "440",
+            "cover",
+            "steamgriddb",
+            "/cache/cover_steamgriddb.jpg",
+            None,
+            None,
+            None,
+            None,
+            Some("2999-01-01T00:00:00Z"),
+        )
+        .unwrap();
+
+        let row = get_game_image(&conn, "440", "cover").unwrap().unwrap();
+        assert_eq!(row.source, "steamgriddb");
+        assert_eq!(row.file_path, "/cache/cover_steamgriddb.jpg");
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM game_image_cache WHERE steam_app_id = '440' AND image_type = 'cover'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 1, "the other source's row must be removed");
+    }
+
+    #[test]
+    fn upsert_keeps_rows_for_other_apps_and_image_types() {
+        let conn = open_test_db();
+        for (app_id, image_type, source) in [
+            ("440", "hero", "steam_cdn"),
+            ("570", "cover", "steam_cdn"),
+            ("440", "cover", "steamgriddb"),
+        ] {
+            upsert_game_image(
+                &conn,
+                app_id,
+                image_type,
+                source,
+                "/cache/x.jpg",
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        }
+        assert!(get_game_image(&conn, "440", "hero").unwrap().is_some());
+        assert!(get_game_image(&conn, "570", "cover").unwrap().is_some());
+    }
+
+    #[test]
+    fn get_returns_the_newest_row_when_sources_left_duplicates() {
+        // Rows from both sources, as databases written before the upsert removed
+        // other sources may hold: the expired CDN row sorts first in the unique
+        // index, but the fresh SteamGridDB row is the newer one.
+        let conn = open_test_db();
+        insert_row(
+            &conn,
+            "steamgriddb",
+            "2999-01-01T00:00:00Z",
+            "2026-02-01 00:00:00",
+        );
+        insert_row(
+            &conn,
+            "steam_cdn",
+            "2000-01-01T00:00:00Z",
+            "2026-01-01 00:00:00",
+        );
+
+        let row = get_game_image(&conn, "440", "cover").unwrap().unwrap();
+        assert_eq!(row.source, "steamgriddb");
     }
 }
