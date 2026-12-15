@@ -165,8 +165,8 @@ const QUIT_PANE: PaneState = PaneState {
 /// Saves made right before quitting: the pane save is well inside its
 /// 300 ms debounce window when `finish` runs.
 fn queue_unsaved_prefs(session: &Session) {
-    session.layout_writer().save(QUIT_LAYOUT);
-    session.pane_writer().save(QUIT_PANE_ID, QUIT_PANE);
+    session.prefs_writer().save_layout(QUIT_LAYOUT);
+    session.prefs_writer().save_pane(QUIT_PANE_ID, QUIT_PANE);
 }
 
 /// After `finish`, the file holds both saves and the earlier keys.

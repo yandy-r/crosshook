@@ -3,18 +3,23 @@
 //!
 //! [`SettingsEffects`] answers every `PageEffect` through a
 //! [`SettingsPort`]; [`AppSettings`] is the production port over
-//! `crosshook-app`. Section saves are coalesced by [`SettingsWriter`]:
-//! one task debounces each section for [`SAVE_DEBOUNCE`], merges patches
-//! (the newest value of each field wins), writes once through
+//! `crosshook-app`. Section saves are coalesced by the session's
+//! [`PrefsWriter`]: it debounces them with the other UI settings, merges
+//! patches (the newest value of each field wins), writes once through
 //! `SettingsService::update` — so layout keys, the key and unknown keys
-//! survive — then reloads the snapshot the view-model rebaselines from.
+//! survive — then the port reloads the snapshot the view-model rebaselines
+//! from.
 //! Picker, link and restart effects need gpui or the process image, so
 //! the runner declines them (`None`); the screen wires those buttons
 //! through its host instead.
 
 use std::rc::Rc;
-use std::time::Duration;
 
+use super::call::LocalFuture;
+use super::effects::EffectRunner;
+use super::runtime;
+use super::{PrefsWriter, Session};
+use crate::platform::renderer::{Renderer, RequestSource};
 use crosshook_core::settings::{
     ControllerMode, HighContrastPreference, ReducedMotionPreference, UmuDatabaseLookupPreference,
     UmuPreference, UI_CONSOLE_DRAWER_HEIGHT_DEFAULT, UI_INSPECTOR_WIDTH_DEFAULT,
@@ -22,34 +27,22 @@ use crosshook_core::settings::{
 use crosshook_view_model::settings::live_lists::LiveData;
 use crosshook_view_model::settings::{
     ContrastChoice, ControllerChoice, DensityChoice, LogFilter, MotionChoice, PageEffect,
-    PageIntent, RecentFiles, RendererChoice, RendererInfo, RendererSource, RunnerChoice, SaveId,
-    SettingsPageModel, SettingsPatch, SettingsSection, SettingsSnapshot,
+    PageIntent, RecentFiles, RendererChoice, RendererInfo, RendererSource, RunnerChoice,
+    SettingsPageModel, SettingsPatch, SettingsSnapshot,
 };
-use crosshook_view_model::{ServiceError, ServiceErrorKind};
-use tokio::sync::oneshot;
-
-use super::call::LocalFuture;
-use super::effects::EffectRunner;
-use super::runtime;
-use super::Session;
-use crate::platform::renderer::{Renderer, RequestSource};
+use crosshook_view_model::ServiceError;
 
 mod diagnostics;
 mod host;
 mod launchers;
 mod live;
 mod storage;
-mod writer;
 
 pub use diagnostics::diagnostics_host;
 pub use host::{restart_app, settings_host};
 pub(crate) use launchers::kept_files;
 pub use launchers::LauncherEffects;
 pub use storage::StorageEffects;
-pub use writer::SettingsWriter;
-
-/// How long a section save waits for further edits before writing.
-pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The service calls the Settings page needs. Every future resolves off
 /// the foreground thread (the production port runs on the app runtime).
@@ -150,7 +143,11 @@ impl SettingsPort for AppSettings {
 
     fn reset_layout(&self) -> LocalFuture<Result<(), ServiceError>> {
         let settings = self.session.app().services().settings.clone();
+        // Write queued layout and pane saves first, so none lands after
+        // the reset and undoes it.
+        let pending = self.session.prefs_writer().flush();
         let work = self.session.run(async move {
+            pending.await;
             settings
                 .update(move |data| {
                     data.ui.inspector_width = UI_INSPECTOR_WIDTH_DEFAULT;
@@ -456,19 +453,15 @@ fn runner_to(c: RunnerChoice) -> UmuPreference {
     }
 }
 
-fn shutting_down() -> ServiceError {
-    ServiceError::new(ServiceErrorKind::Cancelled, "CrossHook is shutting down")
-}
-
 /// Runs Settings effects through a port, with debounced section saves.
 pub struct SettingsEffects<P> {
     port: Rc<P>,
-    writer: SettingsWriter,
+    writer: PrefsWriter,
 }
 
 impl<P: SettingsPort> SettingsEffects<P> {
     /// Wraps `port`; `writer` coalesces section saves.
-    pub fn runner(port: P, writer: SettingsWriter) -> Rc<dyn EffectRunner<SettingsPageModel>> {
+    pub fn runner(port: P, writer: PrefsWriter) -> Rc<dyn EffectRunner<SettingsPageModel>> {
         Rc::new(Self {
             port: Rc::new(port),
             writer,
@@ -489,9 +482,14 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
                 })
             }
             PageEffect::SaveSection { section, id, patch } => {
-                let save = self.writer.save(section, id, *patch);
+                let save = self.writer.save_settings(*patch);
+                let port = Rc::clone(&self.port);
                 Box::pin(async move {
-                    let result = save.await;
+                    // Answer with the snapshot the write produced.
+                    let result = match save.await {
+                        Ok(()) => port.load().await,
+                        Err(error) => Err(error),
+                    };
                     Some(PageIntent::SaveFinished {
                         section,
                         id,
@@ -542,19 +540,6 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
             | PageEffect::Restart => Box::pin(async move { None }),
         }
     }
-}
-
-/// One queued section save.
-pub(super) struct QueuedSave {
-    /// Section being saved.
-    pub section: SettingsSection,
-    /// Latest attempt id for the section.
-    pub id: SaveId,
-    /// Merged patch.
-    pub patch: SettingsPatch,
-    /// Repliers waiting on this write (stale ids included; the model
-    /// ignores them).
-    pub replies: Vec<oneshot::Sender<Result<SettingsSnapshot, ServiceError>>>,
 }
 
 #[cfg(test)]

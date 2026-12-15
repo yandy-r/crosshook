@@ -17,12 +17,12 @@ pub const CONSOLE_PANE: &str = "console";
 const CONSOLE_COLLAPSED_DEFAULT: bool = true;
 
 /// The production host: launch and gate calls through [`AppLaunch`], app events through one
-/// bus subscription, the console's collapsed state through the pane writer (a failed write
+/// bus subscription, the console's collapsed state through the settings writer (a failed write
 /// keeps the in-memory state), copies through the system clipboard.
 pub fn launch_host(session: &Session) -> ShellLaunchHost {
     let port = Rc::new(AppLaunch::new(session));
     let events = session.clone();
-    let writer = session.pane_writer().clone();
+    let writer = session.prefs_writer().clone();
     let clipboard: Rc<SystemClipboard> = Rc::new(SystemClipboard);
     ShellLaunchHost {
         flow: LaunchHost {
@@ -42,7 +42,7 @@ pub fn launch_host(session: &Session) -> ShellLaunchHost {
         // The drawer's height of record is `[ui].console_drawer_height`; the pane entry
         // mirrors the height at the toggle.
         persist_console: Rc::new(move |collapsed, size| {
-            writer.save(CONSOLE_PANE, PaneState { size, collapsed });
+            writer.save_pane(CONSOLE_PANE, PaneState { size, collapsed });
         }),
         clipboard,
     }

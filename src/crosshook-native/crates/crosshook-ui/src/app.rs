@@ -226,12 +226,12 @@ fn open_main_window(
                     );
                     shell.start_gamepad(session.controller_choice(), window, cx);
                     crate::window_size::remember(
-                        session.layout_writer().clone(),
+                        session.prefs_writer().clone(),
                         opening,
                         window,
                         cx,
                     );
-                    let writer = session.layout_writer().clone();
+                    let writer = session.prefs_writer().clone();
                     shell.configure_palette(session.palette_recent(), move |recent| {
                         writer.save_palette(recent);
                     });
@@ -319,7 +319,7 @@ fn describe_window(
 /// The shell's link to the bridge: the startup layout and its persistence, and every page's
 /// host over `session`. Test hosts start from it (`testing::fixture_shell_host`).
 pub(crate) fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
-    let writer = session.layout_writer().clone();
+    let writer = session.prefs_writer().clone();
     // One Community service connection backs Browse and Compatibility.
     let community = Rc::new(bridge::community::AppCommunity::new(session));
     let mut onboarding = bridge::onboarding_host(session, cx);
@@ -327,7 +327,7 @@ pub(crate) fn shell_host(session: &Session, cx: &gpui::App) -> ShellHost {
     ShellHost {
         prefs: session.layout_prefs(),
         limits: bridge::layout_limits(),
-        persist: Rc::new(move |prefs| writer.save(prefs)),
+        persist: Rc::new(move |prefs| writer.save_layout(prefs)),
         detail: Default::default(),
         proton_manager: bridge::proton_manager_host(session),
         community: community.clone(),

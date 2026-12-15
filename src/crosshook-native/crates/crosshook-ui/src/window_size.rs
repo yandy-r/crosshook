@@ -1,10 +1,10 @@
 //! The main window's size across launches (`[ui].window_width`/`window_height`): it opens at
-//! the size saved last time, and every windowed resize is queued on the layout writer, which
+//! the size saved last time, and every windowed resize is queued on the settings writer, which
 //! writes it once the resize ends and flushes it on quit.
 
 use gpui::{px, size, Context, Pixels, Size, Window, WindowBounds};
 
-use crate::bridge::{LayoutWriter, WindowSize};
+use crate::bridge::{PrefsWriter, WindowSize};
 
 /// The size the main window opens at: the saved size, no larger than the display and no
 /// smaller than `min`, or `default` when nothing was saved.
@@ -44,7 +44,7 @@ pub(crate) fn windowed_size(bounds: WindowBounds) -> Option<WindowSize> {
 /// Saves the window's size through `writer` whenever a resize leaves it at a new windowed
 /// size; `opened` is the size it opened at, so opening alone writes nothing.
 pub(crate) fn remember<V: 'static>(
-    writer: LayoutWriter,
+    writer: PrefsWriter,
     opened: Size<Pixels>,
     window: &mut Window,
     cx: &mut Context<V>,

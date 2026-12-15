@@ -113,8 +113,8 @@ hosts, which `app.rs` fills from the bridge.
   absolutely from them. A collapsed sidebar is the rail at every width.
 - **Persisted layout.** `[ui].sidebar_collapsed`, `inspector_width` and
   `console_drawer_height` are read in Phase A with the other `[ui]` keys and
-  written by `bridge::LayoutWriter`, which coalesces changes (the newest wins)
-  and writes on tokio. Drags persist on release; keyboard resizing (the handles
+  written by `bridge::PrefsWriter` (see _Settings writer_ below). Drags
+  persist on release; keyboard resizing (the handles
   are sliders: Left/Right in steps of 16 px) persists each step. A failed write
   is logged and the layout still applies until exit. The inspector and drawer
   shrink to keep the content at least 480 px wide and the drawer at most 60%
@@ -124,24 +124,29 @@ hosts, which `app.rs` fills from the bridge.
   fitted to the primary display and never below `MIN_WINDOW`, or at
   `DEFAULT_WINDOW` when nothing was saved (`window_size::opening_size`).
   `window_size::remember` observes the window's bounds and queues each new
-  plain windowed size on `LayoutWriter::save_window_size` (maximised and
+  plain windowed size on `PrefsWriter::save_window_size` (maximised and
   fullscreen sizes are not saved); the writer writes it 300 ms after the last
   resize step, and its quit flush writes it at once.
 - **Saved panes.** Every other resizable split persists under
   `[ui.panes.<pane_id>] = { size, collapsed }`. Phase A reads the table;
   `Session::pane_prefs(id)` returns a pane's newest size this session
   (`bridge::PaneState`, a UI-owned mirror of the core type) and
-  `Session::pane_writer().save(id, state)` queues a committed change.
-  `bridge::PaneWriter` merges saves into a pending map (newest per pane); its
-  tokio task waits until no save has arrived for 300 ms (each save restarts
-  the wait), then writes the whole map in one settings update. A write
-  changes only `size` and `collapsed` of an existing entry (other keys stay)
-  and adds no new pane once 64 are saved (warned; the size applies until
-  exit). A failed write is logged and the in-memory size applies until exit.
-  Dropping the last writer also writes what is pending at once.
-- **Quit flush.** `Started::finish` writes what `LayoutWriter` and
-  `PaneWriter` still hold (layout, palette recency, a pane save still inside
-  its 300 ms window) and waits for it at most 1 s
+  `Session::prefs_writer().save_pane(id, state)` queues a committed change.
+  A write changes only `size` and `collapsed` of an existing entry (other
+  keys stay) and adds no new pane once 64 are saved (warned; the size applies
+  until exit). A failed write is logged and the in-memory size applies until
+  exit.
+- **Settings writer.** One `bridge::PrefsWriter` task (`Session::prefs_writer`)
+  saves every UI setting that persists after the UI thread moves on: the
+  shell layout, the window size, palette recency, panes, the last-used
+  profile and the Settings page's section patches. Saves merge into one
+  pending batch (the newest value of each field wins; panes merge per id).
+  The task waits until no save has arrived for 300 ms (each save restarts the
+  wait), then writes the whole batch in one settings update (the last-used
+  profile follows through its own checked update). Dropping the last writer
+  also writes what is pending at once.
+- **Quit flush.** `Started::finish` writes what `PrefsWriter` still holds
+  (any save still inside its 300 ms window) and waits for it at most 1 s
   (`bridge::ui_flush::UI_FLUSH_TIMEOUT`), concurrently with the bounded job
   shutdown. It runs however the event loop ends: a window close, Quit, or
   `SIGINT`/`SIGTERM`/`SIGHUP` (`bridge::signals` turns them into a normal

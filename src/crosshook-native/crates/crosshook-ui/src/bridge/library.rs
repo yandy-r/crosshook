@@ -256,7 +256,7 @@ impl AppLibrary {
 
 impl LibraryPort for AppLibrary {
     fn record_last_used_profile(&self, name: String) {
-        self.session.last_used_profile().record(name);
+        self.session.prefs_writer().record_last_used_profile(name);
     }
 
     fn load_profiles(&self) -> LocalFuture<Result<Vec<ProfileCard>, ServiceError>> {
