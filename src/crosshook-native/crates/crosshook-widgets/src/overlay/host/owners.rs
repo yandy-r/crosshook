@@ -10,7 +10,7 @@
 //!
 //! Two owners are not supported: one inside a cached view (`AnyView::cached`), which a frame that
 //! reuses the view does not rebuild, and one in a row of a lazily built list (`uniform_list`,
-//! `list`, so the virtual list, table and log view) inside a modal or popover, which is
+//! `list`, so the virtual list, table and log view) inside a modal or menu, which is
 //! built while the deferred layer prepaints, after the probe.
 //!
 //! An orphaned overlay closes only once it is the topmost one, so a dialog opened above it is not

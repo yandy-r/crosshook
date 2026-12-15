@@ -25,7 +25,7 @@ use crate::overlay::MenuItem;
 ///
 /// `items` runs each time the menu opens, so it can reflect the current state; `on_select` runs
 /// with the chosen item's id once the menu has closed and focus is restored. Opening a menu
-/// replaces any menu or popover already open above the base surface.
+/// replaces any menu already open above the base surface.
 pub fn context_menu(
     overlays: &Overlays,
     id: impl Into<ElementId>,

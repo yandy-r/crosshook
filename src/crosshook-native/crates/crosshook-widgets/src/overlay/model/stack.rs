@@ -1,4 +1,4 @@
-//! [`OverlayStack`]: the pure model of the open modals, dialogs, popovers and menus.
+//! [`OverlayStack`]: the pure model of the open modals, dialogs and menus.
 //!
 //! Invariants, kept by every operation:
 //!
@@ -23,7 +23,7 @@
 /// bound.
 pub const MAX_DEPTH: usize = 8;
 
-/// The identity of one open overlay. Modals, dialogs, popovers and menus share one counter, and
+/// The identity of one open overlay. Modals, dialogs and menus share one counter, and
 /// an id is never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OverlayId(u64);
@@ -43,8 +43,6 @@ pub type ModalId = OverlayId;
 pub enum OverlayKind {
     /// A modal surface: a dialog, a confirm or an alert. It traps focus.
     Modal,
-    /// A popover anchored to an element.
-    Popover,
     /// A menu anchored to an element, or a context menu.
     Menu,
 }
@@ -233,8 +231,7 @@ impl OverlayStack {
 
     /// Closes the run of overlays on top of the stack whose kind is in `kinds`, top first, each
     /// with [`DismissReason::Programmatic`]. It stops at the first overlay of another kind, so
-    /// opening a menu closes the menus and popovers above the base surface and leaves the surface
-    /// open.
+    /// opening a menu closes the menus above the base surface and leaves the surface open.
     pub fn close_kind_above(&mut self, kinds: &[OverlayKind]) -> Vec<Closed> {
         let keep = self
             .entries

@@ -78,7 +78,7 @@ pub enum TrainerSaveOutcome {
 pub trait TrainerPort: 'static {
     /// The trainer draft of profile `name`, as the editor loads it.
     fn load(&self, name: String) -> LocalFuture<Result<TrainerLoad, ServiceError>>;
-    /// Writes `job` through `ProfileWriter::save_with_origin`.
+    /// Writes `job` through `ProfileWriter::save_checked_with_origin`.
     fn save(&self, job: TrainerSaveJob) -> LocalFuture<TrainerSaveOutcome>;
     /// The trainer type catalog for the type select.
     fn trainer_types(&self) -> LocalFuture<Result<Vec<TrainerTypeOption>, ServiceError>>;

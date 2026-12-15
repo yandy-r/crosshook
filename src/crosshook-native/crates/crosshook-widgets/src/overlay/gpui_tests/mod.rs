@@ -11,6 +11,5 @@ mod listbox;
 mod menus;
 mod modal;
 mod motion;
-mod popovers;
 mod toasts;
 mod tooltip;

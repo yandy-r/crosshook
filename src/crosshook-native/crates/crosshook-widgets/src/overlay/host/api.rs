@@ -1,4 +1,4 @@
-//! The [`Overlays`] handle: the consumer API for modals, confirms and alerts, menus and popovers.
+//! The [`Overlays`] handle: the consumer API for modals, confirms and alerts, and menus.
 //! Toast and tooltip calls live in `notifications.rs` next to their timers.
 
 use std::cell::Cell;
@@ -13,7 +13,7 @@ use crate::overlay::confirmation::{
     pair as confirmation_pair, Confirmation, DialogOutcome, Resolver,
 };
 use crate::overlay::model::{DismissReason, ModalId, OverlayId};
-use crate::overlay::placement::{AnchorTarget, Placement};
+use crate::overlay::placement::AnchorTarget;
 use crate::overlay::view::dialog::{
     alert_content, confirm_content, AlertSpec, ConfirmSpec, ResultFn, CONFIRM_ARM_DELAY,
 };
@@ -22,7 +22,7 @@ use crate::overlay::view::menu::MENU_LABEL;
 use crate::overlay::view::modal::{ContentFn, ModalCx, ModalSpec};
 use crate::overlay::{MenuItem, MAX_MENU_ITEMS, MAX_TITLE_CHARS};
 
-/// The handle to one window's overlays: modals, confirms and alerts, menus and popovers, toasts
+/// The handle to one window's overlays: modals, confirms and alerts, menus, toasts
 /// and tooltips. It is cheap to clone, so the root view holds one and passes it to child views.
 ///
 /// See the [overlay module](crate::overlay) for root-view wiring.
@@ -174,24 +174,6 @@ impl Overlays {
         };
         self.open_dialog(modal, ask, cx, |on_result| alert_content(spec, on_result));
         confirmation
-    }
-
-    /// Opens a popover on the `placement` side of `anchor`, or `None` when the stack is full. A
-    /// press outside closes it when `spec.dismiss` allows.
-    #[must_use = "`None` means the stack was full and nothing opened"]
-    pub fn open_popover(
-        &self,
-        anchor: AnchorTarget,
-        placement: Placement,
-        spec: ModalSpec,
-        content: impl Fn(&ModalCx, &mut FocusLayer, &mut Window, &mut App) -> AnyElement + 'static,
-        cx: &mut App,
-    ) -> Option<OverlayId> {
-        let content: ContentFn = Rc::new(content);
-        let spec = spec.sanitized();
-        self.0.update(cx, |host, cx| {
-            host.open_popover(anchor, placement, spec, content, cx)
-        })
     }
 
     /// Opens a menu at `anchor`, replacing any menu on top, or `None` (opening nothing) when the

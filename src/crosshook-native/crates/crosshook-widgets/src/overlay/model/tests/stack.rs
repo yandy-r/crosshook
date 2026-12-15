@@ -36,7 +36,7 @@ fn iter_runs_bottom_to_top_and_top_is_the_last_push() {
     assert!(stack.top().is_none(), "an empty stack has no top");
     let a = push(&mut stack, OverlayKind::Modal);
     let b = push(&mut stack, OverlayKind::Menu);
-    let c = push(&mut stack, OverlayKind::Popover);
+    let c = push(&mut stack, OverlayKind::Menu);
     let order: Vec<OverlayId> = stack.iter().map(|e| e.id).collect();
     assert_eq!(order, [a, b, c], "iteration is draw order");
     assert_eq!(stack.top().map(|e| e.id), Some(c));
@@ -48,7 +48,7 @@ fn close_of_a_middle_entry_returns_the_entries_above_it_top_first() {
     let a = push(&mut stack, OverlayKind::Modal);
     let b = push(&mut stack, OverlayKind::Modal);
     let c = push(&mut stack, OverlayKind::Menu);
-    let d = push(&mut stack, OverlayKind::Popover);
+    let d = push(&mut stack, OverlayKind::Menu);
 
     let closed = stack.close(b, DismissReason::Action);
 
@@ -244,12 +244,12 @@ fn a_refused_push_leaves_the_top_untouched() {
 fn close_kind_above_closes_the_light_run_on_top_and_stops_at_the_base() {
     let mut stack = OverlayStack::new();
     let base = push(&mut stack, OverlayKind::Modal);
-    let popover = push(&mut stack, OverlayKind::Popover);
-    let menu = push(&mut stack, OverlayKind::Menu);
+    let first = push(&mut stack, OverlayKind::Menu);
+    let second = push(&mut stack, OverlayKind::Menu);
 
-    let closed = stack.close_kind_above(&[OverlayKind::Menu, OverlayKind::Popover]);
+    let closed = stack.close_kind_above(&[OverlayKind::Menu]);
 
-    assert_eq!(ids(&closed), [menu, popover], "top first");
+    assert_eq!(ids(&closed), [second, first], "top first");
     assert!(closed
         .iter()
         .all(|c| c.reason == DismissReason::Programmatic));
@@ -266,7 +266,7 @@ fn close_kind_above_leaves_a_light_overlay_beneath_a_modal_alone() {
     let menu = push(&mut stack, OverlayKind::Menu);
     let modal = push(&mut stack, OverlayKind::Modal);
 
-    let closed = stack.close_kind_above(&[OverlayKind::Menu, OverlayKind::Popover]);
+    let closed = stack.close_kind_above(&[OverlayKind::Menu]);
 
     assert!(closed.is_empty(), "the modal on top ends the run");
     assert_eq!(

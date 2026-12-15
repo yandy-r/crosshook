@@ -11,10 +11,7 @@ use crosshook_core::install::{InstallGameRequest, InstallGameResult};
 
 use crate::install::review::review_draft;
 
-use super::types::{
-    install_start_failure, install_validation_failure, InstallResult, InstallStartError,
-    InstallValidationOutcome,
-};
+use super::types::{install_validation_failure, InstallResult, InstallValidationOutcome};
 use super::InstallGameForm;
 
 impl From<InstallGameForm> for InstallGameRequest {
@@ -89,14 +86,10 @@ pub fn install_validation_outcome(result: Result<(), AppError>) -> InstallValida
     }
 }
 
-/// The model's view of a failed `InstallService::start_owned`.
-pub fn install_start_error(error: AppError) -> InstallStartError {
-    install_start_failure(error.into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install::install_form::types::{install_start_failure, InstallStartError};
     use crate::install::validation::{InstallField, InstallValidationError};
     use crate::ServiceErrorKind;
 
@@ -158,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn the_app_wrappers_reach_the_pure_classifiers() {
+    fn app_errors_reach_the_pure_classifiers() {
         // Only `validation` and the `io::Error` conversion build an
         // `AppError` from outside the crate; the pure classifier
         // (`install_start_failure`) covers the other kinds.
@@ -178,20 +171,22 @@ mod tests {
             matches!(io, InstallValidationOutcome::Failed(ref e) if e.kind == ServiceErrorKind::Io)
         );
 
-        let io = install_start_error(std::io::Error::other("disk").into());
+        let io = install_start_failure(AppError::from(std::io::Error::other("disk")).into());
         assert!(matches!(io, InstallStartError::Runtime(ref e) if e.kind == ServiceErrorKind::Io));
-        let file = install_start_error(AppError::validation(
-            "prefix_path",
-            "The selected prefix path '/p' already exists as a file. Choose a directory path instead.",
-        ));
+        let file = install_start_failure(
+            AppError::validation(
+                "prefix_path",
+                "The selected prefix path '/p' already exists as a file. Choose a directory path instead.",
+            )
+            .into(),
+        );
         assert!(
             matches!(file, InstallStartError::Field(ref e) if e.kind == ServiceErrorKind::Validation { field: "prefix_path" })
         );
         assert_eq!(
-            install_start_error(AppError::validation(
-                "proton_path",
-                "A Proton path is required."
-            )),
+            install_start_failure(
+                AppError::validation("proton_path", "A Proton path is required.").into()
+            ),
             InstallStartError::Validation(InstallValidationError::ProtonPathRequired)
         );
     }

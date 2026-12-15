@@ -3,8 +3,8 @@
 //! Handle-first (M1-04): a job or launch returns its stream already
 //! subscribed, before any event can be published, so the UI never misses the
 //! start. [`JobStream`] and [`SessionStream`] carry that stream to the view,
-//! which runs it with [`job_subscription`] / [`session_subscription`] under
-//! its stable id (see [`super::Keyed`]). Re-attaching to a job by id
+//! which runs either one with [`job_subscription`] under its stable id (see
+//! [`super::Keyed`]). Re-attaching to a job by id
 //! ([`super::Session::job_stream`]) yields live events, or the retained
 //! `Finished` once.
 
@@ -318,24 +318,15 @@ impl EventSource for SessionStream {
     }
 }
 
-/// Runs a job's stream into the view until `Finished`. Keep the task in a
-/// [`super::Keyed`] under [`JobStream::id`].
+/// Runs a job's or launch session's stream into the view until it ends
+/// (`Finished` or `Exited`). Keep the task in a [`super::Keyed`] under the
+/// stream's id ([`JobStream::id`], [`SessionStream::id`]).
 pub fn job_subscription<V: 'static, U: 'static>(
     cx: &mut Context<V>,
     job: impl EventSource<Item = U>,
     on_update: impl FnMut(&mut V, U, &mut Context<V>) + 'static,
 ) -> Task<()> {
     stream(cx, job, on_update)
-}
-
-/// Runs a launch session's stream into the view until `Exited`. Keep the task
-/// in a [`super::Keyed`] under [`SessionStream::id`].
-pub fn session_subscription<V: 'static>(
-    cx: &mut Context<V>,
-    session: SessionStream,
-    on_update: impl FnMut(&mut V, SessionUpdate, &mut Context<V>) + 'static,
-) -> Task<()> {
-    stream(cx, session, on_update)
 }
 
 #[cfg(test)]

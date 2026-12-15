@@ -79,7 +79,7 @@ pub struct ModalSpec {
     pub on_dismiss_request: Option<DismissRequestFn>,
 }
 
-/// The accessible name of a modal or popover whose label has nothing printable.
+/// The accessible name of a modal whose label has nothing printable.
 pub const DEFAULT_MODAL_LABEL: &str = "Dialog";
 
 /// The longest accessible description kept, in characters.
@@ -176,8 +176,7 @@ impl ModalSpec {
     /// no longer open by then. [`DismissReason::Programmatic`], [`DismissReason::Action`] and
     /// [`DismissReason::Cancel`] are not user dismissals and still close the modal, so `on_dismiss`
     /// runs as before for those. A reason the policy does not honour is swallowed without calling
-    /// `f`, and modals opened without a hook behave as before. Only modals consult the hook; a
-    /// popover opened with the same spec ignores it.
+    /// `f`, and modals opened without a hook behave as before.
     ///
     /// [`Overlays::close`]: crate::overlay::Overlays::close
     pub fn on_dismiss_request(

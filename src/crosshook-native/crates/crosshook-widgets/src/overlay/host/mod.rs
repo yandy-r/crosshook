@@ -102,12 +102,6 @@ enum EntryContent {
         content: ContentFn,
         ask: Option<Ask>,
     },
-    Popover {
-        spec: ModalSpec,
-        anchor: AnchorTarget,
-        placement: Placement,
-        content: ContentFn,
-    },
     Menu {
         anchor: AnchorTarget,
         label: SharedString,
@@ -122,15 +116,6 @@ enum EntryContent {
 pub(super) enum LayerContent {
     Modal {
         spec: ModalSpec,
-        content: ContentFn,
-    },
-    Popover {
-        /// The popover's accessible name, from its spec.
-        label: SharedString,
-        /// The popover's accessible description, from its spec.
-        description: Option<SharedString>,
-        anchor: AnchorTarget,
-        placement: Placement,
         content: ContentFn,
     },
     Menu {
@@ -286,18 +271,6 @@ impl OverlayHost {
                     let content = match self.entries.get(&entry.id)? {
                         EntryContent::Modal { spec, content, .. } => LayerContent::Modal {
                             spec: spec.clone(),
-                            content: Rc::clone(content),
-                        },
-                        EntryContent::Popover {
-                            spec,
-                            anchor,
-                            placement,
-                            content,
-                        } => LayerContent::Popover {
-                            label: spec.label.clone(),
-                            description: spec.description.clone(),
-                            anchor: *anchor,
-                            placement: *placement,
                             content: Rc::clone(content),
                         },
                         EntryContent::Menu {

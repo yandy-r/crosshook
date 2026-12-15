@@ -15,7 +15,7 @@ use crate::overlay::confirmation::DialogOutcome;
 use crate::overlay::model::{
     Closed, DialogRole, DismissPolicy, DismissReason, OverlayEntry, OverlayId, OverlayKind,
 };
-use crate::overlay::placement::{AnchorTarget, Placement};
+use crate::overlay::placement::AnchorTarget;
 use crate::overlay::view::listbox::ListboxSpec;
 use crate::overlay::view::menu::SelectFn;
 use crate::overlay::view::menu_item::{MenuItem, MenuView};
@@ -69,36 +69,8 @@ impl OverlayHost {
         Some(entry.id)
     }
 
-    pub(super) fn open_popover(
-        &mut self,
-        anchor: AnchorTarget,
-        placement: Placement,
-        spec: ModalSpec,
-        content: ContentFn,
-        cx: &mut Context<Self>,
-    ) -> Option<OverlayId> {
-        let entry = self.push(
-            OverlayKind::Popover,
-            spec.dismiss,
-            spec.initial_focus.as_deref(),
-            spec.sections.clone(),
-        )?;
-        cx.notify();
-        self.entries.insert(
-            entry.id,
-            EntryContent::Popover {
-                spec,
-                anchor,
-                placement,
-                content,
-            },
-        );
-        Some(entry.id)
-    }
-
     /// Opens a menu. Menus already open on top close first, so a second right click replaces the
-    /// first menu instead of stacking on it. A popover stays open, so a context menu inside a
-    /// popover keeps its anchor and returns focus to it.
+    /// first menu instead of stacking on it.
     pub(super) fn open_menu(
         &mut self,
         anchor: AnchorTarget,
@@ -312,7 +284,6 @@ impl OverlayHost {
                 }
                 spec.on_dismiss
             }
-            Some(EntryContent::Popover { spec, .. }) => spec.on_dismiss,
             Some(EntryContent::Menu {
                 view,
                 on_select,

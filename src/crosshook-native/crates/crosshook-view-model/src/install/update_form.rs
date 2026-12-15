@@ -31,7 +31,7 @@ mod app;
 mod tests;
 
 #[cfg(feature = "app")]
-pub use app::{update_start_error, update_validation_outcome};
+pub use app::update_validation_outcome;
 
 pub use super::validation::{UpdateField, UpdateValidationError};
 pub use types::{

@@ -39,7 +39,7 @@ mod app;
 mod tests;
 
 #[cfg(feature = "app")]
-pub use app::{install_start_error, install_validation_outcome};
+pub use app::install_validation_outcome;
 
 pub use super::review::{InstallCandidate, InstallReview, ReviewDraft};
 pub use super::validation::{InstallField, InstallValidationError, RequiredFields};

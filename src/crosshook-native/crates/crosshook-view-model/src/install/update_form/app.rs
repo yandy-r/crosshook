@@ -11,8 +11,7 @@ use crosshook_app::AppError;
 use crosshook_core::update::{UpdateGameRequest, UpdateGameResult};
 
 use super::types::{
-    update_start_failure, update_validation_failure, UpdateCompletion, UpdateResult,
-    UpdateStartError, UpdateValidationOutcome,
+    update_validation_failure, UpdateCompletion, UpdateResult, UpdateValidationOutcome,
 };
 use super::UpdateGameForm;
 
@@ -69,14 +68,10 @@ pub fn update_validation_outcome(result: Result<(), AppError>) -> UpdateValidati
     }
 }
 
-/// The model's view of a failed `UpdateService::start_owned`.
-pub fn update_start_error(error: AppError) -> UpdateStartError {
-    update_start_failure(error.into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install::update_form::types::{update_start_failure, UpdateStartError};
     use crate::install::validation::UpdateValidationError;
     use crate::ServiceErrorKind;
 
@@ -146,17 +141,17 @@ mod tests {
             matches!(io, UpdateValidationOutcome::Failed(ref e) if e.kind == ServiceErrorKind::Io)
         );
 
-        let io = update_start_error(std::io::Error::other("disk").into());
+        let io = update_start_failure(AppError::from(std::io::Error::other("disk")).into());
         assert!(matches!(io, UpdateStartError::Runtime(ref e) if e.kind == ServiceErrorKind::Io));
-        let field = update_start_error(AppError::validation("updater_path", "odd text"));
+        let field = update_start_failure(AppError::validation("updater_path", "odd text").into());
         assert!(
             matches!(field, UpdateStartError::Field(ref e) if e.kind == ServiceErrorKind::Validation { field: "updater_path" })
         );
         assert_eq!(
-            update_start_error(AppError::validation(
-                "updater_path",
-                "The updater executable path is required."
-            )),
+            update_start_failure(
+                AppError::validation("updater_path", "The updater executable path is required.")
+                    .into()
+            ),
             UpdateStartError::Validation(UpdateValidationError::UpdaterPathRequired)
         );
     }
