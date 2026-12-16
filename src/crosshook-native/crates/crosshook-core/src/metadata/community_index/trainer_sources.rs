@@ -4,6 +4,7 @@ use super::constants::*;
 use super::MetadataStoreError;
 use crate::discovery::models::{TrainerSourceEntry, TrainerSourcesManifest};
 use rusqlite::{params, Connection};
+use std::collections::HashSet;
 
 /// Returns `true` when a trainer sources manifest must be skipped entirely
 /// (A6 byte-cap violation on `game_name`).
@@ -38,6 +39,9 @@ pub(super) fn trainer_source_rejection(entry: &TrainerSourceEntry) -> Option<&'s
 /// Performs a transactional DELETE+INSERT: all existing rows for the given `tap_id` are
 /// removed and replaced with the entries from `sources`. Entries that fail A6 field-length
 /// validation or have a non-HTTPS `source_url` are logged with `tracing::warn!` and skipped.
+/// An entry whose `(relative_path, source_url)` pair was already inserted is a duplicate under
+/// the table's `UNIQUE(tap_id, relative_path, source_url)` key: it is logged and skipped, and
+/// the first entry for that pair is kept, so one duplicate never rolls back the whole re-index.
 ///
 /// Returns the number of rows inserted.
 pub fn index_trainer_sources(
@@ -62,6 +66,7 @@ pub fn index_trainer_sources(
     })?;
 
     let mut inserted: usize = 0;
+    let mut seen: HashSet<(&str, &str)> = HashSet::new();
 
     for (relative_path, manifest) in sources {
         if trainer_manifest_rejected(manifest) {
@@ -82,6 +87,16 @@ pub fn index_trainer_sources(
                     relative_path = %relative_path,
                     reason = %reason,
                     "skipping trainer source entry"
+                );
+                continue;
+            }
+
+            if !seen.insert((relative_path.as_str(), entry.source_url.as_str())) {
+                tracing::warn!(
+                    source_url = %entry.source_url,
+                    game_name = %manifest.game_name,
+                    relative_path = %relative_path,
+                    "skipping duplicate trainer source entry: source_url already listed in this manifest"
                 );
                 continue;
             }

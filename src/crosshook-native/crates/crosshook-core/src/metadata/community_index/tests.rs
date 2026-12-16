@@ -284,6 +284,84 @@ fn index_trainer_sources_enforces_a6_bounds_on_notes() {
 }
 
 #[test]
+fn index_trainer_sources_skips_duplicate_source_url_in_one_manifest() {
+    let conn = db::open_in_memory().unwrap();
+    migrations::run_migrations(&conn).unwrap();
+    let tap_id = insert_test_tap(&conn);
+    let mut conn = conn;
+
+    // A previous sync left a row that this re-index must replace.
+    let stale = vec![(
+        "sources/old".to_string(),
+        make_manifest("Old Game", "https://example.com/old.exe"),
+    )];
+    assert_eq!(
+        index_trainer_sources(&mut conn, &tap_id, &stale).unwrap(),
+        1
+    );
+
+    // The same page listed for two trainer versions in one manifest.
+    let mut first = make_trainer_source_entry("Page", "https://example.com/trainer", None);
+    first.trainer_version = Some("v1".to_string());
+    let mut duplicate = make_trainer_source_entry("Page", "https://example.com/trainer", None);
+    duplicate.trainer_version = Some("v2".to_string());
+    let mut manifest = make_manifest_with_entry("Elden Ring", first);
+    manifest.sources.push(duplicate);
+    manifest.sources.push(make_trainer_source_entry(
+        "Other",
+        "https://example.com/other",
+        None,
+    ));
+    let sources = vec![
+        ("sources/elden-ring".to_string(), manifest),
+        (
+            "sources/cyberpunk".to_string(),
+            make_manifest("Cyberpunk 2077", "https://example.com/trainer"),
+        ),
+    ];
+
+    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    assert_eq!(
+        inserted, 3,
+        "the duplicate is skipped, every other entry is indexed"
+    );
+
+    let rows: Vec<(String, String, Option<String>)> = conn
+        .prepare(
+            "SELECT relative_path, source_url, trainer_version FROM trainer_sources
+             WHERE tap_id = ?1 ORDER BY relative_path, source_url",
+        )
+        .unwrap()
+        .query_map(params![tap_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "sources/cyberpunk".to_string(),
+                "https://example.com/trainer".to_string(),
+                None
+            ),
+            (
+                "sources/elden-ring".to_string(),
+                "https://example.com/other".to_string(),
+                None
+            ),
+            (
+                "sources/elden-ring".to_string(),
+                "https://example.com/trainer".to_string(),
+                Some("v1".to_string())
+            ),
+        ],
+        "the first entry for a duplicated URL is kept and the stale row is gone"
+    );
+}
+
+#[test]
 fn index_trainer_sources_deletes_and_reinserts_on_reindex() {
     let conn = db::open_in_memory().unwrap();
     migrations::run_migrations(&conn).unwrap();
