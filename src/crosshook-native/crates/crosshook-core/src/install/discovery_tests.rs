@@ -215,7 +215,7 @@ fn discovery_ranks_game_named_crash_above_its_crash_handler() {
 }
 
 #[test]
-fn discovery_ranks_game_above_redist_whose_name_shares_a_title_token() {
+fn discovery_ranks_game_above_dependency_installers_beside_it() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let game_dir = temp_dir
         .path()
@@ -225,6 +225,11 @@ fn discovery_ranks_game_above_redist_whose_name_shares_a_title_token() {
     fs::create_dir_all(&game_dir).expect("game dir");
     fs::write(game_dir.join("RDR2.exe"), b"game").expect("game exe");
     fs::write(game_dir.join("vc_redist.x64.exe"), b"redist").expect("redist exe");
+    fs::write(
+        game_dir.join("PhysX_9.12.1031_SystemSoftware.exe"),
+        b"physx",
+    )
+    .expect("physx exe");
 
     let names = discovered_file_names(
         temp_dir.path(),
@@ -233,9 +238,11 @@ fn discovery_ranks_game_above_redist_whose_name_shares_a_title_token() {
     );
 
     assert_eq!(
-        names,
-        vec!["RDR2.exe".to_owned(), "vc_redist.x64.exe".to_owned()]
+        names.first().map(String::as_str),
+        Some("RDR2.exe"),
+        "{names:?}"
     );
+    assert_eq!(names.len(), 3, "{names:?}");
 }
 
 #[test]

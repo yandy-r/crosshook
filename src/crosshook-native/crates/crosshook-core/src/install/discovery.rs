@@ -258,7 +258,9 @@ fn score_candidate(
         score -= 120;
     }
 
-    if directories_are_suspicious(path, target_tokens) {
+    if directories_are_suspicious(path, target_tokens)
+        || stem_has_term(&stem, SUSPICIOUS_PATH_TERMS, target_tokens)
+    {
         score -= 90;
     }
 
@@ -305,10 +307,16 @@ fn score_candidate(
 /// (whose only hit, "crash", is a suspicious term) and "vc_redist" beside
 /// "Red Dead Redemption" (`red` covers only part of `redist`) still are.
 fn stem_is_suspicious(stem: &str, target_tokens: &[String]) -> bool {
-    let names_game = target_tokens.iter().any(|token| {
-        !SUSPICIOUS_FILE_TERMS.contains(&token.as_str()) && stem.contains(token.as_str())
-    });
-    SUSPICIOUS_FILE_TERMS.iter().any(|term| {
+    stem_has_term(stem, SUSPICIOUS_FILE_TERMS, target_tokens)
+}
+
+/// True when the lowercase stem contains one of `terms` outside the game's own
+/// name, by the rule [`stem_is_suspicious`] describes.
+fn stem_has_term(stem: &str, terms: &[&str], target_tokens: &[String]) -> bool {
+    let names_game = target_tokens
+        .iter()
+        .any(|token| !terms.contains(&token.as_str()) && stem.contains(token.as_str()));
+    terms.iter().any(|term| {
         stem.match_indices(term).any(|(start, _)| {
             !(names_game && within_target_token(stem, start, start + term.len(), target_tokens))
         })
