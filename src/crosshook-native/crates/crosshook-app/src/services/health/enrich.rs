@@ -1,6 +1,6 @@
 use super::prefetch::BatchMetadataPrefetch;
 use super::types::{sanitize_report, EnrichedProfileHealthReport, ProfileHealthMetadata};
-use crosshook_core::metadata::DriftState;
+use crosshook_core::metadata::{DriftState, SyncSource};
 use crosshook_core::profile::health::{
     build_dependency_health_issues, HealthIssue, HealthIssueSeverity, ProfileHealthReport,
 };
@@ -24,7 +24,7 @@ pub(super) fn build_profile_metadata(
         failure_count_30d,
         total_launches,
         launcher_drift_state,
-        is_community_import: profile_source == Some("import"),
+        is_community_import: profile_source.is_some_and(SyncSource::is_community_import_source),
         is_favorite,
         version_status,
         snapshot_build_id,

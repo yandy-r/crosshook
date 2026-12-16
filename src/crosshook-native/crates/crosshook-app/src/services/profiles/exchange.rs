@@ -243,7 +243,7 @@ impl ProfileMutation for ImportLegacyProfile {
         let effects = write_effects(
             &name,
             profile.clone(),
-            SyncSource::Import,
+            SyncSource::ExchangeImport,
             None,
             ConfigRevisionSource::Import,
         );

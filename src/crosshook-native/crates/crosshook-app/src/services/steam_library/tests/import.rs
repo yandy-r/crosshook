@@ -356,3 +356,26 @@ async fn import_records_a_config_revision_for_each_imported_profile() {
         .unwrap();
     assert_eq!(history.len(), 1);
 }
+
+/// YAN-3553: a Steam import records its own source, so health does not mark
+/// the profile as a community import.
+#[tokio::test]
+async fn import_records_the_steam_import_source() {
+    let harness = Harness::new();
+    harness.install_game("1000", "Alpha Game", "Alpha");
+
+    harness
+        .service
+        .import(ids(&["1000"]), harness.steam_path())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        harness
+            .metadata
+            .query_profile_source("alpha-game")
+            .unwrap()
+            .as_deref(),
+        Some("steam_import")
+    );
+}
