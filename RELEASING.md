@@ -66,8 +66,22 @@ release that flips them.
 
 ## Releasing
 
-Tags follow `vX.Y.Z`. Version files: `src/crosshook-native/Cargo.toml` (workspace) plus the `crosshook-core`, `crosshook-cli`, and `src-tauri` package manifests, synced by `scripts/prepare-release.sh`. Changelog:
-`CHANGELOG.md`. `scripts/prepare-release.sh` syncs versions, regenerates the changelog, commits, and tags; `.github/workflows/release.yml` publishes the Flatpak bundle to the GitHub Release on the tag.
+Tags follow `vX.Y.Z` for final releases and `vX.Y.Z-alpha.N`, `-beta.N` or `-rc.N` for
+pre-releases (GitHub pre-releases, never "latest"; no `CHANGELOG.md` section — their notes
+are rendered from the commits since the previous release tag and their commits roll into
+the next stable section). Version files: `src/crosshook-native/Cargo.toml` (workspace) and
+the manifests of all seven workspace members (four inherit `version.workspace = true`),
+plus both Cargo lockfiles (`src/crosshook-native/Cargo.lock` and
+`packaging/flatpak/native/Cargo.lock`), synced and checked by `scripts/prepare-release.sh`
+and verified by `scripts/check-release-versions.sh` in CI. Changelog: `CHANGELOG.md`
+(final releases only). `scripts/prepare-release.sh` (requires `git-cliff` and `python3`)
+syncs versions and lockfiles, prepares the release notes (regenerating `CHANGELOG.md` for
+final releases, or rendering from git history for pre-releases), adds the AppStream
+`<release>` entry (`type="stable"` or `type="development"`) to
+`packaging/flatpak/dev.crosshook.CrossHook.metainfo.xml`, validates both, commits, and
+tags; `.github/workflows/release.yml` verifies versions and checkpoints, builds the
+Flatpak bundle, renders and validates the release notes, and publishes the GitHub Release
+on the tag.
 
 ### Every release — from `main`
 
@@ -77,13 +91,24 @@ Tags follow `vX.Y.Z`. Version files: `src/crosshook-native/Cargo.toml` (workspac
    and merge `docs/internal/perf/checkpoints/<tag>/` to `main` in a `docs(internal): …` PR.
    `release.yml` refuses a pre-release without `E1.json`, attaches every checkpoint file to
    the GitHub Release, and **refuses an rc without a passing checkpoint**.
-2. On `main`, run `./scripts/prepare-release.sh --tag vX.Y.Z`: it syncs the native
-   workspace versions, regenerates `CHANGELOG.md` with git-cliff, validates the
-   release-notes section, commits the release metadata, and creates the annotated tag.
+2. On `main`, run `./scripts/prepare-release.sh --tag <tag>` (with `git-cliff` and
+   `python3` installed, e.g. `vX.Y.Z` or `vX.Y.Z-alpha.1`): it syncs all 8 Cargo manifests
+   and both Cargo lockfiles, updates `CHANGELOG.md` for a final release (or renders
+   pre-release notes from the commits since the previous release tag, leaving
+   `CHANGELOG.md` untouched), adds the AppStream `<release>` entry (`type="stable"` or
+   `type="development"`), validates the release notes and metainfo entry, commits the
+   release metadata, and creates the annotated tag.
 3. Push the branch and the tag (`--push`, or by hand: `git push origin main` and
-   `git push origin vX.Y.Z`).
-4. `.github/workflows/release.yml` publishes the Flatpak bundle to the GitHub Release;
-   publish the release notes there.
+   `git push origin <tag>`).
+4. `.github/workflows/release.yml` checks the tag format, all 8 manifests, and the
+   hardware checkpoint, builds the Flatpak bundle, renders and validates the release notes
+   (`scripts/render-release-notes.sh`, `scripts/validate-release-notes.sh`), attaches the
+   Flatpak bundle (and any checkpoint files) to the GitHub Release, and marks any dash tag
+   as a pre-release (never "latest").
+
+For packaging and local release details, see
+[`packaging/flatpak/README.md`](packaging/flatpak/README.md#final-and-pre-release-tags)
+and [`docs/internal-docs/local-build-publish.md`](docs/internal-docs/local-build-publish.md#prepare-a-release).
 
 `/releaser` automates these steps and checks you are on the right branch.
 

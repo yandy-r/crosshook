@@ -15,6 +15,14 @@ pub fn is_inside_gamescope_session() -> bool {
     std::env::var("GAMESCOPE_WAYLAND_DISPLAY").is_ok()
 }
 
+/// Whether an enabled gamescope config wraps the launch: inside a gamescope
+/// session it does only when nesting is allowed. The one rule for every
+/// launch method that runs gamescope (`proton_run` and the Steam launch
+/// options alike) and for the preview of each.
+pub fn gamescope_wraps_launch(config: &GamescopeConfig, inside_gamescope_session: bool) -> bool {
+    config.enabled && (config.allow_nested || !inside_gamescope_session)
+}
+
 fn default_network_isolation() -> bool {
     true
 }

@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::helpers::{revision_sources, steam_profile, Harness, Metadata};
+use super::helpers::{revision_sources, steam_profile, sync_row, Harness, Metadata};
 use crate::services::profiles::MAX_LEGACY_PROFILE_BYTES;
 use crate::{AppErrorKind, AppEvent, ProfileChangeReason};
 
@@ -55,6 +55,11 @@ async fn legacy_import_matches_the_core_import_and_records_an_import_revision() 
     assert_eq!(
         revision_sources(&harness.metadata, "elden-ring"),
         ["import"]
+    );
+    // YAN-3553: its own sync source, not the community import one.
+    assert_eq!(
+        sync_row(&harness.metadata, "elden-ring").0,
+        "exchange_import"
     );
 
     // Same bytes on disk as the core conversion of the same file.

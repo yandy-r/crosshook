@@ -183,7 +183,8 @@ impl LaunchService {
     /// plus profile custom env vars (custom wins on duplicate keys).
     ///
     /// When `gamescope` is enabled the compositor is inserted as a wrapper
-    /// before `%command%`; resolved command-argument tokens are appended after
+    /// before `%command%`, except inside a gamescope session when nesting is
+    /// not allowed (the `proton_run` rule); resolved command-argument tokens are appended after
     /// it when `enabled_argument_ids` or `custom_command_args` are non-empty.
     ///
     /// # Errors

@@ -140,7 +140,13 @@ pub enum SyncSource {
     AppDuplicate,
     AppDelete,
     FilesystemScan,
+    /// A community tap import. Health reports mark these profiles as
+    /// community imports.
     Import,
+    /// A legacy `.profile` import through profile exchange.
+    ExchangeImport,
+    /// An Import from Steam library import.
+    SteamImport,
     LutrisImport,
     InitialCensus,
     AppMigration,
@@ -155,6 +161,8 @@ impl SyncSource {
             Self::AppDelete => "app_delete",
             Self::FilesystemScan => "filesystem_scan",
             Self::Import => "import",
+            Self::ExchangeImport => "exchange_import",
+            Self::SteamImport => "steam_import",
             Self::LutrisImport => "lutris_import",
             Self::InitialCensus => "initial_census",
             Self::AppMigration => "app_migration",
@@ -166,7 +174,17 @@ impl SyncSource {
     /// the imported one. Saves, renames, scans and the startup census keep the
     /// provenance the row was created with.
     pub fn sets_provenance(self) -> bool {
-        matches!(self, Self::Import | Self::LutrisImport)
+        matches!(
+            self,
+            Self::Import | Self::ExchangeImport | Self::SteamImport | Self::LutrisImport
+        )
+    }
+
+    /// Whether a `profiles.source` value marks a community tap import. Only
+    /// [`SyncSource::Import`] does; exchange, Steam and Lutris imports carry
+    /// their own sources.
+    pub fn is_community_import_source(source: &str) -> bool {
+        source == Self::Import.as_str()
     }
 }
 

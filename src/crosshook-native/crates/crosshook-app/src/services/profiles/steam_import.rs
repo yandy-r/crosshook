@@ -129,7 +129,7 @@ impl ProfileMutation for SteamLibraryImport {
                         app_id: game.app_id,
                         profile_name: name.clone(),
                     });
-                    import_effects(&mut effects, &name, profile, SyncSource::Import);
+                    import_effects(&mut effects, &name, profile, SyncSource::SteamImport);
                     reserved.push(name.clone());
                     names.push(name);
                 }

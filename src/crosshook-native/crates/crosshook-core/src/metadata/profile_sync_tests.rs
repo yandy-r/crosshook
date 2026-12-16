@@ -398,3 +398,58 @@ fn test_write_over_tombstone_replaces_source() {
         .unwrap();
     assert_eq!(source_profile_id, None);
 }
+
+/// YAN-3553: exchange and Steam imports replace provenance like the other
+/// imports, but record their own source; only a community tap import carries
+/// `import`.
+#[test]
+fn test_each_import_kind_sets_its_own_source() {
+    let store = MetadataStore::open_in_memory().unwrap();
+    let profile = sample_profile();
+    let path = std::path::Path::new("/profiles/elden-ring.toml");
+
+    store
+        .observe_profile_write("elden-ring", &profile, path, SyncSource::AppWrite, None)
+        .unwrap();
+    for (source, expected) in [
+        (SyncSource::ExchangeImport, "exchange_import"),
+        (SyncSource::SteamImport, "steam_import"),
+        (SyncSource::LutrisImport, "lutris_import"),
+        (SyncSource::Import, "import"),
+    ] {
+        assert!(source.sets_provenance(), "{expected} must set provenance");
+        assert_eq!(source.as_str(), expected);
+        store
+            .observe_profile_write("elden-ring", &profile, path, source, None)
+            .unwrap();
+        assert_eq!(
+            store.query_profile_source("elden-ring").unwrap().as_deref(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn test_only_the_community_import_source_is_a_community_import() {
+    for source in [
+        SyncSource::AppWrite,
+        SyncSource::AppRename,
+        SyncSource::AppDuplicate,
+        SyncSource::AppDelete,
+        SyncSource::FilesystemScan,
+        SyncSource::ExchangeImport,
+        SyncSource::SteamImport,
+        SyncSource::LutrisImport,
+        SyncSource::InitialCensus,
+        SyncSource::AppMigration,
+    ] {
+        assert!(
+            !SyncSource::is_community_import_source(source.as_str()),
+            "{} is not a community import",
+            source.as_str()
+        );
+    }
+    assert!(SyncSource::is_community_import_source(
+        SyncSource::Import.as_str()
+    ));
+}
