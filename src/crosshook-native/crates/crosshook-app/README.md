@@ -655,7 +655,10 @@ RESOLVE_NO_MAGICLINKS`, or, where `openat2` returns `ENOSYS`/`EPERM` (older
   degrades the recommendations of an otherwise ready snapshot. Errors carry
   no URL.
 - **Unchanged.** External search keeps its 1 h cache TTL, ProtonDB its 6 h TTL
-  and stale fallback, dismissals their 30-day retention.
+  and stale fallback, dismissals their 30-day retention. A ProtonDB snapshot
+  whose recommendations failed for a reason that may clear on retry (anything
+  but a missing report feed) never replaces an existing cache row and, with
+  none, is cached for 10 minutes only.
 
 ### Steam library import
 
