@@ -6,7 +6,6 @@ executable_path = ""
 path = ""
 type = ""
 loading_mode = "source_directory"
-required_protontricks = ["d3dx9"]
 
 [injection]
 method = "manual_map"
