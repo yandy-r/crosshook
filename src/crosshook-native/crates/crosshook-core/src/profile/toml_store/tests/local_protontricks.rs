@@ -33,17 +33,17 @@ fn stored(store: &ProfileStore) -> GameProfile {
 }
 
 #[test]
-fn load_merges_local_verbs_once_and_keeps_them_local() {
+fn load_keeps_local_verbs_local_and_prefix_dependencies_merges_them_once() {
     let (_dir, store) = store_with_hand_edited_profile();
     let loaded = store.load("game").unwrap();
 
-    assert_eq!(loaded.trainer.required_protontricks, ["vcrun2019", "xact"]);
+    assert_eq!(loaded.trainer.required_protontricks, ["vcrun2019"]);
     assert_eq!(loaded.local_override.trainer.extra_protontricks, ["xact"]);
-    // Later consumers re-run the merge on the loaded profile; it must not repeat verbs.
-    assert_eq!(
-        loaded.effective_profile().trainer.required_protontricks,
-        ["vcrun2019", "xact"]
-    );
+    assert_eq!(loaded.prefix_dependencies(), ["vcrun2019", "xact"]);
+    // Later consumers re-run the merge on the loaded profile; it must not change the lists.
+    let effective = loaded.effective_profile();
+    assert_eq!(effective.trainer.required_protontricks, ["vcrun2019"]);
+    assert_eq!(effective.prefix_dependencies(), ["vcrun2019", "xact"]);
 }
 
 #[test]
@@ -59,21 +59,32 @@ fn save_after_load_keeps_local_verbs_out_of_the_portable_list() {
 }
 
 #[test]
-fn portable_verbs_added_after_load_stay_portable() {
+fn portable_edits_after_load_persist_without_touching_local_verbs() {
     let (_dir, store) = store_with_hand_edited_profile();
     let mut loaded = store.load("game").unwrap();
-    loaded
-        .trainer
-        .required_protontricks
-        .push("dotnet48".to_owned());
+    // The editor only changes the portable list: drop one verb, add another.
+    loaded.trainer.required_protontricks = vec!["dotnet48".to_owned()];
     store.save("game", &loaded).unwrap();
 
     let on_disk = stored(&store);
-    assert_eq!(
-        on_disk.trainer.required_protontricks,
-        ["vcrun2019", "dotnet48"]
-    );
+    assert_eq!(on_disk.trainer.required_protontricks, ["dotnet48"]);
     assert_eq!(on_disk.local_override.trainer.extra_protontricks, ["xact"]);
+    assert_eq!(
+        store.load("game").unwrap().prefix_dependencies(),
+        ["dotnet48", "xact"]
+    );
+}
+
+#[test]
+fn local_verb_made_portable_is_no_longer_kept_local() {
+    let (_dir, store) = store_with_hand_edited_profile();
+    let mut loaded = store.load("game").unwrap();
+    loaded.trainer.required_protontricks.push("xact".to_owned());
+    store.save("game", &loaded).unwrap();
+
+    let on_disk = stored(&store);
+    assert_eq!(on_disk.trainer.required_protontricks, ["vcrun2019", "xact"]);
+    assert!(on_disk.local_override.trainer.extra_protontricks.is_empty());
 }
 
 #[test]

@@ -54,7 +54,7 @@ impl GateScope {
                 &profile.runtime.prefix_path,
                 &profile.steam.compatdata_path,
             ),
-            required_packages: profile.trainer.required_protontricks.clone(),
+            required_packages: profile.prefix_dependencies(),
             auto_install,
         }
     }

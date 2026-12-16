@@ -51,8 +51,8 @@ impl ProfileStore {
         let profile: GameProfile = toml::from_str(&content)?;
         let mut effective = profile.effective_profile();
         effective.local_override = profile.portable_profile().local_override;
-        // Keep the machine-local verbs (merged into the effective list above) so a later save
-        // or export can split them back out of the portable `required_protontricks`.
+        // Keep the machine-local verbs local: saves write them back to `local_override` and
+        // community exports drop them. `GameProfile::prefix_dependencies` merges them for use.
         effective.local_override.trainer.extra_protontricks = profile.local_only_protontricks();
         effective.launch.normalize_preset_selection();
         effective.normalize_hooks();

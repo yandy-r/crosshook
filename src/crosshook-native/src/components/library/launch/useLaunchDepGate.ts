@@ -5,6 +5,7 @@ import { useLaunchPrefixDependencyGate } from '@/hooks/useLaunchPrefixDependency
 import { subscribeEvent } from '@/lib/events';
 import { isPrefixBusy, type PrefixDepCompletePayload, type PrefixVersionRepairStatus } from '@/types/prefix-deps';
 import type { GameProfile } from '@/types/profile';
+import { profilePrefixDependencies } from '@/utils/prefixDependencies';
 import { resolveEffectivePrefixPath } from '@/utils/prefixPath';
 
 type LaunchAction = 'game' | 'trainer';
@@ -278,7 +279,7 @@ export function useLaunchDepGate({
 
   const evaluatePackageGate = useCallback(
     async (action: LaunchAction, existingOperation?: GateOperationToken): Promise<boolean> => {
-      const requiredPackages = profile.trainer?.required_protontricks;
+      const requiredPackages = profilePrefixDependencies(profile);
       if (!requiredPackages || requiredPackages.length === 0) return true;
 
       const prefixPath = resolvedPrefixPath;

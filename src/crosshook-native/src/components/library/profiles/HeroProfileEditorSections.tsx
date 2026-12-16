@@ -26,6 +26,7 @@ import type { GameProfile, LaunchMethod } from '@/types/profile';
 import type { ProtonInstallOption } from '@/types/proton';
 import type { ProtonUpSuggestion } from '@/types/protonup';
 import type { VersionCorrelationStatus } from '@/types/version';
+import { profilePrefixDependencies } from '@/utils/prefixDependencies';
 import { resolveEffectivePrefixPath } from '@/utils/prefixPath';
 import { resolveTrainerGamescopeForDisplay } from '@/utils/trainerGamescope';
 import { GamescopeConfigPanel } from '../../GamescopeConfigPanel';
@@ -133,7 +134,7 @@ export function HeroProfileEditorSections({
   const hasTrainerPath = profile.trainer.path.trim().length > 0;
 
   // Prefix deps: guard sparse profiles
-  const requiredProtontricks = profile.trainer?.required_protontricks ?? [];
+  const requiredProtontricks = profilePrefixDependencies(profile);
   const prefixPath = resolveEffectivePrefixPath(profile);
 
   return (

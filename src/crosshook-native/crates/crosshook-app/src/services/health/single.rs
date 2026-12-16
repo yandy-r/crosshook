@@ -84,7 +84,7 @@ pub fn get_profile_health(
     let current_build_id = live_steam_build_id_for_profile(&profile);
 
     let effective_profile = profile.effective_profile();
-    let required_verbs = &effective_profile.trainer.required_protontricks;
+    let required_verbs = effective_profile.prefix_dependencies();
     if !required_verbs.is_empty() {
         if let Some(ref pid) = profile_id {
             let dep_states = metadata_store
@@ -96,7 +96,7 @@ pub fn get_profile_health(
                 effective_profile.steam.compatdata_path.as_str()
             };
             let dep_issues =
-                build_dependency_health_issues(&dep_states, required_verbs, active_prefix);
+                build_dependency_health_issues(&dep_states, &required_verbs, active_prefix);
             report.issues.extend(dep_issues);
         }
     }
