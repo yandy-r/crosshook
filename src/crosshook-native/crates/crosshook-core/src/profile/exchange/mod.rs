@@ -205,6 +205,43 @@ mod tests {
     }
 
     #[test]
+    fn preview_carries_manifest_trainer_hash_into_profile() {
+        let temp_dir = tempdir().unwrap();
+        let profiles_dir = temp_dir.path().join("profiles");
+        let export_path = temp_dir.path().join("exports").join("elden-ring.json");
+        let store = ProfileStore::with_base_path(profiles_dir.clone());
+        let mut profile = sample_profile();
+        let hash = "ab".repeat(32);
+        profile.trainer.community_trainer_sha256 = hash.clone();
+        store.save("elden-ring", &profile).unwrap();
+        export_community_profile(&profiles_dir, "elden-ring", &export_path).unwrap();
+
+        // A tap manifest carries the hash only in its metadata, not in the portable profile.
+        let mut manifest: Value =
+            serde_json::from_str(&fs::read_to_string(&export_path).unwrap()).unwrap();
+        assert_eq!(manifest["metadata"]["trainer_sha256"], hash.as_str());
+        manifest["profile"]["trainer"]
+            .as_object_mut()
+            .unwrap()
+            .remove("community_trainer_sha256");
+        fs::write(&export_path, manifest.to_string()).unwrap();
+
+        // The wizard saves `preview.profile` as-is, so the hash must already be on it.
+        let preview = preview_community_profile_import(&export_path).unwrap();
+        assert!(preview
+            .manifest
+            .profile
+            .trainer
+            .community_trainer_sha256
+            .is_empty());
+        assert_eq!(preview.profile.trainer.community_trainer_sha256, hash);
+
+        let imported_profiles_dir = temp_dir.path().join("imported-profiles");
+        let imported = import_community_profile(&export_path, &imported_profiles_dir).unwrap();
+        assert_eq!(imported.profile.trainer.community_trainer_sha256, hash);
+    }
+
+    #[test]
     fn rejects_future_schema_versions() {
         let value = serde_json::json!({
             "schema_version": COMMUNITY_PROFILE_SCHEMA_VERSION + 1,

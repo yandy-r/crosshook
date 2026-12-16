@@ -116,9 +116,7 @@ impl CommunityService {
         let service = self.clone();
         run_blocking(move || {
             let manifest = service.read_classic_catalog_manifest(&path)?;
-            let mut preview =
-                preview_community_profile_contents(&manifest.path, &manifest.contents)?;
-            preview.manifest.apply_trainer_hash(&mut preview.profile);
+            let preview = preview_community_profile_contents(&manifest.path, &manifest.contents)?;
             Ok(CatalogImportPreview {
                 profile: preview.profile,
                 revision: sha256_hex(manifest.contents.as_bytes()),
