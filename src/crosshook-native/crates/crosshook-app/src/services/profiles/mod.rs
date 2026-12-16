@@ -7,6 +7,7 @@
 
 mod checked_save;
 mod defaults_art;
+mod env_gate;
 mod exchange;
 mod history;
 mod history_types;

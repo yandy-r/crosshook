@@ -20,6 +20,9 @@ pub use validation::validate_manifest_value;
 #[cfg(test)]
 mod import_names_tests;
 
+#[cfg(test)]
+mod import_env_tests;
+
 /// Reads the manifest at `json_path` and imports it, as the production callers do after their
 /// contained read.
 #[cfg(test)]

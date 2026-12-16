@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::profile::naming::{derive_unique_profile_name, slugify_profile_name};
-use crate::profile::{ProfileStore, ProfileStoreError};
+use crate::profile::{gate_custom_env, ProfileStore, ProfileStoreError};
 
 use super::error::LutrisImportError;
 use super::map::{is_wine_or_proton_runner, map_lutris_to_profile, MappedLutrisInput};
@@ -219,6 +219,17 @@ fn apply_entry(
             profile_name: None,
             profile_path: None,
             error: Some(NO_FREE_NAME_MESSAGE.to_string()),
+        };
+    }
+
+    // An imported profile is new: every problem env entry is rejected.
+    if let Err(issue) = gate_custom_env(&entry.mapped.launch.custom_env_vars, &Default::default()) {
+        return LutrisImportEntryResult {
+            entry,
+            outcome: LutrisImportOutcome::Failed,
+            profile_name: None,
+            profile_path: None,
+            error: Some(issue.to_string()),
         };
     }
 

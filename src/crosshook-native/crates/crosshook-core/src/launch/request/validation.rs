@@ -42,8 +42,10 @@ pub fn drop_reserved_custom_env(request: &mut LaunchRequest) -> Vec<LaunchValida
 }
 
 /// Validates one non-reserved custom env entry. Reserved keys are not an
-/// error: [`drop_reserved_custom_env`] removes them before the launch.
-fn validate_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationError> {
+/// error: [`drop_reserved_custom_env`] removes them before the launch. The
+/// profile write gate (`crate::profile::gate_custom_env`) applies the same
+/// rules.
+pub(crate) fn check_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationError> {
     let trimmed_key = key.trim();
     if trimmed_key.is_empty() {
         return Err(ValidationError::CustomEnvVarKeyEmpty);
@@ -69,7 +71,7 @@ fn validate_custom_env_entry(key: &str, value: &str) -> Result<(), ValidationErr
 fn validate_custom_env(request: &LaunchRequest) -> Result<(), ValidationError> {
     for (key, value) in &request.custom_env_vars {
         if !is_reserved_env_key(key) {
-            validate_custom_env_entry(key, value)?;
+            check_custom_env_entry(key, value)?;
         }
     }
     Ok(())
@@ -84,7 +86,7 @@ fn collect_custom_env_issues(request: &LaunchRequest, issues: &mut Vec<LaunchVal
                 key.trim().to_string(),
             ))
         } else {
-            validate_custom_env_entry(key, value)
+            check_custom_env_entry(key, value)
         };
         if let Err(err) = result {
             issues.push(err.issue());

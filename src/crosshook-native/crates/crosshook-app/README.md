@@ -293,6 +293,22 @@ facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
   favorites are metadata-only. The frontend still re-validates health for
   every reason except `favorite_toggled`, coalescing bursts into one
   in-flight batch plus at most one trailing re-run.
+- **Custom environment gate.** Every write that can change
+  `launch.custom_env_vars` runs core's `gate_custom_env` before the TOML is
+  written (YAN-1581): full saves (`save`, `create`, `save_checked_with_origin`,
+  `save_environment`), ProtonDB env accept, and the community and Lutris
+  imports. An entry is a problem when its key is runtime-reserved
+  (`is_reserved_env_key`: `LD_PRELOAD`, `PATH`, `STEAM_COMPAT_*`, …) or it
+  fails the launch's entry rules (empty key, `=` or NUL in the key, a key that
+  is not a shell identifier, NUL in the value). A write that adds or changes a
+  problem entry fails with `Validation { field: "custom_env_vars" }` (community
+  import: `community_profile`; Lutris: that entry fails) and writes nothing.
+  Existing profiles are preserved: a problem entry the stored profile already
+  holds with the same value is kept and logged as a warning, and rollback
+  restores a revision's entries as they were (logged the same way). The launch
+  still drops reserved keys with its own warning (YAN-2822), and the community
+  export leaves such entries out so CrossHook's own manifests stay importable.
+  Legacy `.profile` imports carry no environment.
 - **Imports.** `import_lutris_with_progress` and `import_community` run the
   core importer inside the commit, under the write lock, so unique-name
   derivation and the TOML writes cannot interleave with other writes. Each

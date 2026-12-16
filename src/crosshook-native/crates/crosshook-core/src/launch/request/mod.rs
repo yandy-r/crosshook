@@ -18,6 +18,7 @@ pub use models::{
     UmuGameIdLookupKey, UmuGameIdResolution, UmuGameIdResolutionSource, METHOD_NATIVE,
     METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
+pub(crate) use validation::check_custom_env_entry;
 pub use validation::{
     drop_reserved_custom_env, validate, validate_all, validate_with_command_probe, CommandProbe,
 };

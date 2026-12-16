@@ -117,7 +117,10 @@ impl ProfileWriter {
     /// full save: same TOML, `Saved` event and metadata effects as [`Self::save`].
     ///
     /// # Errors
-    /// Invalid profile name, a missing profile (`NotFound`), load or save failure.
+    /// Invalid profile name, a missing profile (`NotFound`), a reserved or
+    /// invalid entry the record would add or change (`custom_env_vars`;
+    /// entries already stored are kept with a logged warning), load or save
+    /// failure.
     pub async fn save_environment(
         &self,
         name: String,

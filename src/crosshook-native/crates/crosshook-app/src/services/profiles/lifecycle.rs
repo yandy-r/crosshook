@@ -12,6 +12,7 @@ use crosshook_core::profile::{
 use crosshook_core::steam::validate_steam_app_id;
 
 use super::defaults_art::{apply_new_profile_defaults, auto_import_custom_art};
+use super::env_gate::enforce_custom_env;
 use super::launcher_cleanup::{cleanup_launchers_for_profile_delete, shared_launcher_paths};
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
@@ -27,8 +28,11 @@ impl ProfileWriter {
     /// imported (fail-soft). Publishes `Saved`.
     ///
     /// # Errors
-    /// `Validation` for an invalid name (before any side effect) or
-    /// `runtime.steam_app_id`; profile load/save or settings read failures.
+    /// `Validation` for an invalid name (before any side effect),
+    /// `runtime.steam_app_id`, or a reserved or invalid custom env entry the
+    /// save would add or change (`custom_env_vars`; entries already stored
+    /// are kept with a logged warning); profile load/save or settings read
+    /// failures.
     /// Metadata failures are commit warnings.
     pub async fn save(
         &self,
@@ -224,14 +228,16 @@ pub(super) fn persist_full_save(
     validate_steam_app_id(profile.runtime.steam_app_id.trim())?;
 
     profile.clear_extra();
-    if let Some(existing) = load_existing()? {
+    let existing = load_existing()?;
+    if let Some(existing) = existing.as_ref() {
         profile = normalize_profile(profile);
-        profile.preserve_extra_from(&existing);
+        profile.preserve_extra_from(existing);
     } else {
         let settings = ctx.settings.load()?;
         apply_new_profile_defaults(&mut profile, &settings, ctx.metadata);
         profile = normalize_profile(profile);
     }
+    enforce_custom_env(name, &profile, existing.as_ref())?;
     auto_import_custom_art(name, &mut profile);
 
     ctx.profiles.save(name, &profile)?;
