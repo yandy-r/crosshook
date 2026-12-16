@@ -90,14 +90,17 @@ pub fn resolve_backend(
 pub async fn portal_available() -> bool;
 
 /// Registers CrossHook's own sandbox-side PID with the GameMode portal.
-/// Returns an RAII guard whose `Drop` unregisters the PID. This MUST be
+/// Returns a handle; the PID stays registered until its owner calls
+/// `unregister().await` (or the D-Bus connection closes). This MUST be
 /// called only when `resolve_backend(...) == GameModeBackend::Portal` —
 /// callers pair it with the existing `gamemoderun` wrapper for host games.
+/// The launch service registers only after the child has spawned, so a
+/// start that fails earlier never leaves GameMode engaged (YAN-1530).
 pub async fn register_self_pid_with_portal() -> Result<GameModeRegistration, GameModeError>;
 
-/// RAII handle to an active GameMode portal registration. Dropping the
-/// value unregisters the PID. Movable but not Clone — there is exactly
-/// one registration per CrossHook process.
+/// Handle to an active GameMode portal registration. `Drop` cannot run the
+/// async `UnregisterGame` call, so it only logs: owners must call
+/// `unregister().await`. Movable but not Clone.
 pub struct GameModeRegistration { /* holds the zbus::Connection + request path */ }
 ```
 

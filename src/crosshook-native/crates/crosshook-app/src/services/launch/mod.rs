@@ -54,6 +54,7 @@ use super::BackgroundGrantHolder;
 use crate::events::EventBus;
 use crate::jobs::LogDir;
 use crate::{AppError, AppErrorKind};
+use portal::{GameModePortal, PortalRegistrar};
 use sessions::session_observer;
 use steam_watch::{default_probe, ProcessProbe};
 
@@ -127,6 +128,8 @@ pub struct LaunchService {
     probe: ProcessProbe,
     background: Option<Arc<BackgroundGrantHolder>>,
     spawner: Arc<dyn ProcessSpawner>,
+    /// Registers a spawned session with the GameMode portal (test seam).
+    portal: Arc<dyn PortalRegistrar>,
     helpers: HelperSource,
     /// Variables this process changed on itself that games and trainers
     /// must not inherit.
@@ -174,6 +177,7 @@ impl LaunchService {
             probe: default_probe(),
             background,
             spawner: Arc::new(TokioSpawner),
+            portal: Arc::new(GameModePortal),
             helpers: HelperSource::Detect,
             inherited_env: InheritedEnvSource::Installed,
             env: None,
@@ -197,6 +201,14 @@ impl LaunchService {
     #[must_use]
     pub fn with_spawner(mut self, spawner: Arc<dyn ProcessSpawner>) -> Self {
         self.spawner = spawner;
+        self
+    }
+
+    /// Replaces the GameMode portal registrar (test seam).
+    #[cfg(test)]
+    #[must_use]
+    pub(super) fn with_portal(mut self, portal: Arc<dyn PortalRegistrar>) -> Self {
+        self.portal = portal;
         self
     }
 

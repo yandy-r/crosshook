@@ -93,11 +93,14 @@ pub async fn probe_and_register_via_portal() -> Result<Option<GameModeRegistrati
     }))
 }
 
-/// RAII handle to an active GameMode portal registration.
+/// Handle to an active GameMode portal registration.
 ///
-/// Dropping the value unregisters the PID via `UnregisterGame`. The Drop
-/// impl is **best-effort**: if the portal is gone or D-Bus has failed we
-/// log at `warn!` and swallow the error — the process is exiting anyway.
+/// Call [`GameModeRegistration::unregister`] to end the registration.
+/// Dropping the value does **not** unregister: `Drop` cannot run the async
+/// `UnregisterGame` call, so it only logs, and the portal keeps the PID
+/// registered until the D-Bus connection closes (in practice, when CrossHook
+/// exits). Create a registration only once nothing can fail before its owner
+/// is guaranteed to call `unregister`.
 pub struct GameModeRegistration {
     connection: Option<zbus::Connection>,
     registered_pid: u32,
@@ -109,8 +112,8 @@ impl GameModeRegistration {
         self.registered_pid
     }
 
-    /// Explicitly unregister. Prefer letting Drop do it; this exists for
-    /// callers that want to observe the result.
+    /// Unregisters the PID via `UnregisterGame`. This is the only way to end
+    /// the registration before the D-Bus connection closes.
     pub async fn unregister(mut self) -> Result<(), GameModeError> {
         let Some(connection) = self.connection.take() else {
             return Ok(());
@@ -137,14 +140,13 @@ impl GameModeRegistration {
 impl Drop for GameModeRegistration {
     fn drop(&mut self) {
         // We cannot run async code in Drop. If the connection is still live
-        // we log and rely on session bus teardown to drop the registration
-        // when the process exits. If callers want clean unregistration they
-        // should call `.unregister().await` explicitly.
+        // the registration stays until the connection closes (when the
+        // process exits); callers must call `.unregister().await` instead.
         if self.connection.is_some() {
             tracing::debug!(
                 registered_pid = self.registered_pid,
                 "gamemode portal: GameModeRegistration dropped without explicit unregister; \
-                 relying on session bus teardown"
+                 registration stays until the D-Bus connection closes"
             );
         }
     }

@@ -18,7 +18,6 @@ use tokio::sync::{broadcast, oneshot};
 
 use super::finalizer::{catch_registry, CascadeOnce, SessionGuard};
 use super::gamescope::{choose_cancel_consumer, spawn_cancel_consumer};
-use super::portal::try_register_gamemode_portal_for_launch;
 use super::prepare::Prepared;
 use super::proton_watch::{proton_game_exe, watch_proton_game, ProtonWatch};
 use super::steam_watch::{steam_game_exe, watch_steam_game, SteamWatch};
@@ -35,11 +34,14 @@ const TRAINER_UNSUPPORTED: &str =
     "DLL injection engine is not available; stored hook configuration was not applied.";
 
 impl LaunchService {
-    /// Runs portal registration, pre-launch hooks, spawn, and session streaming.
+    /// Runs pre-launch hooks, spawn, portal registration, and session streaming.
     ///
     /// The session is registered before spawn and removed again when spawn
-    /// fails, without a history row. The portal guard is dropped on those
-    /// early failures. The stream task starts before the cancel consumer.
+    /// fails, without a history row. The GameMode portal is registered only
+    /// after a successful spawn, right before the session task takes the
+    /// guard and unregisters it at exit, so a start that fails earlier never
+    /// leaves GameMode engaged. The stream task starts before the cancel
+    /// consumer.
     /// Until the session task's guard owns the session, a
     /// [`RegistrationGuard`] deregisters it if this future is dropped (for
     /// example at the history-row await), so every registered session still
@@ -63,11 +65,6 @@ impl LaunchService {
             log_file,
             gamescope,
         } = prepared;
-
-        // Dropped, not unregistered, when a later step returns before the
-        // session task owns it.
-        let portal_guard =
-            try_register_gamemode_portal_for_launch(&request, execution_method).await;
 
         let (hook_context, hook_warnings) =
             prepare_and_run_pre_launch_hooks_blocking(&request, execution_method).await?;
@@ -148,6 +145,10 @@ impl LaunchService {
             &display_path_tilde(&log_path.to_string_lossy()),
         )
         .await;
+
+        // Registered only now: the child is running and no await is left
+        // before the session task owns the guard and unregisters it at exit.
+        let portal_guard = self.portal.register(&request, execution_method).await;
 
         // A Steam game outlives its helper child: the watch owns the cancel
         // channel and the deregister step.
