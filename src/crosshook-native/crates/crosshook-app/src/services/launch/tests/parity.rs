@@ -13,7 +13,7 @@ use crosshook_core::profile::{GamescopeConfig, HookStage, LaunchHook};
 use crosshook_core::runtime_helpers::RuntimeHelper;
 use crosshook_core::settings::UmuPreference;
 
-use super::super::{gamescope_required, pid_capture_required, LaunchEnv};
+use super::super::{gamescope_required, pid_capture_required, LaunchEnv, LaunchService};
 use super::helpers::{CapturedCommand, Harness, Metadata};
 
 fn twin_requests(harness: &Harness) -> (LaunchRequest, LaunchRequest, PathBuf) {
@@ -40,6 +40,16 @@ fn twin_requests(harness: &Harness) -> (LaunchRequest, LaunchRequest, PathBuf) {
     proton.runtime.prefix_path = steam.steam.compatdata_path.clone();
     proton.runtime.proton_path = steam.steam.proton_path.clone();
     (steam, proton, working_directory)
+}
+
+/// The harness service on `env`, with gamescope reported installed: both
+/// twins enable the trainer's gamescope, which the launch gate requires.
+fn parity_service(harness: &Harness, env: LaunchEnv) -> LaunchService {
+    harness
+        .service
+        .clone()
+        .with_env(env)
+        .with_command_probe(|tool| tool == "gamescope")
 }
 
 /// Remove only the same live host passthrough keys as core's command-shape
@@ -75,7 +85,7 @@ async fn steam_trainer_matches_proton_twin_env_directory_and_gamescope() {
     }
     for env in ENVS {
         let harness = Harness::new(Metadata::Disabled);
-        let service = harness.service.clone().with_env(env);
+        let service = parity_service(&harness, env);
         let (steam, proton, working_directory) = twin_requests(&harness);
         assert_eq!(
             steam.resolved_trainer_gamescope(),
@@ -205,7 +215,7 @@ async fn steam_trainer_hooks_see_the_proton_twin_environment() {
 
 async fn assert_hooks_see_the_proton_twin_environment(env: LaunchEnv) {
     let harness = Harness::new(Metadata::Disabled);
-    let service = harness.service.clone().with_env(env);
+    let service = parity_service(&harness, env);
     let (mut steam, mut proton, working_directory) = twin_requests(&harness);
     let hooks_dir = harness.root.path().join("hook-parity");
     fs::create_dir_all(&hooks_dir).unwrap();

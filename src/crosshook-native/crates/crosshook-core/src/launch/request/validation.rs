@@ -1,5 +1,5 @@
 use super::error::ValidationError;
-use super::issues::LaunchValidationIssue;
+use super::issues::{LaunchValidationIssue, ValidationSeverity};
 use super::models::{
     is_inside_gamescope_session, looks_like_windows_executable, LaunchRequest, METHOD_NATIVE,
     METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
@@ -191,51 +191,84 @@ fn collect_command_argument_issues(
     }
 }
 
+/// Every gamescope problem of `config` for `request`, in report order.
+///
+/// The preview (`validate_all`) reports all of them; the strict launch gate
+/// (`validate`) fails on the first `Fatal` one. `command_available` answers
+/// whether a host tool is installed.
+fn gamescope_errors(
+    request: &LaunchRequest,
+    config: &GamescopeConfig,
+    command_available: CommandProbe,
+) -> Vec<ValidationError> {
+    let method = request.resolved_method();
+    if method != METHOD_PROTON_RUN && method != METHOD_STEAM_APPLAUNCH {
+        return vec![ValidationError::GamescopeNotSupportedForMethod(
+            method.to_string(),
+        )];
+    }
+
+    let mut errors = Vec::new();
+    if !command_available("gamescope") {
+        errors.push(ValidationError::GamescopeBinaryMissing);
+    }
+
+    if config.internal_width.is_some() != config.internal_height.is_some() {
+        errors.push(ValidationError::GamescopeResolutionPairIncomplete {
+            pair: "internal".into(),
+        });
+    }
+
+    if config.output_width.is_some() != config.output_height.is_some() {
+        errors.push(ValidationError::GamescopeResolutionPairIncomplete {
+            pair: "output".into(),
+        });
+    }
+
+    if let Some(v) = config.fsr_sharpness {
+        if v > 20 {
+            errors.push(ValidationError::GamescopeFsrSharpnessOutOfRange(v));
+        }
+    }
+
+    if config.fullscreen && config.borderless {
+        errors.push(ValidationError::GamescopeFullscreenBorderlessConflict);
+    }
+
+    if is_inside_gamescope_session() && !config.allow_nested {
+        errors.push(ValidationError::GamescopeNestedSession);
+    }
+    errors
+}
+
 fn collect_gamescope_issues(
     request: &LaunchRequest,
     config: &GamescopeConfig,
     issues: &mut Vec<LaunchValidationIssue>,
 ) {
-    let method = request.resolved_method();
-    if method != METHOD_PROTON_RUN && method != METHOD_STEAM_APPLAUNCH {
-        issues.push(ValidationError::GamescopeNotSupportedForMethod(method.to_string()).issue());
-        return;
-    }
+    issues.extend(
+        gamescope_errors(request, config, is_command_available)
+            .iter()
+            .map(ValidationError::issue),
+    );
+}
 
-    if !is_command_available("gamescope") {
-        issues.push(ValidationError::GamescopeBinaryMissing.issue());
+/// Fails on the first `Fatal` gamescope problem of the effective config, the
+/// same set `validate_all` reports as fatal. Warnings (a nested session) pass.
+fn validate_gamescope(
+    request: &LaunchRequest,
+    command_available: CommandProbe,
+) -> Result<(), ValidationError> {
+    let config = request.effective_gamescope_config();
+    if !config.enabled {
+        return Ok(());
     }
-
-    if config.internal_width.is_some() != config.internal_height.is_some() {
-        issues.push(
-            ValidationError::GamescopeResolutionPairIncomplete {
-                pair: "internal".into(),
-            }
-            .issue(),
-        );
-    }
-
-    if config.output_width.is_some() != config.output_height.is_some() {
-        issues.push(
-            ValidationError::GamescopeResolutionPairIncomplete {
-                pair: "output".into(),
-            }
-            .issue(),
-        );
-    }
-
-    if let Some(v) = config.fsr_sharpness {
-        if v > 20 {
-            issues.push(ValidationError::GamescopeFsrSharpnessOutOfRange(v).issue());
-        }
-    }
-
-    if config.fullscreen && config.borderless {
-        issues.push(ValidationError::GamescopeFullscreenBorderlessConflict.issue());
-    }
-
-    if is_inside_gamescope_session() && !config.allow_nested {
-        issues.push(ValidationError::GamescopeNestedSession.issue());
+    match gamescope_errors(request, &config, command_available)
+        .into_iter()
+        .find(|error| error.severity() == ValidationSeverity::Fatal)
+    {
+        Some(error) => Err(error),
+        None => Ok(()),
     }
 }
 
@@ -265,7 +298,23 @@ pub fn validate_all(request: &LaunchRequest) -> Vec<LaunchValidationIssue> {
     issues
 }
 
+/// Answers whether a host tool is installed, like
+/// [`is_command_available`].
+pub type CommandProbe = fn(&str) -> bool;
+
+/// The strict launch gate: fails on the first `Fatal` problem of `request`,
+/// gamescope included.
 pub fn validate(request: &LaunchRequest) -> Result<(), ValidationError> {
+    validate_with_command_probe(request, is_command_available)
+}
+
+/// [`validate`] with an injected host-tool probe for the gamescope binary
+/// check (a test seam for callers whose tests cannot reach the core's own
+/// search-path override).
+pub fn validate_with_command_probe(
+    request: &LaunchRequest,
+    command_available: CommandProbe,
+) -> Result<(), ValidationError> {
     match request.method.trim() {
         "" | METHOD_STEAM_APPLAUNCH | METHOD_PROTON_RUN | METHOD_NATIVE => {}
         value => return Err(ValidationError::UnsupportedMethod(value.to_string())),
@@ -279,7 +328,9 @@ pub fn validate(request: &LaunchRequest) -> Result<(), ValidationError> {
         METHOD_PROTON_RUN => validate_proton_run(request),
         METHOD_NATIVE => validate_native(request),
         other => Err(ValidationError::UnsupportedMethod(other.to_string())),
-    }
+    }?;
+
+    validate_gamescope(request, command_available)
 }
 
 fn validate_steam_applaunch(request: &LaunchRequest) -> Result<(), ValidationError> {

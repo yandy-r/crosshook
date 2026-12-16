@@ -42,7 +42,8 @@ mod tests;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crosshook_core::launch::LaunchSessionRegistry;
+use crosshook_core::launch::optimizations::is_command_available;
+use crosshook_core::launch::{CommandProbe, LaunchSessionRegistry};
 use crosshook_core::metadata::MetadataStore;
 #[cfg(test)]
 use crosshook_core::platform::inherited_env::InheritedEnvRestore;
@@ -135,6 +136,9 @@ pub struct LaunchService {
     /// must not inherit.
     inherited_env: InheritedEnvSource,
     env: Option<LaunchEnv>,
+    /// Whether a host tool is installed, for the launch gate's gamescope
+    /// binary check (test seam).
+    command_probe: CommandProbe,
     /// Where [`LogDir::create_log_file`] creates the session log: the
     /// private directory resolved at bootstrap. Tests pass a tempdir-backed
     /// one so no test touches the real runtime or state directory.
@@ -181,6 +185,7 @@ impl LaunchService {
             helpers: HelperSource::Detect,
             inherited_env: InheritedEnvSource::Installed,
             env: None,
+            command_probe: is_command_available,
             log_dir,
             log_name: None,
             #[cfg(test)]
@@ -234,6 +239,14 @@ impl LaunchService {
     #[must_use]
     pub(super) fn with_history_gate(mut self, gate: Arc<tokio::sync::Semaphore>) -> Self {
         self.history_gate = Some(gate);
+        self
+    }
+
+    /// Replaces the host-tool probe of the launch gate (test seam).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_command_probe(mut self, command_probe: CommandProbe) -> Self {
+        self.command_probe = command_probe;
         self
     }
 

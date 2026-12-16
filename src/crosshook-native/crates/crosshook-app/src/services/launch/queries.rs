@@ -151,8 +151,9 @@ impl LaunchService {
     /// [`LaunchValidationIssue`] describing the first failing rule, or a
     /// sanitized fatal issue if the blocking task panics or is cancelled.
     pub async fn validate(&self, req: LaunchRequest) -> Result<(), LaunchValidationIssue> {
-        validate_with(req, |req| {
-            launch::validate(req).map_err(|error| error.issue())
+        let command_probe = self.command_probe;
+        validate_with(req, move |req| {
+            launch::validate_with_command_probe(req, command_probe).map_err(|error| error.issue())
         })
         .await
     }
