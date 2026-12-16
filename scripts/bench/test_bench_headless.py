@@ -69,12 +69,18 @@ class HeadlessGateTests(unittest.TestCase):
         lines = describe_failures(self.samples, self.baseline, failures)
         self.assertEqual(lines, [
             "idle_periodic_present: detected",
-            "cold_ready_ms: median 991.5, p95 1053.0, budget 1000 (judged on median),"
-            " baseline limit 880.0",
+            "cold_ready_ms: median 991.5, p95 1053, budget 1000 (judged on median), baseline limit 880",
         ])
         self.samples["search_ms"][-1] = 60
         line = describe_failures(self.samples, {}, ["search_ms"])[0]
-        self.assertEqual(line, "search_ms: median 25.0, p95 60.0, budget 50 (judged on p95), baseline limit none")
+        self.assertEqual(line, "search_ms: median 25, p95 60, budget 50 (judged on p95), baseline limit none")
+        self.samples["idle_cpu_percent"] = [0.44]
+        self.assertEqual(describe_failures(self.samples, {}, ["idle_cpu_percent"])[0],
+                         "idle_cpu_percent: median 0.44, p95 0.44, budget 0.4 (judged on median), baseline limit none")
+        self.samples["idle_cpu_percent"] = [0.34]
+        self.assertIn("idle_cpu_percent", compare(self.samples, {**self.baseline, "idle_cpu_percent": 0.3})[1])
+        self.assertEqual(describe_failures(self.samples, {"idle_cpu_percent": 0.3}, ["idle_cpu_percent"])[0],
+                         "idle_cpu_percent: median 0.34, p95 0.34, budget 0.4 (judged on median), baseline limit 0.33")
 
     def test_cpu_model_reads_the_first_model_name(self):
         with tempfile.TemporaryDirectory() as directory:

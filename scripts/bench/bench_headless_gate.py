@@ -57,6 +57,11 @@ def compare(samples, baseline):
     return medians, failures
 
 
+def number(value):
+    """Up to three decimals, so small metrics such as idle CPU keep the digits that failed."""
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
 def describe_failures(samples, baseline, failures):
     """One log line per failing metric, so the job log explains a failed attempt."""
     lines = []
@@ -66,9 +71,9 @@ def describe_failures(samples, baseline, failures):
             continue
         values = samples[metric]
         reference = baseline.get(metric)
-        limit = f"{reference * BASELINE_TOLERANCE:.1f}" if reference else "none"
+        limit = number(reference * BASELINE_TOLERANCE) if reference else "none"
         lines.append(
-            f"{metric}: median {statistics.median(values):.1f}, p95 {p95(values):.1f}, "
+            f"{metric}: median {number(statistics.median(values))}, p95 {number(p95(values))}, "
             f"budget {BUDGETS[metric]} (judged on {judged_on(metric)}), baseline limit {limit}"
         )
     return lines
