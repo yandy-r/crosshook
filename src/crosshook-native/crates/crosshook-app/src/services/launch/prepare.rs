@@ -9,8 +9,8 @@ use std::fs::File;
 use std::path::PathBuf;
 
 use crosshook_core::launch::{
-    drop_reserved_custom_env, validate, CoexistenceAdvisoryRecord, LaunchRequest,
-    LaunchValidationIssue, SessionKind,
+    drop_reserved_custom_env, validate_with_command_probe, CoexistenceAdvisoryRecord,
+    LaunchRequest, LaunchValidationIssue, SessionKind,
 };
 
 use super::gamescope::{execution_method, gamescope_plan, GamescopePlan};
@@ -59,9 +59,10 @@ impl LaunchService {
         force_kind_flags(&mut request, kind);
         let mut warnings = drop_reserved_custom_env(&mut request);
         let fixed_env = self.env;
+        let command_probe = self.command_probe;
         // Before enrichment, warning DB writes, and log creation (H-4).
         let (mut request, env) = run_blocking(move || {
-            validate(&request)?;
+            validate_with_command_probe(&request, command_probe)?;
             let env = fixed_env.unwrap_or_else(LaunchEnv::detect);
             Ok((request, env))
         })
