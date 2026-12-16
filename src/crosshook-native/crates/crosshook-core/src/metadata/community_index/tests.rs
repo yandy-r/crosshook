@@ -41,7 +41,7 @@ fn insert_test_tap(conn: &Connection) -> String {
     tap_id
 }
 
-fn make_manifest(game_name: &str, source_url: &str) -> TrainerSourcesManifest {
+pub(super) fn make_manifest(game_name: &str, source_url: &str) -> TrainerSourcesManifest {
     TrainerSourcesManifest {
         schema_version: 1,
         game_name: game_name.to_string(),
@@ -86,8 +86,7 @@ fn index_trainer_sources_inserts_entries() {
     let manifest = make_manifest("Elden Ring", "https://example.com/trainer.exe");
     let sources = vec![("sources/elden-ring".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 1);
 
     let count: i64 = conn
@@ -109,8 +108,7 @@ fn index_trainer_sources_rejects_http_url() {
     let manifest = make_manifest("Elden Ring", "http://example.com/trainer.exe");
     let sources = vec![("sources/elden-ring".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0);
 
     let count: i64 = conn
@@ -123,7 +121,7 @@ fn index_trainer_sources_rejects_http_url() {
     assert_eq!(count, 0);
 }
 
-fn make_entry(
+pub(super) fn make_entry(
     game_version: String,
     trainer_version: String,
     proton_version: String,
@@ -198,8 +196,7 @@ fn index_trainer_sources_rejects_javascript_url() {
     let manifest = make_manifest_with_entry("Some Game", entry);
     let sources = vec![("sources/some-game".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0, "javascript: URL must be rejected");
 
     let count: i64 = conn
@@ -226,8 +223,7 @@ fn index_trainer_sources_enforces_a6_bounds_on_source_url() {
     let manifest = make_manifest_with_entry("Some Game", entry);
     let sources = vec![("sources/some-game".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0, "oversized source_url must be rejected");
 }
 
@@ -242,8 +238,7 @@ fn index_trainer_sources_enforces_a6_bounds_on_game_name() {
     let manifest = make_manifest_with_entry(&oversized_game_name, entry);
     let sources = vec![("sources/some-game".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0, "oversized game_name must be rejected");
 }
 
@@ -258,8 +253,7 @@ fn index_trainer_sources_enforces_a6_bounds_on_source_name() {
     let manifest = make_manifest_with_entry("Some Game", entry);
     let sources = vec![("sources/some-game".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0, "oversized source_name must be rejected");
 }
 
@@ -278,8 +272,7 @@ fn index_trainer_sources_enforces_a6_bounds_on_notes() {
     let manifest = make_manifest_with_entry("Some Game", entry);
     let sources = vec![("sources/some-game".to_string(), manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(inserted, 0, "oversized notes must be rejected");
 }
 
@@ -288,17 +281,13 @@ fn index_trainer_sources_skips_duplicate_source_url_in_one_manifest() {
     let conn = db::open_in_memory().unwrap();
     migrations::run_migrations(&conn).unwrap();
     let tap_id = insert_test_tap(&conn);
-    let mut conn = conn;
 
     // A previous sync left a row that this re-index must replace.
     let stale = vec![(
         "sources/old".to_string(),
         make_manifest("Old Game", "https://example.com/old.exe"),
     )];
-    assert_eq!(
-        index_trainer_sources(&mut conn, &tap_id, &stale).unwrap(),
-        1
-    );
+    assert_eq!(index_trainer_sources(&conn, &tap_id, &stale).unwrap(), 1);
 
     // The same page listed for two trainer versions in one manifest.
     let mut first = make_trainer_source_entry("Page", "https://example.com/trainer", None);
@@ -320,7 +309,7 @@ fn index_trainer_sources_skips_duplicate_source_url_in_one_manifest() {
         ),
     ];
 
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &sources).unwrap();
     assert_eq!(
         inserted, 3,
         "the duplicate is skipped, every other entry is indexed"
@@ -371,8 +360,7 @@ fn index_trainer_sources_deletes_and_reinserts_on_reindex() {
     let first_manifest = make_manifest("Elden Ring", "https://example.com/elden.exe");
     let first_sources = vec![("sources/elden-ring".to_string(), first_manifest)];
 
-    let mut conn = conn;
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &first_sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &first_sources).unwrap();
     assert_eq!(inserted, 1);
 
     // Verify first entry exists.
@@ -388,7 +376,7 @@ fn index_trainer_sources_deletes_and_reinserts_on_reindex() {
     // Second index with different data: Cyberpunk 2077.
     let second_manifest = make_manifest("Cyberpunk 2077", "https://example.com/cyberpunk.exe");
     let second_sources = vec![("sources/cyberpunk".to_string(), second_manifest)];
-    let inserted = index_trainer_sources(&mut conn, &tap_id, &second_sources).unwrap();
+    let inserted = index_trainer_sources(&conn, &tap_id, &second_sources).unwrap();
     assert_eq!(inserted, 1);
 
     // Old Elden Ring entry must be gone.

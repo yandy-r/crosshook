@@ -7,24 +7,32 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Index a community tap and its trainer sources using one resolved identity.
+///
+/// Profiles and trainer sources are replaced in one savepoint. The trainer
+/// sources step always runs, also with an empty list, so a tap that stops
+/// shipping `trainer-sources.json` (or ships one that fails to parse) clears
+/// the rows its earlier syncs stored.
 pub fn index_community_tap_result_with_trainers(
     conn: &mut Connection,
     result: &CommunityTapSyncResult,
 ) -> Result<(), MetadataStoreError> {
-    let tap_id = index_community_tap_result(conn, result)?;
-    if !result.index.trainer_sources.is_empty() {
-        super::trainer_sources::index_trainer_sources(
-            conn,
-            &tap_id,
-            &result.index.trainer_sources,
-        )?;
-    }
-    Ok(())
+    let tx = crate::metadata::util::write_savepoint(conn).map_err(|source| {
+        MetadataStoreError::Database {
+            action: "start a community tap index transaction",
+            source,
+        }
+    })?;
+    let tap_id = index_community_tap_result(&tx, result)?;
+    super::trainer_sources::index_trainer_sources(&tx, &tap_id, &result.index.trainer_sources)?;
+    tx.commit().map_err(|source| MetadataStoreError::Database {
+        action: "commit the community tap index transaction",
+        source,
+    })
 }
 
 /// Advance the watermark and replace profiles in one savepoint.
 fn index_community_tap_result(
-    conn: &mut Connection,
+    conn: &Connection,
     result: &CommunityTapSyncResult,
 ) -> Result<String, MetadataStoreError> {
     let [tap_url, tap_branch, tap_pin] = tap_identity(&result.workspace.subscription);
