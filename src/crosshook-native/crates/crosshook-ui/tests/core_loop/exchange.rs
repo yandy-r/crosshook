@@ -33,13 +33,24 @@ fn mark_known_good_from_the_hero_tags_the_newest_revision_and_toasts(cx: &mut Te
         "the save recorded a revision; nothing is known-good yet"
     );
 
+    assert!(!h.toast_shown(cx), "no toast before marking known-good");
     h.sim.click(cx, "hero.known-good");
-    h.settle(cx, |_, _| {
-        config_history(h.app(), PROFILE)
-            .first()
-            .is_some_and(|revision| revision.is_last_known_working)
+    // The persisted SQLite flag can become visible before the foreground
+    // completion callback renders the confirmation toast: wait for both without
+    // advancing the test clock (which could dismiss the toast).
+    h.settle_window(cx, |h, cx| {
+        h.toast_shown(cx)
+            && config_history(h.app(), PROFILE)
+                .first()
+                .is_some_and(|revision| revision.is_last_known_working)
     });
     let native = config_history(h.app(), PROFILE);
+    assert!(
+        native
+            .first()
+            .is_some_and(|revision| revision.is_last_known_working),
+        "newest revision marked known-good: {native:?}"
+    );
     assert!(
         native[1..]
             .iter()

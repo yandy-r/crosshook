@@ -107,8 +107,12 @@ fn context_menu_rename_matches_classic_and_refreshes_the_library(cx: &mut TestAp
     h.replace_focused_text(cx, RENAMED);
     h.sim.tap_key(cx, "enter");
     h.settle(cx, |shell, cx| shell.overlays().depth(cx) == 0);
-    // The grid follows the write through `profiles-changed`.
-    h.settle(cx, |shell, cx| visible_names(shell, cx) == [RENAMED, OTHER]);
+    // The grid follows the write through `profiles-changed`, while the Undo
+    // toast comes from the rename reply: wait for both without advancing the
+    // toast's dismiss clock.
+    h.settle_window(cx, |h, cx| {
+        h.names(cx) == [RENAMED, OTHER] && h.labelled(cx, "Undo")
+    });
     assert_eq!(
         listing(&h.dir()),
         ["Renamed Game.toml", "bench-game-0001.toml"]
@@ -143,7 +147,9 @@ fn context_menu_duplicate_and_delete_match_classic(cx: &mut TestAppContext) {
     assert_eq!(copy, "bench-game-0000 (Copy)");
 
     h.context_menu(cx, PROFILE, "Duplicate");
-    h.settle(cx, |shell, cx| visible_names(shell, cx).contains(&copy));
+    // The grid follows `profiles-changed`, while the toast comes from the
+    // duplicate reply: wait for both without advancing the toast's dismiss clock.
+    h.settle_window(cx, |h, cx| h.names(cx).contains(&copy) && h.toast_shown(cx));
     let mut native = h.names(cx);
     native.sort();
     let mut classic = vec![PROFILE.to_owned(), OTHER.to_owned(), copy.clone()];
