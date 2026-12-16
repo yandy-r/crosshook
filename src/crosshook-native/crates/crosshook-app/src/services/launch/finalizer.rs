@@ -206,9 +206,10 @@ impl SessionGuard {
             ));
         }
 
-        let natural_clean = report.teardown_reason == Some(TeardownReason::NaturalExit)
-            && report.exit_info.failure_mode == FailureMode::CleanExit;
-        let (level, source, message) = if natural_clean {
+        // The outcome follows the failure mode alone: a clean exit after a
+        // gamescope cleanup or a parent cascade is still a completed launch,
+        // and the teardown itself is reported by the warning above.
+        let (level, source, message) = if report.exit_info.failure_mode == FailureMode::CleanExit {
             (
                 InjectionLevel::Info,
                 InjectionSource::Trainer,
