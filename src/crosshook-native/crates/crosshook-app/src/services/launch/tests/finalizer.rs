@@ -219,9 +219,9 @@ async fn watchdog_killed_exit_143_succeeds_without_diagnostic() {
                 "Trainer session teardown was recorded.",
             ),
             (
-                InjectionLevel::Error,
+                InjectionLevel::Info,
                 InjectionSource::Trainer,
-                "Trainer launch ended with diagnostics.",
+                "Trainer launch completed.",
             ),
         ],
     );
@@ -234,6 +234,36 @@ async fn watchdog_killed_exit_143_succeeds_without_diagnostic() {
     assert_eq!(row.failure_mode.as_deref(), Some("clean_exit"));
     assert!(has_snapshot(&harness.metadata, &profile_id));
     assert!(is_known_good(&harness.metadata, &profile_id));
+}
+
+#[tokio::test]
+async fn trainer_clean_exit_after_parent_cascade_is_completed() {
+    let (harness, _profile_id, operation_id) = seeded(METHOD_PROTON_RUN);
+    let spec = LaunchCase::new(SessionKind::Trainer, METHOD_PROTON_RUN, operation_id);
+    spec.outcome
+        .record_reason(TeardownReason::LinkedSessionExit);
+
+    let events = finish(&harness, spec, exit_code(0)).await;
+
+    assert_exited(&events, Some(0), None);
+    assert!(!surfaced(&events), "a clean exit is not surfaced");
+    assert_injections(
+        &events,
+        &[
+            (
+                InjectionLevel::Warning,
+                InjectionSource::Runtime,
+                "Trainer session teardown was recorded.",
+            ),
+            (
+                InjectionLevel::Info,
+                InjectionSource::Trainer,
+                "Trainer launch completed.",
+            ),
+        ],
+    );
+    assert_order(&events);
+    assert_eq!(only_row(&harness.metadata).status, "succeeded");
 }
 
 #[tokio::test]
