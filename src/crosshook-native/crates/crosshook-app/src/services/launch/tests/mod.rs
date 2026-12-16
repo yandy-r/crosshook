@@ -10,6 +10,7 @@ mod gamescope;
 mod helpers;
 mod inherited_env;
 mod parity;
+mod portal;
 mod proton_watch;
 mod queries;
 mod request_golden;

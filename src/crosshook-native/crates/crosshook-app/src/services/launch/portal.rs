@@ -1,7 +1,44 @@
 //! GameMode portal registration for launches.
 
+use std::future::Future;
+use std::pin::Pin;
+
 use crosshook_core::launch::{should_register_gamemode_portal, LaunchRequest};
 use crosshook_core::platform::portals::gamemode::{self as gamemode_portal, GameModeRegistration};
+
+/// Future returned by [`PortalRegistrar::register`].
+pub(crate) type RegistrationFuture<'a> =
+    Pin<Box<dyn Future<Output = Option<GameModeRegistration>> + Send + 'a>>;
+
+/// Registers a launch with the GameMode portal (test seam).
+///
+/// The launch service calls it only after the child process has spawned, so
+/// a start that fails earlier never leaves a registration behind.
+pub(crate) trait PortalRegistrar: Send + Sync + 'static {
+    /// Returns the registration, or `None` when none was made.
+    fn register<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        effective_method: &'static str,
+    ) -> RegistrationFuture<'a>;
+}
+
+/// Production registrar: [`try_register_gamemode_portal_for_launch`].
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct GameModePortal;
+
+impl PortalRegistrar for GameModePortal {
+    fn register<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        effective_method: &'static str,
+    ) -> RegistrationFuture<'a> {
+        Box::pin(try_register_gamemode_portal_for_launch(
+            request,
+            effective_method,
+        ))
+    }
+}
 
 /// Attempts to register CrossHook's own sandbox-side PID with the GameMode
 /// portal, if the request and environment warrant it.
@@ -10,7 +47,7 @@ use crosshook_core::platform::portals::gamemode::{self as gamemode_portal, GameM
 /// actually run. For direct Proton game launches this equals
 /// `request.resolved_method()`; for Steam trainer launches it is
 /// `METHOD_PROTON_RUN` because the trainer runs through Proton directly.
-pub(super) async fn try_register_gamemode_portal_for_launch(
+async fn try_register_gamemode_portal_for_launch(
     request: &LaunchRequest,
     effective_method: &str,
 ) -> Option<GameModeRegistration> {
