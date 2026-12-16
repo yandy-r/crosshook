@@ -13,6 +13,8 @@ mod trainer_sources;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trainer_reindex_tests;
 
 // Re-export public API (preserving existing import paths)
 pub(super) use catalog::query_subscribed_catalog;

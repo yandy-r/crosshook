@@ -45,7 +45,7 @@ pub(super) fn trainer_source_rejection(entry: &TrainerSourceEntry) -> Option<&'s
 ///
 /// Returns the number of rows inserted.
 pub fn index_trainer_sources(
-    conn: &mut Connection,
+    conn: &Connection,
     tap_id: &str,
     sources: &[(String, TrainerSourcesManifest)],
 ) -> Result<usize, MetadataStoreError> {
