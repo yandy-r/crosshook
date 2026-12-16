@@ -233,3 +233,28 @@ async fn the_session_baseline_keeps_the_snapshots_from_before_the_first_batch() 
         .unwrap()
         .is_empty());
 }
+
+/// YAN-3553: only a community tap import (`import`) is flagged; exchange,
+/// Steam and Lutris imports and unknown sources are not.
+#[test]
+fn only_a_community_import_source_sets_is_community_import() {
+    let flagged = |source: Option<&str>| {
+        super::enrich::build_profile_metadata(
+            0, 0, None, None, None, source, false, None, None, None, None,
+        )
+        .is_community_import
+    };
+    assert!(flagged(Some("import")));
+    for source in [
+        None,
+        Some("exchange_import"),
+        Some("steam_import"),
+        Some("lutris_import"),
+        Some("app_write"),
+    ] {
+        assert!(
+            !flagged(source),
+            "{source:?} must not be a community import"
+        );
+    }
+}

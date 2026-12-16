@@ -307,6 +307,8 @@ fn created_at_for_insert(path: &Path, source: SyncSource) -> Option<String> {
         | SyncSource::AppDelete
         | SyncSource::FilesystemScan
         | SyncSource::Import
+        | SyncSource::ExchangeImport
+        | SyncSource::SteamImport
         | SyncSource::LutrisImport
         | SyncSource::AppMigration => None,
     }

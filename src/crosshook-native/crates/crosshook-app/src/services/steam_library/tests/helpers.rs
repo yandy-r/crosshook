@@ -20,6 +20,7 @@ pub(super) struct Harness {
     pub(super) root: TempDir,
     pub(super) profiles: ProfileStore,
     pub(super) settings: SettingsStore,
+    pub(super) metadata: MetadataStore,
     pub(super) writer: ProfileWriter,
     pub(super) service: SteamLibraryService,
     pub(super) events: EventReceiver,
@@ -32,17 +33,14 @@ impl Harness {
         let settings = SettingsStore::with_base_path(root.path().join("config"));
         let bus = EventBus::default();
         let events = bus.subscribe();
-        let writer = ProfileWriter::new(
-            profiles.clone(),
-            MetadataStore::open_in_memory().unwrap(),
-            settings.clone(),
-            bus,
-        );
+        let metadata = MetadataStore::open_in_memory().unwrap();
+        let writer = ProfileWriter::new(profiles.clone(), metadata.clone(), settings.clone(), bus);
         let service = SteamLibraryService::new(profiles.clone(), writer.clone());
         Self {
             root,
             profiles,
             settings,
+            metadata,
             writer,
             service,
             events,
