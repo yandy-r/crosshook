@@ -38,7 +38,10 @@ fn load_keeps_local_verbs_local_and_prefix_dependencies_merges_them_once() {
     let loaded = store.load("game").unwrap();
 
     assert_eq!(loaded.trainer.required_protontricks, ["vcrun2019"]);
-    assert_eq!(loaded.local_override.trainer.extra_protontricks, ["xact"]);
+    assert_eq!(
+        loaded.local_override.trainer.extra_protontricks,
+        ["xact", "vcrun2019"]
+    );
     assert_eq!(loaded.prefix_dependencies(), ["vcrun2019", "xact"]);
     // Later consumers re-run the merge on the loaded profile; it must not change the lists.
     let effective = loaded.effective_profile();
@@ -54,7 +57,10 @@ fn save_after_load_keeps_local_verbs_out_of_the_portable_list() {
 
     let on_disk = stored(&store);
     assert_eq!(on_disk.trainer.required_protontricks, ["vcrun2019"]);
-    assert_eq!(on_disk.local_override.trainer.extra_protontricks, ["xact"]);
+    assert_eq!(
+        on_disk.local_override.trainer.extra_protontricks,
+        ["xact", "vcrun2019"]
+    );
     assert_eq!(store.load("game").unwrap(), loaded);
 }
 
@@ -68,15 +74,19 @@ fn portable_edits_after_load_persist_without_touching_local_verbs() {
 
     let on_disk = stored(&store);
     assert_eq!(on_disk.trainer.required_protontricks, ["dotnet48"]);
-    assert_eq!(on_disk.local_override.trainer.extra_protontricks, ["xact"]);
+    // `vcrun2019` left the portable list but is still declared locally.
+    assert_eq!(
+        on_disk.local_override.trainer.extra_protontricks,
+        ["xact", "vcrun2019"]
+    );
     assert_eq!(
         store.load("game").unwrap().prefix_dependencies(),
-        ["dotnet48", "xact"]
+        ["dotnet48", "xact", "vcrun2019"]
     );
 }
 
 #[test]
-fn local_verb_made_portable_is_no_longer_kept_local() {
+fn local_verb_made_portable_stays_declared_locally() {
     let (_dir, store) = store_with_hand_edited_profile();
     let mut loaded = store.load("game").unwrap();
     loaded.trainer.required_protontricks.push("xact".to_owned());
@@ -84,7 +94,11 @@ fn local_verb_made_portable_is_no_longer_kept_local() {
 
     let on_disk = stored(&store);
     assert_eq!(on_disk.trainer.required_protontricks, ["vcrun2019", "xact"]);
-    assert!(on_disk.local_override.trainer.extra_protontricks.is_empty());
+    assert_eq!(
+        on_disk.local_override.trainer.extra_protontricks,
+        ["xact", "vcrun2019"]
+    );
+    assert_eq!(on_disk.prefix_dependencies(), ["vcrun2019", "xact"]);
 }
 
 #[test]

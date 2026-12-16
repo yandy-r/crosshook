@@ -53,7 +53,7 @@ impl ProfileStore {
         effective.local_override = profile.portable_profile().local_override;
         // Keep the machine-local verbs local: saves write them back to `local_override` and
         // community exports drop them. `GameProfile::prefix_dependencies` merges them for use.
-        effective.local_override.trainer.extra_protontricks = profile.local_only_protontricks();
+        effective.local_override.trainer.extra_protontricks = profile.local_protontricks();
         effective.launch.normalize_preset_selection();
         effective.normalize_hooks();
         effective.normalize_injection();

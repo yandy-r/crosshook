@@ -237,7 +237,7 @@ impl GameProfile {
         storage.local_override.game.custom_background_art_path =
             effective.game.custom_background_art_path.clone();
         storage.local_override.trainer.path = effective.trainer.path.clone();
-        storage.local_override.trainer.extra_protontricks = self.local_only_protontricks();
+        storage.local_override.trainer.extra_protontricks = self.local_protontricks();
         storage.local_override.steam.compatdata_path = effective.steam.compatdata_path.clone();
         storage.local_override.steam.proton_path = effective.steam.proton_path.clone();
         storage.local_override.runtime.prefix_path = effective.runtime.prefix_path.clone();
@@ -264,18 +264,22 @@ impl GameProfile {
     /// exports keep them local; consumers that install or check dependencies use this list.
     #[must_use]
     pub fn prefix_dependencies(&self) -> Vec<String> {
-        let mut verbs = dedup_verbs(&self.trainer.required_protontricks);
-        verbs.extend(self.local_only_protontricks());
-        verbs
+        let mut verbs = self.trainer.required_protontricks.clone();
+        verbs.extend(
+            self.local_override
+                .trainer
+                .extra_protontricks
+                .iter()
+                .cloned(),
+        );
+        dedup_verbs(&verbs)
     }
 
-    /// The machine-local prefix dependencies that the portable `required_protontricks` does
-    /// not already list, without repeats.
-    pub(crate) fn local_only_protontricks(&self) -> Vec<String> {
+    /// The machine-local prefix dependencies, without repeats. A verb also listed in the
+    /// portable `required_protontricks` stays declared here, so later portable edits never
+    /// drop a local requirement.
+    pub(crate) fn local_protontricks(&self) -> Vec<String> {
         dedup_verbs(&self.local_override.trainer.extra_protontricks)
-            .into_iter()
-            .filter(|verb| !self.trainer.required_protontricks.contains(verb))
-            .collect()
     }
 
     /// Returns the portable profile representation with known machine-specific data removed.
