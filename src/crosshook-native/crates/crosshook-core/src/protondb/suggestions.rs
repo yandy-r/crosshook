@@ -126,6 +126,55 @@ fn find_catalog_entry<'a>(
     catalog.iter().find(|e| e.id == id)
 }
 
+/// Non-catalog env var suggestions merged across recommendation groups.
+///
+/// Recommendation groups hold disjoint sets of reports (one group per full
+/// env-set signature), so the same `KEY=value` seen in several groups is
+/// counted once with the reports of every group summed. Insertion order is
+/// kept so ties resolve to the pair seen first (groups arrive sorted by
+/// report count).
+#[derive(Default)]
+struct EnvVarCandidates {
+    pairs: Vec<(String, String, u32)>,
+    index: HashMap<(String, String), usize>,
+}
+
+impl EnvVarCandidates {
+    fn add(&mut self, key: &str, value: &str, report_count: u32) {
+        let pair = (key.to_string(), value.to_string());
+        if let Some(&position) = self.index.get(&pair) {
+            let count = &mut self.pairs[position].2;
+            *count = count.saturating_add(report_count);
+            return;
+        }
+        self.index.insert(pair, self.pairs.len());
+        self.pairs
+            .push((key.to_string(), value.to_string(), report_count));
+    }
+
+    /// Keeps one value per key: the one with the most supporting reports, the
+    /// first seen on a tie. A key is one suggestion row, keyed and dismissed by
+    /// its name, so two values for it would be contradictory duplicate rows.
+    fn into_one_value_per_key(self) -> Vec<(String, String, u32)> {
+        let mut best_by_key: HashMap<String, usize> = HashMap::new();
+        let mut kept: Vec<(String, String, u32)> = Vec::new();
+        for (key, value, count) in self.pairs {
+            match best_by_key.get(&key) {
+                Some(&position) => {
+                    if count > kept[position].2 {
+                        kept[position] = (key, value, count);
+                    }
+                }
+                None => {
+                    best_by_key.insert(key.clone(), kept.len());
+                    kept.push((key, value, count));
+                }
+            }
+        }
+        kept
+    }
+}
+
 pub fn derive_suggestions(
     lookup: &ProtonDbLookupResult,
     profile: &GameProfile,
@@ -145,6 +194,7 @@ pub fn derive_suggestions(
     let mut env_var_suggestions: Vec<EnvVarSuggestionItem> = Vec::new();
     let mut launch_option_suggestions: Vec<LaunchOptionSuggestionItem> = Vec::new();
     let mut seen_catalog_entry_ids: HashSet<String> = HashSet::new();
+    let mut env_var_candidates = EnvVarCandidates::default();
 
     for group in &snapshot.recommendation_groups {
         for env_var in &group.env_vars {
@@ -181,24 +231,7 @@ pub fn derive_suggestions(
                     supporting_report_count: report_count,
                 });
             } else {
-                let status = if dismissed_keys.contains(key) {
-                    SuggestionStatus::Dismissed
-                } else if let Some(existing_value) = custom_env_vars.get(key) {
-                    if existing_value == value {
-                        SuggestionStatus::AlreadyApplied
-                    } else {
-                        SuggestionStatus::Conflict
-                    }
-                } else {
-                    SuggestionStatus::New
-                };
-
-                env_var_suggestions.push(EnvVarSuggestionItem {
-                    key: key.clone(),
-                    value: value.clone(),
-                    status,
-                    supporting_report_count: report_count,
-                });
+                env_var_candidates.add(key, value, report_count);
             }
         }
 
@@ -208,6 +241,27 @@ pub fn derive_suggestions(
                 supporting_report_count: launch_option.supporting_report_count.unwrap_or(1),
             });
         }
+    }
+
+    for (key, value, report_count) in env_var_candidates.into_one_value_per_key() {
+        let status = if dismissed_keys.contains(&key) {
+            SuggestionStatus::Dismissed
+        } else if let Some(existing_value) = custom_env_vars.get(&key) {
+            if *existing_value == value {
+                SuggestionStatus::AlreadyApplied
+            } else {
+                SuggestionStatus::Conflict
+            }
+        } else {
+            SuggestionStatus::New
+        };
+
+        env_var_suggestions.push(EnvVarSuggestionItem {
+            key,
+            value,
+            status,
+            supporting_report_count: report_count,
+        });
     }
 
     catalog_suggestions.sort_by_key(|item| std::cmp::Reverse(item.supporting_report_count));
