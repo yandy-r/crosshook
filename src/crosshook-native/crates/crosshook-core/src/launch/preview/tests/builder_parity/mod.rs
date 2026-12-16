@@ -23,7 +23,9 @@
 //! `STEAM_COMPAT_DATA_PATH`, `STEAM_COMPAT_CLIENT_INSTALL_PATH`, Proton,
 //! `cleared_variables` and `proton_setup`, which
 //! `diagnostics::steam_game_preview_matches_the_steam_helper` compares with
-//! the helper's; `MANGOHUD_CONFIGFILE` for a Proton game,
+//! the helper's, and its gamescope, which `steam_gamescope` compares with the
+//! launch-options builder inside and outside a gamescope session;
+//! `MANGOHUD_CONFIGFILE` for a Proton game,
 //! which the preview shows even before the profile's config file exists;
 //! the Flatpak custom-env file (the native cases cover the custom map).
 
@@ -32,6 +34,7 @@ use std::path::Path;
 
 mod diagnostics;
 mod steam_client;
+mod steam_gamescope;
 
 use diagnostics::assert_diagnostic_sections;
 
@@ -272,7 +275,13 @@ fn assert_case_with(case: Case, adjust: impl FnOnce(&mut LaunchRequest)) {
         return;
     };
     let built = executed(&command, case.flatpak);
-    let preview = builder::build_launch_preview_with(&request, case.flatpak).expect("preview");
+    // Every case allows nesting, so the session does not change what runs.
+    let preview = builder::build_launch_preview_with(
+        &request,
+        case.flatpak,
+        /*inside_gamescope_session=*/ false,
+    )
+    .expect("preview");
 
     assert_eq!(preview.directives_error, None, "{case:?}");
     assert_eq!(

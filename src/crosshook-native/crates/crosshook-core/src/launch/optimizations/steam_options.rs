@@ -6,7 +6,10 @@ use crate::protondb::is_reserved_env_key;
 
 use super::super::{
     command_arguments::resolve_command_arguments_for_method,
-    request::{ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH},
+    request::{
+        gamescope_wraps_launch, is_inside_gamescope_session, ValidationError, METHOD_PROTON_RUN,
+        METHOD_STEAM_APPLAUNCH,
+    },
     runtime_helpers::build_gamescope_args,
 };
 use super::directives::resolve_launch_directives_for_method;
@@ -79,10 +82,12 @@ fn resolve_steam_command_argument_tokens(
 /// `custom_env_vars` as `KEY=value` tokens so profile custom values override optimization keys
 /// when Steam evaluates the prefix (later assignments win).
 ///
-/// When `gamescope` is `Some` and enabled, the gamescope compositor is inserted as a wrapper
-/// before `%command%`: `gamescope [args] -- [other wrappers] %command%`. If `mangohud` is among
-/// the optimization wrappers, it is replaced with `--mangoapp` on the gamescope args (same swap
-/// as the `proton_run` launch path).
+/// When `gamescope` is `Some` and wraps the launch ([`gamescope_wraps_launch`] for the current
+/// session: enabled, and outside a gamescope session unless nesting is allowed, as for
+/// `proton_run`), the gamescope compositor is inserted as a wrapper before `%command%`:
+/// `gamescope [args] -- [other wrappers] %command%`. If `mangohud` is among the optimization
+/// wrappers, it is replaced with `--mangoapp` on the gamescope args (same swap as the
+/// `proton_run` launch path).
 pub fn build_steam_launch_options_command(
     enabled_option_ids: &[String],
     custom_env_vars: &BTreeMap<String, String>,
@@ -107,6 +112,29 @@ pub fn build_steam_launch_options_command_with_arguments(
     enabled_option_ids: &[String],
     custom_env_vars: &BTreeMap<String, String>,
     gamescope: Option<&GamescopeConfig>,
+    enabled_argument_ids: Option<&[String]>,
+    custom_command_args: Option<&[String]>,
+    resolved_argument_tokens: Option<&[String]>,
+) -> Result<String, ValidationError> {
+    let inside_gamescope_session = is_inside_gamescope_session();
+    build_steam_launch_options_line(
+        enabled_option_ids,
+        custom_env_vars,
+        gamescope.filter(|config| gamescope_wraps_launch(config, inside_gamescope_session)),
+        enabled_argument_ids,
+        custom_command_args,
+        resolved_argument_tokens,
+    )
+}
+
+/// Builds the launch-options line once the gamescope decision is made: `wrapping_gamescope` is
+/// the config of a gamescope that wraps the launch, or `None` to leave gamescope out. Callers
+/// that already decided (the preview, for its own session) pass their decision here, so the
+/// line agrees with it.
+pub(crate) fn build_steam_launch_options_line(
+    enabled_option_ids: &[String],
+    custom_env_vars: &BTreeMap<String, String>,
+    wrapping_gamescope: Option<&GamescopeConfig>,
     enabled_argument_ids: Option<&[String]>,
     custom_command_args: Option<&[String]>,
     resolved_argument_tokens: Option<&[String]>,
@@ -137,9 +165,7 @@ pub fn build_steam_launch_options_command_with_arguments(
         ));
     }
 
-    let gamescope_active = gamescope.is_some_and(|cfg| cfg.enabled);
-    if gamescope_active {
-        let cfg = gamescope.unwrap();
+    if let Some(cfg) = wrapping_gamescope {
         let mut gs_args = build_gamescope_args(cfg);
 
         // Mangohud↔mangoapp swap: when gamescope wraps the process, mangohud is replaced with
@@ -232,6 +258,8 @@ mod tests {
     fn steam_launch_options_with_gamescope_basic() {
         let cfg = GamescopeConfig {
             enabled: true,
+            // Wraps whether or not the test runs inside a gamescope session.
+            allow_nested: true,
             internal_width: Some(2560),
             internal_height: Some(1440),
             fullscreen: true,
@@ -265,6 +293,8 @@ mod tests {
 
         let cfg = GamescopeConfig {
             enabled: true,
+            // Wraps whether or not the test runs inside a gamescope session.
+            allow_nested: true,
             fullscreen: true,
             ..Default::default()
         };
@@ -280,6 +310,8 @@ mod tests {
     fn steam_launch_options_gamescope_extra_args_escaped() {
         let cfg = GamescopeConfig {
             enabled: true,
+            // Wraps whether or not the test runs inside a gamescope session.
+            allow_nested: true,
             extra_args: vec!["--some flag".to_string()],
             ..Default::default()
         };
@@ -395,6 +427,8 @@ mod tests {
 
         let cfg = GamescopeConfig {
             enabled: true,
+            // Wraps whether or not the test runs inside a gamescope session.
+            allow_nested: true,
             fullscreen: true,
             ..Default::default()
         };
@@ -437,5 +471,56 @@ mod tests {
             line.contains("_A1=1") && line.contains("dxvk_hud=fps"),
             "{line}"
         );
+    }
+
+    #[test]
+    fn gamescope_wraps_launch_follows_the_nested_session_rule() {
+        for (enabled, allow_nested, inside, wraps) in [
+            (false, false, false, false),
+            (false, true, true, false),
+            (true, false, false, true),
+            (true, false, true, false),
+            (true, true, false, true),
+            (true, true, true, true),
+        ] {
+            let cfg = GamescopeConfig {
+                enabled,
+                allow_nested,
+                ..Default::default()
+            };
+            assert_eq!(
+                gamescope_wraps_launch(&cfg, inside),
+                wraps,
+                "enabled={enabled} allow_nested={allow_nested} inside={inside}"
+            );
+        }
+    }
+
+    /// Inside a gamescope session without nesting the public builder leaves
+    /// gamescope out, as the `proton_run` builders do (YAN-3024).
+    #[test]
+    fn steam_launch_options_follow_the_live_session_rule() {
+        let cfg = GamescopeConfig {
+            enabled: true,
+            fullscreen: true,
+            allow_nested: false,
+            ..Default::default()
+        };
+        let command = build_steam_launch_options_command(&[], &BTreeMap::new(), Some(&cfg))
+            .expect("steam command");
+        let expected = if is_inside_gamescope_session() {
+            "%command%"
+        } else {
+            "gamescope -f -- %command%"
+        };
+        assert_eq!(command, expected);
+    }
+
+    #[test]
+    fn steam_launch_options_line_without_wrapping_gamescope_leaves_it_out() {
+        let command =
+            build_steam_launch_options_line(&[], &BTreeMap::new(), None, None, None, None)
+                .expect("steam command");
+        assert_eq!(command, "%command%");
     }
 }
