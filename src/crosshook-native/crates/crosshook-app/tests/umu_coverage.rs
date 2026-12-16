@@ -20,7 +20,7 @@ fn profile_coverage_matches_classic_for_the_same_csv() {
         fs::create_dir(&csv_dir).unwrap();
         fs::write(
             csv_dir.join("umu-database.csv"),
-            "TITLE,STORE,CODENAME,UMU_ID\nFixture Game,steam,9990001,umu-9990001\n",
+            "TITLE,STORE,CODENAME,UMU_ID\nFixture Game,gog,1990000001,umu-9990001\n",
         )
         .unwrap();
         let child = Command::new(std::env::current_exe().unwrap())

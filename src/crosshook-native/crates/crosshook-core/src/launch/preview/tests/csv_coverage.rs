@@ -35,10 +35,11 @@ impl Drop for EnvGuard {
     }
 }
 
-// Minimal fixture CSV — Ghost of Tsushima (546590) present; Witcher 3 (292030) absent.
+// Minimal fixture CSV (a real upstream row) — Cyberpunk 2077 (Steam 1091500) present only
+// through its UMU_ID on an egs row, as upstream lists it; Witcher 3 (292030) absent.
 const FIXTURE_CSV: &str = "\
 TITLE,STORE,CODENAME,UMU_ID,COMMON ACRONYM (Optional),NOTE (Optional),EXE_STRINGS (Optional)
-Ghost of Tsushima,steam,546590,umu-546590,GoT,,ghostoftsushima.exe
+Cyberpunk 2077,egs,Ginger,umu-1091500,,,
 ";
 
 #[test]
@@ -59,7 +60,7 @@ fn preview_reports_csv_coverage_found_when_app_id_matches() {
     crate::umu_database::coverage::clear_cache_for_test();
 
     let (_td, mut request) = proton_request();
-    request.steam.app_id = "546590".to_string();
+    request.steam.app_id = "1091500".to_string();
     let preview = build_launch_preview(&request).unwrap();
     let umu = preview
         .umu_decision
