@@ -347,6 +347,29 @@ fn symlink_database_is_rejected() {
 }
 
 #[test]
+fn dangling_symlink_database_is_rejected_without_creating_target() {
+    let dir = tempdir().unwrap();
+    let target = dir.path().join("target.db");
+    let link = dir.path().join("metadata.db");
+    symlink(&target, &link).unwrap();
+    assert!(matches!(
+        MetadataStore::with_path(&link),
+        Err(MetadataStoreError::SymlinkDetected(path)) if path == link
+    ));
+    for suffix in ["", "-wal", "-shm"] {
+        let created = dir.path().join(format!("target.db{suffix}"));
+        assert!(
+            fs::symlink_metadata(&created).is_err(),
+            "{created:?} was created"
+        );
+    }
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+}
+
+#[test]
 fn fresh_database_and_new_parent_are_private_before_migrations() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("new-parent/metadata.db");
