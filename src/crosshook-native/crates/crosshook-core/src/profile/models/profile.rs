@@ -205,12 +205,6 @@ impl GameProfile {
         if !self.local_override.trainer.path.trim().is_empty() {
             merged.trainer.path = self.local_override.trainer.path.clone();
         }
-        if !self.local_override.trainer.extra_protontricks.is_empty() {
-            merged
-                .trainer
-                .required_protontricks
-                .extend(self.local_override.trainer.extra_protontricks.clone());
-        }
         if !self.local_override.steam.compatdata_path.trim().is_empty() {
             merged.steam.compatdata_path = self.local_override.steam.compatdata_path.clone();
         }
@@ -243,6 +237,7 @@ impl GameProfile {
         storage.local_override.game.custom_background_art_path =
             effective.game.custom_background_art_path.clone();
         storage.local_override.trainer.path = effective.trainer.path.clone();
+        storage.local_override.trainer.extra_protontricks = self.local_protontricks();
         storage.local_override.steam.compatdata_path = effective.steam.compatdata_path.clone();
         storage.local_override.steam.proton_path = effective.steam.proton_path.clone();
         storage.local_override.runtime.prefix_path = effective.runtime.prefix_path.clone();
@@ -261,6 +256,32 @@ impl GameProfile {
         storage
     }
 
+    /// Every prefix dependency this profile needs on this machine: the portable
+    /// `trainer.required_protontricks`, then the machine-local
+    /// `local_override.trainer.extra_protontricks`, without repeats.
+    ///
+    /// The local verbs are never merged into `required_protontricks`, so saves and community
+    /// exports keep them local; consumers that install or check dependencies use this list.
+    #[must_use]
+    pub fn prefix_dependencies(&self) -> Vec<String> {
+        let mut verbs = self.trainer.required_protontricks.clone();
+        verbs.extend(
+            self.local_override
+                .trainer
+                .extra_protontricks
+                .iter()
+                .cloned(),
+        );
+        dedup_verbs(&verbs)
+    }
+
+    /// The machine-local prefix dependencies, without repeats. A verb also listed in the
+    /// portable `required_protontricks` stays declared here, so later portable edits never
+    /// drop a local requirement.
+    pub(crate) fn local_protontricks(&self) -> Vec<String> {
+        dedup_verbs(&self.local_override.trainer.extra_protontricks)
+    }
+
     /// Returns the portable profile representation with known machine-specific data removed.
     /// Unknown TOML data stays intact; export boundaries must call `clear_extra()`.
     pub fn portable_profile(&self) -> Self {
@@ -268,4 +289,15 @@ impl GameProfile {
         portable.local_override = portable.local_override.extra_only();
         portable
     }
+}
+
+/// `verbs` without repeats, in first-seen order.
+fn dedup_verbs(verbs: &[String]) -> Vec<String> {
+    let mut unique: Vec<String> = Vec::with_capacity(verbs.len());
+    for verb in verbs {
+        if !unique.contains(verb) {
+            unique.push(verb.clone());
+        }
+    }
+    unique
 }

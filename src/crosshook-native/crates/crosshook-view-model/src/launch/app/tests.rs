@@ -296,3 +296,11 @@ fn launch_preview_converts_every_field_the_pipeline_reads() {
     assert!(converted.environment.is_none() && converted.wrappers.is_none());
     assert!(converted.wrapper_details.is_none() && converted.umu_decision.is_none());
 }
+
+#[test]
+fn gate_scope_adds_machine_local_packages_once() {
+    let mut profile = profile();
+    profile.local_override.trainer.extra_protontricks = vec!["xact".into(), "dotnet48".into()];
+    let scope = GateScope::from_profile("Quest", &profile, false);
+    assert_eq!(scope.required_packages, ["dotnet48", "xact"]);
+}

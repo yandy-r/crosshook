@@ -95,7 +95,7 @@ pub(super) fn prefetch_batch_metadata(
         // Load required verbs from profile
         if let Ok(profile) = profile_store.load(name) {
             let effective = profile.effective_profile();
-            let verbs = effective.trainer.required_protontricks.clone();
+            let verbs = effective.prefix_dependencies();
             if !verbs.is_empty() {
                 required_verbs_by_profile.insert(name.clone(), verbs);
                 let active_prefix = if !effective.runtime.prefix_path.trim().is_empty() {
