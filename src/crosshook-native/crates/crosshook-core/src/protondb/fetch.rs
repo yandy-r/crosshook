@@ -84,6 +84,15 @@ pub(super) enum ProtonDbError {
     ClientUnavailable,
 }
 
+/// A live lookup and whether its report-feed recommendations failed for a
+/// reason that may clear on retry (as opposed to the game having no report
+/// data on ProtonDB).
+#[derive(Debug)]
+pub(super) struct LiveLookup {
+    pub(super) result: ProtonDbLookupResult,
+    pub(super) recommendations_failed_transiently: bool,
+}
+
 impl From<FetchError> for ProtonDbError {
     fn from(error: FetchError) -> Self {
         match error {
@@ -97,6 +106,11 @@ impl From<FetchError> for ProtonDbError {
 impl ProtonDbError {
     fn network(error: reqwest::Error) -> Self {
         Self::Network(error.without_url())
+    }
+
+    /// True unless the error means ProtonDB has no report feed for the game.
+    fn is_transient_report_feed_failure(&self) -> bool {
+        !matches!(self, Self::HashResolutionFailed | Self::InvalidAppId(_))
     }
 }
 
@@ -176,7 +190,7 @@ pub(super) async fn fetch_live_lookup(
     rule: &(dyn Fn(&Url) -> bool + Send + Sync),
     endpoints: &ProtonDbEndpoints,
     app_id: &str,
-) -> Result<ProtonDbLookupResult, ProtonDbError> {
+) -> Result<LiveLookup, ProtonDbError> {
     let client = client.ok_or(ProtonDbError::ClientUnavailable)?;
     let fetcher = Fetcher { client, rule };
     let summary_url = format!("{}/{app_id}.json", endpoints.summary_base);
@@ -196,27 +210,31 @@ pub(super) async fn fetch_live_lookup(
         ..ProtonDbSnapshot::default()
     };
 
+    let mut recommendations_failed_transiently = false;
     match fetch_recommendations(fetcher, endpoints, app_id).await {
         Ok(recommendation_groups) => {
             snapshot.recommendation_groups = recommendation_groups;
         }
         Err(error) => {
             tracing::warn!(app_id, %error, "ProtonDB report aggregation degraded");
-            let message = match error {
-                ProtonDbError::HashResolutionFailed | ProtonDbError::InvalidAppId(_) => {
-                    "No community report data is available for this game on ProtonDB yet."
-                }
-                _ => "Community report data could not be loaded right now. Tier information is still shown above.",
+            recommendations_failed_transiently = error.is_transient_report_feed_failure();
+            let message = if recommendations_failed_transiently {
+                "Community report data could not be loaded right now. Tier information is still shown above."
+            } else {
+                "No community report data is available for this game on ProtonDB yet."
             };
             snapshot.recommendation_groups = vec![degraded_recommendation_group(message)];
         }
     }
 
-    Ok(ProtonDbLookupResult {
-        app_id: app_id.to_string(),
-        state: ProtonDbLookupState::Ready,
-        cache: None,
-        snapshot: Some(snapshot),
+    Ok(LiveLookup {
+        result: ProtonDbLookupResult {
+            app_id: app_id.to_string(),
+            state: ProtonDbLookupState::Ready,
+            cache: None,
+            snapshot: Some(snapshot),
+        },
+        recommendations_failed_transiently,
     })
 }
 

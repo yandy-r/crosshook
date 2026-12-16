@@ -2,7 +2,9 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use reqwest::Url;
 use rusqlite::{params, OptionalExtension};
 
-use super::fetch::{fetch_live_lookup, is_protondb_url, protondb_http_client, ProtonDbEndpoints};
+use super::fetch::{
+    fetch_live_lookup, is_protondb_url, protondb_http_client, LiveLookup, ProtonDbEndpoints,
+};
 use super::models::{
     cache_key_for_app_id, normalize_app_id, ProtonDbCacheState, ProtonDbLookupResult,
     ProtonDbLookupState,
@@ -10,6 +12,10 @@ use super::models::{
 use crate::metadata::{MetadataStore, MetadataStoreError};
 
 const CACHE_TTL_HOURS: i64 = 6;
+/// Lifetime of a snapshot whose report-feed recommendations failed for a
+/// reason that may clear on retry: long enough to avoid hammering ProtonDB,
+/// short enough that suggestions come back soon after the network recovers.
+const TRANSIENT_FAILURE_TTL_MINUTES: i64 = 10;
 
 #[derive(Debug, Clone)]
 struct CachedLookupRow {
@@ -21,6 +27,11 @@ struct CachedLookupRow {
 /// Looks up ProtonDB data for a Steam app id against `endpoints` (still under
 /// the ProtonDB URL rule), using a six-hour cache with a stale fallback when
 /// the live lookup fails.
+///
+/// When only the report-feed recommendations fail for a reason that may
+/// clear on retry, the result is returned but never replaces an existing
+/// cache row (so a good snapshot survives); with no row yet it is cached for
+/// [`TRANSIENT_FAILURE_TTL_MINUTES`] only.
 ///
 /// `app_id` must be a bounded positive ASCII decimal
 /// ([`normalize_app_id`]); anything else returns the default result before
@@ -71,9 +82,22 @@ pub(super) async fn lookup_protondb_with(
     }
 
     match fetch_live_lookup(client, rule, endpoints, &app_id).await {
-        Ok(mut result) => {
-            attach_cache_state(&mut result, &cache_key, false, false);
+        Ok(LiveLookup {
+            mut result,
+            recommendations_failed_transiently: false,
+        }) => {
+            attach_cache_state(&mut result, &cache_key, cache_ttl());
             persist_lookup_result(metadata_store, &cache_key, &result);
+            result
+        }
+        Ok(LiveLookup {
+            mut result,
+            recommendations_failed_transiently: true,
+        }) => {
+            attach_cache_state(&mut result, &cache_key, transient_failure_ttl());
+            if load_cached_lookup_row(metadata_store, &cache_key, true).is_none() {
+                persist_lookup_result(metadata_store, &cache_key, &result);
+            }
             result
         }
         Err(error) => {
@@ -99,27 +123,31 @@ pub(super) async fn lookup_protondb_with(
     }
 }
 
-fn attach_cache_state(
-    result: &mut ProtonDbLookupResult,
-    cache_key: &str,
-    from_cache: bool,
-    is_stale: bool,
-) {
+fn cache_ttl() -> ChronoDuration {
+    ChronoDuration::hours(CACHE_TTL_HOURS)
+}
+
+fn transient_failure_ttl() -> ChronoDuration {
+    ChronoDuration::minutes(TRANSIENT_FAILURE_TTL_MINUTES)
+}
+
+/// Attaches the cache state of a freshly fetched result that expires `ttl`
+/// after its fetch.
+fn attach_cache_state(result: &mut ProtonDbLookupResult, cache_key: &str, ttl: ChronoDuration) {
     let fetched_at = result
         .snapshot
         .as_ref()
         .map(|snapshot| snapshot.fetched_at.clone())
         .unwrap_or_default();
-    let expires_at = parse_rfc3339(&fetched_at)
-        .map(|time| (time + ChronoDuration::hours(CACHE_TTL_HOURS)).to_rfc3339());
+    let expires_at = parse_rfc3339(&fetched_at).map(|time| (time + ttl).to_rfc3339());
 
     result.cache = Some(ProtonDbCacheState {
         cache_key: cache_key.to_string(),
         fetched_at,
         expires_at,
-        from_cache,
-        is_stale,
-        is_offline: from_cache,
+        from_cache: false,
+        is_stale: false,
+        is_offline: false,
     });
 }
 

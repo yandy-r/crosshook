@@ -26,3 +26,6 @@ mod tests;
 
 #[cfg(test)]
 mod fetch_tests;
+
+#[cfg(test)]
+mod cache_tests;
