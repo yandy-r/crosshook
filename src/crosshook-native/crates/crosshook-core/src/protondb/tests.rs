@@ -404,3 +404,113 @@ fn suggestions_sorted_by_report_count_descending() {
         "suggestions must be sorted by report count descending"
     );
 }
+
+// --- Cross-group de-duplication tests (YAN-1515) ---
+
+fn test_lookup_with_env_groups(groups: Vec<Vec<(&str, &str, u32)>>) -> ProtonDbLookupResult {
+    let mut lookup = test_lookup_with_env_vars(Vec::new());
+    let snapshot = lookup.snapshot.as_mut().expect("snapshot");
+    snapshot.recommendation_groups = groups
+        .into_iter()
+        .enumerate()
+        .map(|(index, env_vars)| ProtonDbRecommendationGroup {
+            group_id: format!("supported-env-{}", index + 1),
+            env_vars: env_vars
+                .into_iter()
+                .map(|(k, v, count)| ProtonDbEnvVarSuggestion {
+                    key: k.to_string(),
+                    value: v.to_string(),
+                    source_label: "test".to_string(),
+                    supporting_report_count: Some(count),
+                })
+                .collect(),
+            ..ProtonDbRecommendationGroup::default()
+        })
+        .collect();
+    lookup
+}
+
+fn env_rows(lookup: &ProtonDbLookupResult) -> Vec<(String, String, u32)> {
+    derive_suggestions(lookup, &GameProfile::default(), &[], &HashSet::new())
+        .env_var_suggestions
+        .into_iter()
+        .map(|s| (s.key, s.value, s.supporting_report_count))
+        .collect()
+}
+
+#[test]
+fn same_env_pair_across_groups_is_one_row_with_summed_reports() {
+    let lookup = test_lookup_with_env_groups(vec![
+        vec![("VAR_A", "1", 5), ("VAR_B", "1", 5)],
+        vec![("VAR_A", "1", 3)],
+    ]);
+
+    assert_eq!(
+        env_rows(&lookup),
+        vec![
+            ("VAR_A".to_string(), "1".to_string(), 8),
+            ("VAR_B".to_string(), "1".to_string(), 5),
+        ]
+    );
+}
+
+#[test]
+fn same_env_key_with_different_values_keeps_most_reported_value() {
+    let lookup = test_lookup_with_env_groups(vec![
+        vec![("VAR_A", "1", 4), ("VAR_B", "1", 4)],
+        vec![("VAR_A", "2", 3)],
+        vec![("VAR_A", "2", 2)],
+    ]);
+
+    assert_eq!(
+        env_rows(&lookup),
+        vec![
+            ("VAR_A".to_string(), "2".to_string(), 5),
+            ("VAR_B".to_string(), "1".to_string(), 4),
+        ]
+    );
+}
+
+#[test]
+fn same_env_key_tie_keeps_first_seen_value() {
+    let lookup =
+        test_lookup_with_env_groups(vec![vec![("VAR_A", "1", 3)], vec![("VAR_A", "2", 3)]]);
+
+    assert_eq!(
+        env_rows(&lookup),
+        vec![("VAR_A".to_string(), "1".to_string(), 3)]
+    );
+}
+
+#[test]
+fn feed_with_overlapping_env_sets_yields_unique_env_keys() {
+    let report = |launch: &str| ProtonDbReportEntry {
+        id: String::new(),
+        timestamp: 0,
+        responses: ProtonDbReportResponses {
+            launch_options: launch.to_string(),
+            ..ProtonDbReportResponses::default()
+        },
+    };
+    let feed = ProtonDbReportFeedResponse {
+        reports: vec![
+            report("VAR_A=1 VAR_B=1 %command%"),
+            report("VAR_A=1 VAR_B=1 %command%"),
+            report("VAR_A=1 %command%"),
+        ],
+    };
+    let mut lookup = test_lookup_with_env_vars(Vec::new());
+    lookup
+        .snapshot
+        .as_mut()
+        .expect("snapshot")
+        .recommendation_groups = normalize_report_feed(feed);
+
+    assert_eq!(
+        env_rows(&lookup),
+        vec![
+            ("VAR_A".to_string(), "1".to_string(), 3),
+            ("VAR_B".to_string(), "1".to_string(), 2),
+        ]
+    );
+}
