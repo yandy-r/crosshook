@@ -33,8 +33,7 @@ pub fn import_community_profile_contents(
 ) -> Result<CommunityImportResult, CommunityExchangeError> {
     let preview = preview_community_profile_contents(json_path, content)?;
     let manifest = preview.manifest;
-    let mut profile = preview.profile;
-    manifest.apply_trainer_hash(&mut profile);
+    let profile = preview.profile;
 
     let store = ProfileStore::with_base_path(profiles_dir.to_path_buf());
     let profile_name = save_under_free_name(&store, &preview.profile_name, &profile)?;
@@ -99,6 +98,9 @@ fn read_manifest(json_path: &Path) -> Result<String, CommunityExchangeError> {
 
 /// Previews an already-read community manifest; `json_path` names its source.
 ///
+/// The previewed profile carries the manifest's `metadata.trainer_sha256` as its
+/// `community_trainer_sha256`, so every import path (one-click, wizard, catalog) keeps it.
+///
 /// # Errors
 /// Invalid JSON or manifest, or an unsupported schema version.
 pub fn preview_community_profile_contents(
@@ -122,7 +124,8 @@ pub fn preview_community_profile_contents(
 
     let profile_name = derive_import_name(&manifest, json_path);
     let required_prefix_deps = manifest.profile.trainer.required_protontricks.clone();
-    let hydrated_profile = hydrate_imported_profile(&manifest.profile);
+    let mut hydrated_profile = hydrate_imported_profile(&manifest.profile);
+    manifest.apply_trainer_hash(&mut hydrated_profile);
 
     Ok(CommunityImportPreview {
         profile_name,
