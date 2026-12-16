@@ -49,7 +49,14 @@ read-only tracepoint count. A local run with `--skip-wakeups` records partial ev
   lines the console never took).
 - The runner checks absolute budgets and compares medians against the runner-class JSON when provided.
   A zero reference uses the absolute budget because a relative percentage is undefined.
-  A failed attempt is retried once. `--verify-regressions` exercises a 50 ms startup delay and a
+  Latencies (`*_ms`) are held to their budget at p95, which for ten samples is the slowest one.
+  `cold_ready_ms` is the exception and is held to its 1000 ms budget at the median: hosted runners
+  sometimes land in a slow mode with cold medians of 910-990 ms, where one slow sample crossed the
+  budget on unchanged code ([YAN-3583](https://linear.app/itcn/issue/YAN-3583)). Its p95 is still
+  recorded, its median must stay within 10% of the baseline, and a median over 1500 ms also fails
+  (the tail guard). The JSON records the runner's kernel and CPU model to tell runner classes apart.
+  A failed attempt is retried once, and the job log prints each failing metric with its median, p95,
+  budget and baseline limit. `--verify-regressions` exercises a 50 ms startup delay and a
   100 ms idle redraw. JSON results, the compositor log, markers and raw frame timestamps remain in
   the output directory.
 

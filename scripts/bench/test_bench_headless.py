@@ -7,7 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import bench_headless
-from bench_headless import BUDGETS, compare, configure, display_context, parse_cpu, parse_wakeups, periodic, replay
+from bench_headless import (
+    BUDGETS, compare, configure, cpu_model, describe_failures, display_context, parse_cpu, parse_wakeups,
+    periodic, replay,
+)
 
 
 class HeadlessGateTests(unittest.TestCase):
@@ -25,6 +28,60 @@ class HeadlessGateTests(unittest.TestCase):
     def test_absolute_limit_checks_latency_p95(self):
         self.samples["search_ms"][-1] = 60
         self.assertEqual(compare(self.samples, self.baseline)[1], ["search_ms"])
+
+    def test_cold_startup_slow_mode_passes_on_its_median(self):
+        # Run 49778071753 attempt 2: a slow-mode runner, median 990 ms, p95 1012 ms.
+        self.baseline["cold_ready_ms"] = 905.3171605
+        self.samples["cold_ready_ms"] = [972, 979, 980, 980, 982, 998, 1002, 1005, 1008, 1012]
+        self.assertEqual(compare(self.samples, self.baseline)[1], [])
+
+    def test_cold_startup_ignores_one_outlier_in_fast_mode(self):
+        # Run 49731723721 attempt 1: median 552 ms with one 1517 ms sample.
+        self.baseline["cold_ready_ms"] = 905.3171605
+        self.samples["cold_ready_ms"] = [524, 527, 527, 533, 535, 569, 606, 616, 619, 1517]
+        self.assertEqual(compare(self.samples, self.baseline)[1], [])
+
+    def test_cold_startup_median_over_budget_fails(self):
+        self.samples["cold_ready_ms"] = [990, 995, 999, 1001, 1001, 1002, 1003, 1004, 1005, 1006]
+        self.assertEqual(compare(self.samples, {})[1], ["cold_ready_ms"])
+
+    def test_cold_startup_median_over_baseline_limit_fails(self):
+        self.baseline["cold_ready_ms"] = 800
+        self.samples["cold_ready_ms"] = [881] * 10
+        self.assertEqual(compare(self.samples, self.baseline)[1], ["cold_ready_ms"])
+
+    def test_cold_startup_tail_guard_fails_a_median_sample_over_1500_ms(self):
+        self.samples["cold_ready_ms"] = [1501] * 10
+        self.assertEqual(compare(self.samples, {})[1], ["cold_ready_ms"])
+
+    def test_other_latencies_still_fail_on_one_slow_sample(self):
+        for metric in ("warm_ready_ms", "route_switch_ms", "replay_frame_ms", "console_frame_ms"):
+            with self.subTest(metric=metric):
+                samples = {**self.samples, metric: [BUDGETS[metric] / 2] * 9 + [BUDGETS[metric] + 1]}
+                self.assertEqual(compare(samples, self.baseline)[1], [metric])
+
+    def test_failure_description_names_median_p95_budget_and_baseline_limit(self):
+        self.baseline["cold_ready_ms"] = 800
+        self.samples["cold_ready_ms"] = [966, 969, 972, 976, 982, 1001, 1004, 1017, 1020, 1053]
+        self.samples["idle_periodic_present"] = True
+        failures = compare(self.samples, self.baseline)[1]
+        self.assertEqual(failures, ["idle_periodic_present", "cold_ready_ms"])
+        lines = describe_failures(self.samples, self.baseline, failures)
+        self.assertEqual(lines, [
+            "idle_periodic_present: detected",
+            "cold_ready_ms: median 991.5, p95 1053.0, budget 1000 (judged on median),"
+            " baseline limit 880.0",
+        ])
+        self.samples["search_ms"][-1] = 60
+        line = describe_failures(self.samples, {}, ["search_ms"])[0]
+        self.assertEqual(line, "search_ms: median 25.0, p95 60.0, budget 50 (judged on p95), baseline limit none")
+
+    def test_cpu_model_reads_the_first_model_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            info = Path(directory) / "cpuinfo"
+            info.write_text("processor\t: 0\nmodel name\t: AMD EPYC 7763 64-Core Processor\nmodel name\t: x\n")
+            self.assertEqual(cpu_model(info), "AMD EPYC 7763 64-Core Processor")
+            self.assertEqual(cpu_model(Path(directory) / "missing"), "unknown")
 
     def test_headless_replay_checks_absolute_p95_and_relative_median(self):
         self.baseline["replay_frame_ms"] = 43.2

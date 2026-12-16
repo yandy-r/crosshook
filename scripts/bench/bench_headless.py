@@ -19,12 +19,12 @@ import time
 import bench_guard
 from bench_capture import process_tree
 from bench_memory import read_proc_memory
+from bench_headless_gate import BUDGETS, SCENARIOS, compare, describe_failures
 from bench_headless_replay import console_throughput, replay_window
 from bench_present import parse_dir, require_clock, toplevel_frames
 from bench_shim import build
 from checkpoint_samplers import IdleSampler, parse_adapter_log, process_memory_breakdown_mb
 
-SCENARIOS = ("search", "toggle_favorite", "toggle_optimization", "dpad", "route_switch")
 READY = r"READY (\d+)"
 ROOT = Path(__file__).resolve().parents[2]
 DISPLAYS = ("headless", "host")
@@ -32,18 +32,6 @@ RENDERERS = ("auto", "vulkan", "gl", "lavapipe", "llvmpipe-gl")
 # The app's renderer flag; `configure` sets it from --renderer before any launch.
 APP_ARGS = ["--renderer", "lavapipe"]
 TARGET = ROOT / "src/crosshook-native/target/release"
-# idle_pss_mb: the hosted baseline (229.05 MB) plus the gate's original ~11 % headroom
-# (240 / 215.83); raised from 240 to 270 when the Library grid began drawing cover art (YAN-3116),
-# lowered to 254 when cover textures were packed for gpui's atlas (YAN-3131).
-# console_*: the production console fed 5,000 lines/s for 10 s (YAN-2718). The frame cap is the
-# software-rendered G8 cap; the ring must keep at most 10,000 lines and 15 MB per session.
-BUDGETS = {
-    "cold_ready_ms": 1000, "warm_ready_ms": 500, "idle_pss_mb": 254,
-    "idle_cpu_percent": 0.4, "idle_wakeups_per_s": 4.0,
-    "replay_frame_ms": 50, "replay_growth_mb": 30,
-    "console_frame_ms": 50, "console_retained_mb": 15, "console_retained_lines": 10_000,
-    **{f"{scenario}_ms": 100 if scenario == "route_switch" else 50 for scenario in SCENARIOS},
-}
 
 
 def markers(path, pattern, timeout=60, proc=None):
@@ -388,25 +376,16 @@ def memory_median(pid):
     return statistics.median(samples)
 
 
-def compare(samples, baseline):
-    failures = []
-    for signal_name in ("idle_periodic_present", "idle_sustained_wakeups"):
-        if samples[signal_name]:
-            failures.append(signal_name)
-    medians = {}
-    for metric, budget in BUDGETS.items():
-        values = samples[metric]
-        if not values:
-            if metric == "idle_wakeups_per_s":
-                continue
-            raise RuntimeError(f"no samples for {metric}")
-        median = statistics.median(values)
-        medians[metric] = median
-        absolute = sorted(values)[math.ceil(len(values) * 0.95) - 1] if metric.endswith("_ms") else median
-        reference = baseline.get(metric)
-        if absolute > budget or (reference and median > reference * 1.10):
-            failures.append(metric)
-    return medians, failures
+def cpu_model(path=Path("/proc/cpuinfo")):
+    """The runner's CPU model, recorded so slow hosted runner classes can be told apart."""
+    try:
+        for line in path.read_text().splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "model name":
+                return value.strip()
+    except OSError:
+        pass
+    return "unknown"
 
 
 def attempt(args, work, out, shim, fixture, baseline):
@@ -449,7 +428,7 @@ def main(args):
         "display": args.display, "renderer": args.renderer,
         "compositor": (os.environ.get("XDG_CURRENT_DESKTOP") or "unknown") if args.display == "host"
         else "cage-headless-pixman",
-        "kernel": os.uname().release, "architecture": os.uname().machine,
+        "kernel": os.uname().release, "architecture": os.uname().machine, "cpu_model": cpu_model(),
         "startup_runs": args.runs, "idle_seconds": args.idle_seconds,
     }
     try:
@@ -467,6 +446,12 @@ def main(args):
                     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
                         result = {"error": str(error), "failures": ["capture"]}
                     report["attempts"].append(result)
+                    if "error" in result:
+                        print(f"attempt {index} failed: {result['error']}", file=sys.stderr)
+                    elif result["failures"]:
+                        print(f"attempt {index} failed:", file=sys.stderr)
+                        for line in describe_failures(result["samples"], baseline, result["failures"]):
+                            print(f"  {line}", file=sys.stderr)
                     if not result["failures"]:
                         report["status"] = "partial" if args.skip_wakeups else "passed"
                         break
