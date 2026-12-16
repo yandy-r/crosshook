@@ -215,6 +215,30 @@ fn discovery_ranks_game_named_crash_above_its_crash_handler() {
 }
 
 #[test]
+fn discovery_ranks_game_above_redist_whose_name_shares_a_title_token() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let game_dir = temp_dir
+        .path()
+        .join("drive_c")
+        .join("Games")
+        .join("Red Dead Redemption 2");
+    fs::create_dir_all(&game_dir).expect("game dir");
+    fs::write(game_dir.join("RDR2.exe"), b"game").expect("game exe");
+    fs::write(game_dir.join("vc_redist.x64.exe"), b"redist").expect("redist exe");
+
+    let names = discovered_file_names(
+        temp_dir.path(),
+        "red-dead-redemption-2",
+        "Red Dead Redemption 2",
+    );
+
+    assert_eq!(
+        names,
+        vec!["RDR2.exe".to_owned(), "vc_redist.x64.exe".to_owned()]
+    );
+}
+
+#[test]
 fn discovery_ranks_games_whose_names_contain_suspicious_substrings_first() {
     for (folder, exe, profile) in [
         ("Dispatch", "Dispatch.exe", "dispatch"),
@@ -258,6 +282,11 @@ fn stem_is_suspicious_ignores_terms_inside_the_games_own_name() {
     assert!(stem_is_suspicious("dispatchpatcher", &dispatch));
 
     assert!(stem_is_suspicious("crashhandler", &tokens(&["crash"])));
+
+    let red_dead = tokens(&["dead", "red", "redemption"]);
+    assert!(stem_is_suspicious("vc_redist.x64", &red_dead));
+    assert!(!stem_is_suspicious("rdr2", &red_dead));
+    assert!(!stem_is_suspicious("reddeadredemption", &red_dead));
     assert!(stem_is_suspicious("unins000", &[]));
     assert!(!stem_is_suspicious("examplegame", &tokens(&["example"])));
 }

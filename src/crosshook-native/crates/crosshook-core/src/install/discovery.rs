@@ -1,4 +1,4 @@
-use std::cmp::{Ordering, Reverse};
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
@@ -298,27 +298,29 @@ fn score_candidate(
 
 /// True when the lowercase stem contains a [`SUSPICIOUS_FILE_TERMS`] substring
 /// that is not part of the game's own name. When the stem names the game
-/// through a target token that is not itself a suspicious term, the target
-/// tokens are cut out first: "CrashBandicootNSaneTrilogy" for "Crash
-/// Bandicoot" or "Dispatch" (`patch`) are not suspicious, while
-/// "CrashBandicootLauncher" and "UnityCrashHandler64" (whose only hit, "crash",
-/// is a suspicious term) still are.
+/// through a target token that is not itself a suspicious term, a suspicious
+/// match lying wholly inside an occurrence of a target token is ignored:
+/// "CrashBandicootNSaneTrilogy" for "Crash Bandicoot" or "Dispatch" (`patch`)
+/// are not suspicious, while "CrashBandicootLauncher", "UnityCrashHandler64"
+/// (whose only hit, "crash", is a suspicious term) and "vc_redist" beside
+/// "Red Dead Redemption" (`red` covers only part of `redist`) still are.
 fn stem_is_suspicious(stem: &str, target_tokens: &[String]) -> bool {
     let names_game = target_tokens.iter().any(|token| {
         !SUSPICIOUS_FILE_TERMS.contains(&token.as_str()) && stem.contains(token.as_str())
     });
-    if !names_game {
-        return contains_any(stem, SUSPICIOUS_FILE_TERMS);
-    }
+    SUSPICIOUS_FILE_TERMS.iter().any(|term| {
+        stem.match_indices(term).any(|(start, _)| {
+            !(names_game && within_target_token(stem, start, start + term.len(), target_tokens))
+        })
+    })
+}
 
-    let mut longest_first: Vec<&String> = target_tokens.iter().collect();
-    longest_first.sort_by_key(|token| Reverse(token.len()));
-    let residue = longest_first
-        .into_iter()
-        .fold(stem.to_owned(), |residue, token| {
-            residue.replace(token.as_str(), " ")
-        });
-    contains_any(&residue, SUSPICIOUS_FILE_TERMS)
+/// True when `stem[start..end]` lies inside one occurrence of a target token.
+fn within_target_token(stem: &str, start: usize, end: usize, target_tokens: &[String]) -> bool {
+    target_tokens.iter().any(|token| {
+        stem.match_indices(token.as_str())
+            .any(|(token_start, _)| token_start <= start && end <= token_start + token.len())
+    })
 }
 
 /// True when a directory above the executable is named by a
@@ -342,10 +344,6 @@ fn directories_are_suspicious(path: &Path, target_tokens: &[String]) -> bool {
         let joined = format!("-{}-", tokens.join("-"));
         terms.iter().any(|term| joined.contains(term.as_str()))
     })
-}
-
-fn contains_any(value: &str, needles: &[&str]) -> bool {
-    needles.iter().any(|needle| value.contains(needle))
 }
 
 fn target_tokens(profile_name: &str, display_name: &str) -> Vec<String> {
