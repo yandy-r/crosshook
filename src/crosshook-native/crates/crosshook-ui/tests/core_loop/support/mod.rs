@@ -340,6 +340,7 @@ impl Harness {
             }
             cx.executor().advance_clock(Duration::from_millis(50));
             cx.run_until_parked();
+            self.sim.render(cx);
             if self.shell.read_with(cx, |shell, cx| done(shell, cx)) {
                 return;
             }
