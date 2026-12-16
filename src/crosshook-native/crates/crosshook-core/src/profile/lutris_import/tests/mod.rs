@@ -1,6 +1,7 @@
 #[path = "paths_tests.rs"]
 mod paths;
 
+mod env_gate;
 mod import_progress;
 mod parse_tests;
 mod pga_snapshot_tests;

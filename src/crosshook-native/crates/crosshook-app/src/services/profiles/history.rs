@@ -14,6 +14,7 @@ use crosshook_core::profile::{
     cap_diff_output_bytes, compute_semantic_diff, compute_unified_diff, GameProfile, ProfileStore,
 };
 
+use super::env_gate::warn_restored_custom_env;
 use super::history_types::{
     ConfigDiffMode, ConfigDiffResult, ConfigRevisionSummary, ConfigRollbackResult,
     ConfigSemanticChange,
@@ -246,6 +247,9 @@ impl ProfileMutation for RollbackRestore {
                 format!("failed to parse snapshot for revision {revision_id}"),
             )
         })?;
+        // A revision is a state this profile already held: its custom env
+        // entries are preserved, and problem entries are only logged.
+        warn_restored_custom_env(&name, &restored);
         ctx.profiles.save(&name, &restored)?;
         Ok(Persisted {
             output: restored.clone(),

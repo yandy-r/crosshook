@@ -6,6 +6,7 @@ pub mod community_schema;
 pub mod config_diff;
 pub mod config_semantic_diff;
 mod creation_defaults;
+mod custom_env;
 mod exchange;
 mod legacy;
 pub mod lutris_import;
@@ -37,6 +38,7 @@ pub use config_semantic_diff::{
     MAX_SEMANTIC_CHANGES,
 };
 pub use creation_defaults::apply_profile_creation_defaults_from_settings;
+pub use custom_env::{gate_custom_env, CustomEnvIssue};
 pub use exchange::{
     community_profile_json, export_community_profile, import_community_profile_contents,
     preview_community_profile_contents, preview_community_profile_import, CommunityExchangeError,

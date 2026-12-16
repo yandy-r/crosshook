@@ -1,5 +1,5 @@
 use super::super::community_schema::CommunityProfileManifest;
-use super::super::{GameProfile, ProfileStore, ProfileStoreError};
+use super::super::{gate_custom_env, GameProfile, ProfileStore, ProfileStoreError};
 use super::error::CommunityExchangeError;
 use super::types::{CommunityImportPreview, CommunityImportResult};
 use super::utils::{derive_import_name, hydrate_imported_profile};
@@ -24,8 +24,9 @@ const MAX_UNIQUE_NAME_SUFFIX: u32 = 1000;
 /// reopens the manifest by path.
 ///
 /// # Errors
-/// Invalid manifest, unsupported schema version, every candidate name already
-/// taken (`NoFreeName`), or a profile write failure.
+/// Invalid manifest (also a reserved or invalid `launch.custom_env_vars`
+/// entry, see [`gate_custom_env`]), unsupported schema version, every
+/// candidate name already taken (`NoFreeName`), or a profile write failure.
 pub fn import_community_profile_contents(
     json_path: &Path,
     content: &str,
@@ -34,6 +35,13 @@ pub fn import_community_profile_contents(
     let preview = preview_community_profile_contents(json_path, content)?;
     let manifest = preview.manifest;
     let profile = preview.profile;
+
+    // An imported profile is new: every problem env entry is rejected.
+    gate_custom_env(&profile.launch.custom_env_vars, &Default::default()).map_err(|issue| {
+        CommunityExchangeError::InvalidManifest {
+            message: issue.to_string(),
+        }
+    })?;
 
     let store = ProfileStore::with_base_path(profiles_dir.to_path_buf());
     let profile_name = save_under_free_name(&store, &preview.profile_name, &profile)?;

@@ -11,6 +11,7 @@ use crosshook_core::protondb::{
     validate_env_suggestion, AcceptSuggestionRequest, AcceptSuggestionResult,
 };
 
+use super::env_gate::enforce_custom_env;
 use super::sections::required_profile_name;
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
@@ -143,11 +144,13 @@ fn accept_env_var(
         ));
     }
 
-    let mut profile = ctx.profiles.load(&profile_name)?;
+    let stored = ctx.profiles.load(&profile_name)?;
+    let mut profile = stored.clone();
     profile
         .launch
         .custom_env_vars
         .insert(env_key.clone(), env_value);
+    enforce_custom_env(&profile_name, &profile, Some(&stored))?;
     ctx.profiles.save(&profile_name, &profile)?;
 
     let output = AcceptSuggestionResult {
