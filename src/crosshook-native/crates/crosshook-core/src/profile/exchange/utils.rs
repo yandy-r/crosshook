@@ -1,7 +1,7 @@
 use super::super::community_schema::{
     CommunityProfileManifest, CommunityProfileMetadata, CompatibilityRating,
 };
-use super::super::GameProfile;
+use super::super::{CustomEnvIssue, GameProfile};
 use super::error::CommunityExchangeError;
 use crate::metadata::hash_trainer_file;
 use crate::offline::normalize_sha256_hex;
@@ -51,6 +51,13 @@ pub(super) fn sanitize_profile_for_community_export(profile: &GameProfile) -> Ga
     // (Denylist invariant: see note above.)
     out.pre_launch_hooks.clear();
     out.post_exit_hooks.clear();
+
+    // A profile may keep a reserved or invalid env entry it stored before the
+    // write gate existed; the import gate rejects such a manifest, so the
+    // export leaves those entries out to stay importable (YAN-1581).
+    out.launch
+        .custom_env_vars
+        .retain(|key, value| CustomEnvIssue::of(key, value).is_none());
 
     out
 }

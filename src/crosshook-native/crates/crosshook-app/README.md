@@ -306,8 +306,9 @@ facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
   Existing profiles are preserved: a problem entry the stored profile already
   holds with the same value is kept and logged as a warning, and rollback
   restores a revision's entries as they were (logged the same way). The launch
-  still drops reserved keys with its own warning (YAN-2822). Legacy `.profile`
-  imports carry no environment.
+  still drops reserved keys with its own warning (YAN-2822), and the community
+  export leaves such entries out so CrossHook's own manifests stay importable.
+  Legacy `.profile` imports carry no environment.
 - **Imports.** `import_lutris_with_progress` and `import_community` run the
   core importer inside the commit, under the write lock, so unique-name
   derivation and the TOML writes cannot interleave with other writes. Each
