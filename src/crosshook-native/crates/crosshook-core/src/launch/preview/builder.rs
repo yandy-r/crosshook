@@ -9,12 +9,13 @@ use super::sections::{build_cleared_variables, build_trainer_info, resolve_worki
 use super::types::{LaunchPreview, PreviewValidation, ResolvedLaunchMethod, UmuDecisionPreview};
 use crate::launch::command_arguments::{resolve_command_arguments, CommandArgumentResolveError};
 use crate::launch::optimizations::{
-    build_steam_launch_options_command, resolve_launch_directives,
+    build_steam_launch_options_line, resolve_launch_directives,
     resolve_launch_directives_for_method, LaunchDirectives,
 };
 use crate::launch::request::{
-    drop_reserved_custom_env, is_inside_gamescope_session, validate_all, LaunchRequest,
-    LaunchValidationIssue, ValidationError, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
+    drop_reserved_custom_env, gamescope_wraps_launch, is_inside_gamescope_session, validate_all,
+    LaunchRequest, LaunchValidationIssue, ValidationError, METHOD_PROTON_RUN,
+    METHOD_STEAM_APPLAUNCH,
 };
 use crate::launch::runtime_helpers::is_unshare_net_available;
 use crate::launch::script_runner::{
@@ -31,12 +32,18 @@ use crate::launch::script_runner::{
 /// ([`steam_trainer_request`]) with umu off, so it is previewed as that twin;
 /// validation still checks the Steam request the user launches.
 pub fn build_launch_preview(request: &LaunchRequest) -> Result<LaunchPreview, String> {
-    build_launch_preview_with(request, crate::platform::is_flatpak())
+    build_launch_preview_with(
+        request,
+        crate::platform::is_flatpak(),
+        is_inside_gamescope_session(),
+    )
 }
 
+/// [`build_launch_preview`] for the given Flatpak and gamescope-session state.
 pub(super) fn build_launch_preview_with(
     request: &LaunchRequest,
     flatpak: bool,
+    inside_gamescope_session: bool,
 ) -> Result<LaunchPreview, String> {
     // Reserved keys are reported as warnings and left out of the preview,
     // as the launch drops them.
@@ -50,6 +57,7 @@ pub(super) fn build_launch_preview_with(
             validation_issues,
             /*force_no_umu=*/ true,
             flatpak,
+            inside_gamescope_session,
         )
     } else {
         build_preview(
@@ -57,6 +65,7 @@ pub(super) fn build_launch_preview_with(
             validation_issues,
             /*force_no_umu=*/ false,
             flatpak,
+            inside_gamescope_session,
         )
     }
 }
@@ -68,16 +77,15 @@ fn build_preview(
     validation_issues: Vec<LaunchValidationIssue>,
     force_no_umu: bool,
     flatpak: bool,
+    inside_gamescope_session: bool,
 ) -> Result<LaunchPreview, String> {
     let resolved_method = ResolvedLaunchMethod::from_request(request);
     let gamescope_config = request.effective_gamescope_config();
 
-    let inside_gamescope_session = is_inside_gamescope_session();
     // The native builder runs the game directly: it never wraps it in gamescope.
     let gamescope_supported = resolved_method != ResolvedLaunchMethod::Native;
-    let gamescope_active = gamescope_supported
-        && gamescope_config.enabled
-        && (gamescope_config.allow_nested || !inside_gamescope_session);
+    let gamescope_active =
+        gamescope_supported && gamescope_wraps_launch(&gamescope_config, inside_gamescope_session);
     // The Proton paths the builder runs with (none for native).
     let proton_paths = match resolved_method {
         ResolvedLaunchMethod::ProtonRun => {
@@ -219,17 +227,16 @@ fn build_preview(
     };
 
     // Steam launch options (for copy/paste); may still be computed when directive resolution failed
-    // so errors surface consistently with the standalone Steam options panel.
-    let gamescope_param = if gamescope_config.enabled {
-        Some(gamescope_config)
-    } else {
-        None
-    };
+    // so errors surface consistently with the standalone Steam options panel. Gamescope follows
+    // `gamescope_active`, so the line agrees with the gamescope decision.
     let steam_launch_options = if resolved_method == ResolvedLaunchMethod::SteamApplaunch {
-        match build_steam_launch_options_command(
+        match build_steam_launch_options_line(
             &request.optimizations.enabled_option_ids,
             &request.custom_env_vars,
-            gamescope_param.as_ref(),
+            gamescope_active.then_some(&gamescope_config),
+            None,
+            None,
+            None,
         )
         .map(|command| append_preview_steam_command_arguments(command, argument_tokens))
         {

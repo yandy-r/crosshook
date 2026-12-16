@@ -12,6 +12,7 @@ pub use directives::{
     resolve_launch_directives_for_method, LaunchDirectives, WrapperOrigin,
 };
 pub use gamemode::{should_register_gamemode_portal, USE_GAMEMODE_OPTIMIZATION_ID};
+pub(crate) use steam_options::build_steam_launch_options_line;
 pub use steam_options::{build_steam_launch_options_command, escape_steam_token};
 
 // Re-export test helpers

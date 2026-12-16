@@ -1,4 +1,4 @@
-use super::super::optimizations::{build_steam_launch_options_command, escape_steam_token};
+use super::super::optimizations::{build_steam_launch_options_line, escape_steam_token};
 use super::super::request::LaunchRequest;
 use super::super::runtime_helpers::{build_gamescope_args, ProtonInvocation};
 use super::super::script_runner::{resolve_launch_proton_path, should_use_umu};
@@ -78,22 +78,16 @@ pub(super) fn build_effective_command_string(
             }
             Ok(parts.join(" "))
         }
-        ResolvedLaunchMethod::SteamApplaunch => {
-            let gs = if gamescope_config.enabled {
-                Some(gamescope_config)
-            } else {
-                None
-            };
-            build_steam_launch_options_command(
-                &request.optimizations.enabled_option_ids,
-                &request.custom_env_vars,
-                gs,
-            )
-            .map(|command| {
-                append_preview_steam_command_arguments(command, resolved_argument_tokens)
-            })
-            .map_err(|error| error.to_string())
-        }
+        ResolvedLaunchMethod::SteamApplaunch => build_steam_launch_options_line(
+            &request.optimizations.enabled_option_ids,
+            &request.custom_env_vars,
+            gamescope_active.then_some(gamescope_config),
+            None,
+            None,
+            None,
+        )
+        .map(|command| append_preview_steam_command_arguments(command, resolved_argument_tokens))
+        .map_err(|error| error.to_string()),
         ResolvedLaunchMethod::Native => Ok(normalize_flatpak_host_path(&request.game_path)
             .trim()
             .to_string()),
