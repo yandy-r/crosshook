@@ -1,10 +1,10 @@
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::discovery::matching::tokenize;
+use crate::discovery::matching::{token_hits, tokenize};
 use crate::launch::runtime_helpers::resolve_wine_prefix_path;
 
 const MAX_SCAN_DEPTH: usize = 8;
@@ -49,6 +49,10 @@ const SKIP_DIRECTORY_QUALIFIERS: &[&str] = &[
     "amd64", "arm64", "handler", "report", "reporter", "reports", "win32", "win64", "x64", "x86",
 ];
 
+/// Substrings that mark an executable stem as a helper rather than the game
+/// ("UnityCrashHandler64", "unins000"). Stems run words together, so these are
+/// matched as substrings; see [`stem_is_suspicious`] for how a game whose own
+/// name contains one ("Crash Bandicoot", "Dispatch") is kept.
 const SUSPICIOUS_FILE_TERMS: &[&str] = &[
     "anti-cheat",
     "anticheat",
@@ -72,6 +76,9 @@ const SUSPICIOUS_FILE_TERMS: &[&str] = &[
     "updater",
 ];
 
+/// Directory names holding helpers rather than the game. Matched as whole
+/// tokens of a directory name ("Ubisoft Game Launcher", "EasyAntiCheat_EOS"),
+/// never as substrings, so "Supporters Club" or "Launchers Of Doom" are kept.
 const SUSPICIOUS_PATH_TERMS: &[&str] = &[
     "anti-cheat",
     "anticheat",
@@ -239,6 +246,7 @@ fn score_candidate(
     let stem = path_stem_lower(path);
     let path_string = path.to_string_lossy().to_lowercase();
     let path_segments = path_segments_lower(path);
+    let suspicious_stem = stem_is_suspicious(&stem, target_tokens);
 
     let mut score = 20;
 
@@ -246,11 +254,11 @@ fn score_candidate(
         score -= 150;
     }
 
-    if contains_any(&stem, SUSPICIOUS_FILE_TERMS) {
+    if suspicious_stem {
         score -= 120;
     }
 
-    if contains_any(&path_string, SUSPICIOUS_PATH_TERMS) {
+    if directories_are_suspicious(path, target_tokens) {
         score -= 90;
     }
 
@@ -267,7 +275,7 @@ fn score_candidate(
         score += (path_token_hits as i32) * 4;
     }
 
-    if !contains_any(&stem, SUSPICIOUS_FILE_TERMS) {
+    if !suspicious_stem {
         score += 8;
     }
 
@@ -288,11 +296,52 @@ fn score_candidate(
     score
 }
 
-fn token_hits(value: &str, target_tokens: &[String]) -> usize {
-    target_tokens
+/// True when the lowercase stem contains a [`SUSPICIOUS_FILE_TERMS`] substring
+/// that is not part of the game's own name. When the stem names the game
+/// through a target token that is not itself a suspicious term, the target
+/// tokens are cut out first: "CrashBandicootNSaneTrilogy" for "Crash
+/// Bandicoot" or "Dispatch" (`patch`) are not suspicious, while
+/// "CrashBandicootLauncher" and "UnityCrashHandler64" (whose only hit, "crash",
+/// is a suspicious term) still are.
+fn stem_is_suspicious(stem: &str, target_tokens: &[String]) -> bool {
+    let names_game = target_tokens.iter().any(|token| {
+        !SUSPICIOUS_FILE_TERMS.contains(&token.as_str()) && stem.contains(token.as_str())
+    });
+    if !names_game {
+        return contains_any(stem, SUSPICIOUS_FILE_TERMS);
+    }
+
+    let mut longest_first: Vec<&String> = target_tokens.iter().collect();
+    longest_first.sort_by_key(|token| Reverse(token.len()));
+    let residue = longest_first
+        .into_iter()
+        .fold(stem.to_owned(), |residue, token| {
+            residue.replace(token.as_str(), " ")
+        });
+    contains_any(&residue, SUSPICIOUS_FILE_TERMS)
+}
+
+/// True when a directory above the executable is named by a
+/// [`SUSPICIOUS_PATH_TERMS`] entry as a whole token (or token run, for
+/// "anti-cheat"). Terms that are also target tokens are ignored, so the
+/// "Crash Bandicoot" folder does not count as a crash folder.
+fn directories_are_suspicious(path: &Path, target_tokens: &[String]) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let terms: Vec<String> = SUSPICIOUS_PATH_TERMS
         .iter()
-        .filter(|token| value.contains(token.as_str()))
-        .count()
+        .filter(|term| !target_tokens.iter().any(|token| token == *term))
+        .map(|term| format!("-{}-", tokenize(term).join("-")))
+        .collect();
+    parent.components().any(|component| {
+        let tokens = tokenize(&component.as_os_str().to_string_lossy());
+        if tokens.is_empty() {
+            return false;
+        }
+        let joined = format!("-{}-", tokens.join("-"));
+        terms.iter().any(|term| joined.contains(term.as_str()))
+    })
 }
 
 fn contains_any(value: &str, needles: &[&str]) -> bool {
