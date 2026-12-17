@@ -8,6 +8,7 @@ Closes #<!-- issue number -->
 
 <!--
 Run /ycc:pr-evidence (the ycc pr-evidence skill) before opening or updating the PR.
+No access to the skill? Fill this section by hand.
 Paste proof that the change works:
 - Code: a test that fails on the base and passes on the branch, before/after command or API output, or log lines
 - UI: before/after screenshots
