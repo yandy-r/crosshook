@@ -1,7 +1,7 @@
 # Native parity checklist: profile editor
 
 - **Classic**: `ProfileFormSections.tsx` (Profiles page) and `HeroProfileEditorSections.tsx` (Hero Detail Profiles tab), with `profile-sections/`, `profile-form/`, `AutoPopulate.tsx`, `profileValidation.ts` and `createEmptyProfile.ts`, plus the Hero-only `GameMetadataBar.tsx`, `HeroProfileEditorExtras.tsx` and `useProfilesPageProton.ts` (YAN-2690).
-- **Native**: `crosshook-ui/src/screens/profiles/editor/` (view, the YAN-2690 extras in `extras.rs`, shared rendering in `render.rs`), `crosshook-view-model/src/profile/editor/` (state, validation and the `hints/` selectors), `crosshook-ui/src/bridge/profile_editor.rs` and `profile_editor/extras.rs` (services). The Hero Profiles tab embeds the workspace in the shell's focus scope; `--gallery=profile-editor[:<profile>]` opens the standalone editor. For a manual run, use a `gallery` build against an isolated `XDG_*` setup.
+- **Native**: `crosshook-ui/src/screens/profiles/editor/` (view, the YAN-2690 extras in `extras.rs`, shared rendering in `render.rs`), `crosshook-view-model/src/profile/editor/` (state, validation and the `hints/` selectors), `crosshook-ui/src/bridge/profile_editor.rs` and `profile_editor/extras.rs` (services). The Hero Profiles tab embeds the workspace in the shell's focus scope. For a manual run, open that tab in a host build against an isolated `XDG_*` setup.
 - **Tracking**: Linear YAN-881, YAN-819 and YAN-2690, GitHub #745, #769 and #836.
 - **Tests**: view-model unit tests (`profile/editor/tests/`, `profile/editor/app/tests.rs`, `profile/editor/tests/hints/`), bridge tests (`bridge/profile_editor/tests.rs`, `bridge/profile_editor/extras.rs`: payloads, the core → view-model conversions and the production port on fixture stores), behavior tests on fixture stores (`crosshook-ui/tests/profile_editor.rs`, counting every port call per kind), and media/backdrop, hint and style snapshots (`screens/profiles/editor/sim_tests/`), the core-loop suite in CI (`core_loop`, `profile_editor`, `profile_workspace`, `profile_exchange`, `hero_trainer`: `.github/workflows/native-ui-snapshots.yml`), and pixel snapshots `profile-editor-{1280x800,1920x1080}`.
 
@@ -106,7 +106,7 @@ The labels, placeholders, help texts and messages are copied verbatim from Class
 
 ## Workspace (YAN-887)
 
-- **Native**: `crosshook-ui/src/screens/profiles/workspace/` (actions bar, rename, delete, duplicate, new-profile review), `screens/profiles/autosave.rs` (driver over the M2-12 machine), `screens/profiles/editor/{autosave_view,chip,conflict}.rs`, `screens/profiles/review.rs` (reusable review dialog), `bridge/profile_autosave.rs` and `bridge/profile_actions.rs` (services). `--gallery=profile-editor[:<profile>]` opens the workspace.
+- **Native**: `crosshook-ui/src/screens/profiles/workspace/` (actions bar, rename, delete, duplicate, new-profile review), `screens/profiles/autosave.rs` (driver over the M2-12 machine), `screens/profiles/editor/{autosave_view,chip,conflict}.rs`, `screens/profiles/review.rs` (reusable review dialog), `bridge/profile_autosave.rs` and `bridge/profile_actions.rs` (services).
 - **Tracking**: Linear YAN-887, GitHub #761.
 - **Tests**: driver sequences (`screens/profiles/autosave/tests.rs`), workspace rules, bridge revision tests, fixture-store behavior tests (`crosshook-ui/tests/profile_workspace.rs`).
 

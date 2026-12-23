@@ -10,10 +10,6 @@ description = "Reusable gpui widgets for the CrossHook native UI (ADR-0006): foc
 workspace = true
 
 [features]
-# The theme gallery view (`gallery::ThemeGallery`), opened by `crosshook-ui --gallery`, the form
-# gallery (`form::gallery`, the `form_gallery` example) and the accessibility gallery
-# (`a11y::gallery`, the `a11y_gallery` example).
-gallery = []
 test-support = ["dep:gpui-base", "gpui-base/test-support", "gpui-component/test-support"]
 
 [dependencies]
@@ -36,17 +32,9 @@ cosmic-text = { version = "=0.19.0", default-features = false, features = ["std"
 unicode-script = "0.5.8"
 criterion = "0.8.2"
 gpui = { workspace = true, features = ["bench", "test-support"] }
-# The galleries open real windows; benches and the RSS probe use the headless real text system.
+# `multiline_gallery` opens a real window; benches and the RSS probe use the headless real text system.
 gpui_platform = { workspace = true, features = ["bench-support"] }
 sha2 = "0.11.0"
-
-[[example]]
-name = "form_gallery"
-required-features = ["gallery"]
-
-[[example]]
-name = "a11y_gallery"
-required-features = ["gallery"]
 
 [[bench]]
 name = "fonts_register"

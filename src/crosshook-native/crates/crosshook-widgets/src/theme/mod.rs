@@ -32,8 +32,7 @@
 //! The shell sets one [`Theme`] as a gpui global at startup ([`Theme::set_global`]) and keeps the
 //! viewport current from the main window's root view ([`Theme::sync_viewport`]). Breakpoints are
 //! measured in window (logical) pixels, before `ui_scale`. Widgets read it with
-//! [`Theme::global`] and style themselves through [`styles`]. The theme gallery that shows every
-//! value is `crate::gallery` (feature `gallery`).
+//! [`Theme::global`] and style themselves through [`styles`].
 
 pub mod fonts;
 mod resolve;

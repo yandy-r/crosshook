@@ -1,7 +1,6 @@
-//! The form gallery (debug feature `gallery`): every form primitive on one page, bound to a
-//! [`Form`] the way a screen binds them. `cargo run -p crosshook-widgets --example form_gallery
-//! --features gallery` opens it; the form tests drive it for the validation and focus-traversal
-//! acceptance tests and the layout snapshot.
+//! The form gallery, a test fixture: every form primitive on one page, bound to a [`Form`] the way
+//! a screen binds them. The form tests drive it for the validation and focus-traversal acceptance
+//! tests and the layout snapshot.
 
 use crosshook_view_model::{Form, FormModel, Secret, SubmitId};
 use gpui::{

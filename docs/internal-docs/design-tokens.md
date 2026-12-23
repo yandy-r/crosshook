@@ -122,7 +122,7 @@ you make it in `tokens.rs` too.
   `theme::tests::blocks_are_well_formed` fails on a token missing from `:root`, declared twice in
   one block, or a block without a condition; `every_token_resolves_under_every_condition` fails
   on a `Var` cycle under any combination of blocks (it resolves both attributes with every
-  breakpoint width × height). Refresh the gallery snapshot with `UPDATE_THEME_SNAPSHOTS=1` after reviewing
+  breakpoint width × height). Refresh the theme snapshot with `UPDATE_THEME_SNAPSHOTS=1` after reviewing
   the change.
 
 ## Path note

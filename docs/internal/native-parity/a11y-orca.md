@@ -14,15 +14,7 @@ The automated half is `cargo test -p crosshook-widgets a11y`. It reads the acces
    ```
 
 3. Start Orca with a speech log: `orca --replace --debug-file /tmp/orca.out`. Orca sets `IsEnabled` to `true`; gpui's AccessKit adapter activates only then.
-4. Open the gallery:
-
-   ```sh
-   cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets \
-       --features gallery --example a11y_gallery
-   ```
-
-   For a screen of the app, run `crosshook-ui` instead (from M1-19 on).
-
+4. Run `crosshook-ui` (`./scripts/dev-native.sh --native`) and open the screen to check.
 5. Afterwards, quit Orca (`Insert+Q`, or end the process) and set `IsEnabled` back if it was `false`:
 
    ```sh
@@ -32,6 +24,8 @@ The automated half is `cargo test -p crosshook-widgets a11y`. It reads the acces
 Read the speech with `grep -oE "SPEECH OUTPUT: '[^']*'" /tmp/orca.out`.
 
 ## Checklist
+
+The steps and speech below are from the E1 runs of the `a11y_gallery` example, which was deleted in YAN-3518. On a screen of the app, check the same kinds of control with that screen's own labels.
 
 Move with Tab and Shift+Tab, and activate with Enter. Each line gives the expected speech.
 

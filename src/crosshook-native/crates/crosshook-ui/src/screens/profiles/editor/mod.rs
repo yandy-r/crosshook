@@ -6,8 +6,8 @@
 //! Service calls run through [`ProfileEditorEffects`] on the app
 //! runtime, never on the UI thread.
 //!
-//! The gallery uses the editor as a standalone view. Hero Profiles draws
-//! the same form in the shell's focus scope.
+//! Hero Profiles draws the form in the shell's focus scope; the tests also
+//! use the editor as a standalone view.
 //! The YAN-2690 advisory extras (`extras`) draw between the header and the
 //! form-error banner, the umu coverage note sits by the Runner select, and
 //! the Profile Name and prefix dependency inputs offer text suggestions

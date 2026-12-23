@@ -35,34 +35,15 @@ pub fn platform() -> gpui::Application {
     gpui_platform::application().with_assets(IconAssets::new(gpui_kit_assets::Assets))
 }
 
-/// Which root view the main window shows.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum RootView {
-    #[default]
-    App,
-    /// The theme gallery (`--gallery`, `gallery` feature).
-    #[cfg(feature = "gallery")]
-    Gallery,
-    /// The profile editor alone, on a new or the named profile
-    /// (`--gallery=profile-editor[:<profile>]`, `gallery` feature).
-    #[cfg(feature = "gallery")]
-    ProfileEditor(Option<String>),
-}
-
 /// Runs gpui until the last window closes, then shuts the app down.
 ///
 /// Consumes [`Started`], which only [`bridge::start`] creates, so the event
 /// loop cannot start before Phase A and Phase B have completed. `notice` is
 /// an earlier crash to report (`bridge::install_crash_reporting`).
-pub fn run(
-    platform: gpui::Application,
-    started: Started,
-    root: RootView,
-    notice: Option<CrashNotice>,
-) {
+pub fn run(platform: gpui::Application, started: Started, notice: Option<CrashNotice>) {
     bridge::runtime::mark_ui_thread();
     let session = started.session().clone();
-    if let Err(error) = crash::egl::run(|| run_event_loop(platform, session, root, notice)) {
+    if let Err(error) = crash::egl::run(|| run_event_loop(platform, session, notice)) {
         bridge::after_egl_startup_panic(started, error);
     }
     if !started.finish() {
@@ -70,12 +51,7 @@ pub fn run(
     }
 }
 
-fn run_event_loop(
-    platform: gpui::Application,
-    session: Session,
-    root: RootView,
-    notice: Option<CrashNotice>,
-) {
+fn run_event_loop(platform: gpui::Application, session: Session, notice: Option<CrashNotice>) {
     platform.run(move |cx| {
         bridge::mark_event_loop_begin();
         session.attach(cx);
@@ -112,7 +88,7 @@ fn run_event_loop(
             session.plan().renderer,
             session.plan().gpu.nvidia_present,
             cx.compositor_name(),
-            || open_main_window(&session, root, notice, cx),
+            || open_main_window(&session, notice, cx),
         );
         if let Err(error) = result {
             bridge::after_window_failure(&session, &format!("{error:#}"));
@@ -157,7 +133,6 @@ pub fn apply_theme(options: theme::ThemeOptions, cx: &mut gpui::App) {
 
 fn open_main_window(
     session: &Session,
-    root: RootView,
     notice: Option<CrashNotice>,
     cx: &mut gpui::App,
 ) -> anyhow::Result<()> {
@@ -178,116 +153,99 @@ fn open_main_window(
         ..WindowOptions::default()
     };
     let plan = session.plan().clone();
-    match root {
-        RootView::App => {
-            // Bench runs open the stand-in bench view, except the idle probe (G3/G7) and the
-            // production-shell scenarios, which observe the real shell.
-            let library_scenario = bridge::bench::enabled()
-                .then(bridge::bench::library_scenario)
-                .flatten();
-            let health_scroll = bridge::bench::enabled() && bridge::bench::health_scroll();
-            let shell_scenario = library_scenario.is_some() || health_scroll;
-            let idle_probe = if bridge::bench::enabled() {
-                // G6: open the stall log (and write its header) before any window, so before
-                // READY; inert unless `CROSSHOOK_BENCH_STALL_LOG` is set.
-                bridge::bench::stall_log::arm();
-                if !shell_scenario
-                    && std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1")
-                {
-                    return crate::bench::open(options, session, cx);
-                }
-                if shell_scenario {
-                    // Marks carry CLOCK_MONOTONIC microseconds; declare the resolution.
-                    bridge::bench::clock_floor();
-                }
-                Some(bridge::bench::start_idle(session)?)
-            } else {
-                None
-            };
-            let host = shell_host(session, cx);
-            let software_adapter = Rc::new(std::cell::Cell::new(None));
-            let opened_software = Rc::clone(&software_adapter);
-            let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
-                if let Some(presentation) = idle_probe {
-                    crate::bench::watch_presentation(window);
-                    crate::bench::attach_idle(presentation, window, cx);
-                }
-                opened_software.set(window.gpu_specs().map(|specs| specs.is_software_emulated));
-                let adapter = describe_window(window, &plan);
-                let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
-                let shell = cx.new(|cx| {
-                    let mut shell = Shell::new(
-                        ShellHost {
-                            detail: detail.into(),
-                            ..host
+    // Bench runs open the stand-in bench view, except the idle probe (G3/G7) and the
+    // production-shell scenarios, which observe the real shell.
+    let library_scenario = bridge::bench::enabled()
+        .then(bridge::bench::library_scenario)
+        .flatten();
+    let health_scroll = bridge::bench::enabled() && bridge::bench::health_scroll();
+    let shell_scenario = library_scenario.is_some() || health_scroll;
+    let idle_probe = if bridge::bench::enabled() {
+        // G6: open the stall log (and write its header) before any window, so before
+        // READY; inert unless `CROSSHOOK_BENCH_STALL_LOG` is set.
+        bridge::bench::stall_log::arm();
+        if !shell_scenario && std::env::var("CROSSHOOK_BENCH_NATIVE_IDLE").as_deref() != Ok("1") {
+            return crate::bench::open(options, session, cx);
+        }
+        if shell_scenario {
+            // Marks carry CLOCK_MONOTONIC microseconds; declare the resolution.
+            bridge::bench::clock_floor();
+        }
+        Some(bridge::bench::start_idle(session)?)
+    } else {
+        None
+    };
+    let host = shell_host(session, cx);
+    let software_adapter = Rc::new(std::cell::Cell::new(None));
+    let opened_software = Rc::clone(&software_adapter);
+    let (_, shell) = gpui_kit::open_window(options, cx, |window, cx| {
+        if let Some(presentation) = idle_probe {
+            crate::bench::watch_presentation(window);
+            crate::bench::attach_idle(presentation, window, cx);
+        }
+        opened_software.set(window.gpu_specs().map(|specs| specs.is_software_emulated));
+        let adapter = describe_window(window, &plan);
+        let detail = format!("Native preview · renderer {} · {adapter}", plan.renderer);
+        let shell = cx.new(|cx| {
+            let mut shell = Shell::new(
+                ShellHost {
+                    detail: detail.into(),
+                    ..host
+                },
+                window,
+                cx,
+            );
+            shell.start_gamepad(session.controller_choice(), window, cx);
+            crate::window_size::remember(session.prefs_writer().clone(), opening, window, cx);
+            let writer = session.prefs_writer().clone();
+            shell.configure_palette(session.palette_recent(), move |recent| {
+                writer.save_palette(recent);
+            });
+            shell.start_notifications(session, cx);
+            shell
+        });
+        if let Some(scenario) = library_scenario {
+            crate::bench::library::attach(&shell, scenario, window, cx);
+        }
+        if health_scroll {
+            crate::bench::health::attach(&shell, window, cx);
+        }
+        shell
+    })?;
+    // Once per login session for the same fallback.
+    if let Some(renderer) =
+        crate::platform::renderer::renderer_notice(&plan, software_adapter.get())
+            .filter(|notice| plan.notice_shown.as_deref() != Some(notice.key.as_str()))
+    {
+        bridge::remember_renderer_notice(session, renderer.key.clone());
+        shell.update(cx, |shell, cx| shell.show_renderer_notice(renderer, cx));
+    }
+    if let Some(notice) = notice {
+        // Through the shell, which opens it at once and holds the first-run wizard back
+        // until it closes (see `shell::view::onboarding`).
+        let session = session.clone();
+        shell.update(cx, |shell, cx| {
+            shell.show_startup_notice(
+                Box::new(move |overlays, closed, cx| {
+                    let opened = crash_notice::open(
+                        overlays,
+                        notice,
+                        move |notice, _| {
+                            bridge::acknowledge_crash(&session, notice.log_path.clone());
                         },
-                        window,
+                        move |window, cx| closed(window, cx),
                         cx,
                     );
-                    shell.start_gamepad(session.controller_choice(), window, cx);
-                    crate::window_size::remember(
-                        session.prefs_writer().clone(),
-                        opening,
-                        window,
-                        cx,
-                    );
-                    let writer = session.prefs_writer().clone();
-                    shell.configure_palette(session.palette_recent(), move |recent| {
-                        writer.save_palette(recent);
-                    });
-                    shell.start_notifications(session, cx);
-                    shell
-                });
-                if let Some(scenario) = library_scenario {
-                    crate::bench::library::attach(&shell, scenario, window, cx);
-                }
-                if health_scroll {
-                    crate::bench::health::attach(&shell, window, cx);
-                }
-                shell
-            })?;
-            // Once per login session for the same fallback.
-            if let Some(renderer) =
-                crate::platform::renderer::renderer_notice(&plan, software_adapter.get())
-                    .filter(|notice| plan.notice_shown.as_deref() != Some(notice.key.as_str()))
-            {
-                bridge::remember_renderer_notice(session, renderer.key.clone());
-                shell.update(cx, |shell, cx| shell.show_renderer_notice(renderer, cx));
-            }
-            if let Some(notice) = notice {
-                // Through the shell, which opens it at once and holds the first-run wizard back
-                // until it closes (see `shell::view::onboarding`).
-                let session = session.clone();
-                shell.update(cx, |shell, cx| {
-                    shell.show_startup_notice(
-                        Box::new(move |overlays, closed, cx| {
-                            let opened = crash_notice::open(
-                                overlays,
-                                notice,
-                                move |notice, _| {
-                                    bridge::acknowledge_crash(&session, notice.log_path.clone());
-                                },
-                                move |window, cx| closed(window, cx),
-                                cx,
-                            );
-                            if !opened {
-                                tracing::warn!(
-                                    "the crash notice could not open; it shows on the next start"
-                                );
-                            }
-                            opened
-                        }),
-                        cx,
-                    );
-                });
-            }
-        }
-        #[cfg(feature = "gallery")]
-        RootView::Gallery => open_gallery(options, plan, cx)?,
-        #[cfg(feature = "gallery")]
-        RootView::ProfileEditor(profile) => {
-            open_profile_editor(session, profile, options, plan, cx)?;
-        }
+                    if !opened {
+                        tracing::warn!(
+                            "the crash notice could not open; it shows on the next start"
+                        );
+                    }
+                    opened
+                }),
+                cx,
+            );
+        });
     }
     Ok(())
 }
@@ -377,62 +335,6 @@ fn pad_layout(controller: bridge::ControllerSession) -> PadLayout {
     } else {
         PadLayout::Xbox
     }
-}
-
-/// The theme gallery window.
-#[cfg(feature = "gallery")]
-fn open_gallery(
-    options: WindowOptions,
-    plan: crate::platform::renderer::RendererPlan,
-    cx: &mut gpui::App,
-) -> anyhow::Result<()> {
-    gpui_kit::open_window(options, cx, |window, cx| {
-        describe_window(window, &plan);
-        cx.new(|cx| crosshook_widgets::gallery::ThemeGallery::new(cx))
-    })?;
-    Ok(())
-}
-
-/// The profile editor alone, on a new or the named profile.
-#[cfg(feature = "gallery")]
-fn open_profile_editor(
-    session: &Session,
-    profile: Option<String>,
-    options: WindowOptions,
-    plan: crate::platform::renderer::RendererPlan,
-    cx: &mut gpui::App,
-) -> anyhow::Result<()> {
-    use crate::screens::profiles::workspace::ProfileWorkspaceView;
-    use crosshook_view_model::profile::editor::OpenTarget;
-    let runner = bridge::ProfileEditorEffects::runner(
-        bridge::AppProfileEditor::new(session),
-        Rc::new(bridge::PortalFileChooser::new(session, cx)),
-    );
-    let autosave = bridge::AppProfileAutosave::new(session);
-    let changes = bridge::ProfileChanges::subscribe(session);
-    let actions = bridge::AppProfileActions::new(session);
-    let exchange = bridge::AppProfileExchange::new(session);
-    let dialogs = bridge::file_dialogs(session);
-    let launchers = bridge::AppLauncherExport::new(session);
-    gpui_kit::open_window(options, cx, move |window, cx| {
-        describe_window(window, &plan);
-        cx.new(|cx| {
-            let mut view =
-                ProfileWorkspaceView::new(runner, autosave, changes, actions, None, window, cx);
-            view.attach_exchange(exchange, dialogs.clone(), cx);
-            view.attach_launcher_export(
-                Rc::new(launchers),
-                Rc::new(crate::platform::clipboard::SystemClipboard),
-                dialogs,
-                window,
-                cx,
-            );
-            view.guard_window_close(window, cx);
-            view.open(profile.map_or(OpenTarget::New, OpenTarget::Existing), cx);
-            view
-        })
-    })?;
-    Ok(())
 }
 
 #[cfg(test)]

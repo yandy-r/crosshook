@@ -1,11 +1,5 @@
-//! The accessibility gallery (debug feature `gallery`): one control of each kind with its state,
-//! a sidebar, cards, a log and the two live regions, for checking the tree with a screen reader
-//! (`docs/internal/native-parity/a11y-orca.md`) and in `a11y::tests`.
-//!
-//! ```sh
-//! cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets \
-//!     --features gallery --example a11y_gallery
-//! ```
+//! The accessibility gallery, a test fixture: one control of each kind with its state, a sidebar,
+//! cards, a log and the two live regions. `a11y::tests` reads its tree.
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 

@@ -70,8 +70,6 @@
 //!     .build(&mut self.focus, window, cx)
 //! ```
 //!
-//! `examples/split_gallery.rs` opens a live demo.
-//!
 //! [`Zone`]: crate::focus::Zone
 
 use gpui::{actions, App, KeyBinding};

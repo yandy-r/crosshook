@@ -87,7 +87,7 @@ impl ProfileWorkspaceView {
     }
 
     /// Shows the favorite toggle with `state`; `None` hides it (no Library
-    /// host, e.g. the standalone gallery).
+    /// host).
     pub fn set_favorite(&mut self, state: Option<FavoriteState>, cx: &mut Context<Self>) {
         self.favorite = state;
         cx.notify();

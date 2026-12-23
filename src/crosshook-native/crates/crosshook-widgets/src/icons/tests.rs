@@ -81,8 +81,8 @@ fn icon_gallery_renders_every_icon() {
     let changed = changed_icons(&lines, &expected);
     assert!(
         changed.is_empty(),
-        "the icon gallery changed for {changed:?}; review it with `--example icon_gallery` and \
-         rerun with UPDATE_ICON_SNAPSHOTS=1"
+        "the icon gallery changed for {changed:?}; review the SVGs and rerun with \
+         UPDATE_ICON_SNAPSHOTS=1"
     );
 }
 
