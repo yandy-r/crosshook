@@ -57,11 +57,9 @@ pub(super) enum HeaderArt {
 pub(super) struct HeroBackdrop {
     /// `None` for a host without a blur cache: the header stays plain.
     cache: Option<BackdropCache>,
-    /// The game the texture belongs to.
-    game: Option<String>,
-    /// The art the texture was made from.
-    source: Option<CoverKey>,
-    /// The game turned out to have no art: a reload draws the plain header
+    /// The game and the active profile the texture belongs to.
+    owner: Option<(String, String)>,
+    /// The profile turned out to have no art: a reload draws the plain header
     /// until art is there, so the header does not jump.
     plain: bool,
     /// The texture shown or being blurred.
@@ -74,8 +72,7 @@ impl HeroBackdrop {
     pub(super) fn new(cache: Option<BackdropCache>) -> Self {
         Self {
             cache,
-            game: None,
-            source: None,
+            owner: None,
             plain: false,
             key: None,
             texture: None,
@@ -85,7 +82,6 @@ impl HeroBackdrop {
 
     /// Forgets the shown art and any blur still running.
     fn reset(&mut self, cx: &mut App) {
-        self.source = None;
         self.key = None;
         self.task = None;
         if let Some(texture) = self.texture.take() {
@@ -161,10 +157,11 @@ impl HeroScreen {
         // High contrast puts an opaque scrim over art, so none is loaded.
         let enabled =
             self.backdrop.cache.is_some() && theme.options().contrast == Contrast::Standard;
-        let game = self.vm.game().map(str::to_owned);
-        if !enabled || self.backdrop.game != game {
+        let owner = self.vm.game().zip(self.vm.active_profile());
+        let owner = owner.map(|(game, profile)| (game.to_owned(), profile.to_owned()));
+        if !enabled || self.backdrop.owner != owner {
             self.backdrop.reset(cx);
-            self.backdrop.game = game;
+            self.backdrop.owner = owner;
             self.backdrop.plain = false;
         }
 
@@ -201,11 +198,6 @@ impl HeroScreen {
                         .filter_map(automatic)
                         .any(|key| !matches!(covers.state(&key), CoverState::Missing))
                 });
-        }
-        // Another profile's art goes as soon as this one's sources are known.
-        let source = &self.backdrop.source;
-        if !profile_loading && source.is_some() && sources.iter().all(|s| s.key != *source) {
-            self.backdrop.reset(cx);
         }
 
         let portrait = self.covers.update(cx, |covers, cx| {
@@ -248,19 +240,17 @@ impl HeroScreen {
         let shown = image.url.and_then(|url| {
             sources.iter().find_map(|source| {
                 let (hash, cover) = source.ready.as_ref()?;
-                (hash == url).then_some((&source.key, hash, cover))
+                (hash == url).then_some((hash, cover))
             })
         });
         match shown {
-            Some((source, hash, cover)) => {
-                self.backdrop.source.clone_from(source);
-                self.request_backdrop(hash, cover, cx);
-            }
+            Some((hash, cover)) => self.request_backdrop(hash, cover, cx),
             // A reload keeps the profile's art until the new one is here.
             None if image.show_skeleton => {}
             None => {
                 self.backdrop.reset(cx);
-                self.backdrop.plain = true;
+                // A profile still loading may name a custom file.
+                self.backdrop.plain = !profile_loading;
             }
         }
         let loading = image.show_skeleton || self.backdrop.task.is_some();

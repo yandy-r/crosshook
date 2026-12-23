@@ -270,29 +270,29 @@ fn loading_art_reserves_the_panel_and_an_art_change_keeps_the_old_art(cx: &mut T
     assert!(!has_panel(cx));
 }
 
-#[gpui::test]
-fn another_game_never_shows_the_previous_art(cx: &mut TestAppContext) {
-    let (view, cx, harness, covers) = open_with_art(cx, "", &[Art::Background]);
+/// After `switch`, the header shows nothing of the art before it:
+/// not while the profile loads, and not while the new art does.
+fn assert_switch_drops_the_art(
+    cx: &mut TestAppContext,
+    switch: impl FnOnce(&mut HeroScreen, &[ProfileCard], &mut gpui::Context<HeroScreen>),
+) {
+    let (view, cx, harness, covers) = open_with_art(cx, "/art/one.png", &[Art::Custom]);
     enter_alpha(&view, cx);
     assert!(has_art(cx));
 
     covers.hold.set(true);
-    let beta = harness
-        .backend
-        .borrow()
-        .profile_cards
-        .as_ref()
-        .expect("cards")[1]
-        .clone();
-    hero(&view, cx).update(cx, |screen, cx| {
-        screen.open(
-            &beta,
-            crosshook_view_model::hero::TabRequest::Remembered,
-            cx,
-        );
-    });
+    let cards = {
+        let mut backend = harness.backend.borrow_mut();
+        backend.background_art = "/art/two.png".into();
+        backend.held_profiles = Some(Vec::new());
+        backend.profile_cards.clone().expect("cards")
+    };
+    hero(&view, cx).update(cx, |screen, cx| switch(screen, &cards, cx));
     settle(cx);
-    assert!(!has_art(cx), "alpha's art is gone while beta's loads");
+    assert!(!has_art(cx), "gone while the profile loads");
+    harness.backend.borrow_mut().held_profiles = None;
+    settle(cx);
+    assert!(!has_art(cx), "gone while the new art loads");
     assert!(has_panel(cx));
     covers.release();
     settle(cx);
@@ -300,22 +300,53 @@ fn another_game_never_shows_the_previous_art(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn another_profile_of_the_game_never_keeps_the_previous_art(cx: &mut TestAppContext) {
-    let (view, cx, harness, covers) = open_with_art(cx, "/art/one.png", &[Art::Custom]);
-    enter_alpha(&view, cx);
-    assert!(has_art(cx));
+fn another_game_never_shows_the_previous_art(cx: &mut TestAppContext) {
+    assert_switch_drops_the_art(cx, |screen, cards, cx| {
+        screen.open(
+            &cards[1],
+            crosshook_view_model::hero::TabRequest::Remembered,
+            cx,
+        );
+    });
+}
 
-    covers.hold.set(true);
-    harness.backend.borrow_mut().background_art = "/art/two.png".into();
-    hero(&view, cx).update(cx, |screen, cx| {
+#[gpui::test]
+fn another_profile_of_the_game_never_keeps_the_previous_art(cx: &mut TestAppContext) {
+    assert_switch_drops_the_art(cx, |screen, _, cx| {
         screen.send(
             crosshook_view_model::hero::HeroIntent::SelectProfile("alpha-coop".into()),
             cx,
         );
     });
+}
+
+/// A game without an App ID has no art to expect until its profile names a custom file; that
+/// file then gets the loading panel, not a late jump of the header.
+#[gpui::test]
+fn custom_art_without_an_app_id_reserves_the_panel(cx: &mut TestAppContext) {
+    let (view, cx, harness, covers) = open_with_art(cx, "/art/one.png", &[Art::Custom]);
+    let mut beta = harness
+        .backend
+        .borrow()
+        .profile_cards
+        .clone()
+        .expect("cards")[1]
+        .clone();
+    beta.steam_app_id.clear();
+    let library = view.read_with(cx, |shell, _| shell.library().clone());
+    library.update(cx, |screen, cx| {
+        screen.send(
+            crosshook_view_model::library::LibraryIntent::ProfilesLoaded(Ok(vec![beta.clone()])),
+            cx,
+        );
+    });
+    covers.hold.set(true);
+    harness.backend.borrow_mut().held_profiles = Some(Vec::new());
+    enter_alpha(&view, cx);
+    assert!(!has_panel(cx), "nothing to expect yet");
+    harness.backend.borrow_mut().held_profiles = None;
     settle(cx);
-    assert!(!has_art(cx), "the first profile's art is gone");
-    assert!(has_panel(cx));
+    assert!(cx.debug_bounds("hero.backdrop-loading").is_some());
     covers.release();
     settle(cx);
     assert!(has_art(cx));
