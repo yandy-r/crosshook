@@ -6,9 +6,8 @@
 //! rename, and the rename, delete-confirm and new-profile review dialogs.
 //!
 //! The Hero Profiles tab embeds one [`ProfileWorkspaceView`].
-//! `--gallery=profile-editor` opens a standalone workspace. Pass the root view's
-//! [`Overlays`] when embedding; a standalone workspace owns and draws its
-//! own. Library cards and the M2-02 context menu call
+//! Pass the root view's [`Overlays`] when embedding; a standalone workspace
+//! (the tests) owns and draws its own. Library cards and the M2-02 context menu call
 //! [`ProfileWorkspaceView::request_rename`] / `request_duplicate` /
 //! `request_delete`, route changes call [`ProfileWorkspaceView::leave_then`],
 //! and hosts follow [`WorkspaceEvent`]s (select the next card after a
@@ -266,12 +265,6 @@ impl ProfileWorkspaceView {
             }
         });
         true
-    }
-
-    /// Keeps `window` open until pending edits are written.
-    pub fn guard_window_close(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor
-            .update(cx, |editor, cx| editor.guard_window_close(window, cx));
     }
 
     /// The open saved profile's name, when lifecycle actions may run on it.

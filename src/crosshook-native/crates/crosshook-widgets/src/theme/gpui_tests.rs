@@ -1,5 +1,4 @@
-//! Headless GPUI tests for theme styles and window-size breakpoints. They need no gallery,
-//! so they run under a default `cargo test -p crosshook-widgets`.
+//! Headless GPUI tests for theme styles and window-size breakpoints.
 
 use gpui::{
     div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, CursorStyle,

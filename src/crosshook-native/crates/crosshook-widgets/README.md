@@ -76,7 +76,7 @@ What the widgets report to screen readers through gpui's AccessKit integration (
 | `live`      | `LiveRegions`, the toolkit-free announcer model: one message per region, de-duplication (2 s), rate limiting (one message per 500 ms; a burst speaks its first and last message) and expiry (10 s). Text is flattened with `text::one_line`. |
 | `announcer` | `Announcer`, with `polite(msg)` and `assertive(msg)`: a `Role::Status`/`Live::Polite` node and a `Role::Alert`/`Live::Assertive` node, each with a synthetic label per message. Implements `overlay::Announcer`.                             |
 | `log`       | `LogA11y`: makes a log view a `Role::Log` node with a synthetic row per visible line, keyed by line number, with its position in the whole log. Not live by default.                                                                         |
-| `gallery`   | `A11yGallery` (feature `gallery`): every control kind with its state, a sidebar, cards, a log, the announcer, a toast and a dialog. `a11y::tests` reads its tree; `examples/a11y_gallery.rs` opens it for Orca.                              |
+| `gallery`   | `A11yGallery` (test-only fixture): every control kind with its state, a sidebar, cards, a log, the announcer, a toast and a dialog. `a11y::tests` reads its tree.                                                                            |
 
 ### Rules
 
@@ -148,27 +148,7 @@ shell uses `platform::kit_focus::bind_keys` for focus and `overlay::bind_keys` f
 - **`multiline::MultilineField`** (`src/multiline/`): GPUI Kit's `Textarea` in the theme's input box inside `form::Field` (label, required marker, help, error), with an optional max length in characters and a counter. A longer value set from outside is shown whole with the counter in the danger colour; edits never cut it (insertions are refused, deletions allowed). Tab and Shift+Tab leave the field; Ctrl+Tab inserts a tab only with `allow_tab(true)`. IME composition is GPUI Kit's. Call `multiline::bind_keys` after `gpui_component::init` and `focus::bind_keys`.
 - **`form::SecretInput`**: masked by default with a focusable Show/Hide toggle. Copy and cut are blocked while masked, the value never reaches `Debug`, logs or the accessibility tree, `crosshook_view_model::Secret` zeroes its buffer on drop, and `SecretInputState::clear` empties the field when it leaves the screen. GPUI Kit's own text buffer cannot be zeroed from outside.
 
-Examples: `cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example split_gallery` and `--example multiline_gallery` (both take `--high-contrast` and `--controller`). Text snapshots: `tests/snapshots/split_gallery.txt` (`UPDATE_SPLIT_SNAPSHOTS=1`) and `tests/snapshots/multiline_field.txt` (`UPDATE_MULTILINE_SNAPSHOTS=1`).
-
-## Gallery
-
-`examples/focus_gallery.rs` lays out every role in the three zones, plus a dialog. It prints `focus <id>`, `activate <id>` and `step volume <n>` for each event:
-
-```sh
-cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example focus_gallery
-```
-
-`examples/a11y_gallery.rs` (feature `gallery`) is the accessibility gallery, for an Orca walk-through:
-
-```sh
-cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery --example a11y_gallery
-```
-
-`examples/overlay_gallery.rs` opens every overlay: confirm and alert dialogs, a context menu, toasts of each severity (including the queue and pause behaviour) and tooltips:
-
-```sh
-cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example overlay_gallery
-```
+Example: `cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --example multiline_gallery` (takes `--high-contrast` and `--controller`). Text snapshots: `tests/snapshots/split_gallery.txt` (`UPDATE_SPLIT_SNAPSHOTS=1`) and `tests/snapshots/multiline_field.txt` (`UPDATE_MULTILINE_SNAPSHOTS=1`).
 
 ## Tests
 
@@ -201,7 +181,6 @@ Every icon is an SVG embedded in the binary, named by a typed `Icon` enum. `docs
 - **Controller glyphs:** `PadButton::Confirm.glyph(PadLayout::PlayStation)` returns the glyph for a button role on a pad family (M1-23).
 - **Add an icon:** add its Lucide name to `lucide.txt` and run `./scripts/gen-widget-icons.sh --sync`, or drop an SVG into `custom/`, `art/` or `controller/<pad>/` and run `./scripts/gen-widget-icons.sh`; then and add a row to the icon map. Only icons a screen uses are embedded; the budget is 300 KB (today: 60 icons, 31 KB of SVG, about 118 KiB of stripped binary).
 - **Checks:** `./scripts/gen-widget-icons.sh --check` (the shell CI job and `lint.sh`) needs no cargo and fails when `src/icons/generated.rs` is stale or the file names in `lucide/` differ from `lucide.txt`. `./scripts/gen-widget-icons.sh --check-pin` (the Rust CI job and `lint.sh`) needs cargo and fails when a `lucide/` SVG is not byte-identical to the pinned `gpui-kit-assets` copy, naming each drifted file; `--sync` restores it. `cargo test -p crosshook-widgets icons` rasterizes every icon through gpui's `SvgRenderer` and compares it, ±1 pixel per 4×4 cell, with the coverage snapshot in `tests/snapshots/icon_gallery.txt` (refresh with `UPDATE_ICON_SNAPSHOTS=1` after reviewing the change), and checks the icon map, the asset source and the size budget.
-- **Look:** `cargo run -p crosshook-widgets --example icon_gallery` shows every icon on a real display.
 
 Licence texts are in `packaging/licenses/`; the Flatpak installs them to `/app/share/licenses/dev.crosshook.CrossHook/`.
 
@@ -209,14 +188,13 @@ Licence texts are in `packaging/licenses/`; the Flatpak installs them to `/app/s
 
 The native design tokens as typed Rust values, the modifiers that change them, embedded fonts, and a style function for each widget variant.
 
-| Part        | What it does                                                                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tokens.rs` | Hand-maintained source of truth: `ColorToken`, `LengthToken`, `DurationToken`, `ShadowToken`, and the token blocks in cascade order, in CSS shape.                     |
-| `resolve`   | `TokenValues::resolve`: applies the blocks whose condition holds (high contrast, controller mode, `max-width`/`max-height`), then `var()` and `color-mix()`.           |
-| `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows.        |
-| `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.              |
-| `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                                 |
-| `gallery`   | `ThemeGallery` (feature `gallery`, `src/gallery.rs`), opened by `crosshook-ui --gallery`. It lives beside `theme` because it uses the focus layer, which uses `theme`. |
+| Part        | What it does                                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokens.rs` | Hand-maintained source of truth: `ColorToken`, `LengthToken`, `DurationToken`, `ShadowToken`, and the token blocks in cascade order, in CSS shape.              |
+| `resolve`   | `TokenValues::resolve`: applies the blocks whose condition holds (high contrast, controller mode, `max-width`/`max-height`), then `var()` and `color-mix()`.    |
+| `mod.rs`    | `Theme` (a gpui global) and `ThemeOptions`: contrast, controller mode, reduced motion, density and UI scale; scaled lengths, text sizes, durations and shadows. |
+| `styles/`   | `button`, `input` (`controls`), `surface`, `tone` (`containers`), `text`, `icon` (`typography`): plain style values with an `apply` for any gpui element.       |
+| `fonts`     | Inter (400–700) and JetBrains Mono (400, 700), subset and embedded; `fonts::register` adds them to gpui's text system.                                          |
 
 ### Rules
 
@@ -234,11 +212,9 @@ The native design tokens as typed Rust values, the modifiers that change them, e
 - `theme::gpui_tests`: a root view that calls `Theme::sync_viewport` while its window is resized across the breakpoints, the first window owning the breakpoints until it closes, and `with_options` and `with_viewport` keeping that owner.
 - `theme::resolve::tests`: the `var()` arms for durations and shadows, which `tokens.rs` does not use yet, and the depth guard.
 - `theme::fonts::tests`: each face's family and weight, the 1 MiB budget, the licence texts, and that `register` succeeds.
-- `gallery::tests` (`--features gallery`): draws the gallery headless in each variant and toggles a switch from the keyboard.
 
 ```sh
-cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets --features gallery -- theme gallery
-cargo run --manifest-path src/crosshook-native/Cargo.toml -p crosshook-ui --features gallery -- --gallery
+cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets theme
 ```
 
 ## Form primitives (`src/form/`, M1-17)
@@ -270,7 +246,7 @@ Every primitive is a `Focusable` with an accessible role, label and state (`aria
 
 `Focusable::tab_stop(false)` removes a control from the Tab order while arrows still reach it, for roving groups such as the tab strip. Spatial scoring counts the offset across a move only as a tie-break when the two controls' spans overlap. Otherwise a full-width field straight below a small button would lose to a small control further away.
 
-Gallery: `cargo run -p crosshook-widgets --features gallery --example form_gallery [-- --controller]` shows every primitive on one `Form`. `form::tests::gallery` snapshots the layout of its focus stops, in default and controller mode, to `tests/snapshots/form_gallery.txt`; regenerate it with `UPDATE_FORM_SNAPSHOTS=1`. The other `form::tests` modules drive each primitive with real keystrokes. `form_flow` covers Tab and arrow traversal across all of them, validation display after a failed submit (client and backend), tab switching, and that a typed secret never reaches `Debug` output.
+Tests: the test-only `form::gallery` fixture puts every primitive on one `Form`. `form::tests::gallery` snapshots the layout of its focus stops, in default and controller mode, to `tests/snapshots/form_gallery.txt`; regenerate it with `UPDATE_FORM_SNAPSHOTS=1`. The other `form::tests` modules drive each primitive with real keystrokes. `form_flow` covers Tab and arrow traversal across all of them, validation display after a failed submit (client and backend), tab switching, and that a typed secret never reaches `Debug` output.
 
 ## IME composition guard (`src/ime.rs`, M5-04)
 

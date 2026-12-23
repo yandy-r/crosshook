@@ -10,16 +10,6 @@ pub struct CliArgs {
     pub renderer: Option<String>,
     /// `--help` / `-h`.
     pub help: bool,
-    /// `--gallery`: open the theme gallery instead of the app (builds with the
-    /// `gallery` feature only). It takes the single-instance lock like a
-    /// normal start, so with CrossHook already running that instance is
-    /// activated instead: `bridge::start` claims the lock before the root
-    /// view is chosen.
-    pub gallery: bool,
-    /// `--gallery=profile-editor[:<profile>]`: open the native profile editor
-    /// alone (a new profile, or `<profile>`), for a manual run against an
-    /// isolated `XDG_*` setup until the editor is routed (`gallery` only).
-    pub profile_editor: Option<Option<String>>,
     /// `--crash-test`: panic on purpose after the crash hook is installed
     /// (debug builds only).
     pub crash_test: bool,
@@ -30,14 +20,6 @@ pub struct CliArgs {
     pub ignored: Vec<String>,
 }
 
-/// The `--gallery` entries in the options list; only builds that accept the flags (the
-/// `gallery` feature) list them.
-const GALLERY_OPTIONS: &str = "
-  --gallery           Open the theme gallery (builds with the `gallery` feature
-                      only). Takes the single-instance lock: with CrossHook
-                      already running, that instance is activated instead.
-  --gallery=profile-editor[:<profile>]
-                      Open the profile editor alone (`gallery` feature only).";
 /// The `--crash-test` entry; only debug builds accept the flag.
 const CRASH_TEST_OPTION: &str = "
   --crash-test        Crash on purpose to test the crash log (debug builds
@@ -46,24 +28,17 @@ const CRASH_TEST_OPTION: &str = "
 /// Usage text for `--help`. An option is listed only in builds that accept it, so the
 /// usage line and the options list agree with the parser.
 pub fn usage() -> String {
-    let gallery = cfg!(feature = "gallery");
     format!(
-        "Usage: crosshook-ui [--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>]{gallery_flag}
+        "Usage: crosshook-ui [--renderer <auto|vulkan|gl|lavapipe|llvmpipe-gl>]
 
 Native CrossHook UI (preview).
 
 Options:
   --renderer <value>  Renderer for this run; overrides CROSSHOOK_RENDERER and
-                      [ui].renderer in settings.toml.{gallery_options}{crash_test_option}
+                      [ui].renderer in settings.toml.{crash_test_option}
   -h, --help          Show this help.
 
 Other arguments are logged and ignored.",
-        gallery_flag = if gallery {
-            " [--gallery[=profile-editor[:<profile>]]]"
-        } else {
-            ""
-        },
-        gallery_options = if gallery { GALLERY_OPTIONS } else { "" },
         crash_test_option = if cfg!(debug_assertions) {
             CRASH_TEST_OPTION
         } else {
@@ -109,17 +84,6 @@ impl CliArgs {
                         .into_string()
                         .map_err(|_| "--renderer value must be valid UTF-8".to_owned())?,
                 );
-            } else if cfg!(feature = "gallery") && arg == "--gallery" {
-                parsed.gallery = true;
-            } else if let Some(page) = arg
-                .strip_prefix("--gallery=profile-editor")
-                .filter(|_| cfg!(feature = "gallery"))
-            {
-                parsed.profile_editor = Some(match page.strip_prefix(':') {
-                    Some(name) if !name.is_empty() => Some(name.to_owned()),
-                    None if page.is_empty() => None,
-                    _ => return Err(format!("unknown argument {arg:?}; see --help")),
-                });
             } else if cfg!(debug_assertions) && arg == "--crash-test" {
                 parsed.crash_test = true;
             } else if arg == "--help" || arg == "-h" {
@@ -227,39 +191,13 @@ mod tests {
     }
 
     #[test]
-    fn profile_editor_page_needs_the_gallery_feature() {
-        let parsed = parse(&["--gallery=profile-editor:Alpha"]).unwrap();
-        assert_eq!(parsed.ignored.is_empty(), cfg!(feature = "gallery"));
-        if cfg!(feature = "gallery") {
-            assert_eq!(parsed.profile_editor, Some(Some("Alpha".to_owned())));
-            assert_eq!(
-                parse(&["--gallery=profile-editor"]).unwrap().profile_editor,
-                Some(None)
-            );
-            assert!(parse(&["--gallery=profile-editor:"]).is_err());
-        } else {
-            assert_eq!(parsed.profile_editor, None);
-        }
-    }
-
-    #[test]
     fn usage_lists_each_option_exactly_in_the_builds_that_accept_it() {
         let text = usage();
-        let gallery = cfg!(feature = "gallery");
-        assert_eq!(text.contains("--gallery"), gallery);
-        assert_eq!(text.contains("[--gallery"), gallery);
         assert_eq!(text.contains("--crash-test"), cfg!(debug_assertions));
         // Every option starts on its own line, whichever build prints the text.
         assert!(text.starts_with("Usage: crosshook-ui [--renderer <"));
         assert!(text.contains("\n  --renderer <value>  "));
         assert!(text.contains("\n  -h, --help          Show this help.\n"));
         assert!(text.ends_with("\nOther arguments are logged and ignored."));
-    }
-
-    #[test]
-    fn gallery_flag_needs_the_gallery_feature() {
-        let parsed = parse(&["--gallery"]).unwrap();
-        assert_eq!(parsed.gallery, cfg!(feature = "gallery"));
-        assert_eq!(parsed.ignored.is_empty(), cfg!(feature = "gallery"));
     }
 }

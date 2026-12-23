@@ -7,8 +7,6 @@ publish = false
 description = "CrossHook native UI binary on gpui (ADR-0006). Not shipped or wired into the Flatpak yet."
 
 [features]
-# Debug build feature: `crosshook-ui --gallery` opens the theme gallery.
-gallery = ["crosshook-widgets/gallery"]
 test-support = [
     "crosshook-app/test-seams",
     "crosshook-widgets/test-support",

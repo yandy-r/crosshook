@@ -43,8 +43,8 @@ mod autosave;
 mod checkbox;
 mod combobox;
 mod field;
-#[cfg(any(test, feature = "gallery"))]
-pub mod gallery;
+#[cfg(test)]
+pub(crate) mod gallery;
 mod key_value;
 mod number;
 mod option_group;

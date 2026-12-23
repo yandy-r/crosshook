@@ -437,9 +437,9 @@ fn dump(name: &str, theme: &Theme, out: &mut String) {
     let _ = writeln!(out, "focus ring {:?}", theme.focus_ring_width());
 }
 
-/// The gallery's variants (default, high contrast and controller mode) at a window past every
+/// The theme's variants (default, high contrast and controller mode) at a window past every
 /// breakpoint, plus the default theme inside the short-window blocks (`max-width: 900px`,
-/// `max-height: 820px`). The snapshot is the resolved theme behind every gallery swatch; pixel
+/// `max-height: 820px`). The snapshot is the resolved theme behind every token and style; pixel
 /// snapshots come with the gpui harness (M1-24).
 #[test]
 fn gallery_snapshot_matches() {

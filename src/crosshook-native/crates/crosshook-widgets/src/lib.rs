@@ -6,12 +6,8 @@
 //!
 //! Module dependencies run one way from the base up: `icons` and `text` use no other module,
 //! `theme` uses only `icons`, and `focus` uses `theme` (and `a11y`), so anything that uses
-//! `focus`, such as the feature-gated `gallery` at the crate root, stays out of `theme`. `parts`
-//! (the shared lines, pills, banners and buttons) and the cards built on them, such as `protondb`,
-//! sit above `focus`.
-
-#[cfg(feature = "gallery")]
-pub mod gallery;
+//! `focus` stays out of `theme`. `parts` (the shared lines, pills, banners and buttons) and the
+//! cards built on them, such as `protondb`, sit above `focus`.
 
 pub mod a11y;
 pub mod collapsible;

@@ -59,19 +59,7 @@ pub fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
             if cli.crash_test {
                 crash::trigger_test_panic();
             }
-            #[cfg(feature = "gallery")]
-            let root = if let Some(profile) = cli.profile_editor.clone() {
-                app::RootView::ProfileEditor(profile)
-            } else if cli.gallery {
-                app::RootView::Gallery
-            } else {
-                app::RootView::App
-            };
-            // Without the `gallery` feature the parser never sets `cli.gallery` or
-            // `cli.profile_editor`.
-            #[cfg(not(feature = "gallery"))]
-            let root = app::RootView::App;
-            app::run(platform, started, root, notice);
+            app::run(platform, started, notice);
             ExitCode::SUCCESS
         }
         Err(bridge::StartError::AlreadyRunning) => match bridge::activate_running_instance() {

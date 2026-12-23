@@ -32,8 +32,8 @@ mod log;
 mod region;
 pub(crate) mod state;
 
-#[cfg(any(test, feature = "gallery"))]
-pub mod gallery;
+#[cfg(test)]
+pub(crate) mod gallery;
 #[cfg(any(test, feature = "test-support"))]
 pub mod snapshot;
 #[cfg(test)]
@@ -42,7 +42,7 @@ mod tests;
 pub use announcer::Announcer;
 pub use expanded::install_expanded_announcer;
 pub use live::{LiveConfig, LiveMessage, Outcome};
-#[cfg(any(test, feature = "gallery"))]
+#[cfg(test)]
 pub(crate) use log::rect_from_bounds;
 pub use log::{LogA11y, LogRow, MAX_ROW_CHARS};
 pub use region::Region;

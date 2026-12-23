@@ -121,9 +121,6 @@ jobs:
             exit 1
           fi
 
-      - name: Run clippy on the theme gallery (debug feature)
-        run: cargo clippy --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets -p crosshook-ui --features crosshook-ui/gallery --all-targets -- -D warnings
-
       - name: UI-free dependency guardrail
         run: |
           ./scripts/check-app-deps.sh --selftest
@@ -224,10 +221,6 @@ jobs:
 
       - name: Build the host workspace
         run: cargo build --manifest-path src/crosshook-native/Cargo.toml --workspace --locked
-
-      - name: Run theme gallery tests (debug feature)
-        # `crosshook-ui/gallery` turns the feature on for both crates in one build.
-        run: cargo test --manifest-path src/crosshook-native/Cargo.toml -p crosshook-widgets -p crosshook-ui --features crosshook-ui/gallery --lib -- gallery::tests platform::cli
 
       - name: D-Bus round trips (private session buses)
         # Without a session bus the test skips; run it on a private bus so the

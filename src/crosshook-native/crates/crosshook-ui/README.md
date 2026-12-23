@@ -775,7 +775,6 @@ with the window size.
 ./scripts/dev-native.sh --native                      # from the repo root: cargo run -p crosshook-ui
 ./scripts/dev-native.sh --native --renderer llvmpipe-gl
 cargo run -p crosshook-ui -- --renderer llvmpipe-gl
-cargo run -p crosshook-ui --features gallery -- --gallery   # theme gallery (gallery feature)
 cargo test -p crosshook-ui
 cargo run -p crosshook-ui --example focus_kit                # GPUI Kit widgets in the focus layer
 cargo test -p crosshook-ui bridge          # the async bridge
@@ -788,8 +787,3 @@ cargo build --release -p crosshook-ui
 `./scripts/build-release-binary.sh --only-native` stages the host-built binary in `DIST_DIR`.
 
 See [Testing a ported native screen](../../../../docs/internal/native-parity/README.md) for the headless behavior harness and the lavapipe snapshot suite.
-
-Only builds with the `gallery` feature accept `--gallery`; the others treat it as an unknown
-argument. It takes the single-instance lock like a normal start (`bridge::start` claims the
-lock before the root view is chosen), so with CrossHook already running that instance is
-activated instead of the gallery: close the running app first.

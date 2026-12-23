@@ -20,7 +20,7 @@ use crosshook_view_model::profile::autosave::{
 use crosshook_view_model::profile::editor::{EditorIntent, LoadState, OpenTarget, ProfileField};
 use crosshook_view_model::ServiceError;
 use crosshook_widgets::overlay::{ModalId, Overlays};
-use gpui::{AnyWindowHandle, Context, Task, Window};
+use gpui::{Context, Task};
 
 use super::conflict;
 use super::ProfileEditorView;
@@ -247,32 +247,6 @@ impl ProfileEditorView {
             if saved {
                 view.open(target, cx);
             }
-        });
-    }
-
-    /// Keeps `window` open until pending edits are written, then closes it.
-    /// A failed write or a conflict keeps it open with the edits shown.
-    pub fn guard_window_close(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let view = cx.weak_entity();
-        let handle: AnyWindowHandle = window.window_handle();
-        window.on_window_should_close(cx, move |_, cx| {
-            let Some(view) = view.upgrade() else {
-                return true;
-            };
-            if !view.read(cx).has_unsaved_changes() {
-                return true;
-            }
-            tracing::info!("profile editor: window close waits for pending edits");
-            view.update(cx, |view, cx| {
-                view.settle_then(cx, move |_, saved, cx| {
-                    if saved {
-                        handle
-                            .update(cx, |_, window, _| window.remove_window())
-                            .ok();
-                    }
-                });
-            });
-            false
         });
     }
 
