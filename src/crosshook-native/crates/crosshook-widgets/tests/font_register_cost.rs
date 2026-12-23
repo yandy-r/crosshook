@@ -46,7 +46,7 @@ fn font_register_cost() {
     let cx = TestAppContext::build_with_text_system(
         TestDispatcher::new(0),
         Some("font_register_cost"),
-        gpui_platform::bench_text_system(),
+        gpui_platform::current_platform(true).text_system(),
     );
     let before = rss_now();
 

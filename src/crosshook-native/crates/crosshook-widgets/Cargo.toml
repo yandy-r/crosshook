@@ -30,12 +30,7 @@ accesskit_consumer.workspace = true
 # cosmic-text gpui draws Linux text with (YAN-3085); both are already in the graph through gpui.
 cosmic-text = { version = "=0.19.0", default-features = false, features = ["std"] }
 unicode-script = "0.5.8"
-criterion = "0.8.2"
-gpui = { workspace = true, features = ["bench", "test-support"] }
-# `multiline_gallery` opens a real window; benches and the RSS probe use the headless real text system.
-gpui_platform = { workspace = true, features = ["bench-support"] }
+gpui = { workspace = true, features = ["test-support"] }
+# `multiline_gallery` opens a real window; the font tests and the RSS probe use the headless real text system.
+gpui_platform.workspace = true
 sha2 = "0.11.0"
-
-[[bench]]
-name = "fonts_register"
-harness = false

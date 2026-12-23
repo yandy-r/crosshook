@@ -322,9 +322,16 @@ The models (`cursor`, `ring`, `sort`) are toolkit-free and unit-tested; the gpui
 **Bounds.** The ring keeps at most 10,000 lines and 8 MiB of text. Pending appends are flushed early once they exceed
 the ring's line cap, so a producer cannot grow memory between frames. Everything is runtime-only.
 
-**Measurements.** `cargo run --release -p crosshook-widgets --example virtual_bench -- log|grid` replays 50,000 lines
-at 5,000 lines/s and scrolls a 500-card grid; M1-28 folds both scenarios into the bench harness. Results on E1 are in
-the M1-18 pull request.
+**Measurements.** Taken once for M1-18 ([#722](https://github.com/yandy-r/crosshook/pull/722)) on E1 with a release
+build, while other builds ran on the machine. Work is CPU frame time from `render` to the end of paint; the interval is
+vsync-paced.
+
+| Scenario                                           | Runs | Work p95 (ms) | Interval p95 (ms) | Memory                                          |
+| -------------------------------------------------- | ---- | ------------- | ----------------- | ----------------------------------------------- |
+| 50,000 log lines at 5,000 lines/s                  | 3    | 1.87–2.39     | 5.93–6.20         | Ring 1.38 MiB; process RSS growth 11.6–14.5 MiB |
+| 500-card grid, scrolled 8 px per frame down and up | 3    | 0.47–0.72     | 5.85–6.06         | —                                               |
+
+The one-off `virtual_bench` example that produced these numbers was deleted in YAN-3410; it is in the git history.
 
 ## References
 
