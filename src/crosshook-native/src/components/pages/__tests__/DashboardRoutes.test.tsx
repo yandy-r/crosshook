@@ -155,7 +155,7 @@ describe('dashboard routes', () => {
     expect(
       await screen.findByRole('heading', {
         level: 2,
-        name: 'Keep trainer reports and Proton runtimes in the same workflow',
+        name: 'Check community trainer reports before you launch',
       })
     ).toBeInTheDocument();
     expect(
@@ -164,6 +164,8 @@ describe('dashboard routes', () => {
     expect(
       await screen.findByText('No indexed community compatibility entries are available yet.')
     ).toBeInTheDocument();
+    // Proton versions live in the Proton Manager only (YAN-3403).
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(container.querySelector('.crosshook-page-scroll-shell--compatibility')).toBeInTheDocument();
     expect(container.querySelector('.crosshook-route-card-scroll')).toBeInTheDocument();
     expect(consoleErrorSpy).not.toHaveBeenCalled();

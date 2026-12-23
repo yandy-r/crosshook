@@ -1,17 +1,14 @@
-//! The Compatibility page (YAN-776): the hub header and its two tabs, the community Trainer
-//! reports and the Proton versions.
+//! The Compatibility page (YAN-776): the hub header over the community trainer reports.
+//! Proton versions are the Proton Manager page's (YAN-3403).
 //!
 //! State lives in [`CompatibilityViewModel`]; this module draws it and turns input into intents.
 //! The reports are read through the bridge's [`ReportsPort`] on mount, on every route entry and
 //! on a lagged app bus (`UiEvent::Resync`); there is no polling. A filter change never filters on
 //! the keystroke: the view-model returns [`Effect::Filter`] and the pass runs on gpui's
 //! background executor over a snapshot (see [`CompatibilityScreen::send`]). Untrusted tap text
-//! goes through `crosshook_widgets::text::one_line`. Every tab keeps its state while the other
-//! one shows (runtime-only). The Proton tab is its own entity ([`proton::ProtonVersionsPanel`]),
-//! loaded the first time it shows.
+//! goes through `crosshook_widgets::text::one_line`.
 
 mod header;
-pub mod proton;
 mod trainer;
 
 #[cfg(all(test, feature = "test-support"))]
@@ -20,7 +17,7 @@ mod tests;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crosshook_view_model::compatibility::{CompatibilityViewModel, Effect, Intent, Options, Tab};
+use crosshook_view_model::compatibility::{CompatibilityViewModel, Effect, Intent, Options};
 use crosshook_view_model::ViewModel as _;
 use crosshook_widgets::focus::FocusLayer;
 use crosshook_widgets::form::{Suggestions, TextInputState};
@@ -33,27 +30,22 @@ use gpui::{
 
 use crate::bridge::community::ReportsPort;
 use crate::bridge::{self, Session, UiEvent};
-use crate::screens::proton_manager::ProtonManagerHost;
-use proton::ProtonVersionsPanel;
 
 /// Prefix of every focus id on the page.
 pub const FOCUS_PREFIX: &str = "compatibility.";
-/// Focus id of the first tab: the route's default focus.
-pub const DEFAULT_FOCUS: &str = "compatibility.tab.0";
+/// Focus id of the Filters section's header: the route's default focus.
+pub const DEFAULT_FOCUS: &str = "compatibility.section.filters";
 
 /// What the page needs from outside the view.
 #[derive(Clone)]
 pub struct CompatibilityHost {
-    /// Reads the Trainer reports.
+    /// Reads the trainer reports.
     pub reports: Rc<dyn ReportsPort>,
     /// The app event bus, for a lagged-bus refetch. `None` (tests of the page alone) skips it.
     pub events: Option<Session>,
-    /// The Proton tab's link to the Proton services (the Proton Manager's runner). `None` (tests
-    /// of the Trainer tab alone) draws a line naming the Proton Manager instead.
-    pub proton: Option<ProtonManagerHost>,
 }
 
-/// One of the three Trainer filter fields: its text input and its suggestions.
+/// One of the three filter fields: its text input and its suggestions.
 struct FilterField {
     input: Entity<TextInputState>,
     suggestions: Suggestions,
@@ -86,8 +78,6 @@ pub struct CompatibilityScreen {
     filter_task: Option<Task<()>>,
     /// The newest suggestion conversion.
     suggest_task: Option<Task<()>>,
-    /// The Proton tab, when the host links it.
-    proton: Option<Entity<ProtonVersionsPanel>>,
     _events: Option<Task<()>>,
 }
 
@@ -99,7 +89,6 @@ impl CompatibilityScreen {
             bridge::app_events(&session, cx, |screen: &mut Self, event, cx| {
                 if event == UiEvent::Resync && screen.active {
                     screen.send(Intent::Resync, cx);
-                    screen.reload_proton(cx);
                 }
             })
         });
@@ -117,9 +106,6 @@ impl CompatibilityScreen {
             active: true,
             filter_task: None,
             suggest_task: None,
-            proton: host
-                .proton
-                .map(|proton| cx.new(|cx| ProtonVersionsPanel::new(proton, cx))),
             _events: events,
         };
         screen.load(cx);
@@ -136,20 +122,6 @@ impl CompatibilityScreen {
         self.active = active;
         if active {
             self.load(cx);
-            self.reload_proton(cx);
-        }
-    }
-
-    /// Reads the Proton tab's installs, roots and catalog again, once it has been shown (an
-    /// install or uninstall on the Proton Manager page shows up here).
-    fn reload_proton(&mut self, cx: &mut Context<Self>) {
-        if let Some(proton) = &self.proton {
-            proton.update(cx, |panel, cx| {
-                panel.send(
-                    crosshook_view_model::compatibility::proton::ProtonVersionsIntent::Reload,
-                    cx,
-                );
-            });
         }
     }
 
@@ -162,11 +134,6 @@ impl CompatibilityScreen {
             let (shown, loaded) = (self.model.shown_version(), self.model.loaded_version());
             for effect in self.model.reduce(intent) {
                 self.run(effect, cx);
-            }
-            if self.model.tab() == Tab::Proton {
-                if let Some(proton) = &self.proton {
-                    proton.update(cx, ProtonVersionsPanel::show);
-                }
             }
             // A new list (and its scroll position) only when the cards actually changed.
             if self.model.shown_version() != shown {
@@ -234,38 +201,13 @@ pub fn build(
     cx: &mut App,
 ) -> AnyElement {
     let theme = Theme::global(cx).clone();
-    let (tab, status, proton) = {
-        let view = screen.read(cx);
-        (
-            view.model.tab(),
-            view.model.trainer_status(),
-            view.proton.clone(),
-        )
-    };
-    // Registered in tree order: the tabs, then the active panel's controls.
-    let tabs = header::tabs(screen, focus, window, cx);
-    let body = match tab {
-        Tab::Trainer => trainer::viewer(screen, &theme, focus, window, cx),
-        Tab::Proton => match &proton {
-            Some(panel) => proton::panel(panel, &theme, focus, window, cx),
-            None => bridge_missing(&theme, cx),
-        },
-    };
+    let status = screen.read(cx).model.trainer_status();
+    let reports = trainer::viewer(screen, &theme, focus, window, cx);
     div()
         .flex()
         .flex_col()
         .gap(theme.spacing(12.0))
-        .child(header::hub(&theme, tab, &status, cx))
-        .child(header::workspace(&theme, tabs, body))
+        .child(header::hub(&theme, &status, cx))
+        .child(reports)
         .into_any_element()
-}
-
-/// The Proton tab without a Proton service link (tests of the Trainer tab alone).
-fn bridge_missing(theme: &Theme, cx: &App) -> AnyElement {
-    crosshook_widgets::parts::status_line(
-        theme,
-        "compatibility.proton.unlinked",
-        "Install and manage Proton versions in the Proton Manager.",
-        cx,
-    )
 }

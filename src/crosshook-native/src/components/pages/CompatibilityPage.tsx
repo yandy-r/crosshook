@@ -1,19 +1,9 @@
-import * as Tabs from '@radix-ui/react-tabs';
-import { useState } from 'react';
 import { useCommunityProfiles } from '../../hooks/useCommunityProfiles';
 import CompatibilityViewer, { type CompatibilityDatabaseEntry } from '../CompatibilityViewer';
-import { DEFAULT_COMPAT_TOOLS_DIR, ProtonVersionsPanel } from '../compatibility/ProtonVersionsPanel';
 import { DashboardPanelSection } from '../layout/DashboardPanelSection';
 import { RouteBanner } from '../layout/RouteBanner';
 
 const DEFAULT_PROFILES_DIRECTORY = '~/.config/crosshook/profiles';
-
-type CompatTabId = 'trainer' | 'proton';
-
-const TAB_LABELS: Record<CompatTabId, string> = {
-  trainer: 'Trainer',
-  proton: 'Proton',
-};
 
 function toCompatibilityEntries(
   entries: ReturnType<typeof useCommunityProfiles>['index']['entries']
@@ -29,8 +19,6 @@ function toCompatibilityEntries(
 }
 
 export function CompatibilityPage() {
-  const [activeTab, setActiveTab] = useState<CompatTabId>('trainer');
-
   const communityState = useCommunityProfiles({
     profilesDirectoryPath: DEFAULT_PROFILES_DIRECTORY,
   });
@@ -55,72 +43,23 @@ export function CompatibilityPage() {
               <div className="crosshook-dashboard-route-body">
                 <DashboardPanelSection
                   eyebrow="Compatibility hub"
-                  title="Keep trainer reports and Proton runtimes in the same workflow"
-                  description="Browse community compatibility data and manage installable Proton releases from one dashboard surface without resetting tab-local state."
-                  actions={<div className="crosshook-status-chip">Active: {TAB_LABELS[activeTab]}</div>}
+                  title="Check community trainer reports before you launch"
+                  description="Browse the compatibility reports of your subscribed taps. Install and manage Proton versions in the Proton Manager."
                 >
                   <div className="crosshook-dashboard-pill-row">
                     <span className="crosshook-dashboard-pill">{trainerStatus}</span>
                     <span className="crosshook-dashboard-pill">Profiles: {DEFAULT_PROFILES_DIRECTORY}</span>
-                    <span className="crosshook-dashboard-pill">Compat tools: {DEFAULT_COMPAT_TOOLS_DIR}</span>
                   </div>
                 </DashboardPanelSection>
 
-                <Tabs.Root
-                  className="crosshook-subtabs-root"
-                  value={activeTab}
-                  onValueChange={(value) => setActiveTab(value as CompatTabId)}
-                >
-                  <DashboardPanelSection
-                    className="crosshook-subtabs-shell crosshook-compatibility-subtabs"
-                    eyebrow="Workspace"
-                    title="Trainer reports and Proton releases"
-                    description="Switch between compatibility intelligence and runtime catalog management while keeping both panels mounted."
-                    actions={
-                      <Tabs.List className="crosshook-subtab-row" aria-label="Compatibility sections">
-                        {(Object.keys(TAB_LABELS) as CompatTabId[]).map((tab) => (
-                          <Tabs.Trigger
-                            key={tab}
-                            value={tab}
-                            className={`crosshook-subtab${activeTab === tab ? ' crosshook-subtab--active' : ''}`}
-                          >
-                            {TAB_LABELS[tab]}
-                          </Tabs.Trigger>
-                        ))}
-                      </Tabs.List>
-                    }
-                    bodyClassName="crosshook-dashboard-route-section-stack"
-                  >
-                    <Tabs.Content
-                      value="trainer"
-                      forceMount
-                      className="crosshook-subtab-content"
-                      style={{ display: activeTab === 'trainer' ? undefined : 'none' }}
-                    >
-                      <div className="crosshook-subtab-content__inner">
-                        <CompatibilityViewer
-                          entries={compatibilityEntries}
-                          title="Trainer compatibility database"
-                          description="Filter community trainer reports by game, trainer, and platform while keeping loading, error, and empty states inline."
-                          loading={communityState.loading || communityState.syncing}
-                          error={communityState.error}
-                          emptyMessage="No indexed community compatibility entries are available yet."
-                        />
-                      </div>
-                    </Tabs.Content>
-
-                    <Tabs.Content
-                      value="proton"
-                      forceMount
-                      className="crosshook-subtab-content"
-                      style={{ display: activeTab === 'proton' ? undefined : 'none' }}
-                    >
-                      <div className="crosshook-subtab-content__inner">
-                        <ProtonVersionsPanel />
-                      </div>
-                    </Tabs.Content>
-                  </DashboardPanelSection>
-                </Tabs.Root>
+                <CompatibilityViewer
+                  entries={compatibilityEntries}
+                  title="Trainer compatibility database"
+                  description="Filter community trainer reports by game, trainer, and platform while keeping loading, error, and empty states inline."
+                  loading={communityState.loading || communityState.syncing}
+                  error={communityState.error}
+                  emptyMessage="No indexed community compatibility entries are available yet."
+                />
               </div>
             </div>
           </div>

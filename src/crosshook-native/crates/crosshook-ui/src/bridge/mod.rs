@@ -168,7 +168,7 @@ pub use profile_editor::{
 pub use profile_exchange::{AppProfileExchange, ProfileExchangePort};
 pub use proton_manager::{
     progress_subscription, proton_manager_host, AppProtonManager, ProgressFeed, ProgressFeeds,
-    ProtonDefaults, ProtonManagerEffects, ProtonManagerPort, ProtonVersionsEffects,
+    ProtonDefaults, ProtonManagerEffects, ProtonManagerPort,
 };
 pub(crate) use startup_report::{MigrationCounts, StartupNotices};
 pub use startup_report::{OnboardingPrompt, StartupJob, StartupPhase, StartupSnapshot};

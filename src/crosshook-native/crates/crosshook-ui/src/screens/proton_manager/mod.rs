@@ -8,7 +8,7 @@
 //! install ends, so nothing polls.
 
 mod available;
-pub(crate) mod controls;
+mod controls;
 mod header;
 mod installed;
 pub mod migration_review;

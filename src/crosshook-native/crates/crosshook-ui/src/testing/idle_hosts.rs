@@ -109,12 +109,11 @@ pub fn idle_proton_manager_host() -> ProtonManagerHost {
     }
 }
 
-/// The idle Compatibility page (its Proton tab names the Proton Manager).
+/// The idle Compatibility page.
 pub fn idle_compatibility_host() -> CompatibilityHost {
     CompatibilityHost {
         reports: Rc::new(Idle),
         events: None,
-        proton: None,
     }
 }
 

@@ -329,8 +329,8 @@ const DISCOVER: RouteInfo = RouteInfo {
     gamepad: DISCOVER_GAMEPAD,
 };
 
-/// Compatibility's entry point: the first tab.
-const COMPATIBILITY_GAMEPAD: GamepadRouteContract = content("compatibility.tab.0");
+/// Compatibility's entry point: the Filters section's header.
+const COMPATIBILITY_GAMEPAD: GamepadRouteContract = content("compatibility.section.filters");
 
 const COMPATIBILITY: RouteInfo = RouteInfo {
     id: "compatibility",
@@ -339,7 +339,7 @@ const COMPATIBILITY: RouteInfo = RouteInfo {
     nav_icon: Icon::ShieldCheck,
     eyebrow: "Community",
     banner_title: "Compatibility",
-    summary: "Inspect trainer compatibility data and manage Proton installs.",
+    summary: "Inspect community trainer compatibility reports.",
     art: Icon::ArtCompatibility,
     zones: NO_INSPECTOR,
     gamepad: COMPATIBILITY_GAMEPAD,

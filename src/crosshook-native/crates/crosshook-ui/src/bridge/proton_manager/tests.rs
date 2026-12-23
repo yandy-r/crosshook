@@ -273,3 +273,45 @@ fn migration_effects_answer_with_their_token_and_row_key() {
     };
     assert_eq!(summary.applied, 1);
 }
+
+/// The production port lists what the Steam service lists for a Steam library on disk.
+#[cfg(feature = "test-support")]
+#[test]
+#[allow(clippy::disallowed_methods)] // builds the fixture Steam library on the test thread
+fn the_production_port_lists_the_fixture_steam_librarys_installs() {
+    let fixture = crate::testing::fixture_app().expect("fixture app");
+    let steam = tempfile::tempdir().expect("steam root");
+    let tools = [
+        ("compatibilitytools.d", "GE-Proton10-3", false),
+        ("compatibilitytools.d", "Aardvark-Custom", false),
+        ("steamapps/common", "Proton 9.0", true),
+    ];
+    for (dir, name, _) in tools {
+        let tool = steam.path().join(dir).join(name);
+        std::fs::create_dir_all(&tool).unwrap(); // allow: ui-layering fixture Steam library
+        std::fs::write(tool.join("proton"), b"#!/bin/sh\n").unwrap(); // allow: ui-layering fixture Steam library
+    }
+    let port = AppProtonManager::for_fixture_steam(&fixture, steam.path());
+    let listed = fixture.block_on(port.installs()).expect("installs");
+    let service = fixture.app().services().steam.clone();
+    let root = steam.path().to_string_lossy().into_owned();
+    let expected = fixture
+        .block_on(service.list_proton_installs(Some(root)))
+        .expect("service installs");
+
+    // System roots count too, so compare with the service, then look for the fixture's tools.
+    let mut names: Vec<_> = listed
+        .iter()
+        .map(|t| (t.name.as_str(), t.is_official))
+        .collect();
+    let mut service_names: Vec<_> = expected
+        .iter()
+        .map(|t| (t.name.as_str(), t.is_official))
+        .collect();
+    names.sort_unstable();
+    service_names.sort_unstable();
+    assert_eq!(names, service_names);
+    for (_, name, official) in tools {
+        assert!(names.contains(&(name, official)), "{name} is listed");
+    }
+}

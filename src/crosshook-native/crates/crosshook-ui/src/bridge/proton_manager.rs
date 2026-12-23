@@ -21,7 +21,6 @@ mod app;
 mod migration;
 #[cfg(test)]
 mod tests;
-mod versions;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -46,7 +45,6 @@ use super::effects::EffectRunner;
 use super::stall;
 
 pub use app::AppProtonManager;
-pub use versions::ProtonVersionsEffects;
 
 /// The Proton Manager defaults from `settings.toml` (empty means none).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

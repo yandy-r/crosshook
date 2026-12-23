@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::future::{pending, ready};
 use std::rc::Rc;
 
-use crosshook_view_model::compatibility::{Intent, Loaded, Rating, Report, Tab};
+use crosshook_view_model::compatibility::{Intent, Loaded, Rating, Report};
 use crosshook_view_model::{ServiceError, ServiceErrorKind};
 use crosshook_widgets::focus::{FocusId, FocusLayer};
 use crosshook_widgets::theme::styles::Tone;
@@ -35,7 +35,6 @@ impl Fake {
                 calls: calls.clone(),
             }),
             events: None,
-            proton: None,
         };
         (host, calls)
     }
@@ -113,29 +112,23 @@ fn shown(harness: &Entity<Harness>, cx: &mut TestAppContext) -> usize {
 }
 
 #[gpui::test]
-fn the_page_draws_its_classic_headings_tabs_and_pills(cx: &mut TestAppContext) {
+fn the_page_is_the_trainer_reports_under_the_hub_header(cx: &mut TestAppContext) {
     let (host, calls) = Fake::host(Answer::Reports(three()));
     let (sim, _) = open(cx, host);
     assert_eq!(calls.get(), 1, "the mount reads the reports once");
     for text in [
         "Compatibility hub",
-        "Keep trainer reports and Proton runtimes in the same workflow",
-        "Workspace",
-        "Trainer reports and Proton releases",
+        "Check community trainer reports before you launch",
         "Trainer database",
         "Trainer compatibility database",
-        "pill:Active: Trainer",
         "pill:3 trainer reports indexed",
         "pill:Profiles: ~/.config/crosshook/profiles",
-        "pill:Compat tools: ~/.local/share/Steam/compatibilitytools.d",
         "pill:3 of 3 entries",
-        "tab:compatibility.tab.0",
-        "tab:compatibility.tab.1",
     ] {
         assert!(sim.drawn(cx, text).is_some(), "{text} is drawn");
     }
-    assert_eq!(sim.find(cx, "compatibility.tab.0").label(), Some("Trainer"));
-    assert_eq!(sim.find(cx, "compatibility.tab.1").label(), Some("Proton"));
+    // The Proton tab is gone (YAN-3403): the page has no tab strip.
+    assert!(sim.try_find(cx, "compatibility.tab.0").is_none());
     for id in [
         "compatibility.filter.game",
         "compatibility.filter.trainer",
@@ -255,32 +248,6 @@ fn a_long_report_list_filters_without_stalling_an_update(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn each_tab_keeps_its_state_while_the_other_shows(cx: &mut TestAppContext) {
-    let (host, calls) = Fake::host(Answer::Reports(three()));
-    let (sim, harness) = open(cx, host);
-    sim.click(cx, "compatibility.filter.game");
-    sim.type_text(cx, "hol");
-    cx.run_until_parked();
-    sim.render(cx);
-
-    sim.click(cx, "compatibility.tab.1");
-    assert!(sim.drawn(cx, "pill:Active: Proton").is_some());
-    assert!(sim.try_find(cx, "compatibility.filter.game").is_none());
-    assert!(sim.try_find(cx, "compatibility.proton.unlinked").is_some());
-
-    sim.click(cx, "compatibility.tab.0");
-    harness.read_with(cx, |harness, cx| {
-        let view = harness.screen.read(cx);
-        assert_eq!(view.model.tab(), Tab::Trainer);
-        assert_eq!(view.model.query().game, "hol");
-    });
-    assert_eq!(shown(&harness, cx), 1);
-    assert!(sim.drawn(cx, "compatibility.card.0").is_some());
-    assert!(sim.drawn(cx, "compatibility.card.1").is_none());
-    assert_eq!(calls.get(), 1, "switching tabs does not read again");
-}
-
-#[gpui::test]
 fn loading_wins_over_everything_until_the_reports_arrive(cx: &mut TestAppContext) {
     let (host, _) = Fake::host(Answer::Never);
     let (sim, _) = open(cx, host);
@@ -333,7 +300,7 @@ fn rating_badges_use_classics_tones() {
 }
 
 #[test]
-fn the_route_default_focus_is_the_first_tab() {
+fn the_route_default_focus_is_the_filters_section() {
     assert_eq!(
         crate::shell::Route::Compatibility
             .info()
