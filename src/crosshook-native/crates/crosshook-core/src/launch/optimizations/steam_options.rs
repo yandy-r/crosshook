@@ -14,20 +14,24 @@ use super::super::{
 };
 use super::directives::resolve_launch_directives_for_method;
 
-/// Escapes a Steam launch-options env **value** (the portion after `KEY=`) so a space-separated
-/// prefix line stays a single token per assignment when Steam/shell parses it.
+/// Escapes a Steam launch-options token so a space-separated prefix line stays a single
+/// token per assignment when Steam/shell parses it.
 ///
-/// Safe bare values are emitted unchanged. Values containing whitespace or shell-sensitive
-/// characters are wrapped in double quotes with minimal backslash escapes inside the quotes.
+/// A token is emitted bare only when every character is in the shell-safe set
+/// (`[A-Za-z0-9_@%+=:,./-]`). Anything else — whitespace, `$ ; " ' \`` and backtick,
+/// `| & < > ( ) * ? [ ] { } ~ # !`, control characters, or any other punctuation —
+/// forces double quotes with minimal backslash escapes inside the quotes, so the
+/// value cannot trigger syntax errors, glob or tilde expansion, or comment truncation.
 pub fn escape_steam_token(value: &str) -> String {
-    let needs_quotes = value.is_empty()
-        || value.chars().any(|ch| {
-            ch.is_whitespace()
-                || matches!(
-                    ch,
-                    '$' | ';' | '"' | '\'' | '\\' | '`' | '\n' | '\r' | '|' | '&' | '<' | '>'
-                )
-        });
+    fn is_shell_safe(ch: char) -> bool {
+        ch.is_ascii_alphanumeric()
+            || matches!(
+                ch,
+                '_' | '@' | '%' | '+' | '=' | ':' | ',' | '.' | '/' | '-'
+            )
+    }
+
+    let needs_quotes = value.is_empty() || !value.chars().all(is_shell_safe);
 
     if !needs_quotes {
         return value.to_string();
@@ -191,9 +195,9 @@ pub(crate) fn build_steam_launch_options_line(
         } else {
             directives.wrappers.iter().collect()
         };
-        parts.extend(wrappers.into_iter().cloned());
+        parts.extend(wrappers.into_iter().map(|w| escape_steam_token(w)));
     } else {
-        parts.extend(directives.wrappers);
+        parts.extend(directives.wrappers.iter().map(|w| escape_steam_token(w)));
     }
 
     parts.push("%command%".to_string());
@@ -234,6 +238,57 @@ mod tests {
         assert_eq!(escape_steam_token("say \"hi\""), "\"say \\\"hi\\\"\"");
         assert_eq!(escape_steam_token("x\ny"), "\"x\\ny\"");
         assert_eq!(escape_steam_token(""), "\"\"");
+    }
+
+    #[test]
+    fn escape_steam_token_quotes_every_shell_sensitive_character() {
+        // Safe tokens stay bare.
+        for safe in [
+            "1",
+            "-force-vulkan",
+            "--skip-launcher",
+            "+set",
+            "a/b:c,d=e%f@g_h.i-j",
+        ] {
+            assert_eq!(escape_steam_token(safe), safe, "{safe}");
+        }
+        // Every shell-sensitive character forces quoting (YAN-1521).
+        for sensitive in [
+            "a(b", "a)b", "a*b", "a?b", "a[b", "a]b", "a{b", "a}b", "~/x", "a#b", "a!b", "a;b",
+            "a|b", "a&b", "a<b", "a>b", "a'b", "a`b", "a\\b", "a\tb",
+        ] {
+            let quoted = escape_steam_token(sensitive);
+            assert!(
+                quoted.starts_with('"') && quoted.ends_with('"') && quoted.len() > sensitive.len(),
+                "{sensitive:?} -> {quoted:?}"
+            );
+        }
+        assert_eq!(escape_steam_token("-name=Bob(1)"), "\"-name=Bob(1)\"");
+        assert_eq!(escape_steam_token("~/x"), "\"~/x\"");
+        assert_eq!(escape_steam_token("zz*"), "\"zz*\"");
+        assert_eq!(escape_steam_token("$(id)"), "\"\\$(id)\"");
+        assert_eq!(escape_steam_token("`id`"), "\"\\`id\\`\"");
+        assert_eq!(escape_steam_token("a'b"), "\"a'b\"");
+    }
+
+    #[test]
+    fn steam_launch_options_quotes_sensitive_custom_values_and_arguments() {
+        let custom = BTreeMap::from([("FOO".to_string(), "a(b)*".to_string())]);
+        let command =
+            build_steam_launch_options_command(&[], &custom, None).expect("steam command");
+        assert_eq!(command, "FOO=\"a(b)*\" %command%");
+
+        let custom_args = vec!["-name=Bob(1)".to_string(), "~/save".to_string()];
+        let command = build_steam_launch_options_command_with_arguments(
+            &[],
+            &BTreeMap::new(),
+            None,
+            Some(&[]),
+            Some(&custom_args),
+            None,
+        )
+        .expect("steam command with sensitive args");
+        assert_eq!(command, "%command% \"-name=Bob(1)\" \"~/save\"");
     }
 
     #[test]
