@@ -47,27 +47,19 @@ The measured release probe binary's SHA-256 was
 
 ## Harness and commands
 
-`benches/fonts_register.rs` uses `#[gpui::bench]`, `BenchAppContext` and
-`gpui_platform::bench_text_system()`. This is important: an ordinary `TestAppContext` defaults to a
-no-op text system and would not parse or register the fonts. The bench path selects gpui's real
-Linux text system without connecting to a display.
+The Criterion bench, `benches/fonts_register.rs`, was deleted in YAN-3410 together with the
+`criterion` dev-dependency; it is in the git history. It used `#[gpui::bench]`, `BenchAppContext`
+and gpui's real Linux text system without connecting to a display. This is important: an ordinary
+`TestAppContext` defaults to a no-op text system and would not parse or register the fonts. Its
+default run completed successfully and reported allocation/software counters, but printed that Linux
+hardware instruction counters were unavailable (`Permission denied`, `perf_event_paranoid`). No
+instruction count is claimed.
 
-Run the Criterion bench from the repository root:
-
-```sh
-cargo bench --manifest-path src/crosshook-native/Cargo.toml \
-  -p crosshook-widgets --bench fonts_register
-```
-
-`BENCH_MEASUREMENT=wall-time` disables hardware counters. The default run used here completed
-successfully and reported allocation/software counters, but printed that Linux hardware
-instruction counters were unavailable (`Permission denied`, `perf_event_paranoid`). No instruction
-count is claimed.
-
-`tests/font_register_cost.rs` is a manual one-shot probe. It constructs the same real text system,
-takes its baseline after platform construction (including the system-font scan), reads `VmRSS` and
-`smaps_rollup` RSS, then times exactly one `fonts::register` call before reading RSS again. It has
-no timing assertions and is ignored by the default test run. Reproduce one observation with:
+`tests/font_register_cost.rs` is a manual one-shot probe and is still in the tree. It constructs the
+same real text system, takes its baseline after platform construction (including the system-font
+scan), reads `VmRSS` and `smaps_rollup` RSS, then times exactly one `fonts::register` call before
+reading RSS again. It has no timing assertions and is ignored by the default test run. Reproduce one
+observation with:
 
 ```sh
 cargo test --release --manifest-path src/crosshook-native/Cargo.toml \
