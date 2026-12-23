@@ -51,7 +51,7 @@ const COMMANDS: &[Command] = &[
         "compatibility",
         Compatibility,
         "Compatibility",
-        "proton trainer"
+        "trainer reports"
     ),
     route!(
         "settings",

@@ -443,31 +443,6 @@ fn ratings_and_trainer_lines_read_like_classic() {
 }
 
 #[test]
-fn switching_tabs_keeps_the_filters_and_the_results() {
-    let _ = loaded()
-        .step(
-            Intent::SetGame("hades".into()),
-            [filter(2, query("hades", "", ""), &reports())],
-        )
-        .step(
-            Intent::Filtered {
-                generation: 2,
-                indices: vec![1],
-            },
-            [],
-        )
-        .step(Intent::SelectTab(Tab::Proton), [])
-        .assert_state(|vm| assert_eq!(vm.tab(), Tab::Proton))
-        .step(Intent::SelectTab(Tab::Trainer), [])
-        .assert_state(|vm| {
-            assert_eq!(vm.tab(), Tab::Trainer);
-            assert_eq!(vm.query().game, "hades");
-            assert_eq!(vm.shown().indices(), &[1]);
-        });
-    assert_eq!(Tab::ALL.map(Tab::label), ["Trainer", "Proton"]);
-}
-
-#[test]
 fn a_resync_refetches_and_coalesces_while_a_read_is_in_flight() {
     let _ = loaded()
         .step(Intent::Resync, [Effect::FetchReports])

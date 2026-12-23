@@ -1,5 +1,5 @@
-//! The Compatibility hub: its tabs and the Trainer reports tab's state, independent of the UI
-//! toolkit.
+//! The Compatibility page: the community trainer reports and their filters, independent of the
+//! UI toolkit.
 //!
 //! Everything here is runtime-only. The reports come from the subscribed tap workspaces; the
 //! three filters narrow them. Typing never filters on the spot: a filter change stores the text,
@@ -7,7 +7,6 @@
 //! UI thread and answers with [`Intent::Filtered`], which is dropped when a newer change has
 //! happened since.
 
-pub mod proton;
 mod select;
 
 use std::sync::Arc;
@@ -15,29 +14,6 @@ use std::sync::Arc;
 use crate::{ServiceError, ViewModel};
 
 pub use select::{select_preview, Options, SearchIndex};
-
-/// A tab of the hub. Both keep their state while the other one shows.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Tab {
-    /// Community trainer reports.
-    #[default]
-    Trainer,
-    /// Installable Proton releases.
-    Proton,
-}
-
-impl Tab {
-    /// The tabs in strip order.
-    pub const ALL: [Tab; 2] = [Tab::Trainer, Tab::Proton];
-
-    /// The tab's label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Tab::Trainer => "Trainer",
-            Tab::Proton => "Proton",
-        }
-    }
-}
 
 /// A report's compatibility rating.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -227,8 +203,6 @@ pub enum Intent {
     Load,
     /// The reports were read, or reading them failed.
     Loaded(Result<Loaded, ServiceError>),
-    /// Show a tab.
-    SelectTab(Tab),
     /// The game filter's text changed.
     SetGame(String),
     /// The trainer filter's text changed.
@@ -263,10 +237,9 @@ pub enum Effect {
     },
 }
 
-/// The Compatibility hub's state.
+/// The Compatibility page's state.
 #[derive(Default)]
 pub struct CompatibilityViewModel {
-    tab: Tab,
     query: Query,
     /// The newest reports read.
     current: Loaded,
@@ -285,11 +258,6 @@ pub struct CompatibilityViewModel {
 }
 
 impl CompatibilityViewModel {
-    /// The tab showing.
-    pub fn tab(&self) -> Tab {
-        self.tab
-    }
-
     /// The filter text.
     pub fn query(&self) -> &Query {
         &self.query
@@ -338,7 +306,7 @@ impl CompatibilityViewModel {
         }
     }
 
-    /// The header pill: what the Trainer tab has.
+    /// The header pill: how many reports there are, or why not.
     pub fn trainer_status(&self) -> String {
         let count = self.current.reports.len();
         if self.loading {
@@ -444,10 +412,6 @@ impl ViewModel for CompatibilityViewModel {
         match intent {
             Intent::Load | Intent::Resync => self.fetch(),
             Intent::Loaded(result) => self.loaded(result),
-            Intent::SelectTab(tab) => {
-                self.tab = tab;
-                Vec::new()
-            }
             Intent::SetGame(text) => self.edit(|query| &mut query.game, text),
             Intent::SetTrainer(text) => self.edit(|query| &mut query.trainer, text),
             Intent::SetPlatform(text) => self.edit(|query| &mut query.platform, text),

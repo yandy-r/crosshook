@@ -14,7 +14,7 @@ use gpui::{
 use crate::format::FormatLocale;
 
 /// A text button.
-pub(crate) fn button(
+pub(super) fn button(
     theme: &Theme,
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
@@ -41,7 +41,7 @@ pub(crate) fn button(
 }
 
 /// A pressable chip (`aria-pressed`), accent-tinted while pressed.
-pub(crate) fn chip(
+pub(super) fn chip(
     theme: &Theme,
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
@@ -87,7 +87,7 @@ pub(crate) fn chip(
 }
 
 /// A small status pill.
-pub(crate) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) -> Div {
+pub(super) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) -> Div {
     styles::tone(theme, tone)
         .apply(div())
         .flex_none()
@@ -99,7 +99,7 @@ pub(crate) fn pill(theme: &Theme, tone: Tone, label: impl Into<SharedString>) ->
 }
 
 /// A banner strip: tone-tinted text with optional trailing controls.
-pub(crate) fn banner(
+pub(super) fn banner(
     theme: &Theme,
     id: impl Into<ElementId>,
     tone: Tone,
@@ -168,7 +168,7 @@ pub(super) fn section(
 }
 
 /// A muted line, for empty and loading states.
-pub(crate) fn muted(theme: &Theme, text: impl Into<SharedString>) -> AnyElement {
+pub(super) fn muted(theme: &Theme, text: impl Into<SharedString>) -> AnyElement {
     styles::text(theme, TextRole::Muted)
         .apply(div())
         .py(theme.spacing(8.0))

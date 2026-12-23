@@ -73,7 +73,7 @@ export const ROUTE_METADATA: Record<AppRoute, RouteMetadataEntry> = {
     navLabel: 'Compatibility',
     sectionEyebrow: 'Community',
     bannerTitle: 'Compatibility',
-    bannerSummary: 'Inspect trainer compatibility data and manage Proton installs.',
+    bannerSummary: 'Inspect community trainer compatibility reports.',
     Art: CompatibilityArt,
   },
   settings: {

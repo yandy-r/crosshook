@@ -251,7 +251,6 @@ mod tests {
                 let host = CompatibilityHost {
                     reports: Rc::new(Counting(reads)),
                     events: Some(session),
-                    proton: None,
                 };
                 let page = cx.new(|cx| CompatibilityScreen::new(host, window, cx));
                 cx.new(|_| Root { page })

@@ -1,4 +1,4 @@
-//! The Trainer reports tab: the filters and the result cards.
+//! The trainer reports: the filters and the result cards.
 
 use crosshook_view_model::compatibility::{Intent, Query, Rating, Results, Shown};
 use crosshook_widgets::collapsible::CollapsibleSection;

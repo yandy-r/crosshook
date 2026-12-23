@@ -1,4 +1,4 @@
-//! Pure helpers behind the Trainer reports tab: the filter, the filter suggestions and the card
+//! Pure helpers behind the trainer reports: the filter, the filter suggestions and the card
 //! texts.
 
 use std::collections::BTreeSet;

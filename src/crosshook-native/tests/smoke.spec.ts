@@ -55,7 +55,7 @@ const DASHBOARD_ROUTE_HEADINGS: Partial<Record<AppRoute, string>> = {
   health: 'Monitor profile readiness across launch, version, and offline checks',
   'host-tools': 'Check runtime coverage before you launch',
   'proton-manager': 'Manage installed Proton builds',
-  compatibility: 'Keep trainer reports and Proton runtimes in the same workflow',
+  compatibility: 'Check community trainer reports before you launch',
   install: 'Installation options',
   settings: 'App preferences and storage',
   community: 'Community Profiles',
