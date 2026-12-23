@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crosshook_view_model::hero::{
     resolve_hero_image, HeroImageInputs, ImageSource as HeroSource, Load,
 };
-use crosshook_view_model::profile::backdrop::contrast_ratio;
+use crosshook_view_model::profile::backdrop::{composite, contrast_ratio};
 use crosshook_view_model::profile::editor::ArtKind;
 use crosshook_widgets::theme::styles::{self, SurfaceKind};
 use crosshook_widgets::theme::{ColorToken, Contrast, LengthToken, Theme};
@@ -322,10 +322,14 @@ pub(super) fn chip_on(theme: &Theme, art: &HeaderArt, chip: Div) -> Div {
 }
 
 /// The text of [`TEXTS`] with the least contrast on the scrim's base colour:
-/// a scrim that keeps it readable keeps the others readable too.
+/// a scrim that keeps it readable keeps the others readable too. A translucent
+/// text is measured as it is painted.
 fn weakest_text(theme: &Theme) -> ColorToken {
     let (base, _) = text_colour(theme, ColorToken::Bg);
-    let ratio = |token| contrast_ratio(text_colour(theme, token).0, base);
+    let ratio = |token| {
+        let (text, alpha) = text_colour(theme, token);
+        contrast_ratio(composite(base, text, alpha), base)
+    };
     TEXTS
         .into_iter()
         .min_by(|&a, &b| ratio(a).total_cmp(&ratio(b)))
@@ -334,7 +338,7 @@ fn weakest_text(theme: &Theme) -> ColorToken {
 
 #[cfg(test)]
 mod tests {
-    use crosshook_view_model::profile::backdrop::{composite, MIN_BODY_RATIO};
+    use crosshook_view_model::profile::backdrop::MIN_BODY_RATIO;
 
     use super::*;
     use crate::media::Rgb;
