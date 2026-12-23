@@ -33,14 +33,14 @@
 //!
 //! # Adoption
 //!
-//! Skeletons stand in at 14 sites. Each row gives the shape, the motion preset to pass and the
-//! native owner.
+//! Skeletons stand in at the sites below, except row 3, which draws a plain surface. Each row
+//! gives the shape, the motion preset to pass and the native owner.
 //!
 //! | # | Site | Shape | Motion | Native owner |
 //! | --- | --- | --- | --- | --- |
 //! | 1 | Library card cover | block | `SkeletonShimmer` | `screens/library/card.rs` via `media::placeholder` (YAN-2710) |
 //! | 2 | Library list row thumbnail | block | `SkeletonShimmer` | `screens/library/list.rs` shares the cover from row 1 (YAN-2710) |
-//! | 3 | Hero Detail backdrop | block | `SkeletonShimmer` | Hero Detail (M2-03, YAN-872); backdrop art M1-46 (YAN-857) |
+//! | 3 | Hero Detail backdrop | static surface | none: the header text sits on it | `screens/hero/backdrop.rs` (YAN-3406) |
 //! | 4 | Hero Detail portrait | block (2:3) | `SkeletonShimmer` | `screens/hero/header.rs` via `media::placeholder` (YAN-2710) |
 //! | 5 | Update panel hero art fallback | block | `SkeletonShimmer` | Install / Update port (M3) |
 //! | 6 | Health summary card | card | `SkeletonPulse` | Health dashboard (M4-04, YAN-783) |

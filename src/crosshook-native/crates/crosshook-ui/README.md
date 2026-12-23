@@ -686,7 +686,12 @@ to apply the shared window-size breakpoints.
 `theme/backdrop.rs` records every historical Classic blur occurrence and its native substitute;
 art-backed fills use M1-21's byte-weighted LRU populated by `spawn_blocking`, never a live blur
 shader. `format.rs` holds the relative-time and byte-size rules and uses `LC_ALL`, `LC_TIME`
-and `LANG` (with `en-US` fallback) for chrono-localized dates and times. Portal values, locale and
+and `LANG` (with `en-US` fallback) for chrono-localized dates and times. `theme/backdrop/scrim.rs`
+is the one contrast-safe scrim and layer stack over that art, used by the profile editor's section
+tabs and the Hero Detail header. The header (`screens/hero/backdrop.rs`) shows what
+`resolve_hero_image` picks: the profile's custom background, the automatic background, then the
+Steam header art, each asked for only once the one before it is missing. High contrast loads and
+draws none, and a game without art keeps the plain header. Portal values, locale and
 backdrop textures are runtime-only; the only persisted datum is the existing TOML contrast
 preference.
 

@@ -27,6 +27,7 @@ use super::effects::EffectRunner;
 use super::events::UiEvent;
 use super::{app_events, AppCoverArt, Session};
 use crate::screens::hero::{HeroHost, HeroScreen};
+use crate::theme::backdrop::BackdropCache;
 
 /// The service calls the hero needs. Every future resolves off the foreground
 /// thread's critical path.
@@ -169,8 +170,8 @@ impl HeroPort for AppHero {
 }
 
 /// The production host: loads through [`AppHero`], app events through one
-/// bus subscription mapped by [`hero_intents`], covers through
-/// [`AppCoverArt`].
+/// bus subscription mapped by [`hero_intents`], covers and background art
+/// through [`AppCoverArt`], blurred by a [`BackdropCache`] on the app runtime.
 pub fn hero_host(session: &Session) -> HeroHost {
     let events = session.clone();
     HeroHost {
@@ -181,6 +182,7 @@ pub fn hero_host(session: &Session) -> HeroHost {
             })
         }),
         covers: Rc::new(AppCoverArt::new(session.clone())),
+        backdrop: Some(BackdropCache::new(session.handle().clone())),
         known_good: Some(Rc::new(super::AppProfileExchange::new(session))),
         trainer: Some(Rc::new(super::AppTrainer::new(session))),
         mods: Some(Rc::new(session.clone())),

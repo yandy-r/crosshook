@@ -88,6 +88,23 @@ pub struct BackdropLookup {
     pub updates: watch::Receiver<BackdropState>,
 }
 
+impl BackdropLookup {
+    /// Waits for the final state (`Ready` or `Failed`, never `Pending`).
+    /// Cancelled work counts as failed.
+    pub async fn settled(self) -> BackdropState {
+        let mut updates = self.updates;
+        loop {
+            let state = updates.borrow_and_update().clone();
+            if !matches!(state, BackdropState::Pending) {
+                return state;
+            }
+            if updates.changed().await.is_err() {
+                return BackdropState::Failed;
+            }
+        }
+    }
+}
+
 struct InFlight {
     id: u64,
     updates: watch::Sender<BackdropState>,
@@ -130,7 +147,7 @@ type Processor = Arc<
 #[derive(Clone)]
 enum BackdropExecutor {
     Tokio(tokio::runtime::Handle),
-    #[cfg(all(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     Gpui(gpui::BackgroundExecutor),
 }
 
@@ -159,8 +176,8 @@ impl BackdropCache {
     }
 
     /// Uses GPUI's deterministic scheduler while exercising real pre-blur.
-    #[cfg(all(test, feature = "test-support"))]
-    pub(crate) fn for_simulator(executor: gpui::BackgroundExecutor) -> Self {
+    #[cfg(feature = "test-support")]
+    pub fn for_simulator(executor: gpui::BackgroundExecutor) -> Self {
         Self::with_executor(BackdropExecutor::Gpui(executor), DEFAULT_BACKDROP_CAPACITY)
     }
 
@@ -282,7 +299,7 @@ impl BackdropCache {
             BackdropExecutor::Tokio(runtime) => {
                 runtime.spawn_blocking(work);
             }
-            #[cfg(all(test, feature = "test-support"))]
+            #[cfg(feature = "test-support")]
             BackdropExecutor::Gpui(executor) => executor.spawn(async move { work() }).detach(),
         }
         BackdropLookup {

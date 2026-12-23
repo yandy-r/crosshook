@@ -302,6 +302,7 @@ fn open(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
         runner: HeroEffects::runner(fake.clone()),
         events: Rc::new(|_| gpui::Task::ready(())),
         covers: Rc::new(NoArt),
+        backdrop: None,
         known_good: None,
         trainer: None,
         mods: None,

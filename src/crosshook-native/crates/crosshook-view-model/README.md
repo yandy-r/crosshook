@@ -429,7 +429,7 @@ One tested copy that every native screen shares.
   `Overview`. `display_path` shows `Not set` for blank paths and
   `resolve_hero_image` picks custom background, SteamGridDB background,
   SteamGridDB hero, then Steam header image (a loading source shows a
-  skeleton).
+  skeleton). The native header's background art uses it.
 - **Hero Detail screen** (`hero::detail`, `HeroDetailViewModel`): which game
   is open, its active profile, the tab, and the profile / health / store
   metadata loads (each `HeroEffect::Load*` carries a generation; opening,

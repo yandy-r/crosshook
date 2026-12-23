@@ -37,6 +37,8 @@ mod a11y;
 #[cfg(feature = "test-support")]
 mod a11y_tabs;
 #[cfg(feature = "test-support")]
+mod backdrop;
+#[cfg(feature = "test-support")]
 mod close_guard;
 #[cfg(feature = "test-support")]
 mod config_history;
@@ -90,6 +92,9 @@ struct Backend {
     favorite_saves: Vec<(String, bool)>,
     profile_loads: Vec<String>,
     trainer_path: String,
+    background_art: String,
+    /// With `Some`, profile loads wait until their sender is used or dropped.
+    held_profiles: Option<Vec<tokio::sync::oneshot::Sender<()>>>,
     health_loads: Vec<String>,
     metadata_loads: Vec<String>,
 }
@@ -127,17 +132,29 @@ impl LibraryPort for Fake {
 impl HeroPort for Fake {
     fn load_profile(&self, name: String) -> LocalFuture<Result<HeroProfile, ServiceError>> {
         self.0.borrow_mut().profile_loads.push(name);
-        Box::pin(ready(Ok(HeroProfile {
+        let gate = self.0.borrow_mut().held_profiles.as_mut().map(|held| {
+            let (release, gate) = tokio::sync::oneshot::channel();
+            held.push(release);
+            gate
+        });
+        let profile = HeroProfile {
             game_name: "Alpha Quest".into(),
             art_app_id: "100".into(),
             method: Some(LaunchMethod::ProtonRun),
             game_path: "/games/alpha/alpha.exe".into(),
             trainer_path: self.0.borrow().trainer_path.clone(),
+            custom_background_art_path: self.0.borrow().background_art.clone(),
             prefix_path: "/pfx/alpha".into(),
             proton_path: "/proton/GE-Proton".into(),
             pre_launch_hooks: 1,
             ..HeroProfile::default()
-        })))
+        };
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.await.ok();
+            }
+            Ok(profile)
+        })
     }
     fn load_health(&self, name: String) -> LocalFuture<Result<HeroHealth, ServiceError>> {
         self.0.borrow_mut().health_loads.push(name);
@@ -223,6 +240,7 @@ fn shell_host() -> (ShellHost, Harness) {
             })
         }),
         covers: Rc::new(hero_art.clone()),
+        backdrop: None,
         known_good: None,
         trainer: None,
         mods: None,

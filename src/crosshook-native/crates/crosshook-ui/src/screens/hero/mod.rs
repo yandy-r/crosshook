@@ -26,6 +26,7 @@
 //!   the flow's launch section (buttons, warnings, the launch panel) above the launch
 //!   options sub-tabs (M3-01, M3-02) bound to the active profile.
 
+mod backdrop;
 mod header;
 mod history_tab;
 pub use history_tab::HistoryHost;
@@ -64,6 +65,7 @@ use crate::bridge::{call, stall, EffectRunner, ProfileExchangePort, UiEvent};
 use crate::media::{CoverArt, CoverSource};
 use crate::screens::launch::subtabs::{LaunchOptionsHost, LaunchSubTabs};
 use crate::screens::profiles::workspace::ProfileWorkspaceView;
+use crate::theme::backdrop::BackdropCache;
 
 pub use tab_routing::TabRouter;
 
@@ -103,8 +105,10 @@ pub struct HeroHost {
     pub runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
     /// Starts the app-event subscription.
     pub events: EventsFn,
-    /// Loads the portrait cover.
+    /// Loads the portrait cover and the header's background art.
     pub covers: Rc<dyn CoverSource>,
+    /// Pre-blurs the header's background art; `None` draws a plain header.
+    pub backdrop: Option<BackdropCache>,
     /// Mark Known-Good; `None` hides the action.
     pub known_good: Option<Rc<dyn ProfileExchangePort>>,
     /// Trainer draft load/save and the type catalog; `None` renders the
@@ -184,6 +188,7 @@ pub struct HeroScreen {
     vm: HeroDetailViewModel,
     runner: Rc<dyn EffectRunner<HeroDetailViewModel>>,
     covers: Entity<CoverArt>,
+    backdrop: backdrop::HeroBackdrop,
     known_good: Option<Rc<dyn ProfileExchangePort>>,
     exchange: ProfileExchange,
     trainer: Entity<trainer_tab::TrainerTab>,
@@ -244,6 +249,9 @@ impl HeroScreen {
         if let Some(options) = &launch_options {
             subscriptions.push(cx.observe(options, |_, _, cx| cx.notify()));
         }
+        // Textures outlive the screen in gpui's atlas unless dropped.
+        cx.on_release(|screen: &mut Self, cx| screen.backdrop.release(cx))
+            .detach();
         let events = (host.events)(cx);
         let exchange = ProfileExchange::new(
             host.known_good
@@ -254,6 +262,7 @@ impl HeroScreen {
             vm: HeroDetailViewModel::default(),
             runner: host.runner,
             covers,
+            backdrop: backdrop::HeroBackdrop::new(host.backdrop),
             known_good: host.known_good,
             exchange,
             trainer,
