@@ -62,7 +62,9 @@ impl Covers {
                 g: 90,
                 b: shade,
             }),
-            hash: ContentHash::of(format!("{art:?} {}", key.app_id).as_bytes()),
+            hash: ContentHash::of(
+                format!("{art:?} {} {:?}", key.app_id, key.custom_path).as_bytes(),
+            ),
             bytes: key.size.bytes(),
         })
     }
@@ -103,7 +105,13 @@ fn open_with_art<'a>(
     available: &[Art],
 ) -> (Entity<Shell>, &'a mut VisualTestContext, Harness, Covers) {
     let (mut host, harness) = shell_host();
-    harness.backend.borrow_mut().background_art = custom.to_owned();
+    {
+        let mut backend = harness.backend.borrow_mut();
+        backend.background_art = custom.to_owned();
+        let mut cards = cards();
+        cards[1].steam_app_id = "200".into();
+        backend.profile_cards = Some(cards);
+    }
     let covers = Covers::default();
     covers.available.borrow_mut().extend(available);
     let hero = host.hero.as_mut().expect("hero host");
@@ -179,10 +187,31 @@ fn a_game_without_art_keeps_the_plain_header(cx: &mut TestAppContext) {
         enter_alpha(&view, cx);
         header(cx)
     };
-    let (view, cx, _harness, _covers) = open_with_art(cx, "", &[]);
+    let (view, cx, harness, covers) = open_with_art(cx, "", &[]);
     enter_alpha(&view, cx);
     assert!(!has_panel(cx));
     assert_eq!(header(cx), plain);
+
+    // A reload asks again, without moving the header meanwhile.
+    covers.take_loads();
+    covers.hold.set(true);
+    let reload = || {
+        harness
+            .hero_events
+            .send(UiEvent::Resync)
+            .expect("resync event");
+    };
+    reload();
+    settle(cx);
+    assert_eq!(covers.take_loads(), [Art::Background]);
+    assert!(!has_panel(cx));
+    assert_eq!(header(cx), plain);
+
+    // Art that turned up since is shown.
+    covers.available.borrow_mut().push(Art::Background);
+    covers.release();
+    settle(cx);
+    assert!(has_art(cx));
 }
 
 #[gpui::test]
@@ -243,12 +272,18 @@ fn loading_art_reserves_the_panel_and_an_art_change_keeps_the_old_art(cx: &mut T
 
 #[gpui::test]
 fn another_game_never_shows_the_previous_art(cx: &mut TestAppContext) {
-    let (view, cx, _harness, _covers) = open_with_art(cx, "", &[Art::Background]);
+    let (view, cx, harness, covers) = open_with_art(cx, "", &[Art::Background]);
     enter_alpha(&view, cx);
     assert!(has_art(cx));
 
-    // `beta` has no App ID and no custom file.
-    let beta = cards().swap_remove(1);
+    covers.hold.set(true);
+    let beta = harness
+        .backend
+        .borrow()
+        .profile_cards
+        .as_ref()
+        .expect("cards")[1]
+        .clone();
     hero(&view, cx).update(cx, |screen, cx| {
         screen.open(
             &beta,
@@ -257,5 +292,31 @@ fn another_game_never_shows_the_previous_art(cx: &mut TestAppContext) {
         );
     });
     settle(cx);
-    assert!(!has_panel(cx));
+    assert!(!has_art(cx), "alpha's art is gone while beta's loads");
+    assert!(has_panel(cx));
+    covers.release();
+    settle(cx);
+    assert!(has_art(cx));
+}
+
+#[gpui::test]
+fn another_profile_of_the_game_never_keeps_the_previous_art(cx: &mut TestAppContext) {
+    let (view, cx, harness, covers) = open_with_art(cx, "/art/one.png", &[Art::Custom]);
+    enter_alpha(&view, cx);
+    assert!(has_art(cx));
+
+    covers.hold.set(true);
+    harness.backend.borrow_mut().background_art = "/art/two.png".into();
+    hero(&view, cx).update(cx, |screen, cx| {
+        screen.send(
+            crosshook_view_model::hero::HeroIntent::SelectProfile("alpha-coop".into()),
+            cx,
+        );
+    });
+    settle(cx);
+    assert!(!has_art(cx), "the first profile's art is gone");
+    assert!(has_panel(cx));
+    covers.release();
+    settle(cx);
+    assert!(has_art(cx));
 }

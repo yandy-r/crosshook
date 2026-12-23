@@ -59,6 +59,11 @@ pub(super) struct HeroBackdrop {
     cache: Option<BackdropCache>,
     /// The game the texture belongs to.
     game: Option<String>,
+    /// The art the texture was made from.
+    source: Option<CoverKey>,
+    /// The game turned out to have no art: a reload draws the plain header
+    /// until art is there, so the header does not jump.
+    plain: bool,
     /// The texture shown or being blurred.
     key: Option<BackdropKey>,
     texture: Option<Arc<BackdropTexture>>,
@@ -70,6 +75,8 @@ impl HeroBackdrop {
         Self {
             cache,
             game: None,
+            source: None,
+            plain: false,
             key: None,
             texture: None,
             task: None,
@@ -78,6 +85,7 @@ impl HeroBackdrop {
 
     /// Forgets the shown art and any blur still running.
     fn reset(&mut self, cx: &mut App) {
+        self.source = None;
         self.key = None;
         self.task = None;
         if let Some(texture) = self.texture.take() {
@@ -157,6 +165,7 @@ impl HeroScreen {
         if !enabled || self.backdrop.game != game {
             self.backdrop.reset(cx);
             self.backdrop.game = game;
+            self.backdrop.plain = false;
         }
 
         // The custom path is known once the profile is; until then nothing is
@@ -183,10 +192,21 @@ impl HeroScreen {
             Default::default()
         };
         // Expect art while the profile loads only if some is likely: a game
-        // without any must not flash the panel.
-        sources[0].loading = enabled
-            && profile_loading
-            && (self.backdrop.texture.is_some() || automatic(ArtKind::Background).is_some());
+        // known to have none must not flash the panel.
+        if enabled && profile_loading {
+            sources[0].loading = self.backdrop.texture.is_some()
+                || self.covers.update(cx, |covers, _| {
+                    [ArtKind::Background, ArtKind::Cover]
+                        .into_iter()
+                        .filter_map(automatic)
+                        .any(|key| !matches!(covers.state(&key), CoverState::Missing))
+                });
+        }
+        // Another profile's art goes as soon as this one's sources are known.
+        let source = &self.backdrop.source;
+        if !profile_loading && source.is_some() && sources.iter().all(|s| s.key != *source) {
+            self.backdrop.reset(cx);
+        }
 
         let portrait = self.covers.update(cx, |covers, cx| {
             let mut wanted: Vec<CoverKey> = portrait.iter().cloned().collect();
@@ -225,21 +245,31 @@ impl HeroScreen {
             header_image: header.as_input().url,
             meta_loading: header.loading,
         });
-        let cover = image.url.and_then(|url| {
-            sources
-                .iter()
-                .filter_map(|source| source.ready.as_ref())
-                .find(|(hash, _)| hash == url)
+        let shown = image.url.and_then(|url| {
+            sources.iter().find_map(|source| {
+                let (hash, cover) = source.ready.as_ref()?;
+                (hash == url).then_some((&source.key, hash, cover))
+            })
         });
-        match cover {
-            Some((hash, cover)) => self.request_backdrop(hash, cover, cx),
-            // A reload keeps the art of the same game until the new one is here.
+        match shown {
+            Some((source, hash, cover)) => {
+                self.backdrop.source.clone_from(source);
+                self.request_backdrop(hash, cover, cx);
+            }
+            // A reload keeps the profile's art until the new one is here.
             None if image.show_skeleton => {}
-            None => self.backdrop.reset(cx),
+            None => {
+                self.backdrop.reset(cx);
+                self.backdrop.plain = true;
+            }
         }
+        let loading = image.show_skeleton || self.backdrop.task.is_some();
         let art = match &self.backdrop.texture {
-            Some(texture) => HeaderArt::Ready(texture.clone()),
-            None if image.show_skeleton || self.backdrop.task.is_some() => HeaderArt::Loading,
+            Some(texture) => {
+                self.backdrop.plain = false;
+                HeaderArt::Ready(texture.clone())
+            }
+            None if loading && !self.backdrop.plain => HeaderArt::Loading,
             None => HeaderArt::None,
         };
         (portrait, art)
