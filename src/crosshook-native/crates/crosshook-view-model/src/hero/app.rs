@@ -45,6 +45,7 @@ impl HeroProfile {
             art_app_id: resolve_display_art_app_id(profile).trim().to_owned(),
             has_steam_app_id: !resolve_art_app_id(profile).is_empty(),
             custom_portrait_art_path: profile.game.custom_portrait_art_path.trim().to_owned(),
+            custom_background_art_path: profile.game.custom_background_art_path.trim().to_owned(),
             method,
             game_path: profile.game.executable_path.trim().to_owned(),
             trainer_path: profile.trainer.path.trim().to_owned(),

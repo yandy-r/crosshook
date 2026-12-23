@@ -85,6 +85,8 @@ pub struct HeroProfile {
     pub has_steam_app_id: bool,
     /// Custom portrait art path; takes precedence over automatic art.
     pub custom_portrait_art_path: String,
+    /// Custom background art path; takes precedence over automatic art.
+    pub custom_background_art_path: String,
     /// Launch method after inference.
     pub method: Option<LaunchMethod>,
     /// Game executable; may be empty.

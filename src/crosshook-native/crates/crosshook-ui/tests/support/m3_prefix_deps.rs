@@ -88,6 +88,7 @@ fn hero_host() -> HeroHost {
         runner: HeroEffects::runner(FixedHero),
         events: Rc::new(|_| Task::ready(())),
         covers: Rc::new(Fixture),
+        backdrop: None,
         known_good: None,
         trainer: None,
         mods: None,

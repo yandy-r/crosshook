@@ -184,17 +184,8 @@ impl ProfileEditorView {
         let lookup = art
             .backdrop
             .request_render(key.clone(), cover.image.clone());
-        let mut updates = lookup.updates;
         art.backdrop_task = Some(cx.spawn(async move |view, cx| {
-            let state = loop {
-                let state = updates.borrow_and_update().clone();
-                if !matches!(state, BackdropState::Pending) {
-                    break state;
-                }
-                if updates.changed().await.is_err() {
-                    break BackdropState::Failed;
-                }
-            };
+            let state = lookup.settled().await;
             view.update(cx, |view, cx| view.finish_backdrop(key, state, cx))
                 .ok();
         }));

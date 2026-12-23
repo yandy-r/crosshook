@@ -147,6 +147,8 @@ enum Scenario {
     RailsList,
     /// The real shell on Hero Detail over deterministic data.
     Hero,
+    /// The same with background art behind the header (YAN-3406).
+    HeroBackground,
     /// The real shell on Hero Detail's Launch options tab.
     HeroLaunchOptions,
     /// The profile editor over its fixture profile.
@@ -237,6 +239,16 @@ fn cases(contrast: Contrast) -> Vec<Case> {
             Case::new("hero-detail-1280x800", Scenario::Hero, (1280, 800)),
             Case::new("hero-detail-1920x1080", Scenario::Hero, (1920, 1080)),
             Case::new("hero-detail-3440x1440", Scenario::Hero, (3440, 1440)),
+            Case::new(
+                "hero-background-1280x800",
+                Scenario::HeroBackground,
+                (1280, 800),
+            ),
+            Case::new(
+                "hero-background-2560x1440",
+                Scenario::HeroBackground,
+                (2560, 1440),
+            ),
             Case::new(
                 "hero-launch-options-1280x800",
                 Scenario::HeroLaunchOptions,
@@ -360,6 +372,7 @@ fn open_case(
             )
         })?,
         Scenario::Hero => hero_shell::open(cx, viewport)?,
+        Scenario::HeroBackground => hero_shell::open_with_background(cx, viewport)?,
         Scenario::HeroLaunchOptions => hero_shell::open_launch_options(cx, viewport)?,
         Scenario::Editor => {
             // The editor answers its loads at once; one drain settles them.

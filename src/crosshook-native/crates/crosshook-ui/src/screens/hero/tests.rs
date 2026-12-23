@@ -37,6 +37,8 @@ mod a11y;
 #[cfg(feature = "test-support")]
 mod a11y_tabs;
 #[cfg(feature = "test-support")]
+mod backdrop;
+#[cfg(feature = "test-support")]
 mod close_guard;
 #[cfg(feature = "test-support")]
 mod config_history;
@@ -90,6 +92,7 @@ struct Backend {
     favorite_saves: Vec<(String, bool)>,
     profile_loads: Vec<String>,
     trainer_path: String,
+    background_art: String,
     health_loads: Vec<String>,
     metadata_loads: Vec<String>,
 }
@@ -133,6 +136,7 @@ impl HeroPort for Fake {
             method: Some(LaunchMethod::ProtonRun),
             game_path: "/games/alpha/alpha.exe".into(),
             trainer_path: self.0.borrow().trainer_path.clone(),
+            custom_background_art_path: self.0.borrow().background_art.clone(),
             prefix_path: "/pfx/alpha".into(),
             proton_path: "/proton/GE-Proton".into(),
             pre_launch_hooks: 1,
@@ -223,6 +227,7 @@ fn shell_host() -> (ShellHost, Harness) {
             })
         }),
         covers: Rc::new(hero_art.clone()),
+        backdrop: None,
         known_good: None,
         trainer: None,
         mods: None,

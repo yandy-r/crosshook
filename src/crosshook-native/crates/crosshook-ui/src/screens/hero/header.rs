@@ -1,9 +1,6 @@
 //! The Hero Detail header: Back and the quick actions (Launch, Favorite, Mark Known-Good, Edit
 //! profile), the portrait cover, the title, and the status chips (health, Currently Playing, Steam
-//! app, network, launch method).
-//!
-//! No wide hero backdrop or blur: the backdrop substitutes and the dominant-colour tint are
-//! M1-46 / YAN-857.
+//! app, network, launch method), over the game's pre-blurred background art ([`backdrop`]).
 
 use crosshook_view_model::hero::{HealthLevel, HeroIntent, HeroTab, Load};
 use crosshook_view_model::profile::editor::ArtKind;
@@ -17,7 +14,7 @@ use gpui::{
     StyledImage as _, Window,
 };
 
-use super::{button, HeroContext, HeroEvent, HeroScreen};
+use super::{backdrop, button, HeroContext, HeroEvent, HeroScreen};
 use crate::media::{cover_placeholder, CoverKey, CoverState, TextureSize};
 
 /// Focus ids of the header controls.
@@ -71,7 +68,7 @@ pub(super) fn build(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (game, active, method, custom_portrait, health, covers) = {
+    let (game, active, method, custom_portrait, health) = {
         let s = screen.read(cx);
         let vm = &s.vm;
         let profile = vm.profile();
@@ -88,7 +85,6 @@ pub(super) fn build(
                 _ => String::new(),
             },
             vm.health().and_then(Load::ready).map(|h| h.level),
-            s.covers.clone(),
         )
     };
     let name = display_name(ctx, &game);
@@ -215,13 +211,8 @@ pub(super) fn build(
         f32::from(theme.scaled(PORTRAIT.1)),
         window.scale_factor(),
     );
-    let cover =
-        CoverKey::for_art(&app_id, Some(&custom_portrait), ArtKind::Portrait, size).map(|key| {
-            covers.update(cx, |c, cx| {
-                c.want([key.clone()], cx);
-                c.state(&key)
-            })
-        });
+    let portrait_key = CoverKey::for_art(&app_id, Some(&custom_portrait), ArtKind::Portrait, size);
+    let (cover, art) = screen.update(cx, |s, cx| s.sync_art(&app_id, portrait_key, theme, cx));
     let portrait = portrait(theme, cover, &name, cx);
 
     let mut chips = Vec::new();
@@ -296,16 +287,14 @@ pub(super) fn build(
                 .child(format!("Profile {active}")),
         )
         .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(theme.spacing(6.0))
-                .children(chips),
+            div().flex().flex_wrap().gap(theme.spacing(6.0)).children(
+                chips
+                    .into_iter()
+                    .map(|chip| backdrop::chip_on(theme, &art, chip)),
+            ),
         );
 
-    div()
-        .debug_selector(|| "hero.header".into())
-        .flex_none()
+    let content = div()
         .flex()
         .flex_col()
         .gap(theme.spacing(16.0))
@@ -317,7 +306,10 @@ pub(super) fn build(
                 .gap(theme.spacing(20.0))
                 .child(portrait)
                 .child(brief),
-        )
+        );
+    backdrop::panel(theme, &art, content)
+        .debug_selector(|| "hero.header".into())
+        .flex_none()
         .into_any_element()
 }
 

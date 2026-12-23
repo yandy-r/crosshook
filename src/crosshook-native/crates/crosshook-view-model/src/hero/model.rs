@@ -96,7 +96,8 @@ pub fn display_path(value: Option<&str>) -> &str {
 /// Load state of one hero-image source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ImageSource<'a> {
-    /// Resolved URL, if any.
+    /// Identity of the resolved art, if any: a URL, or the content hash of
+    /// decoded art (native Hero Detail).
     pub url: Option<&'a str>,
     /// Still loading.
     pub loading: bool,
@@ -120,7 +121,7 @@ pub struct HeroImageInputs<'a> {
 /// Hero image to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeroImage<'a> {
-    /// URL to show, if any.
+    /// The [`ImageSource::url`] to show, if any.
     pub url: Option<&'a str>,
     /// Show a skeleton instead.
     pub show_skeleton: bool,
