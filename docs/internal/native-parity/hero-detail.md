@@ -87,13 +87,14 @@ Approved hashes live in `crates/crosshook-ui/tests/snapshots/` and are verified 
 | `hero-detail-1280x800`          | Overview, "Alpha Quest", narrow, inspector      | `a7ed5af032182daf23ec48e8e09afb4b8d8add46b0379aa46f913b21ea260635` |
 | `hero-detail-1920x1080`         | Overview, desk, inspector                       | `a0a0f492aca5ff47bce45adb4ed897614731245e2b0eac2d2bdfa52f7a09f0e3` |
 | `hero-detail-3440x1440`         | Overview, ultrawide, inspector, no context rail | `c91f5f727e93a639dda4ed1c5997dfe87fa675eaf61b78b3fd6f1da4eba22dce` |
-| `hero-background-1280x800`      | Overview with painted background art, narrow    | `PENDING1`                                                         |
-| `hero-background-2560x1440`     | Overview with painted background art, ultrawide | `PENDING2`                                                         |
+| `hero-background-1280x800`      | Overview with painted background art, narrow    | `93151a4f600e6ba92bf2e99a9e28594b5c4598df214a05f70c79ff0160509f36` |
+| `hero-background-2560x1440`     | Overview with painted background art, ultrawide | `a5908f91cdb23c6fb8b309c273fd9562770a973483677ef2c864912836c3ca87` |
 | `hero-launch-options-1280x800`  | Launch options scrolled to the sub-tabs, deck   | `9a9cece4ee04cc6027ec569e75f290b3d1125d8a4a5b07ce1077842271c7b15f` |
 | `hero-launch-options-1440x900`  | Launch options scrolled to the sub-tabs, desk   | `e7e28f11db2a54a5b386279a63f2f3acf570ce6b8ae374606743c33c047b5a01` |
 | `hero-launch-options-1920x1080` | Launch options scrolled to the sub-tabs, desk   | `08bf16b6e3dacaaec7d7c8bb3bc42e6fbb86bb2eda30f1003e7e7b6549c7e4d9` |
 | `hero-launch-options-2560x1440` | Launch options, ultrawide                       | `ae5ce15252c787a9830f59abbb66f80f073d3ea32a10b4df36184d1d1a180e3c` |
 
+- [x] Reviewed (YAN-3406, CI run 51453161340, three identical runs): the two `hero-background-*` images show the blurred art inside the rounded header panel with every label readable; no other baseline changed.
 - [x] Reviewed (M3-08, ubsrv bless host): the four `hero-launch-options-*` images show the strip and the Optimizations body at every width.
 - [x] Re-blessed (YAN-3229, Ubuntu 24.04.5 container, Mesa lavapipe 25.2.8-0ubuntu0.24.04.5): all seven Hero images now draw the Library inspector on Alpha Quest at the right (280 px wide at 1280, 320 px at 1920, per `hero_layout.txt`) with no context rail, and the Hero body is that much narrower. At 1440 the narrower body wraps the pipeline's "Optimizations" node label mid-word (follow-up [YAN-3236](https://linear.app/itcn/issue/YAN-3236)). The sub-tab strip still fits at every snapshot width; the YAN-3230 sideways scroll changed no approved pixel.
 - [x] Reviewed: the deck-width images (header, chips, quick actions, the six-tab strip, the summary sections and the console status bar); the desk and ultrawide images by dimensions and content profile.
