@@ -8,6 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::helpers::{revision_sources, steam_profile, sync_row, Harness, Metadata};
+use crate::services::profiles::exchange::fingerprint;
 use crate::services::profiles::MAX_LEGACY_PROFILE_BYTES;
 use crate::{AppErrorKind, AppEvent, ProfileChangeReason};
 
@@ -154,6 +155,60 @@ async fn legacy_import_rejects_unsafe_files_before_any_write() {
     assert_eq!(missing.unwrap_err().kind(), AppErrorKind::NotFound);
     assert_eq!(harness.next_event().await, None);
     assert!(harness.profiles.list().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn legacy_import_rejects_a_malformed_steam_app_id_before_any_write() {
+    let mut harness = Harness::new(Metadata::Enabled);
+
+    for (app_id, leaked) in [("../../1245620", "1245620"), ("1234567890123", "123456")] {
+        let content = format!("GamePath=/games/game.exe\nSteamAppId={app_id}\n");
+        let path = legacy_file(&harness, "game.profile", &content);
+
+        let previewed = harness.writer.preview_legacy(path.clone()).await;
+        let imported = harness
+            .writer
+            .import_legacy(path, fingerprint(&content))
+            .await;
+
+        for error in [previewed.unwrap_err(), imported.unwrap_err()] {
+            assert_eq!(
+                error.kind(),
+                AppErrorKind::Validation {
+                    field: "steam.app_id"
+                },
+                "{app_id}: {error:?}"
+            );
+            assert!(!error.message().contains(leaked), "{error:?}");
+        }
+        assert!(harness.profiles.list().unwrap().is_empty(), "{app_id}");
+        assert_eq!(harness.next_event().await, None, "{app_id}");
+    }
+}
+
+#[tokio::test]
+async fn legacy_import_accepts_a_missing_or_padded_steam_app_id() {
+    let harness = Harness::new(Metadata::Enabled);
+
+    for (name, line, expected) in [
+        ("none", "", ""),
+        ("empty", "SteamAppId=\n", ""),
+        ("padded", "SteamAppId= 1245620 \n", "1245620"),
+    ] {
+        let content = format!("GamePath=/games/game.exe\n{line}");
+        let path = legacy_file(&harness, &format!("{name}.profile"), &content);
+        let preview = harness.writer.preview_legacy(path.clone()).await.unwrap();
+        harness
+            .writer
+            .import_legacy(path, preview.fingerprint)
+            .await
+            .unwrap();
+        assert_eq!(
+            harness.profiles.load(name).unwrap().steam.app_id,
+            expected,
+            "{name}"
+        );
+    }
 }
 
 #[tokio::test]
