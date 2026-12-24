@@ -6,18 +6,24 @@
 
 use std::os::unix::process::ExitStatusExt;
 use std::process::ExitStatus;
+use std::sync::Arc;
+use std::time::Duration;
 
 use crosshook_core::launch::diagnostics::{DiagnosticReport, FailureMode};
 use crosshook_core::launch::{
-    analyze, SessionKind, TeardownReason, ValidationSeverity, METHOD_PROTON_RUN,
+    analyze, LaunchSessionRegistry, SessionKind, TeardownReason, ValidationSeverity,
+    METHOD_PROTON_RUN,
 };
 
 use super::super::diagnostics::apply_teardown_override;
-use super::super::types::{InjectionLevel, InjectionSource};
+use super::super::finalizer::SessionGuard;
+use super::super::types::{EventPublisher, InjectionLevel, InjectionSource};
 use super::finalizer::{
     assert_exited, assert_injections, finish, has_snapshot, is_known_good, only_row, surfaced,
 };
-use super::helpers::{exit_code, seeded, LaunchCase};
+use super::helpers::{
+    collect_until_exited, exit_code, seeded, session_context, LaunchCase, GUARD_PROFILE,
+};
 
 const FATAL_LOG: &str = "err:module:import_dll Library ntdll.dll not found";
 const RESET_SUMMARY: &str = "Launch reset by user; gamescope compositor cleaned up.";
@@ -217,4 +223,40 @@ async fn a_reset_that_tore_nothing_down_keeps_the_real_result() {
     assert_eq!(row.failure_mode.as_deref(), Some("clean_exit"));
     assert!(has_snapshot(&harness.metadata, &profile_id));
     assert!(is_known_good(&harness.metadata, &profile_id));
+}
+
+/// The child exited by itself and its result is stored; a watchdog mark that
+/// arrives after that must not make the trainer wrap-up contradict it.
+#[tokio::test]
+async fn a_reset_marked_after_the_report_does_not_contradict_it() {
+    let (harness, _, operation_id) = seeded(METHOD_PROTON_RUN);
+    let spec = LaunchCase::new(SessionKind::Trainer, METHOD_PROTON_RUN, operation_id);
+    let registry = Arc::new(LaunchSessionRegistry::new());
+    let (session_id, _cancel) = registry.register(spec.kind, GUARD_PROFILE);
+    let (publisher, mut events) = EventPublisher::channel(session_id);
+    let ctx = session_context(&harness, registry, session_id, &spec);
+    let mut finishing = Box::pin(SessionGuard::new(ctx, publisher).finish(Some(exit_code(0))));
+
+    // Advance the finalizer only until the history row is written.
+    let mut finished = false;
+    while !finished && only_row(&harness.metadata).status == "started" {
+        finished = tokio::time::timeout(Duration::from_millis(1), &mut finishing)
+            .await
+            .is_ok();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    spec.outcome.mark(TeardownReason::UserRequest);
+    if !finished {
+        finishing.await;
+    }
+
+    assert_eq!(only_row(&harness.metadata).status, "succeeded");
+    assert_injections(
+        &collect_until_exited(&mut events).await,
+        &[(
+            InjectionLevel::Info,
+            InjectionSource::Trainer,
+            "Trainer launch completed.",
+        )],
+    );
 }

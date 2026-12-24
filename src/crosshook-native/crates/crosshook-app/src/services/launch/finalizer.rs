@@ -78,16 +78,16 @@ impl SessionGuard {
         let exit_code = status.as_ref().and_then(ExitStatus::code);
         let signal = status.as_ref().and_then(ExitStatusExt::signal);
         self.record_pending_cancels();
-        let report = self.build_report(status).await;
+        let (report, user_reset) = self.build_report(status).await;
 
         self.record_finished(exit_code, signal, &report).await;
         if self.success_effects_apply(&report) {
             record_success_effects(&self.ctx).await;
         }
-        if should_surface_report(&report) && !self.torn_down_by_user() {
+        if should_surface_report(&report) && !user_reset {
             self.publisher.diagnostic(report.clone());
         }
-        self.publish_trainer_wrap_up(&report);
+        self.publish_trainer_wrap_up(&report, user_reset);
         self.publish_exited(exit_code, signal);
         let appear_window = self.steam_appear_window(exit_code, signal);
         if appear_window.is_none() {
@@ -114,36 +114,28 @@ impl SessionGuard {
         }
     }
 
-    async fn build_report(&self, status: Option<ExitStatus>) -> DiagnosticReport {
+    /// The report, and whether the watchdog had ended the session because the
+    /// user reset it (an end the user asked for, so it is not surfaced as a
+    /// failure). The watchdog can still mark the outcome later, so both are
+    /// decided here, once, and every later step agrees with the stored report.
+    async fn build_report(&self, status: Option<ExitStatus>) -> (DiagnosticReport, bool) {
         let log_tail = read_log_tail(&self.ctx.log_path, MAX_LOG_TAIL_BYTES).await;
         let method = diagnostic_method_for_log(self.ctx.method, &log_tail);
         let mut report = analyze(status, &log_tail, method);
         report.log_tail_path = Some(display_path_tilde(&self.ctx.log_path.to_string_lossy()));
         let mut report = sanitize_diagnostic_report(report);
 
-        if self.ctx.watchdog_outcome.was_killed() {
+        let killed = self.ctx.watchdog_outcome.was_killed();
+        let reason = self.ctx.watchdog_outcome.reason();
+        if killed {
             self.publisher.gamescope_cleaned_up();
-            apply_teardown_override(
-                &mut report,
-                self.ctx.kind,
-                self.ctx.watchdog_outcome.reason(),
-            );
+            apply_teardown_override(&mut report, self.ctx.kind, reason);
         }
 
-        report.teardown_reason = self
-            .ctx
-            .watchdog_outcome
-            .reason()
-            .or(Some(TeardownReason::NaturalExit));
+        report.teardown_reason = reason.or(Some(TeardownReason::NaturalExit));
         report.coexistence_advisories = self.ctx.coexistence.clone();
-        report
-    }
-
-    /// Whether the watchdog ended the session because the user reset it. The
-    /// user asked for that end, so it is not surfaced as a failure.
-    fn torn_down_by_user(&self) -> bool {
-        self.ctx.watchdog_outcome.was_killed()
-            && self.ctx.watchdog_outcome.reason() == Some(TeardownReason::UserRequest)
+        let user_reset = killed && reason == Some(TeardownReason::UserRequest);
+        (report, user_reset)
     }
 
     fn success_effects_apply(&self, report: &DiagnosticReport) -> bool {
@@ -190,7 +182,7 @@ impl SessionGuard {
         }
     }
 
-    fn publish_trainer_wrap_up(&self, report: &DiagnosticReport) {
+    fn publish_trainer_wrap_up(&self, report: &DiagnosticReport, user_reset: bool) {
         if self.ctx.kind != SessionKind::Trainer {
             return;
         }
@@ -214,7 +206,7 @@ impl SessionGuard {
         // a clean exit after a gamescope cleanup or a parent cascade is still
         // a completed launch, and the teardown itself is reported by the
         // warning above.
-        let (level, source, message) = if self.torn_down_by_user() {
+        let (level, source, message) = if user_reset {
             (
                 InjectionLevel::Warning,
                 InjectionSource::Runtime,
