@@ -154,6 +154,28 @@ pub(super) fn shareable_toml(
         .map_err(|error| AppError::new(AppErrorKind::Internal, error.to_string()))
 }
 
+/// [`write_effects`] for a profile created as `name`, which must not take over
+/// the metadata of an earlier profile with that name.
+pub(super) fn create_effects(
+    name: &str,
+    profile: GameProfile,
+    sync_source: SyncSource,
+    source_profile_id: Option<String>,
+    revision_source: ConfigRevisionSource,
+) -> Vec<Effect> {
+    let mut effects = vec![Effect::ReleaseName {
+        name: name.to_string(),
+    }];
+    effects.extend(write_effects(
+        name,
+        profile,
+        sync_source,
+        source_profile_id,
+        revision_source,
+    ));
+    effects
+}
+
 /// Observe, revision and health invalidation for a profile written as `name`.
 pub(super) fn write_effects(
     name: &str,
@@ -203,16 +225,21 @@ impl ProfileMutation for SaveProfile {
             profile,
             create_only,
         } = self;
-        if create_only && ctx.profiles.profile_exists(&name) {
+        let exists = ctx.profiles.profile_exists(&name);
+        if create_only && exists {
             return Err(ProfileStoreError::AlreadyExists(name).into());
         }
-        persist_full_save(ctx, &name, profile, || {
-            if ctx.profiles.profile_exists(&name) {
+        let mut persisted = persist_full_save(ctx, &name, profile, || {
+            if exists {
                 Ok(Some(ctx.profiles.load(&name)?))
             } else {
                 Ok(None)
             }
-        })
+        })?;
+        if !exists {
+            persisted.effects.insert(0, Effect::ReleaseName { name });
+        }
+        Ok(persisted)
     }
 }
 
@@ -321,7 +348,7 @@ impl ProfileMutation for DuplicateProfile {
         };
 
         let mut result = ctx.profiles.duplicate(&self.name)?;
-        let effects = write_effects(
+        let effects = create_effects(
             &result.name,
             result.profile.clone(),
             SyncSource::AppDuplicate,
@@ -380,10 +407,15 @@ impl ProfileMutation for RenameProfile {
             }
         });
 
-        let mut effects = vec![Effect::ObserveRename {
-            old_name: old_name.clone(),
-            new_name: new_name.clone(),
-        }];
+        let mut effects = vec![
+            Effect::ReleaseName {
+                name: new_name.clone(),
+            },
+            Effect::ObserveRename {
+                old_name: old_name.clone(),
+                new_name: new_name.clone(),
+            },
+        ];
         if old_profile.is_some() {
             if let Some(profile) = rewrite_launcher_display_name(ctx.profiles, &new_name) {
                 effects.push(Effect::Revision {

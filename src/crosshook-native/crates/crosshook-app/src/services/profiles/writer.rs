@@ -145,6 +145,11 @@ fn run_effects(ctx: &CommitContext<'_>, mut effects: Vec<Effect>) -> Option<i64>
     let mut max_revisions = None;
     for effect in effects {
         match effect {
+            Effect::ReleaseName { name } => {
+                if let Err(error) = ctx.metadata.release_profile_name(&name) {
+                    tracing::warn!(%error, profile_name = %name, "metadata name release for a new profile failed");
+                }
+            }
             Effect::ObserveWrite {
                 name,
                 profile,

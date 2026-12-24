@@ -73,6 +73,8 @@ mod community_index_tests;
 #[cfg(test)]
 mod correlation_status_tests;
 #[cfg(test)]
+mod launch_identity_tests;
+#[cfg(test)]
 mod launch_queries_tests;
 #[cfg(test)]
 mod launcher_tests;

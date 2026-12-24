@@ -28,6 +28,16 @@ impl MetadataStore {
         })
     }
 
+    /// Frees `name` for a new profile. Call it before
+    /// [`Self::observe_profile_write`] when the write created the profile's
+    /// file, so the new profile gets its own id instead of the metadata of an
+    /// earlier profile with that name.
+    pub fn release_profile_name(&self, name: &str) -> Result<(), MetadataStoreError> {
+        self.with_conn("release a profile name", |conn| {
+            profile_sync::release_profile_name(conn, name)
+        })
+    }
+
     pub fn lookup_profile_id(&self, name: &str) -> Result<Option<String>, MetadataStoreError> {
         self.with_conn("look up a profile id", |conn| {
             profile_sync::lookup_profile_id(conn, name)

@@ -14,6 +14,10 @@ use std::path::Path;
 /// created or revived from a tombstone, and replaced on a live row only by an
 /// import ([`SyncSource::sets_provenance`]). Saves and the startup census keep
 /// it, so a community import stays marked as one.
+///
+/// A row that already has the name keeps its `profile_id`, and a tombstone is
+/// revived: the write is taken as one to the same profile. For a new profile,
+/// call [`release_profile_name`] first.
 pub fn observe_profile_write(
     conn: &Connection,
     name: &str,
@@ -82,6 +86,83 @@ pub fn observe_profile_write(
     Ok(())
 }
 
+/// Moves whatever row holds `name` off it, tombstoned, because its profile's
+/// file is gone and a different profile takes the name. Without this the new
+/// profile would take over the row, and with it the old profile's launches and
+/// other metadata.
+pub fn release_profile_name(conn: &Connection, name: &str) -> Result<(), MetadataStoreError> {
+    validate_profile_name(name)?;
+
+    let tx = super::util::write_savepoint(conn).map_err(|source| MetadataStoreError::Database {
+        action: "start a profile name release transaction",
+        source,
+    })?;
+    observe_profile_delete(&tx, name)?;
+    retire_deleted_profile(&tx, name)?;
+    tx.commit().map_err(|source| MetadataStoreError::Database {
+        action: "commit the profile name release transaction",
+        source,
+    })
+}
+
+/// Moves the row of a deleted profile off `name`, if there is one.
+///
+/// A deleted profile keeps its row and its UNIQUE `current_filename`. The new
+/// name is one no profile can have (profile names cannot contain ':'), which
+/// keeps the row's history and stops the startup census from ever reviving it.
+fn retire_deleted_profile(conn: &Connection, name: &str) -> Result<(), MetadataStoreError> {
+    let deleted_id = conn
+        .query_row(
+            "SELECT profile_id FROM profiles
+             WHERE current_filename = ?1 AND deleted_at IS NOT NULL",
+            params![name],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|source| MetadataStoreError::Database {
+            action: "look up a deleted profile by name",
+            source,
+        })?;
+    let Some(deleted_id) = deleted_id else {
+        return Ok(());
+    };
+
+    claim_unowned_launches(conn, &deleted_id, name)?;
+    conn.execute(
+        "UPDATE profiles
+         SET current_filename = current_filename || ':deleted:' || profile_id
+         WHERE profile_id = ?1",
+        params![deleted_id],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "move a deleted profile's metadata row off its name",
+        source,
+    })?;
+
+    Ok(())
+}
+
+/// Gives the launches recorded under `name` without a `profile_id` to
+/// `profile_id`. They belong to a profile by name only, so this must run
+/// before the name stops being that profile's.
+fn claim_unowned_launches(
+    conn: &Connection,
+    profile_id: &str,
+    name: &str,
+) -> Result<(), MetadataStoreError> {
+    conn.execute(
+        "UPDATE launch_operations SET profile_id = ?1
+         WHERE profile_id IS NULL AND profile_name = ?2",
+        params![profile_id, name],
+    )
+    .map_err(|source| MetadataStoreError::Database {
+        action: "link launches without a profile id to their profile",
+        source,
+    })?;
+
+    Ok(())
+}
+
 pub fn lookup_profile_id(
     conn: &Connection,
     name: &str,
@@ -131,20 +212,8 @@ pub fn observe_profile_rename(
         })?;
 
     let now = Utc::now().to_rfc3339();
-    // A deleted profile keeps its row (and its UNIQUE `current_filename`), so
-    // renaming onto its name would hit the constraint. Move the tombstone to a
-    // name no profile can have (profile names cannot contain ':'), keeping its
-    // history and ensuring the startup census never revives it.
-    tx.execute(
-        "UPDATE profiles
-         SET current_filename = current_filename || ':deleted:' || profile_id
-         WHERE current_filename = ?1 AND deleted_at IS NOT NULL",
-        params![new_name],
-    )
-    .map_err(|source| MetadataStoreError::Database {
-        action: "move a deleted profile's metadata row off the rename target",
-        source,
-    })?;
+    claim_unowned_launches(&tx, &profile_id, old_name)?;
+    retire_deleted_profile(&tx, new_name)?;
 
     tx.execute(
         "UPDATE profiles
@@ -197,7 +266,7 @@ pub fn observe_profile_delete(conn: &Connection, name: &str) -> Result<(), Metad
     validate_profile_name(name)?;
 
     conn.execute(
-        "UPDATE profiles SET deleted_at = ?1 WHERE current_filename = ?2",
+        "UPDATE profiles SET deleted_at = ?1 WHERE current_filename = ?2 AND deleted_at IS NULL",
         params![Utc::now().to_rfc3339(), name],
     )
     .map_err(|source| MetadataStoreError::Database {

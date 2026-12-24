@@ -7,6 +7,7 @@ mod events;
 mod exchange;
 mod helpers;
 mod history;
+mod identity;
 mod imports;
 mod lifecycle;
 mod migration;

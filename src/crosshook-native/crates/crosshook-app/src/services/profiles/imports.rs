@@ -2,8 +2,8 @@
 //!
 //! Both run the core importer under the writer lock, so an import
 //! cannot interleave with another profile write, then queue the shared
-//! effects (observe → `Import` revision → health invalidation) and publish
-//! one `Imported` event naming every written profile. The Lutris import can
+//! effects (name release → observe → `Import` revision → health invalidation)
+//! and publish one `Imported` event naming every written profile. The Lutris import can
 //! additionally report each entry's terminal status as it is settled, inside
 //! that same commit.
 
@@ -16,6 +16,7 @@ use crosshook_core::profile::{
     LutrisImportOutcome, LutrisImportProgress, LutrisImportResult,
 };
 
+use super::lifecycle::create_effects;
 use super::types::{Effect, Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
 use super::ProfileWriter;
@@ -77,29 +78,21 @@ impl ProfileWriter {
     }
 }
 
-/// Observe (`source`), `Import` revision and health invalidation of one
-/// imported profile.
+/// Name release, observe (`source`), `Import` revision and health invalidation
+/// of one imported profile.
 pub(super) fn import_effects(
     effects: &mut Vec<Effect>,
     name: &str,
     profile: GameProfile,
     source: SyncSource,
 ) {
-    effects.push(Effect::ObserveWrite {
-        name: name.to_string(),
-        profile: profile.clone(),
-        source,
-        source_profile_id: None,
-    });
-    effects.push(Effect::Revision {
-        name: name.to_string(),
+    effects.extend(create_effects(
+        name,
         profile,
-        source: ConfigRevisionSource::Import,
-        source_revision_id: None,
-    });
-    effects.push(Effect::InvalidateHealth {
-        name: name.to_string(),
-    });
+        source,
+        None,
+        ConfigRevisionSource::Import,
+    ));
 }
 
 /// Commit mutation for [`ProfileWriter::import_lutris`] and
@@ -123,7 +116,7 @@ impl ProfileMutation for LutrisImport {
             on_progress,
         } = self;
         let result = apply_lutris_import_with_progress(ctx.profiles, entries, on_progress)?;
-        let mut effects = Vec::with_capacity(result.imported_count * 3);
+        let mut effects = Vec::with_capacity(result.imported_count * 4);
         let mut names = Vec::with_capacity(result.imported_count);
         for entry in &result.results {
             if entry.outcome != LutrisImportOutcome::Imported {
@@ -168,7 +161,7 @@ impl ProfileMutation for CommunityImport {
         let result =
             import_community_profile_contents(&self.path, &self.contents, &ctx.profiles.base_path)?;
         let name = result.profile_name.clone();
-        let mut effects = Vec::with_capacity(4);
+        let mut effects = Vec::with_capacity(5);
         import_effects(
             &mut effects,
             &name,
