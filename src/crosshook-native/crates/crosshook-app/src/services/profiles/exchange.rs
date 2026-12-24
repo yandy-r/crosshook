@@ -3,9 +3,10 @@
 //! Both read or write a path the user picked outside CrossHook's stores, so
 //! every check runs here, behind the UI: the legacy file is opened once with
 //! `O_NOFOLLOW` (no symlink), must be a regular `.profile` file of at most
-//! [`MAX_LEGACY_PROFILE_BYTES`], and is parsed from that one handle; the
-//! import itself runs through the commit pipeline (`Imported`, observe →
-//! `Import` revision → health invalidation) and never overwrites a profile.
+//! [`MAX_LEGACY_PROFILE_BYTES`] with a well-formed Steam App ID, and is
+//! parsed from that one handle; the import itself runs through the commit
+//! pipeline (`Imported`, observe → `Import` revision → health invalidation)
+//! and never overwrites a profile.
 //! A TOML export is the exact text `export_toml` returns (Classic
 //! `profile_export_toml`, hooks stripped), written atomically to a `.toml`
 //! path that `export_target` accepts (outside every CrossHook folder), so an
@@ -20,6 +21,7 @@ use std::path::PathBuf;
 
 use crosshook_core::metadata::{ConfigRevisionSource, SyncSource};
 use crosshook_core::profile::{parse_legacy, GameProfile, ProfileStore};
+use crosshook_core::steam::validate_steam_app_id;
 use nix::libc;
 use serde::Serialize;
 
@@ -67,7 +69,8 @@ impl ProfileWriter {
     /// # Errors
     /// `Validation` (field `path`) for a symlink, a non-regular file, another
     /// extension, a file over [`MAX_LEGACY_PROFILE_BYTES`], non-UTF-8 text or
-    /// a file stem that is not a valid profile name; `NotFound` / `Io` when it
+    /// a file stem that is not a valid profile name; `Validation` (field
+    /// `steam.app_id`) for a malformed Steam App ID; `NotFound` / `Io` when it
     /// cannot be read.
     pub async fn preview_legacy(
         &self,
@@ -161,7 +164,8 @@ fn invalid(message: &'static str) -> AppError {
 }
 
 /// Opens `path` once (no symlink, no blocking on a FIFO), checks it is a
-/// small regular `.profile` file, and reads it from that handle.
+/// small regular `.profile` file, reads it from that handle, and checks its
+/// Steam App ID.
 fn read_legacy_file(selection: &ExchangeFile) -> Result<LegacyFile, AppError> {
     let path = &selection.host_path;
     let access = selection.access_path();
@@ -195,7 +199,19 @@ fn read_legacy_file(selection: &ExchangeFile) -> Result<LegacyFile, AppError> {
             _ => io_error(&error, "read"),
         })?;
     let content = read_small_regular(file)?;
+    check_steam_app_id(&content)?;
     Ok(LegacyFile { name, content })
+}
+
+/// Applies the save path's Steam App ID rule to the ID the import would store
+/// as `steam.app_id`.
+fn check_steam_app_id(content: &str) -> Result<(), AppError> {
+    validate_steam_app_id(&parse_legacy(content).steam_app_id).map_err(|error| {
+        AppError::validation(
+            "steam.app_id",
+            format!("Invalid Steam App ID in the legacy profile: {error}"),
+        )
+    })
 }
 
 fn read_small_regular(file: File) -> Result<String, AppError> {
@@ -216,7 +232,7 @@ fn read_small_regular(file: File) -> Result<String, AppError> {
     String::from_utf8(bytes).map_err(|_| invalid("the legacy profile is not a text file"))
 }
 
-fn fingerprint(content: &str) -> u64 {
+pub(super) fn fingerprint(content: &str) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     content.hash(&mut hasher);
