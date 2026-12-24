@@ -172,3 +172,36 @@ async fn keep_mine_after_a_delete_brings_the_same_profile_back() {
     assert_eq!(id(&harness, "a"), old_id);
     assert_eq!(launches(&harness, "a"), 1);
 }
+
+/// Classic autosaves an open profile with a plain `save`. When its file
+/// vanished while the app runs, that save brings the same profile back.
+#[tokio::test]
+async fn saving_an_open_profile_after_an_outside_delete_keeps_its_identity() {
+    let harness = harness_with_used_profile().await;
+    let old_id = id(&harness, "a");
+    remove_file(&harness, "a");
+
+    save(&harness, "a").await;
+
+    assert_eq!(id(&harness, "a"), old_id);
+    assert_eq!(launches(&harness, "a"), 1);
+}
+
+/// `a.toml` was moved to `b.toml` outside the app, so `b` has no metadata row.
+/// Renaming it back must not cut `a` off its metadata.
+#[tokio::test]
+async fn renaming_a_profile_without_a_row_leaves_the_target_row_alone() {
+    let harness = harness_with_used_profile().await;
+    let old_id = id(&harness, "a");
+    let dir = &harness.profiles.base_path;
+    fs::rename(dir.join("a.toml"), dir.join("b.toml")).unwrap();
+
+    harness
+        .writer
+        .rename("b".to_string(), "a".to_string())
+        .await
+        .unwrap();
+
+    assert_eq!(id(&harness, "a"), old_id);
+    assert_eq!(launches(&harness, "a"), 1);
+}

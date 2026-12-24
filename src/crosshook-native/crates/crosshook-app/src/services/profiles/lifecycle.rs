@@ -154,6 +154,18 @@ pub(super) fn shareable_toml(
         .map_err(|error| AppError::new(AppErrorKind::Internal, error.to_string()))
 }
 
+/// Whether the metadata store has a live row named `name`. A failed lookup
+/// counts as one, so the row is left alone.
+fn has_live_row(ctx: &CommitContext<'_>, name: &str) -> bool {
+    match ctx.metadata.lookup_profile_id(name) {
+        Ok(id) => id.is_some(),
+        Err(error) => {
+            tracing::warn!(%error, profile_name = %name, "profile id lookup failed");
+            true
+        }
+    }
+}
+
 /// [`write_effects`] for a profile created as `name`, which must not take over
 /// the metadata of an earlier profile with that name.
 pub(super) fn create_effects(
@@ -236,7 +248,10 @@ impl ProfileMutation for SaveProfile {
                 Ok(None)
             }
         })?;
-        if !exists {
+        // A live row without a file is a profile whose file vanished while the
+        // app runs. A plain save may be an autosave of that open profile, so
+        // only an explicit `create` takes the name from it.
+        if !exists && (create_only || !has_live_row(ctx, &name)) {
             persisted.effects.insert(0, Effect::ReleaseName { name });
         }
         Ok(persisted)
@@ -407,15 +422,17 @@ impl ProfileMutation for RenameProfile {
             }
         });
 
-        let mut effects = vec![
-            Effect::ReleaseName {
+        let mut effects = Vec::with_capacity(5);
+        // Without a row to move there, the target keeps the row it has.
+        if has_live_row(ctx, &old_name) {
+            effects.push(Effect::ReleaseName {
                 name: new_name.clone(),
-            },
-            Effect::ObserveRename {
-                old_name: old_name.clone(),
-                new_name: new_name.clone(),
-            },
-        ];
+            });
+        }
+        effects.push(Effect::ObserveRename {
+            old_name: old_name.clone(),
+            new_name: new_name.clone(),
+        });
         if old_profile.is_some() {
             if let Some(profile) = rewrite_launcher_display_name(ctx.profiles, &new_name) {
                 effects.push(Effect::Revision {
