@@ -35,8 +35,9 @@ pub(super) fn shared_launcher_paths(
 /// Deletes the launcher files exported for `profile` under either name it can
 /// be exported under (see `launcher_names`); the result reports a file as
 /// deleted when either name removed it. A launcher whose script or desktop
-/// entry path is in `shared` (another profile resolves to it) is kept whole
-/// and reported skipped. A profile export never writes a launcher for
+/// entry path is in `shared` (another profile resolves to it, e.g. because both
+/// launcher names map to the same slug) is kept whole, logged as a warning and
+/// reported skipped. A profile export never writes a launcher for
 /// (`export_method` is `None`, e.g. native) returns `Ok(None)`.
 pub(super) fn cleanup_launchers_for_profile_delete(
     profile_name: &str,
@@ -55,7 +56,11 @@ pub(super) fn cleanup_launchers_for_profile_delete(
     let delete_named = |launcher_name: &str| {
         let paths = location.paths(profile, launcher_name);
         if paths.is_shared(shared) {
-            tracing::info!(profile_name, "keeping launcher shared with another profile");
+            tracing::warn!(
+                profile_name,
+                launcher_name,
+                "keeping launcher shared with another profile"
+            );
             return Ok(shared_result(paths));
         }
         delete_launcher_files(
@@ -69,14 +74,16 @@ pub(super) fn cleanup_launchers_for_profile_delete(
 
     let [derived_name, display_name] = launcher_names(profile);
     let mut result = delete_named(&derived_name)?;
+    if location.paths(profile, &display_name).script_path == result.script_path {
+        return Ok(Some(result));
+    }
     // The derived-name result stands even if the fallback fails, so rename
     // still learns a launcher was removed; the fallback error is only logged.
     match delete_named(&display_name) {
-        Ok(fallback) if fallback.script_path != result.script_path => {
+        Ok(fallback) => {
             result.script_deleted |= fallback.script_deleted;
             result.desktop_entry_deleted |= fallback.desktop_entry_deleted;
         }
-        Ok(_) => {}
         Err(error) => {
             tracing::warn!(%error, profile_name, "fallback launcher cleanup failed");
         }

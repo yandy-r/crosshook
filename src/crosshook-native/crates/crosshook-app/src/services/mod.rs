@@ -40,6 +40,8 @@ pub mod startup_scans;
 pub mod steam;
 pub mod steam_library;
 pub mod storage;
+#[cfg(test)]
+mod trace_capture;
 pub mod umu;
 pub mod update;
 pub mod version;

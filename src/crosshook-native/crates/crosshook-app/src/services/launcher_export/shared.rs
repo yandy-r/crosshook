@@ -3,7 +3,8 @@
 //! Launcher paths derive only from profile fields (launcher name, App ID,
 //! trainer path) and the Steam library location, never from the profile
 //! name. Two profiles can therefore resolve to the same files: a duplicate
-//! and its source do until one of them is renamed or edited (YAN-1526).
+//! and its source do until one of them is renamed or edited (YAN-1526), and so
+//! do launcher names with the same slug, like `Test 1` and `Test-1` (YAN-1582).
 //! Profile delete and rename keep any launcher file another profile still
 //! resolves to, and the delete preview does not list it.
 
