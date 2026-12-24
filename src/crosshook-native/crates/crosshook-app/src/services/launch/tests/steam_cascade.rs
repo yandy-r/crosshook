@@ -10,7 +10,9 @@ use super::super::steam_watch::{
     APPEAR_TIMEOUT, EXIT_MISS_THRESHOLD, POLL_INTERVAL, SIGNALLED_APPEAR_TIMEOUT,
 };
 use super::helpers::{exit_code, Harness, Metadata};
-use super::steam_watch::{advance, settle, start_watch, steam_guard, Running, ScriptedProbe};
+use super::steam_watch::{
+    advance, handed_off, settle, start_watch, steam_guard, Running, ScriptedProbe,
+};
 
 /// Registers a trainer on `running`'s profile, linked to the game session.
 fn link_trainer(running: &Running) -> broadcast::Receiver<TeardownReason> {
@@ -97,7 +99,7 @@ async fn a_handed_off_helper_exit_does_not_cascade_to_the_trainer() {
     assert_eq!(parent, Some(id));
 
     guard.finish(Some(exit_code(0))).await;
-    assert_eq!(handoff_rx.try_recv(), Ok(APPEAR_TIMEOUT));
+    assert_eq!(handed_off(&mut handoff_rx), Ok(APPEAR_TIMEOUT));
     assert_eq!(
         trainer_rx.try_recv(),
         Err(broadcast::error::TryRecvError::Empty),
@@ -158,7 +160,7 @@ async fn the_guard_and_the_watch_cascade_exactly_once_at_game_exit() {
     let task = tokio::spawn(watch_steam_game(watch, cancel_rx, handoff_rx));
     let ctx = SessionContext {
         operation_id: None,
-        deregister_handoff: Some(handoff),
+        steam_handoff: Some(handoff),
         ..session_context(
             &harness,
             Arc::clone(&registry),
@@ -208,7 +210,7 @@ async fn a_signalled_helper_does_not_cascade_to_the_trainer() {
     guard
         .finish(Some(std::process::ExitStatus::from_raw(15)))
         .await;
-    assert_eq!(handoff_rx.try_recv(), Ok(SIGNALLED_APPEAR_TIMEOUT));
+    assert_eq!(handed_off(&mut handoff_rx), Ok(SIGNALLED_APPEAR_TIMEOUT));
     assert_eq!(
         trainer_rx.try_recv(),
         Err(broadcast::error::TryRecvError::Empty)

@@ -17,7 +17,7 @@
 //!   handoff instead of lingering for the whole appear window. A game not
 //!   seen yet (slow start, unknown probes) keeps the full window.
 //! - When the helper exits successfully (code 0, no signal), the finalizer
-//!   hands its deregister step off (a oneshot carrying the appear window)
+//!   hands its deregister step off (a oneshot carrying a [`SteamHandoff`])
 //!   instead of deregistering. The watcher waits up to that window
 //!   ([`APPEAR_TIMEOUT`]) for the game executable to be visible, then polls
 //!   every [`POLL_INTERVAL`] until it has been missing for
@@ -39,6 +39,10 @@
 //!   game's trainers right after deregistering, as a `proton_run` game's
 //!   finalizer does. The helper's own exit is not the game's exit, so the
 //!   finalizer leaves the cascade to the watch when it hands off.
+//! - The profile's post-exit hooks come with the handoff for the same reason.
+//!   Every ending runs them once, after deregistering and cascading, so a
+//!   slow hook does not keep a closed game listed as running. A reset ends
+//!   the session, so the hooks run then even if the game is still open.
 //!
 //! The watcher never signals or kills anything: it only probes by executable
 //! name (same name-based match as the old UI poll, so a same-named process
@@ -57,6 +61,7 @@ use tokio::sync::{broadcast, oneshot};
 use tokio::time::Instant;
 
 use super::finalizer::cascade_linked_children;
+use super::post_exit::PostExitHooks;
 use super::run_blocking;
 use crate::services::BoxFuture;
 
@@ -145,24 +150,32 @@ pub(super) struct SteamWatch {
     pub probe: ProcessProbe,
 }
 
-/// What the helper phase ended with: the handed-off appear window, whether a
+/// What the finalizer hands over when the helper exits before the game.
+#[derive(Debug)]
+pub(super) struct SteamHandoff {
+    /// How long the game may take to become visible.
+    pub appear_timeout: Duration,
+    /// Hooks to run once the session ended; `None` when they already ran.
+    pub post_exit_hooks: Option<PostExitHooks>,
+}
+
+/// What the helper phase ended with: the finalizer's handoff, whether a
 /// reset arrived while the helper ran, and whether the game was seen.
-struct Handoff {
-    appear_timeout: Duration,
+struct HelperExit {
+    handoff: SteamHandoff,
     cancelled: bool,
     seen: bool,
 }
 
 /// Runs the watch to completion. Spawned as the session's cancel consumer;
-/// `handoff` resolves with the appear window when the finalizer passes its
-/// deregister step over.
+/// `handoff` resolves when the finalizer passes the session's end over.
 pub(super) async fn watch_steam_game(
     watch: SteamWatch,
     mut cancel_rx: broadcast::Receiver<TeardownReason>,
-    handoff: oneshot::Receiver<Duration>,
+    handoff: oneshot::Receiver<SteamHandoff>,
 ) {
-    let Some(Handoff {
-        appear_timeout,
+    let Some(HelperExit {
+        handoff,
         cancelled,
         seen,
     }) = wait_for_handoff(&watch, &mut cancel_rx, handoff).await
@@ -170,11 +183,11 @@ pub(super) async fn watch_steam_game(
         return;
     };
 
-    // Phase 2: the helper exited and the watcher owns the cascade and
-    // deregistration.
+    // Phase 2: the helper exited and the watcher owns the cascade, the hooks
+    // and deregistration.
     if !cancelled {
         tokio::select! {
-            () = wait_for_game_exit(&watch, appear_timeout, seen) => {}
+            () = wait_for_game_exit(&watch, handoff.appear_timeout, seen) => {}
             received = cancel_rx.recv() => {
                 if let Ok(reason) = received {
                     watch.outcome.record_reason(reason);
@@ -194,6 +207,9 @@ pub(super) async fn watch_steam_game(
         cancelled,
         "steam game watch finished"
     );
+    if let Some(hooks) = handoff.post_exit_hooks {
+        hooks.run().await;
+    }
 }
 
 /// Phase 1: the helper is still running. Records any cancel reason and,
@@ -203,8 +219,8 @@ pub(super) async fn watch_steam_game(
 async fn wait_for_handoff(
     watch: &SteamWatch,
     cancel_rx: &mut broadcast::Receiver<TeardownReason>,
-    mut handoff: oneshot::Receiver<Duration>,
-) -> Option<Handoff> {
+    mut handoff: oneshot::Receiver<SteamHandoff>,
+) -> Option<HelperExit> {
     let mut cancelled = false;
     // Whether a known-positive probe saw the game before the handoff.
     let mut seen = false;
@@ -221,8 +237,8 @@ async fn wait_for_handoff(
             }
             handed = &mut handoff => {
                 // `Err`: the finalizer deregistered itself (drop path).
-                let appear_timeout = handed.ok()?;
-                return Some(Handoff { appear_timeout, cancelled, seen });
+                let handoff = handed.ok()?;
+                return Some(HelperExit { handoff, cancelled, seen });
             }
             received = cancel_rx.recv(), if !cancelled => match received {
                 Ok(reason) => {

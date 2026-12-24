@@ -8,9 +8,7 @@
 use std::fs;
 use std::sync::Arc;
 
-use crosshook_core::launch::{
-    LaunchHookExecutionContext, LaunchSessionRegistry, SessionKind, WatchdogOutcome,
-};
+use crosshook_core::launch::{LaunchSessionRegistry, SessionKind, WatchdogOutcome};
 use crosshook_core::metadata::{
     ConfigRevisionSource, MetadataStore, SyncSource, MAX_CONFIG_REVISIONS_PER_PROFILE,
 };
@@ -73,12 +71,12 @@ pub(super) fn make_ctx(
         operation_id: None,
         watchdog_outcome: WatchdogOutcome::new(),
         coexistence: Vec::new(),
-        post_exit_hooks: Vec::new(),
-        hook_context: LaunchHookExecutionContext::default(),
+        post_exit_hooks: None,
+        hooks_follow_steam_game: true,
         portal_guard: None,
         metadata: harness.metadata.clone(),
         registry,
-        deregister_handoff: None,
+        steam_handoff: None,
         pending_cancels: None,
         cascade_once: CascadeOnce::default(),
         game_watch_stop: None,

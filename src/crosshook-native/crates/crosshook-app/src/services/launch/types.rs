@@ -10,22 +10,23 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use crosshook_core::launch::{
     is_inside_gamescope_session, CoexistenceAdvisoryRecord, DiagnosticReport,
-    LaunchHookExecutionContext, LaunchSessionRegistry, LaunchValidationIssue, SessionId,
-    SessionKind, TeardownReason, WatchdogOutcome,
+    LaunchSessionRegistry, LaunchValidationIssue, SessionId, SessionKind, TeardownReason,
+    WatchdogOutcome,
 };
 use crosshook_core::metadata::MetadataStore;
 use crosshook_core::platform;
 use crosshook_core::platform::portals::gamemode::GameModeRegistration;
-use crosshook_core::profile::LaunchHook;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
 
 use super::finalizer::CascadeOnce;
+use super::post_exit::PostExitHooks;
+use super::steam_watch::SteamHandoff;
 use crate::log_tail::LogBatch;
 use crate::AppError;
 
@@ -238,7 +239,7 @@ impl LaunchEvents {
     /// first, or dropping its runtime would cut that work short. Remaining
     /// events are discarded. A gamescope watchdog that ended the session is
     /// waited for too, since it then cleans up the compositor's descendants;
-    /// the Steam game watch is not.
+    /// the Steam game watch, and post-exit hooks handed to it, are not.
     pub async fn finished(mut self) -> SessionEnd {
         while !matches!(self.rx.recv().await, Err(RecvError::Closed)) {}
         let gamescope_cleaned_up = self.gamescope_cleaned_up.load(Ordering::Acquire);
@@ -399,15 +400,18 @@ pub(super) struct SessionContext {
     pub operation_id: Option<String>,
     pub watchdog_outcome: WatchdogOutcome,
     pub coexistence: Vec<CoexistenceAdvisoryRecord>,
-    pub post_exit_hooks: Vec<LaunchHook>,
-    pub hook_context: LaunchHookExecutionContext,
+    /// The post-exit hooks until they run or are handed off.
+    pub post_exit_hooks: Option<PostExitHooks>,
+    /// Whether the hooks of a Steam game session wait for the game itself
+    /// instead of the launch helper; off for the CLI only.
+    pub hooks_follow_steam_game: bool,
     pub portal_guard: Option<GameModeRegistration>,
     pub metadata: MetadataStore,
     pub registry: Arc<LaunchSessionRegistry>,
-    /// Set for Steam game sessions: the finalizer passes its deregister step
-    /// (with the watch's appear window) to the Steam game watch through this
-    /// sender instead of deregistering.
-    pub deregister_handoff: Option<oneshot::Sender<Duration>>,
+    /// Set for Steam game sessions: the finalizer passes the session's end
+    /// (cascade, hooks and deregister step) to the Steam game watch through
+    /// this sender instead of ending the session itself.
+    pub steam_handoff: Option<oneshot::Sender<SteamHandoff>>,
     /// A second subscription to the session's cancel channel, taken right at
     /// registration. The finalizer drains it before building the report so
     /// a cancel the cancel consumer has not processed yet still sets the

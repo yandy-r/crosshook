@@ -61,6 +61,7 @@ impl LaunchService {
             CLI_LOG_PREFIX,
             slugify_target(&options.profile_name, "profile"),
         ));
+        service.hooks_follow_steam_game = false;
         if !options.record_profile {
             service.metadata = MetadataStore::disabled();
         }
