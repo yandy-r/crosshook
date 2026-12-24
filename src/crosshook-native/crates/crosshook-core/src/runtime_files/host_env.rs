@@ -67,14 +67,17 @@ pub(crate) fn create_host_env_file_in(
     Ok((dir.path().join(name), File::from(fd)))
 }
 
-fn open_first_private_dir(candidates: &[LogDirCandidate]) -> Result<PrivateDir, RuntimeDirError> {
+/// Opens the first usable private directory among `candidates`.
+pub(super) fn open_first_private_dir(
+    candidates: &[LogDirCandidate],
+) -> Result<PrivateDir, RuntimeDirError> {
     for candidate in candidates {
         match open_private_dir(candidate) {
             Ok(dir) => return Ok(dir),
             Err(err) => tracing::warn!(
                 reason = %err,
                 candidate = %candidate.path().display(),
-                "host env file dir candidate rejected"
+                "host handoff dir candidate rejected"
             ),
         }
     }

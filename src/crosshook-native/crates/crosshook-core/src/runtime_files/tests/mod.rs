@@ -2,6 +2,7 @@
 
 mod entry;
 mod host_env;
+mod host_scripts;
 mod location;
 mod open;
 mod prune;
