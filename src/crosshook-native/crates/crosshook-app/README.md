@@ -410,7 +410,10 @@ pre-spawn injection rows via `drain_ready()`.
   is unchanged), publish the diagnostic, the trainer injection wrap-up, `Exited`, then the
   linked-child cascade (game sessions), post-exit hooks (via `run_blocking`),
   deregistration and portal unregister. A panic still runs the remaining
-  steps.
+  steps. After a gamescope watchdog teardown the report is a clean exit only for
+  `watchdog_natural_exit` and `linked_session_exit`; a user reset
+  (`user_request`) is recorded as failed with its own summary, takes no success
+  effects and publishes no diagnostic.
 - **Gamescope gating.** One pure predicate, `gamescope_required(request,
 kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   the watchdog and the PID-capture path; host facts arrive as `LaunchEnv`

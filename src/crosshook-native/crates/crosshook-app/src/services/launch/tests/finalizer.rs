@@ -26,7 +26,11 @@ use super::helpers::{
 
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-async fn finish(harness: &Harness, spec: LaunchCase, status: ExitStatus) -> Vec<LaunchEvent> {
+pub(super) async fn finish(
+    harness: &Harness,
+    spec: LaunchCase,
+    status: ExitStatus,
+) -> Vec<LaunchEvent> {
     let registry = Arc::new(LaunchSessionRegistry::new());
     let (session_id, _cancel) = registry.register(spec.kind, PROFILE);
     let (publisher, mut events) = EventPublisher::channel(session_id);
@@ -51,7 +55,7 @@ async fn finish(harness: &Harness, spec: LaunchCase, status: ExitStatus) -> Vec<
     collected
 }
 
-fn only_row(metadata: &MetadataStore) -> LaunchHistoryEntry {
+pub(super) fn only_row(metadata: &MetadataStore) -> LaunchHistoryEntry {
     let rows = metadata
         .query_launch_history_for_profile(PROFILE, 10)
         .unwrap();
@@ -59,20 +63,20 @@ fn only_row(metadata: &MetadataStore) -> LaunchHistoryEntry {
     rows.into_iter().next().unwrap()
 }
 
-fn has_snapshot(metadata: &MetadataStore, profile_id: &str) -> bool {
+pub(super) fn has_snapshot(metadata: &MetadataStore, profile_id: &str) -> bool {
     metadata
         .lookup_latest_version_snapshot(profile_id)
         .unwrap()
         .is_some()
 }
 
-fn is_known_good(metadata: &MetadataStore, profile_id: &str) -> bool {
+pub(super) fn is_known_good(metadata: &MetadataStore, profile_id: &str) -> bool {
     let revisions = metadata.list_config_revisions(profile_id, Some(1)).unwrap();
     assert_eq!(revisions.len(), 1, "the seeded revision is still there");
     revisions[0].is_last_known_working
 }
 
-fn assert_exited(events: &[LaunchEvent], code: Option<i32>, signal: Option<i32>) {
+pub(super) fn assert_exited(events: &[LaunchEvent], code: Option<i32>, signal: Option<i32>) {
     let exit_count = events
         .iter()
         .filter(|event| matches!(event, LaunchEvent::Exited { .. }))
@@ -91,7 +95,10 @@ fn assert_exited(events: &[LaunchEvent], code: Option<i32>, signal: Option<i32>)
     }
 }
 
-fn assert_injections(events: &[LaunchEvent], expected: &[(InjectionLevel, InjectionSource, &str)]) {
+pub(super) fn assert_injections(
+    events: &[LaunchEvent],
+    expected: &[(InjectionLevel, InjectionSource, &str)],
+) {
     let got: Vec<_> = events
         .iter()
         .filter_map(|event| match event {
@@ -129,7 +136,7 @@ fn assert_order(events: &[LaunchEvent]) {
     }
 }
 
-fn surfaced(events: &[LaunchEvent]) -> bool {
+pub(super) fn surfaced(events: &[LaunchEvent]) -> bool {
     events
         .iter()
         .any(|event| matches!(event, LaunchEvent::Diagnostic { .. }))

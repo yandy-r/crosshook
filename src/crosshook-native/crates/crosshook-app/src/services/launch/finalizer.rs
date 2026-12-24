@@ -25,13 +25,14 @@ use crosshook_core::launch::diagnostics::{FailureMode, MAX_LOG_TAIL_BYTES};
 use crosshook_core::launch::{
     analyze, run_post_exit_hooks, should_surface_report, DiagnosticReport,
     LaunchHookExecutionContext, LaunchSessionRegistry, SessionId, SessionKind, TeardownReason,
-    ValidationSeverity,
 };
 use crosshook_core::profile::LaunchHook;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast::error::TryRecvError;
 
-use super::diagnostics::{diagnostic_method_for_log, read_log_tail, sanitize_diagnostic_report};
+use super::diagnostics::{
+    apply_teardown_override, diagnostic_method_for_log, read_log_tail, sanitize_diagnostic_report,
+};
 use super::run_blocking;
 use super::snapshot::record_success_effects;
 use super::steam_watch::{APPEAR_TIMEOUT, SIGNALLED_APPEAR_TIMEOUT};
@@ -83,7 +84,7 @@ impl SessionGuard {
         if self.success_effects_apply(&report) {
             record_success_effects(&self.ctx).await;
         }
-        if should_surface_report(&report) {
+        if should_surface_report(&report) && !self.torn_down_by_user() {
             self.publisher.diagnostic(report.clone());
         }
         self.publish_trainer_wrap_up(&report);
@@ -122,15 +123,11 @@ impl SessionGuard {
 
         if self.ctx.watchdog_outcome.was_killed() {
             self.publisher.gamescope_cleaned_up();
-            let message = match self.ctx.kind {
-                SessionKind::Trainer => "Trainer exited; gamescope compositor cleaned up.",
-                SessionKind::Game => "Game exited; gamescope compositor cleaned up.",
-            };
-            report.exit_info.failure_mode = FailureMode::CleanExit;
-            report.summary = message.to_string();
-            report.exit_info.description = message.to_string();
-            report.exit_info.severity = ValidationSeverity::Info;
-            report.suggestions.clear();
+            apply_teardown_override(
+                &mut report,
+                self.ctx.kind,
+                self.ctx.watchdog_outcome.reason(),
+            );
         }
 
         report.teardown_reason = self
@@ -142,6 +139,13 @@ impl SessionGuard {
         report
     }
 
+    /// Whether the watchdog ended the session because the user reset it. The
+    /// user asked for that end, so it is not surfaced as a failure.
+    fn torn_down_by_user(&self) -> bool {
+        self.ctx.watchdog_outcome.was_killed()
+            && self.ctx.watchdog_outcome.reason() == Some(TeardownReason::UserRequest)
+    }
+
     fn success_effects_apply(&self, report: &DiagnosticReport) -> bool {
         self.ctx.profile_name.is_some()
             && matches!(
@@ -151,7 +155,7 @@ impl SessionGuard {
     }
 
     /// History keeps the raw exit code and signal. The outcome column follows
-    /// the report, including a watchdog rewrite to a clean exit.
+    /// the report, including a gamescope teardown override.
     async fn record_finished(
         &self,
         exit_code: Option<i32>,
@@ -206,10 +210,17 @@ impl SessionGuard {
             ));
         }
 
-        // The outcome follows the failure mode alone: a clean exit after a
-        // gamescope cleanup or a parent cascade is still a completed launch,
-        // and the teardown itself is reported by the warning above.
-        let (level, source, message) = if report.exit_info.failure_mode == FailureMode::CleanExit {
+        // Apart from a user reset, the outcome follows the failure mode alone:
+        // a clean exit after a gamescope cleanup or a parent cascade is still
+        // a completed launch, and the teardown itself is reported by the
+        // warning above.
+        let (level, source, message) = if self.torn_down_by_user() {
+            (
+                InjectionLevel::Warning,
+                InjectionSource::Runtime,
+                "Trainer launch was reset by the user.",
+            )
+        } else if report.exit_info.failure_mode == FailureMode::CleanExit {
             (
                 InjectionLevel::Info,
                 InjectionSource::Trainer,

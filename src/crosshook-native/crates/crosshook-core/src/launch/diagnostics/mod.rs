@@ -36,6 +36,12 @@ pub fn analyze(exit_status: Option<ExitStatus>, log_tail: &str, method: &str) ->
     }
 }
 
+/// Recomputes the top-level severity after `exit_info` was changed, by the
+/// rule [`analyze`] uses: the exit's severity, raised by the pattern matches.
+pub fn refresh_severity(report: &mut DiagnosticReport) {
+    report.severity = overall_severity(report.exit_info.severity, &report.pattern_matches);
+}
+
 pub fn should_surface_report(report: &DiagnosticReport) -> bool {
     if report.launch_method == METHOD_STEAM_APPLAUNCH && !report.pattern_matches.is_empty() {
         return true;

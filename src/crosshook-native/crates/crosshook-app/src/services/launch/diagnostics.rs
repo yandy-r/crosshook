@@ -3,7 +3,11 @@
 use std::io::SeekFrom;
 use std::path::Path;
 
-use crosshook_core::launch::{DiagnosticReport, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH};
+use crosshook_core::launch::diagnostics::{refresh_severity, FailureMode};
+use crosshook_core::launch::{
+    DiagnosticReport, SessionKind, TeardownReason, ValidationSeverity, METHOD_PROTON_RUN,
+    METHOD_STEAM_APPLAUNCH,
+};
 use crosshook_core::runtime_files::open_private_read;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
@@ -98,4 +102,50 @@ pub(super) fn diagnostic_method_for_log(method: &'static str, log_tail: &str) ->
     } else {
         method
     }
+}
+
+/// Adjusts the report of a session whose gamescope tree the watchdog tore
+/// down, because the child's exit status then describes that teardown.
+///
+/// - The game or the parent session had ended: a clean exit, with no signal.
+/// - The user reset the session: never a success. How the process ended is
+///   kept, except that a clean or indeterminate exit becomes `Terminated`
+///   (gamescope may answer `SIGTERM` with exit code 0).
+/// - Any other reason leaves the report as analyzed.
+///
+/// The raw exit code and signal are still in the launch history row.
+pub(super) fn apply_teardown_override(
+    report: &mut DiagnosticReport,
+    kind: SessionKind,
+    reason: Option<TeardownReason>,
+) {
+    let exit = &mut report.exit_info;
+    let message = match reason {
+        Some(TeardownReason::WatchdogNaturalExit | TeardownReason::LinkedSessionExit) => {
+            exit.failure_mode = FailureMode::CleanExit;
+            exit.severity = ValidationSeverity::Info;
+            exit.signal = None;
+            exit.signal_name = None;
+            exit.core_dumped = false;
+            match kind {
+                SessionKind::Trainer => "Trainer exited; gamescope compositor cleaned up.",
+                SessionKind::Game => "Game exited; gamescope compositor cleaned up.",
+            }
+        }
+        Some(TeardownReason::UserRequest) => {
+            if matches!(
+                exit.failure_mode,
+                FailureMode::CleanExit | FailureMode::Indeterminate
+            ) {
+                exit.failure_mode = FailureMode::Terminated;
+                exit.severity = ValidationSeverity::Warning;
+            }
+            "Launch reset by user; gamescope compositor cleaned up."
+        }
+        Some(TeardownReason::NaturalExit | TeardownReason::ReceiverClosed) | None => return,
+    };
+    exit.description = message.to_string();
+    report.summary = message.to_string();
+    report.suggestions.clear();
+    refresh_severity(report);
 }
