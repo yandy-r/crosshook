@@ -498,8 +498,10 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   refused handoff cascades in the finalizer. The profile's post-exit hooks
   (`post_exit::PostExitHooks`) are handed off the same way: the watch runs
   them once, after the cascade, on every ending, so they follow the game and
-  not the helper. A reset ends the session, so the hooks run then even if the
-  game is still open. As for any session, quitting CrossHook first skips
+  not the helper. "The game" is the profile's executable name, as for the
+  watch itself. The session is already deregistered then, so a relaunch within
+  the hooks' run time can overlap them. A reset ends the session, so the hooks
+  run then even if the game is still open. As for any session, quitting CrossHook first skips
   them. `LaunchService::for_cli` turns this part off: the CLI process ends
   with the helper, so there the finalizer still runs the hooks.
 - **`proton_run` game watch.** A `proton_run` game's child is

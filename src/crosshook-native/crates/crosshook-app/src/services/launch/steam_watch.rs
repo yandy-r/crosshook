@@ -41,8 +41,9 @@
 //!   finalizer leaves the cascade to the watch when it hands off.
 //! - The profile's post-exit hooks come with the handoff for the same reason.
 //!   Every ending runs them once, after deregistering and cascading, so a
-//!   slow hook does not keep a closed game listed as running. A reset ends
-//!   the session, so the hooks run then even if the game is still open.
+//!   slow hook does not keep a closed game listed as running. A relaunch in
+//!   that short time can overlap them. A reset ends the session, so the hooks
+//!   run then even if the game is still open.
 //!
 //! The watcher never signals or kills anything: it only probes by executable
 //! name (same name-based match as the old UI poll, so a same-named process
