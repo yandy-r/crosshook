@@ -1,5 +1,6 @@
 use super::support::steam_request;
 use crate::launch::script_runner::build_helper_command;
+use crate::launch::script_runner::steam_helpers::build_helper_command_with;
 
 #[test]
 fn helper_command_includes_expected_script_arguments() {
@@ -171,4 +172,85 @@ fn steam_helpers_source_the_shared_library_from_their_directory() {
             "{script} without library: {stderr}"
         );
     }
+}
+
+/// Under Flatpak a network-isolated launch runs the helper on the host, which
+/// cannot see `/app`: the staged copy is what `unshare` gets, and no argument,
+/// environment value or `PATH` entry names a sandbox path.
+#[test]
+fn flatpak_network_isolation_passes_no_app_path_to_the_host() {
+    let bundled = std::path::Path::new("/app/resources/steam-launch-helper.sh");
+    let staged = "/run/user/1000/app/dev.crosshook.CrossHook/crosshook/runtime-helpers/steam-launch-helper.sh";
+    let log_path = std::path::Path::new("/run/user/1000/app/dev.crosshook.CrossHook/logs/a.log");
+    let mut request = steam_request();
+    request.launch_game_only = false;
+    request.network_isolation = true;
+
+    let command = build_helper_command_with(&request, bundled, log_path, true, true, |script| {
+        assert_eq!(script, bundled);
+        Ok(staged.into())
+    })
+    .expect("helper command");
+
+    assert_eq!(command.as_std().get_program(), "flatpak-spawn");
+    let args: Vec<String> = command
+        .as_std()
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let unshare = args
+        .iter()
+        .position(|arg| arg == "unshare")
+        .expect("unshare");
+    assert_eq!(
+        args[unshare..unshare + 4],
+        ["unshare", "--net", "/bin/bash", staged]
+    );
+    for arg in &args {
+        assert!(
+            !arg.split(['=', ':'])
+                .any(|part| std::path::Path::new(part).starts_with("/app")),
+            "sandbox path in {arg}"
+        );
+    }
+}
+
+/// A launch never falls back to an unisolated or sandbox-only helper when the
+/// host copy cannot be made.
+#[test]
+fn flatpak_network_isolation_fails_when_the_helper_cannot_be_staged() {
+    let mut request = steam_request();
+    request.launch_game_only = false;
+    request.network_isolation = true;
+    let error = build_helper_command_with(
+        &request,
+        std::path::Path::new("/app/resources/steam-launch-helper.sh"),
+        std::path::Path::new("/tmp/a.log"),
+        true,
+        true,
+        |_| Err(std::io::Error::other("no host copy")),
+    )
+    .expect_err("staging failure");
+    assert_eq!(error.to_string(), "no host copy");
+}
+
+/// Without network isolation the helper runs inside the sandbox from its
+/// bundled path, so nothing is staged.
+#[test]
+fn flatpak_without_network_isolation_runs_the_bundled_helper_in_the_sandbox() {
+    let bundled = std::path::Path::new("/app/resources/steam-launch-helper.sh");
+    let command = build_helper_command_with(
+        &steam_request(),
+        bundled,
+        std::path::Path::new("/tmp/a.log"),
+        true,
+        false,
+        |_| panic!("staged without network isolation"),
+    )
+    .expect("helper command");
+    assert_eq!(command.as_std().get_program(), "/bin/bash");
+    assert_eq!(
+        command.as_std().get_args().next(),
+        Some(bundled.as_os_str())
+    );
 }

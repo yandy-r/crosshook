@@ -83,6 +83,15 @@ Rust's `Command::env()` and `Command::envs()` apply env vars to the child proces
 
 - **User-supplied custom env (security-sensitive values):** `custom_env_vars` (user-defined launch overrides that may contain paths or credentials) are written to a fresh `0600` file (created exclusively with `O_CREAT | O_EXCL | O_NOFOLLOW` relative to a verified `0700` directory handle, via `crosshook_core::runtime_files::create_host_env_file`) in the host-visible private runtime directory (`$XDG_RUNTIME_DIR/app/dev.crosshook.CrossHook/crosshook`, falling back to `$XDG_CACHE_HOME/crosshook`; never the shared `/tmp`) and sourced by `bash -c 'set -a; source "$1"; rm -f "$1"; set +a; shift; exec "$@"'` _after_ `flatpak-spawn` launches on the host. This keeps potentially sensitive values out of the process argv visible in `/proc/<pid>/cmdline`.
 
+**Host-visible helper scripts:** `/app` exists only inside the sandbox, so no
+`/app/` path may reach a host command. A `steam_applaunch` launch with network
+isolation runs the Steam helper on the host under `unshare --net`; the bundled
+helpers in `/app/resources` are therefore copied (`0600`, written under a fresh
+name and renamed into place) to `runtime-helpers/` in the same private
+directory as the custom env files, `/app` entries are dropped from its `PATH`,
+and the launch fails when the copy cannot be made. The copies are cache data,
+not persisted metadata.
+
 **Mesa adapter selection:** Flatpak game and trainer launch maps forward the
 user's `MESA_VK_DEVICE_SELECT` and `DRI_PRIME` when set, so host Gamescope can
 select the intended GPU. The launch maps read the original user values before

@@ -1,5 +1,6 @@
 //! Private runtime files (launch logs, watchdog PID captures, the native UI's
-//! renderer crash marker and the host gateway's custom env handoff files).
+//! renderer crash marker, the host gateway's custom env handoff files and
+//! host-visible copies of the Steam helper scripts).
 //!
 //! Resolves the per-user private log directory, verifies it without following
 //! symlinks, opens log files relative to that verified directory and prunes old
@@ -11,6 +12,8 @@ use nix::errno::Errno;
 
 mod host_env;
 pub use host_env::create_host_env_file;
+mod host_scripts;
+pub(crate) use host_scripts::stage_host_scripts;
 mod location;
 pub(crate) use location::{resolve, RuntimeDirInputs};
 pub use location::{CandidateRoot, LogDirCandidate};
