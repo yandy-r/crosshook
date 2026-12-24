@@ -307,3 +307,32 @@ async fn rename_captures_a_revision_under_the_new_name() {
 fn manifest_text(path: &std::path::Path) -> String {
     fs::read_to_string(path).unwrap()
 }
+
+/// YAN-1491: an import under a deleted profile's name is a new profile.
+#[tokio::test]
+async fn community_import_under_a_deleted_name_starts_without_its_launches() {
+    let harness = Harness::new(Metadata::Enabled);
+    let path = community_manifest(&harness, "", "");
+    let import = || {
+        harness
+            .writer
+            .import_community(path.clone(), manifest_text(&path))
+    };
+    let name = import().await.unwrap().into_output().profile_name;
+    let old_id = harness.metadata.lookup_profile_id(&name).unwrap();
+    harness
+        .metadata
+        .record_launch_started(Some(&name), "native", None)
+        .unwrap();
+    harness.writer.delete(name.clone()).await.unwrap();
+
+    let again = import().await.unwrap().into_output().profile_name;
+
+    assert_eq!(again, name);
+    assert_ne!(harness.metadata.lookup_profile_id(&name).unwrap(), old_id);
+    assert!(harness
+        .metadata
+        .query_launch_history_for_profile(&name, 10)
+        .unwrap()
+        .is_empty());
+}

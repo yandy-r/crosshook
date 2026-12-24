@@ -10,18 +10,31 @@ use super::util::in_clause_placeholders;
 use super::{FailureTrendRow, MetadataStore, MetadataStoreError};
 use crate::metadata::models::{DriftState, LaunchHistoryEntry};
 
+/// `launch_operations` with each row credited to the profile that owns it.
+///
+/// `launch_operations.profile_name` is only a snapshot from launch time, so
+/// `owner_name` is the current name of the live profile behind `profile_id`,
+/// and NULL once that profile is deleted. The snapshot counts only for a row
+/// without a `profile_id`, recorded before its profile had a metadata row.
+const OWNED_LAUNCHES: &str = "( \
+    SELECT CASE WHEN o.profile_id IS NULL THEN o.profile_name \
+                ELSE p.current_filename END AS owner_name, \
+           o.status, o.failure_mode, o.started_at, o.finished_at \
+    FROM launch_operations o \
+    LEFT JOIN profiles p ON p.profile_id = o.profile_id AND p.deleted_at IS NULL \
+)";
+
 pub(super) fn query_total_launches_for_profiles(
     conn: &Connection,
     profile_names: &[String],
 ) -> Result<Vec<(String, i64)>, MetadataStoreError> {
     let placeholders = in_clause_placeholders(profile_names.len());
     let sql = format!(
-        "SELECT profile_name, COUNT(*) as launch_count \
-         FROM launch_operations \
+        "SELECT owner_name, COUNT(*) as launch_count \
+         FROM {OWNED_LAUNCHES} \
          WHERE status IN ('succeeded', 'failed') \
-           AND profile_name IS NOT NULL \
-           AND profile_name IN ({placeholders}) \
-         GROUP BY profile_name"
+           AND owner_name IN ({placeholders}) \
+         GROUP BY owner_name"
     );
     let mut stmt = conn
         .prepare(&sql)
@@ -52,12 +65,12 @@ pub(super) fn query_last_success_per_profile(
     conn: &Connection,
 ) -> Result<Vec<(String, String)>, MetadataStoreError> {
     let mut stmt = conn
-        .prepare(
-            "SELECT profile_name, MAX(finished_at) as last_success \
-             FROM launch_operations \
-             WHERE status = 'succeeded' AND profile_name IS NOT NULL \
-             GROUP BY profile_name",
-        )
+        .prepare(&format!(
+            "SELECT owner_name, MAX(finished_at) as last_success \
+             FROM {OWNED_LAUNCHES} \
+             WHERE status = 'succeeded' AND owner_name IS NOT NULL \
+             GROUP BY owner_name"
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare query_last_success_per_profile statement",
             source,
@@ -98,10 +111,12 @@ pub(super) fn query_failure_trend_for_profile(
 ) -> Result<(i64, i64), MetadataStoreError> {
     let cutoff = failure_window_cutoff(days);
     conn.query_row(
-        "SELECT COUNT(*) FILTER (WHERE status = 'failed') as failures, \
-                COUNT(*) FILTER (WHERE status = 'succeeded') as successes \
-         FROM launch_operations \
-         WHERE started_at >= ?1 AND profile_name = ?2",
+        &format!(
+            "SELECT COUNT(*) FILTER (WHERE status = 'failed') as failures, \
+                    COUNT(*) FILTER (WHERE status = 'succeeded') as successes \
+             FROM {OWNED_LAUNCHES} \
+             WHERE started_at >= ?1 AND owner_name = ?2"
+        ),
         rusqlite::params![&cutoff, profile_name],
         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
     )
@@ -116,9 +131,11 @@ pub(super) fn query_last_success_for_profile(
     profile_name: &str,
 ) -> Result<Option<String>, MetadataStoreError> {
     conn.query_row(
-        "SELECT MAX(finished_at) \
-         FROM launch_operations \
-         WHERE status = 'succeeded' AND profile_name = ?1",
+        &format!(
+            "SELECT MAX(finished_at) \
+             FROM {OWNED_LAUNCHES} \
+             WHERE status = 'succeeded' AND owner_name = ?1"
+        ),
         rusqlite::params![profile_name],
         |row| row.get::<_, Option<String>>(0),
     )
@@ -133,9 +150,11 @@ pub(super) fn query_total_launches_for_profile(
     profile_name: &str,
 ) -> Result<i64, MetadataStoreError> {
     conn.query_row(
-        "SELECT COUNT(*) \
-         FROM launch_operations \
-         WHERE status IN ('succeeded', 'failed') AND profile_name = ?1",
+        &format!(
+            "SELECT COUNT(*) \
+             FROM {OWNED_LAUNCHES} \
+             WHERE status IN ('succeeded', 'failed') AND owner_name = ?1"
+        ),
         rusqlite::params![profile_name],
         |row| row.get::<_, i64>(0),
     )
@@ -281,17 +300,17 @@ pub(super) fn query_failure_trends(
 ) -> Result<Vec<FailureTrendRow>, MetadataStoreError> {
     let cutoff = failure_window_cutoff(days);
     let mut stmt = conn
-        .prepare(
-            "SELECT profile_name, \
+        .prepare(&format!(
+            "SELECT owner_name, \
                     COUNT(*) FILTER (WHERE status = 'succeeded') as successes, \
                     COUNT(*) FILTER (WHERE status = 'failed') as failures, \
                     GROUP_CONCAT(DISTINCT failure_mode) as failure_modes \
-             FROM launch_operations \
-             WHERE started_at >= ?1 AND profile_name IS NOT NULL \
-             GROUP BY profile_name \
+             FROM {OWNED_LAUNCHES} \
+             WHERE started_at >= ?1 AND owner_name IS NOT NULL \
+             GROUP BY owner_name \
              HAVING failures > 0 \
-             ORDER BY failures DESC",
-        )
+             ORDER BY failures DESC"
+        ))
         .map_err(|source| MetadataStoreError::Database {
             action: "prepare query_failure_trends statement",
             source,
@@ -331,93 +350,50 @@ pub(super) fn query_launch_history_for_profile(
     }
 
     let cap = i64::try_from(limit).unwrap_or(i64::MAX);
+    // NULL when no live profile has this name; it then matches no `profile_id`.
     let profile_id = lookup_profile_id(conn, profile_name)?;
 
+    let mut stmt = conn
+        .prepare(
+            "SELECT operation_id, launch_method, status, started_at, finished_at, \
+                    exit_code, signal, severity, failure_mode \
+             FROM launch_operations \
+             WHERE profile_id = ?1 \
+                OR (profile_id IS NULL AND profile_name = ?2) \
+             ORDER BY started_at DESC \
+             LIMIT ?3",
+        )
+        .map_err(|source| MetadataStoreError::Database {
+            action: "prepare query_launch_history_for_profile statement",
+            source,
+        })?;
+
+    let rows = stmt
+        .query_map(rusqlite::params![profile_id, profile_name, cap], |row| {
+            Ok(LaunchHistoryEntry {
+                operation_id: row.get(0)?,
+                launch_method: row.get(1)?,
+                status: row.get(2)?,
+                started_at: row.get(3)?,
+                finished_at: row.get(4)?,
+                exit_code: row.get(5)?,
+                signal: row.get(6)?,
+                severity: row.get(7)?,
+                failure_mode: row.get(8)?,
+            })
+        })
+        .map_err(|source| MetadataStoreError::Database {
+            action: "execute query_launch_history_for_profile",
+            source,
+        })?;
+
     let mut result = Vec::new();
-
-    if let Some(pid) = profile_id {
-        let mut stmt = conn
-            .prepare(
-                "SELECT operation_id, launch_method, status, started_at, finished_at, \
-                        exit_code, signal, severity, failure_mode \
-                 FROM launch_operations \
-                 WHERE profile_id = ?1 \
-                    OR (profile_id IS NULL AND profile_name = ?2) \
-                 ORDER BY started_at DESC \
-                 LIMIT ?3",
-            )
-            .map_err(|source| MetadataStoreError::Database {
-                action: "prepare query_launch_history_for_profile statement",
-                source,
-            })?;
-
-        let rows = stmt
-            .query_map(rusqlite::params![pid, profile_name, cap], |row| {
-                Ok(LaunchHistoryEntry {
-                    operation_id: row.get(0)?,
-                    launch_method: row.get(1)?,
-                    status: row.get(2)?,
-                    started_at: row.get(3)?,
-                    finished_at: row.get(4)?,
-                    exit_code: row.get(5)?,
-                    signal: row.get(6)?,
-                    severity: row.get(7)?,
-                    failure_mode: row.get(8)?,
-                })
-            })
-            .map_err(|source| MetadataStoreError::Database {
-                action: "execute query_launch_history_for_profile",
-                source,
-            })?;
-
-        for row in rows {
-            result.push(row.map_err(|source| MetadataStoreError::Database {
-                action: "read a query_launch_history_for_profile row",
-                source,
-            })?);
-        }
-    } else {
-        let mut stmt = conn
-            .prepare(
-                "SELECT operation_id, launch_method, status, started_at, finished_at, \
-                        exit_code, signal, severity, failure_mode \
-                 FROM launch_operations \
-                 WHERE profile_name = ?1 \
-                 ORDER BY started_at DESC \
-                 LIMIT ?2",
-            )
-            .map_err(|source| MetadataStoreError::Database {
-                action: "prepare query_launch_history_for_profile statement",
-                source,
-            })?;
-
-        let rows = stmt
-            .query_map(rusqlite::params![profile_name, cap], |row| {
-                Ok(LaunchHistoryEntry {
-                    operation_id: row.get(0)?,
-                    launch_method: row.get(1)?,
-                    status: row.get(2)?,
-                    started_at: row.get(3)?,
-                    finished_at: row.get(4)?,
-                    exit_code: row.get(5)?,
-                    signal: row.get(6)?,
-                    severity: row.get(7)?,
-                    failure_mode: row.get(8)?,
-                })
-            })
-            .map_err(|source| MetadataStoreError::Database {
-                action: "execute query_launch_history_for_profile",
-                source,
-            })?;
-
-        for row in rows {
-            result.push(row.map_err(|source| MetadataStoreError::Database {
-                action: "read a query_launch_history_for_profile row",
-                source,
-            })?);
-        }
+    for row in rows {
+        result.push(row.map_err(|source| MetadataStoreError::Database {
+            action: "read a query_launch_history_for_profile row",
+            source,
+        })?);
     }
-
     Ok(result)
 }
 

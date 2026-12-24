@@ -293,6 +293,16 @@ facade picks the `ProfileChangeReason`, so callers cannot mislabel provenance.
   favorites are metadata-only. The frontend still re-validates health for
   every reason except `favorite_toggled`, coalescing bursts into one
   in-flight batch plus at most one trailing re-run.
+- **Profile identity.** Launch counts, last success, failure trends and launch
+  history belong to a profile's `profile_id`, not to its name, so they follow a
+  rename (YAN-1491). A mutation that creates a profile (a save or `create` under
+  a free name, duplicate, every import) or renames one runs
+  `Effect::ReleaseName` first: a row still holding that name is tombstoned and
+  moved off it, so the profile does not get the old one's launches, favorites,
+  collections and config history. Writes that may be to the same profile keep
+  its row, and revive a tombstone: a write to an existing file, "Keep mine", the
+  startup census, and a plain save when the file vanished while the app runs
+  (the row is still live).
 - **Custom environment gate.** Every write that can change
   `launch.custom_env_vars` runs core's `gate_custom_env` before the TOML is
   written (YAN-1581): full saves (`save`, `create`, `save_checked_with_origin`,

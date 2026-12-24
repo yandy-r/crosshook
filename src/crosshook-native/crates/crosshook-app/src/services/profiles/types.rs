@@ -128,6 +128,11 @@ pub(crate) struct Persisted<T> {
 
 /// Advisory post-persistence step, executed in list order by the writer.
 pub(crate) enum Effect {
+    /// `MetadataStore::release_profile_name`, for a mutation that put a file
+    /// where none was: a row still named `name` belongs to a profile that is
+    /// gone. Order it before the `ObserveWrite` or `ObserveRename` that takes
+    /// the name. Leave it out when the write brings the same profile back.
+    ReleaseName { name: String },
     /// `MetadataStore::observe_profile_write` for `<profiles>/<name>.toml`.
     ObserveWrite {
         name: String,
@@ -184,7 +189,8 @@ impl Effect {
     /// `MetadataUnavailable` warning) when it is disabled.
     pub(crate) fn needs_metadata(&self) -> bool {
         match self {
-            Self::ObserveWrite { .. }
+            Self::ReleaseName { .. }
+            | Self::ObserveWrite { .. }
             | Self::ObserveRename { .. }
             | Self::ObserveDelete { .. }
             | Self::Revision { .. }

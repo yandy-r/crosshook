@@ -25,7 +25,7 @@ use crosshook_core::steam::validate_steam_app_id;
 use nix::libc;
 use serde::Serialize;
 
-use super::lifecycle::{shareable_toml, write_effects};
+use super::lifecycle::{create_effects, shareable_toml};
 use super::run_blocking;
 use super::types::{Persisted, ProfileCommit, ProfileMutation};
 use super::writer::CommitContext;
@@ -256,7 +256,7 @@ impl ProfileMutation for ImportLegacyProfile {
     fn persist(self, ctx: &CommitContext<'_>) -> Result<Persisted<LegacyImport>, AppError> {
         let Self { name, content } = self;
         let mut profile = ctx.profiles.import_legacy_content(&name, &content)?;
-        let effects = write_effects(
+        let effects = create_effects(
             &name,
             profile.clone(),
             SyncSource::ExchangeImport,
