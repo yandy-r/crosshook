@@ -20,6 +20,7 @@ mod snapshot_manual_versions;
 mod snapshot_missing_manifest;
 mod start;
 mod steam_cascade;
+mod steam_hooks;
 mod steam_trainer;
 mod steam_watch;
 mod steam_watch_early_exit;

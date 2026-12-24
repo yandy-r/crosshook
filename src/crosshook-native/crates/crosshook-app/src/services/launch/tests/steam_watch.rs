@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 
 use super::super::finalizer::SessionGuard;
 use super::super::steam_watch::{
-    steam_game_exe, watch_steam_game, ProcessProbe, SteamWatch, APPEAR_TIMEOUT,
+    steam_game_exe, watch_steam_game, ProcessProbe, SteamHandoff, SteamWatch, APPEAR_TIMEOUT,
     EXIT_MISS_THRESHOLD, POLL_INTERVAL, SIGNALLED_APPEAR_TIMEOUT,
 };
 use super::super::types::{EventPublisher, LaunchEvent, SessionContext};
@@ -70,7 +70,7 @@ pub(super) struct Running {
     pub(super) registry: Arc<LaunchSessionRegistry>,
     pub(super) id: SessionId,
     pub(super) outcome: WatchdogOutcome,
-    handoff: Option<oneshot::Sender<Duration>>,
+    handoff: Option<oneshot::Sender<SteamHandoff>>,
     pub(super) task: JoinHandle<()>,
 }
 
@@ -88,7 +88,11 @@ impl Running {
     }
 
     pub(super) fn hand_off_with(&mut self, appear_timeout: Duration) {
-        self.handoff.take().unwrap().send(appear_timeout).unwrap();
+        let handoff = SteamHandoff {
+            appear_timeout,
+            post_exit_hooks: None,
+        };
+        self.handoff.take().unwrap().send(handoff).unwrap();
     }
 }
 
@@ -304,7 +308,7 @@ async fn a_dropped_finalizer_still_deregisters_and_the_watch_stands_down() {
     );
     let ctx = SessionContext {
         operation_id: None,
-        deregister_handoff: Some(handoff),
+        steam_handoff: Some(handoff),
         ..ctx
     };
     let (publisher, _events) = EventPublisher::channel(id);
@@ -352,7 +356,7 @@ async fn exit_within(
 /// deregister step may be handed off on the returned receiver.
 pub(super) fn steam_guard(
     harness: &Harness,
-) -> (SessionGuard, SessionId, oneshot::Receiver<Duration>) {
+) -> (SessionGuard, SessionId, oneshot::Receiver<SteamHandoff>) {
     let registry = Arc::clone(harness.service.registry());
     let (id, _cancel) = registry.register(SessionKind::Game, "finalizer-profile");
     let (handoff, handoff_rx) = oneshot::channel();
@@ -364,11 +368,18 @@ pub(super) fn steam_guard(
     );
     let ctx = SessionContext {
         operation_id: None,
-        deregister_handoff: Some(handoff),
+        steam_handoff: Some(handoff),
         ..ctx
     };
     let (publisher, _events) = EventPublisher::channel(id);
     (SessionGuard::new(ctx, publisher), id, handoff_rx)
+}
+
+/// The appear window the guard handed off, if it did.
+pub(super) fn handed_off(
+    handoff_rx: &mut oneshot::Receiver<SteamHandoff>,
+) -> Result<Duration, oneshot::error::TryRecvError> {
+    handoff_rx.try_recv().map(|handoff| handoff.appear_timeout)
 }
 
 /// A helper that exited with a non-zero code, or could not be waited on,
@@ -383,7 +394,7 @@ async fn a_failed_helper_deregisters_with_its_status_instead_of_handing_off() {
         guard.finish(status).await;
         assert_eq!(exit_of(&mut rx, id).await, expected, "{status:?}");
         assert_eq!(
-            handoff_rx.try_recv(),
+            handed_off(&mut handoff_rx),
             Err(oneshot::error::TryRecvError::Closed),
             "{status:?}: no handoff; the dropped sender ends the watch"
         );
@@ -406,7 +417,7 @@ async fn a_signalled_helper_hands_off_with_the_short_appear_window() {
     guard
         .finish(Some(std::process::ExitStatus::from_raw(9)))
         .await;
-    assert_eq!(handoff_rx.try_recv(), Ok(SIGNALLED_APPEAR_TIMEOUT));
+    assert_eq!(handed_off(&mut handoff_rx), Ok(SIGNALLED_APPEAR_TIMEOUT));
     let sessions = harness.service.running_sessions_snapshot().sessions;
     assert_eq!(sessions.len(), 1, "the watch owns the session now");
     assert_eq!(sessions[0].session_id, id);

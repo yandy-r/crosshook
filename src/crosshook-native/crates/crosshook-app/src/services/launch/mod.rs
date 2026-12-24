@@ -9,9 +9,10 @@
 //! Module ownership (one file per slice, each under 500 lines):
 //! `gamescope` predicate and watchdog choice, `warnings`/`portal`/`diagnostics`
 //! helpers, `streaming` stdio tee, `snapshot` post-exit effects, `finalizer`
-//! drop-safe wrap-up, `queries` read-only commands, `sessions` running-session
-//! events and snapshot, `steam_watch` Steam game exit watch, `proton_watch`
-//! `proton_run` game exit watch, `external` games started outside CrossHook
+//! drop-safe wrap-up, `post_exit` the session's post-exit hooks, `queries`
+//! read-only commands, `sessions` running-session events and snapshot,
+//! `steam_watch` Steam game exit watch, `proton_watch` `proton_run` game exit
+//! watch, `external` games started outside CrossHook
 //! (Steam `registry.vdf` inotify watch), `prepare`/`run`
 //! shared start path, `game`/`trainer` builder dispatch, `cli` the CLI's
 //! construction (log name and `--scripts-dir`).
@@ -23,6 +24,7 @@ mod finalizer;
 mod game;
 mod gamescope;
 mod portal;
+mod post_exit;
 mod prepare;
 mod proton_watch;
 mod queries;
@@ -147,6 +149,10 @@ pub struct LaunchService {
     /// kind-based prefix and the request's slug. Only
     /// [`LaunchService::for_cli`] sets it.
     log_name: Option<(&'static str, String)>,
+    /// Whether a Steam game's post-exit hooks wait for the game to exit. Only
+    /// [`LaunchService::for_cli`] turns it off: the CLI process ends when the
+    /// launch helper does, so hooks left to the watch would never run.
+    hooks_follow_steam_game: bool,
     /// Awaited by [`LaunchService::run_session`] right before the history-row
     /// write, after the session is registered (test seam). A semaphore with
     /// no permits parks every start there until the test drops it.
@@ -188,6 +194,7 @@ impl LaunchService {
             command_probe: is_command_available,
             log_dir,
             log_name: None,
+            hooks_follow_steam_game: true,
             #[cfg(test)]
             history_gate: None,
         }

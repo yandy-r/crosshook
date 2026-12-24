@@ -410,7 +410,9 @@ pre-spawn injection rows via `drain_ready()`.
   is unchanged), publish the diagnostic, the trainer injection wrap-up, `Exited`, then the
   linked-child cascade (game sessions), post-exit hooks (via `run_blocking`),
   deregistration and portal unregister. A panic still runs the remaining
-  steps. After a gamescope watchdog teardown the report is a clean exit only for
+  steps. A Steam game session hands the cascade, the hooks and the
+  deregistration to its watch instead (below).
+  After a gamescope watchdog teardown the report is a clean exit only for
   `watchdog_natural_exit` and `linked_session_exit`; a user reset
   (`user_request`) is recorded as failed with its own summary, takes no success
   effects and publishes no diagnostic.
@@ -493,7 +495,15 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   trainers through the same `cancel_linked_children` path as the finalizer
   on every ending (game gone, appear timeout, reset), right after it
   deregisters (so a trainer started then finds no game to link to); a
-  refused handoff cascades in the finalizer.
+  refused handoff cascades in the finalizer. The profile's post-exit hooks
+  (`post_exit::PostExitHooks`) are handed off the same way: the watch runs
+  them once, after the cascade, on every ending, so they follow the game and
+  not the helper. "The game" is the profile's executable name, as for the
+  watch itself. The session is already deregistered then, so a relaunch within
+  the hooks' run time can overlap them. A reset ends the session, so the hooks
+  run then even if the game is still open. As for any session, quitting CrossHook first skips
+  them. `LaunchService::for_cli` turns this part off: the CLI process ends
+  with the helper, so there the finalizer still runs the hooks.
 - **`proton_run` game watch.** A `proton_run` game's child is
   `proton waitforexitandrun`, and Proton's `steam.exe` wrapper stays alive
   while any other process runs in the prefix, a trainer included (YAN-3096).

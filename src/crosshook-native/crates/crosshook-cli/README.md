@@ -31,9 +31,10 @@ and the known-good tag, collects launch warnings, runs the profile's launch
 hooks and gets the gamescope watchdog. The command returns once the session's
 post-exit work is done, which includes the output of any process that still
 holds the launch's output pipes. For `steam_applaunch` profiles that is when the launch
-helper exits, as before, not when the game does. There is no trainer command:
-`crosshook launch` starts the game only, with or without a trainer in the
-profile.
+helper exits, as before, not when the game does; the profile's post-exit hooks
+also run then, while the GUI runs them when the game exits. There is no trainer
+command: `crosshook launch` starts the game only, with or without a trainer in
+the profile.
 
 | Stream | Content                                                           |
 | ------ | ----------------------------------------------------------------- |

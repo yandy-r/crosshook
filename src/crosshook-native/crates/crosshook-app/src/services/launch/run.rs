@@ -18,6 +18,7 @@ use tokio::sync::{broadcast, oneshot};
 
 use super::finalizer::{catch_registry, CascadeOnce, SessionGuard};
 use super::gamescope::{choose_cancel_consumer, spawn_cancel_consumer};
+use super::post_exit::PostExitHooks;
 use super::prepare::Prepared;
 use super::proton_watch::{proton_game_exe, watch_proton_game, ProtonWatch};
 use super::steam_watch::{steam_game_exe, watch_steam_game, SteamWatch};
@@ -151,9 +152,9 @@ impl LaunchService {
         let portal_guard = self.portal.register(&request, execution_method).await;
 
         // A Steam game outlives its helper child: the watch owns the cancel
-        // channel and the deregister step.
+        // channel and the end of the session.
         let steam_exe = steam_game_exe(&request, kind, execution_method);
-        let (deregister_handoff, handoff_rx) = match steam_exe {
+        let (steam_handoff, handoff_rx) = match steam_exe {
             Some(_) => {
                 let (tx, rx) = oneshot::channel();
                 (Some(tx), Some(rx))
@@ -191,12 +192,15 @@ impl LaunchService {
             operation_id,
             watchdog_outcome: watchdog_outcome.clone(),
             coexistence,
-            post_exit_hooks: request.post_exit_hooks.clone(),
-            hook_context,
+            post_exit_hooks: Some(PostExitHooks {
+                hooks: request.post_exit_hooks.clone(),
+                context: hook_context,
+            }),
+            hooks_follow_steam_game: self.hooks_follow_steam_game,
             portal_guard,
             metadata: self.metadata.clone(),
             registry: self.registry.clone(),
-            deregister_handoff,
+            steam_handoff,
             pending_cancels: Some(pending_cancels),
             cascade_once: cascade_once.clone(),
             game_watch_stop,

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crosshook_core::launch::{
-    LaunchSessionRegistry, SessionKind, TeardownReason, METHOD_PROTON_RUN,
+    LaunchRequest, LaunchSessionRegistry, SessionKind, TeardownReason, METHOD_PROTON_RUN,
 };
 use crosshook_core::platform::inherited_env::InheritedEnvRestore;
 use crosshook_core::profile::{HookStage, LaunchHook};
@@ -203,6 +203,23 @@ async fn a_scripts_dir_never_falls_back_to_the_detected_helpers() {
 #[tokio::test]
 async fn finished_waits_for_the_post_exit_hooks() {
     let harness = Harness::new(Metadata::Disabled);
+    let request = harness.proton_request("hooked");
+    let service = finish_with_a_slow_hook(&harness, request).await;
+    assert!(service.running_sessions_snapshot().sessions.is_empty());
+}
+
+/// The CLI process ends with the Steam helper, before the game does, so its
+/// hooks cannot wait for the Steam game watch.
+#[tokio::test]
+async fn finished_waits_for_the_post_exit_hooks_of_a_steam_launch() {
+    let harness = Harness::new(Metadata::Disabled);
+    let request = harness.steam_request("hooked");
+    finish_with_a_slow_hook(&harness, request).await;
+}
+
+/// Launches `request` through the CLI service with a slow post-exit hook and
+/// checks that the hook has run when `finished()` returns.
+async fn finish_with_a_slow_hook(harness: &Harness, mut request: LaunchRequest) -> LaunchService {
     let marker = harness.root.path().join("hook-ran");
     let hook = harness.root.path().join("hook.sh");
     fs::write(
@@ -211,7 +228,6 @@ async fn finished_waits_for_the_post_exit_hooks() {
     )
     .unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    let mut request = harness.proton_request("hooked");
     request.post_exit_hooks = vec![LaunchHook {
         id: "marker".into(),
         name: "marker".into(),
@@ -220,14 +236,15 @@ async fn finished_waits_for_the_post_exit_hooks() {
         enabled: true,
         ..Default::default()
     }];
-    let service = cli_service(&harness, "hooked", None);
+    let scripts = scripts_dir(harness.root.path(), HELPER, 0o755);
+    let service = cli_service(harness, "hooked", Some(scripts));
     let session = service.start_game(request).await.expect("launch");
 
     tokio::time::timeout(Duration::from_secs(10), session.events.finished())
         .await
         .expect("session finishes");
     assert!(marker.is_file(), "post-exit hook ran before finished()");
-    assert!(service.running_sessions_snapshot().sessions.is_empty());
+    service
 }
 
 /// A `GUARD_PROFILE` session whose watchdog either ended it or stood down.

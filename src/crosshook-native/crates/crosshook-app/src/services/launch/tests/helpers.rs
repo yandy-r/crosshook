@@ -16,9 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crosshook_core::launch::{
-    LaunchHookExecutionContext, LaunchRequest, LaunchSessionRegistry, RuntimeLaunchConfig,
-    SessionId, SessionKind, SteamLaunchConfig, WatchdogOutcome, METHOD_PROTON_RUN,
-    METHOD_STEAM_APPLAUNCH,
+    LaunchRequest, LaunchSessionRegistry, RuntimeLaunchConfig, SessionId, SessionKind,
+    SteamLaunchConfig, WatchdogOutcome, METHOD_PROTON_RUN, METHOD_STEAM_APPLAUNCH,
 };
 use crosshook_core::metadata::{
     ConfigRevisionSource, MetadataStore, SyncSource, MAX_CONFIG_REVISIONS_PER_PROFILE,
@@ -442,12 +441,12 @@ pub(super) fn session_context(
         operation_id: spec.operation_id.clone(),
         watchdog_outcome: spec.outcome.clone(),
         coexistence: Vec::new(),
-        post_exit_hooks: Vec::new(),
-        hook_context: LaunchHookExecutionContext::default(),
+        post_exit_hooks: None,
+        hooks_follow_steam_game: true,
         portal_guard: None,
         metadata: harness.metadata.clone(),
         registry,
-        deregister_handoff: None,
+        steam_handoff: None,
         pending_cancels: None,
         cascade_once: CascadeOnce::default(),
         game_watch_stop: None,

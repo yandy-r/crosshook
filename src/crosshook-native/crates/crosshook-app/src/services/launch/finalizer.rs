@@ -6,9 +6,9 @@
 //! Steam game session whose helper exited successfully or was killed by a
 //! signal hands its deregister step to the Steam game watch instead, because
 //! the game may outlive the helper child, together with the linked-trainer
-//! cascade (the helper's exit is not the game's exit); a helper with a
-//! non-zero exit code or no status cascades and deregisters here with its
-//! real status. If the session task
+//! cascade and the post-exit hooks (the helper's exit is not the game's
+//! exit); a helper with a non-zero exit code or no status cascades, runs the
+//! hooks and deregisters here with its real status. If the session task
 //! panics or is dropped first, [`Drop`] still runs the teardown steps that
 //! had not finished (`Exited`, cascade, hooks, deregister without an exit
 //! status, portal). Earlier steps are not replayed, and `Exited` is
@@ -23,10 +23,9 @@ use std::time::Duration;
 
 use crosshook_core::launch::diagnostics::{FailureMode, MAX_LOG_TAIL_BYTES};
 use crosshook_core::launch::{
-    analyze, run_post_exit_hooks, should_surface_report, DiagnosticReport,
-    LaunchHookExecutionContext, LaunchSessionRegistry, SessionId, SessionKind, TeardownReason,
+    analyze, should_surface_report, DiagnosticReport, LaunchSessionRegistry, SessionId,
+    SessionKind, TeardownReason,
 };
-use crosshook_core::profile::LaunchHook;
 use tokio::runtime::Handle;
 use tokio::sync::broadcast::error::TryRecvError;
 
@@ -35,7 +34,7 @@ use super::diagnostics::{
 };
 use super::run_blocking;
 use super::snapshot::record_success_effects;
-use super::steam_watch::{APPEAR_TIMEOUT, SIGNALLED_APPEAR_TIMEOUT};
+use super::steam_watch::{SteamHandoff, APPEAR_TIMEOUT, SIGNALLED_APPEAR_TIMEOUT};
 use super::types::{
     EventPublisher, InjectionLevel, InjectionLogData, InjectionSource, SessionContext,
 };
@@ -51,7 +50,6 @@ pub(super) struct SessionGuard {
     publisher: EventPublisher,
     exited: bool,
     cascaded: bool,
-    hooks_ran: bool,
     deregistered: bool,
     portal_unregistered: bool,
 }
@@ -63,7 +61,6 @@ impl SessionGuard {
             publisher,
             exited: false,
             cascaded: false,
-            hooks_ran: false,
             deregistered: false,
             portal_unregistered: false,
         }
@@ -89,12 +86,20 @@ impl SessionGuard {
         }
         self.publish_trainer_wrap_up(&report, user_reset);
         self.publish_exited(exit_code, signal);
-        let appear_window = self.steam_appear_window(exit_code, signal);
-        if appear_window.is_none() {
+        let handed_off = match self.steam_appear_window(exit_code, signal) {
+            Some(appear_window) => {
+                if !self.ctx.hooks_follow_steam_game {
+                    self.run_hooks().await;
+                }
+                self.hand_off(appear_window)
+            }
+            None => false,
+        };
+        if !handed_off {
             self.cascade();
+            self.run_hooks().await;
+            self.deregister(exit_code, signal);
         }
-        self.run_hooks().await;
-        self.deregister(appear_window, exit_code, signal);
         self.unregister_portal().await;
     }
 
@@ -256,24 +261,13 @@ impl SessionGuard {
     }
 
     async fn run_hooks(&mut self) {
-        if self.hooks_ran {
-            return;
-        }
-        self.hooks_ran = true;
-        let hooks = self.ctx.post_exit_hooks.clone();
-        let hook_context = self.ctx.hook_context.clone();
-        let joined = run_blocking(move || {
-            log_hook_warnings(&hooks, &hook_context);
-            Ok(())
-        })
-        .await;
-        if let Err(error) = joined {
-            tracing::warn!(%error, "post-exit launch hooks failed");
+        if let Some(hooks) = self.ctx.post_exit_hooks.take() {
+            hooks.run().await;
         }
     }
 
-    /// The appear window to hand the deregister step (and the cascade) to the
-    /// Steam game watch with, or `None` when this guard finishes the session
+    /// The appear window to hand the session's end to the Steam game watch
+    /// with, or `None` when this guard finishes the session
     /// itself: [`APPEAR_TIMEOUT`] when the helper exited successfully (code 0,
     /// no signal), and the short [`SIGNALLED_APPEAR_TIMEOUT`] when a signal
     /// killed it, because a signal after its `steam -applaunch` line leaves
@@ -281,7 +275,7 @@ impl SessionGuard {
     /// could not be waited on, never started the game. Sessions without a
     /// watch never hand off.
     fn steam_appear_window(&self, code: Option<i32>, signal: Option<i32>) -> Option<Duration> {
-        self.ctx.deregister_handoff.as_ref()?;
+        self.ctx.steam_handoff.as_ref()?;
         match (code, signal) {
             (_, Some(_)) => Some(SIGNALLED_APPEAR_TIMEOUT),
             (Some(0), None) => Some(APPEAR_TIMEOUT),
@@ -289,31 +283,40 @@ impl SessionGuard {
         }
     }
 
-    /// Removes the session with its exit status, or passes the step to the
-    /// Steam game watch with `appear_window` (see
-    /// [`Self::steam_appear_window`]). Without a window the handoff sender is
-    /// dropped, which ends the watch. A refused handoff (the watch already
-    /// finished) falls back to cascading and deregistering here, so a linked
-    /// trainer is never orphaned.
-    fn deregister(
-        &mut self,
-        appear_window: Option<Duration>,
-        code: Option<i32>,
-        signal: Option<i32>,
-    ) {
+    /// Passes the cascade, the hooks that have not run and the deregister
+    /// step to the Steam game watch, which does them when the game itself
+    /// ends. `false` when the watch refused (it already finished): this guard
+    /// keeps every step, so a linked trainer is never orphaned and the hooks
+    /// still run.
+    fn hand_off(&mut self, appear_timeout: Duration) -> bool {
+        let Some(sender) = self.ctx.steam_handoff.take() else {
+            return false;
+        };
+        let handoff = SteamHandoff {
+            appear_timeout,
+            post_exit_hooks: self.ctx.post_exit_hooks.take(),
+        };
+        match sender.send(handoff) {
+            Ok(()) => {
+                self.cascaded = true;
+                self.deregistered = true;
+                true
+            }
+            Err(refused) => {
+                self.ctx.post_exit_hooks = refused.post_exit_hooks;
+                false
+            }
+        }
+    }
+
+    /// Removes the session with its exit status. Also drops an unused handoff
+    /// sender, which ends the Steam game watch.
+    fn deregister(&mut self, code: Option<i32>, signal: Option<i32>) {
         if self.deregistered {
             return;
         }
         self.deregistered = true;
-        let handoff = self.ctx.deregister_handoff.take();
-        if let (Some(handoff), Some(appear_window)) = (handoff, appear_window) {
-            if handoff.send(appear_window).is_ok() {
-                // The watch cascades when the game itself ends.
-                self.cascaded = true;
-                return;
-            }
-        }
-        self.cascade();
+        drop(self.ctx.steam_handoff.take());
         self.ctx
             .registry
             .deregister_with_exit(self.ctx.session_id, code, signal);
@@ -358,16 +361,9 @@ impl SessionGuard {
     }
 
     fn hooks_from_drop(&mut self) {
-        if self.hooks_ran {
-            return;
+        if let Some(hooks) = self.ctx.post_exit_hooks.take() {
+            hooks.run_detached();
         }
-        self.hooks_ran = true;
-        let hooks = self.ctx.post_exit_hooks.clone();
-        let hook_context = self.ctx.hook_context.clone();
-        let Ok(handle) = Handle::try_current() else {
-            return;
-        };
-        handle.spawn_blocking(move || log_hook_warnings(&hooks, &hook_context));
     }
 
     fn deregister_from_drop(&mut self) {
@@ -396,17 +392,6 @@ impl SessionGuard {
                 tracing::warn!(%error, "gamemode portal unregister failed");
             }
         });
-    }
-}
-
-fn log_hook_warnings(hooks: &[LaunchHook], context: &LaunchHookExecutionContext) {
-    for warning in run_post_exit_hooks(hooks, context) {
-        tracing::warn!(
-            hook_id = warning.hook_id.as_deref().unwrap_or(""),
-            code = warning.code.as_deref().unwrap_or(""),
-            message = %warning.message,
-            "post-exit launch hook warning"
-        );
     }
 }
 
