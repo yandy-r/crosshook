@@ -80,7 +80,15 @@ fn auto_import_source_allowed_with(source: &str, home: &Path) -> bool {
     if trimmed.is_empty() {
         return false;
     }
-    if crate::platform::is_document_portal_path(trimmed) {
+    // A `..` component could spell its way under home lexically while
+    // resolving anywhere; refuse it outright instead of trusting prefixes.
+    if Path::new(trimmed)
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return false;
+    }
+    if is_portal_provided_path(trimmed) {
         return true;
     }
     // Flatpak host spellings (`/run/host/home/...`, resolved portal paths)
@@ -99,6 +107,26 @@ fn auto_import_source_allowed_with(source: &str, home: &Path) -> bool {
         return canonical.starts_with(canonical_home);
     }
     true
+}
+
+/// Whether `source` names a document-portal path, including the Flatpak
+/// host-mount spellings (`/run/host/run/flatpak/doc/...`) that
+/// [`normalize_flatpak_host_path`] resolves to the same portal path.
+fn is_portal_provided_path(source: &str) -> bool {
+    let mut rest = source;
+    loop {
+        if crate::platform::is_document_portal_path(rest) {
+            return true;
+        }
+        match rest
+            .strip_prefix("/run/host")
+            .or_else(|| rest.strip_prefix("/var/run/host"))
+            .filter(|stripped| stripped.starts_with('/'))
+        {
+            Some(stripped) => rest = stripped,
+            None => return false,
+        }
+    }
 }
 
 /// Copy a user-selected art image of the given type into the managed media directory.
@@ -488,6 +516,9 @@ mod tests {
             // Document-portal picks the user already approved.
             "/run/flatpak/doc/abc123/My Cover.png",
             "/run/user/1000/doc/abc123/cover.png",
+            // Host-mount spellings of the same portal paths.
+            "/run/host/run/flatpak/doc/abc123/cover.png",
+            "/run/host/run/user/1000/doc/abc123/cover.png",
         ] {
             assert!(
                 auto_import_source_allowed_with(allowed, home),
@@ -500,6 +531,11 @@ mod tests {
             // A neighbour home is not this user's home.
             "/home/tester2/cover.png",
             "/home/cover.png",
+            // Parent-directory spellings never count as under home or as
+            // portal paths, even when they lexically start with them.
+            "/home/tester/../other/cover.png",
+            "/home/tester/../../etc/cover.png",
+            "/run/flatpak/doc/../etc/cover.png",
             "relative/cover.png",
             "",
             "   ",
