@@ -287,7 +287,15 @@ fn edits_autosave_after_the_debounce_and_keep_saving_after_the_first_save(cx: &m
 fn normalized_native_autosave_publishes_origin_without_a_false_conflict(cx: &mut TestAppContext) {
     let h = harness(cx);
     h.ready(cx, PROFILE);
-    let art = h.fixture.root().join("outside-cover.png");
+    // Auto-import only copies sources under $HOME (YAN-1583), so the art
+    // lives in a scratch dir there; the writer still imports it into the
+    // managed media directory exactly as before.
+    let home = crosshook_core::platform::base_dirs()
+        .expect("home directory")
+        .home_dir()
+        .to_path_buf();
+    let _art_home = tempfile::tempdir_in(&home).unwrap();
+    let art = _art_home.path().join("outside-cover.png");
     fs::write(&art, include_bytes!("../../../src-tauri/icons/icon.png")).unwrap();
     let source = art.to_string_lossy().into_owned();
     let path = h.dir().join(format!("{PROFILE}.toml"));

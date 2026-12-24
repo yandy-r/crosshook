@@ -58,6 +58,77 @@ pub fn is_in_managed_media_dir(path: &str) -> bool {
     Path::new(path.trim()).starts_with(&base)
 }
 
+/// Whether a stored custom-art path may be copied into the managed media
+/// directory by the save-time auto-import.
+///
+/// Auto-import runs without a fresh user pick, so it accepts only sources
+/// under the user's home directory, plus document-portal paths (a portal
+/// pick the user already approved; its host path may live outside home).
+/// Anything else is refused so a profile cannot make the app copy arbitrary
+/// readable images into asset-served storage. Explicit, user-initiated
+/// imports ([`import_custom_art`]) are not confined by this check.
+pub fn is_auto_import_source_allowed(source: &str) -> bool {
+    let Some(dirs) = crate::platform::base_dirs() else {
+        return false;
+    };
+    auto_import_source_allowed_with(source, dirs.home_dir())
+}
+
+/// [`is_auto_import_source_allowed`] with the home directory injected.
+fn auto_import_source_allowed_with(source: &str, home: &Path) -> bool {
+    let trimmed = source.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    // A `..` component could spell its way under home lexically while
+    // resolving anywhere; refuse it outright instead of trusting prefixes.
+    if Path::new(trimmed)
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return false;
+    }
+    if is_portal_provided_path(trimmed) {
+        return true;
+    }
+    // Flatpak host spellings (`/run/host/home/...`, resolved portal paths)
+    // normalize to the host path the confinement check must judge.
+    let normalized = normalize_flatpak_host_path(trimmed);
+    let candidate = Path::new(&normalized);
+    if !candidate.is_absolute() || !candidate.starts_with(home) {
+        return false;
+    }
+    // A symlink inside home must not smuggle an outside file in: when the
+    // source exists, its canonical path must stay under the canonical home.
+    if let (Ok(canonical), Ok(canonical_home)) = (
+        std::fs::canonicalize(candidate),
+        std::fs::canonicalize(home),
+    ) {
+        return canonical.starts_with(canonical_home);
+    }
+    true
+}
+
+/// Whether `source` names a document-portal path, including the Flatpak
+/// host-mount spellings (`/run/host/run/flatpak/doc/...`) that
+/// [`normalize_flatpak_host_path`] resolves to the same portal path.
+fn is_portal_provided_path(source: &str) -> bool {
+    let mut rest = source;
+    loop {
+        if crate::platform::is_document_portal_path(rest) {
+            return true;
+        }
+        match rest
+            .strip_prefix("/run/host")
+            .or_else(|| rest.strip_prefix("/var/run/host"))
+            .filter(|stripped| stripped.starts_with('/'))
+        {
+            Some(stripped) => rest = stripped,
+            None => return false,
+        }
+    }
+}
+
 /// Copy a user-selected art image of the given type into the managed media directory.
 ///
 /// The file is validated (magic bytes, size limit, MIME allow-list) before
@@ -176,8 +247,10 @@ fn write_imported_art(bytes: &[u8], dest_dir: &Path) -> Result<String, ImportErr
     let dest_path = dest_dir.join(format!("{}.{ext}", &hash[..16]));
 
     // Idempotent: skip write if the content-addressed file already exists.
+    // The copy is published atomically so a crash never leaves a truncated
+    // image in asset-served storage.
     if !dest_path.exists() {
-        std::fs::write(&dest_path, bytes).map_err(|e| {
+        crate::fs_util::write_atomic(&dest_path, bytes).map_err(|e| {
             tracing::debug!(error_kind = ?e.kind(), "custom art write failed");
             ImportError::WriteImported
         })?;
@@ -430,6 +503,105 @@ mod tests {
         .to_string();
         assert!(error.contains("does not exist"), "{error}");
         assert!(!media.exists());
+    }
+
+    #[test]
+    fn auto_import_sources_are_confined_to_home_and_portal_paths() {
+        let home = Path::new("/home/tester");
+        for allowed in [
+            "/home/tester/Pictures/cover.png",
+            "/home/tester/cover.png",
+            // Flatpak host spelling of a home path.
+            "/run/host/home/tester/Pictures/cover.png",
+            // Document-portal picks the user already approved.
+            "/run/flatpak/doc/abc123/My Cover.png",
+            "/run/user/1000/doc/abc123/cover.png",
+            // Host-mount spellings of the same portal paths.
+            "/run/host/run/flatpak/doc/abc123/cover.png",
+            "/run/host/run/user/1000/doc/abc123/cover.png",
+        ] {
+            assert!(
+                auto_import_source_allowed_with(allowed, home),
+                "should allow: {allowed}"
+            );
+        }
+        for refused in [
+            "/etc/crosshook/cover.png",
+            "/tmp/cover.png",
+            // A neighbour home is not this user's home.
+            "/home/tester2/cover.png",
+            "/home/cover.png",
+            // Parent-directory spellings never count as under home or as
+            // portal paths, even when they lexically start with them.
+            "/home/tester/../other/cover.png",
+            "/home/tester/../../etc/cover.png",
+            "/run/flatpak/doc/../etc/cover.png",
+            "relative/cover.png",
+            "",
+            "   ",
+        ] {
+            assert!(
+                !auto_import_source_allowed_with(refused, home),
+                "should refuse: {refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_import_refuses_a_home_symlink_that_escapes_home() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let outside = root.path().join("outside");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let target = outside.join("cover.png");
+        std::fs::write(&target, PNG).unwrap();
+        let link = home.join("cover.png");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        assert!(!auto_import_source_allowed_with(
+            link.to_str().unwrap(),
+            &home
+        ));
+
+        // A real file inside home is still allowed.
+        let inside = home.join("real.png");
+        std::fs::write(&inside, PNG).unwrap();
+        assert!(auto_import_source_allowed_with(
+            inside.to_str().unwrap(),
+            &home
+        ));
+    }
+
+    #[test]
+    fn imported_art_is_written_atomically_without_temp_leftovers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        let source = tmp.path().join("cover.png");
+        std::fs::write(&source, PNG).unwrap();
+
+        let imported = import_custom_art_with(
+            source.to_str().unwrap(),
+            GameImageType::Cover,
+            Some(&media),
+            false,
+            &no_host_read,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&imported).unwrap(), PNG);
+
+        // The atomic publish renames its temp file over the destination:
+        // only the content-addressed file remains in the art directory.
+        let dest_dir = media.join("covers");
+        let entries: Vec<_> = std::fs::read_dir(&dest_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(
+            entries[0].to_str().unwrap(),
+            Path::new(&imported).file_name().unwrap()
+        );
     }
 
     #[test]
