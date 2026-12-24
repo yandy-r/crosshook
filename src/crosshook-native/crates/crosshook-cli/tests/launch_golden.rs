@@ -21,7 +21,8 @@
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use crosshook_core::metadata::{
     ConfigRevisionSource, MetadataStore, SyncSource, MAX_CONFIG_REVISIONS_PER_PROFILE,
@@ -88,7 +89,7 @@ fn prepare(root: &Path, case: &str) {
         let result = if case == "s2" {
             "exit 3\n"
         } else {
-            "printf '[steam-helper] Steam is not running\\n' >>\"$log_file\"\nexit 0\n"
+            "printf '[steam-helper] Steam is not running\\n' >>\"$log_file\"\n: >\"$0.done\"\nexit 0\n"
         };
         executable(
             &helper,
@@ -144,6 +145,48 @@ fn command(root: &Path, case: &str) -> Command {
     command
 }
 
+/// S1's helper succeeds. Give the real CLI a process to observe even when
+/// the stub logs a diagnostic. Use a unique name so concurrent launches and
+/// the Gamescope fixture cannot keep each other's watches alive.
+fn steam_launch(root: &Path) -> Output {
+    let name = root.file_name().unwrap().to_str().unwrap();
+    let profile = root.join("profiles/s1.toml");
+    let contents = fs::read_to_string(&profile)
+        .unwrap()
+        .replace("Game.exe", name);
+    fs::write(profile, contents).unwrap();
+    let game = root.join(name);
+    executable(&game, "#!/bin/sh\nread line\nexit 0\n");
+    let mut game = Command::new(game).stdin(Stdio::piped()).spawn().unwrap();
+
+    let marker = root.join("scripts/steam-launch-helper.sh.done");
+    let mut cli = command(root, "s1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !marker.exists() && Instant::now() < deadline && cli.try_wait().unwrap().is_none() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Keep the game visible through handoff, then close stdin and reap it.
+    std::thread::sleep(Duration::from_secs(2));
+    let early_exit = cli.try_wait().unwrap();
+    game.wait().unwrap();
+    while cli.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            cli.kill().unwrap();
+            cli.wait().unwrap();
+            panic!("CLI did not finish after the game exited");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(marker.exists());
+    fs::remove_file(marker).unwrap();
+    assert!(early_exit.is_none(), "CLI exited with the helper");
+    cli.wait_with_output().unwrap()
+}
+
 fn mask_json(stdout: &str) -> Value {
     let mut value: Value = serde_json::from_str(stdout).expect("D4 preview JSON");
     let timestamp = value["generated_at"]
@@ -173,9 +216,13 @@ fn launch_output_matches_frozen_baseline() {
     for &case in CASES {
         let root = tempfile::tempdir().expect("isolated case root");
         prepare(root.path(), case);
-        let output = command(root.path(), case)
-            .output()
-            .expect("run CLI fixture");
+        let output = if case == "s1" {
+            steam_launch(root.path())
+        } else {
+            command(root.path(), case)
+                .output()
+                .expect("run CLI fixture")
+        };
         let stdout = String::from_utf8(output.stdout)
             .expect("UTF-8 fixture stdout")
             .replace(root.path().to_str().unwrap(), "@ROOT@");
@@ -273,16 +320,16 @@ fn repeat_steam_launch_does_not_replay_or_diagnose_the_previous_log() {
     let root = root.path();
     prepare(root, "s1");
 
-    let first = command(root, "s1").output().expect("run first launch");
+    let first = steam_launch(root);
     assert!(first.status.success(), "{first:?}");
     assert_eq!(first.stdout, b"[steam-helper] Steam is not running\n");
     assert!(String::from_utf8_lossy(&first.stderr).contains("Steam was not available"));
 
     executable(
         &root.join("scripts/steam-launch-helper.sh"),
-        "#!/bin/sh\nexit 0\n",
+        "#!/bin/sh\n: >\"$0.done\"\nexit 0\n",
     );
-    let second = command(root, "s1").output().expect("run second launch");
+    let second = steam_launch(root);
     assert!(second.status.success(), "{second:?}");
     assert!(second.stdout.is_empty(), "{second:?}");
     assert!(!String::from_utf8_lossy(&second.stderr).contains("Steam was not available"));

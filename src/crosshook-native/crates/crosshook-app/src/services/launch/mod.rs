@@ -149,10 +149,6 @@ pub struct LaunchService {
     /// kind-based prefix and the request's slug. Only
     /// [`LaunchService::for_cli`] sets it.
     log_name: Option<(&'static str, String)>,
-    /// Whether a Steam game's post-exit hooks wait for the game to exit. Only
-    /// [`LaunchService::for_cli`] turns it off: the CLI process ends when the
-    /// launch helper does, so hooks left to the watch would never run.
-    hooks_follow_steam_game: bool,
     /// Awaited by [`LaunchService::run_session`] right before the history-row
     /// write, after the session is registered (test seam). A semaphore with
     /// no permits parks every start there until the test drops it.
@@ -194,7 +190,6 @@ impl LaunchService {
             command_probe: is_command_available,
             log_dir,
             log_name: None,
-            hooks_follow_steam_game: true,
             #[cfg(test)]
             history_gate: None,
         }

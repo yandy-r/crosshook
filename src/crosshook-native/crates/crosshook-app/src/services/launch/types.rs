@@ -178,7 +178,9 @@ pub struct LaunchEvents {
     done: bool,
     /// Set by the finalizer when the gamescope watchdog ended the session.
     gamescope_cleaned_up: Arc<AtomicBool>,
-    /// The session's cancel consumer (the watchdog, if it has one).
+    /// A Steam game can outlive the helper and the event publisher.
+    pub(super) steam_watch: Option<JoinHandle<()>>,
+    /// The cancel consumer for sessions without a Steam game watch.
     pub(super) cancel_consumer: Option<JoinHandle<()>>,
 }
 
@@ -237,11 +239,16 @@ impl LaunchEvents {
     /// cascades, runs post-exit hooks, deregisters and unregisters portals
     /// after it. A process that ends with its session (the CLI) awaits this
     /// first, or dropping its runtime would cut that work short. Remaining
-    /// events are discarded. A gamescope watchdog that ended the session is
-    /// waited for too, since it then cleans up the compositor's descendants;
-    /// the Steam game watch, and post-exit hooks handed to it, are not.
+    /// events are discarded. For a Steam game, wait for the watch to finish
+    /// any hooks handed off at helper exit. A gamescope watchdog that ended
+    /// the session also cleans up the compositor's descendants before return.
     pub async fn finished(mut self) -> SessionEnd {
         while !matches!(self.rx.recv().await, Err(RecvError::Closed)) {}
+        if let Some(watch) = self.steam_watch {
+            if let Err(error) = watch.await {
+                tracing::warn!(%error, "Steam game watch task failed");
+            }
+        }
         let gamescope_cleaned_up = self.gamescope_cleaned_up.load(Ordering::Acquire);
         // Only then is the watchdog already past its poll loop and bounded.
         if let (true, Some(consumer)) = (gamescope_cleaned_up, self.cancel_consumer) {
@@ -339,6 +346,7 @@ impl EventPublisher {
                 rx,
                 done: false,
                 gamescope_cleaned_up,
+                steam_watch: None,
                 cancel_consumer: None,
             },
         )
@@ -402,9 +410,6 @@ pub(super) struct SessionContext {
     pub coexistence: Vec<CoexistenceAdvisoryRecord>,
     /// The post-exit hooks until they run or are handed off.
     pub post_exit_hooks: Option<PostExitHooks>,
-    /// Whether the hooks of a Steam game session wait for the game itself
-    /// instead of the launch helper; off for the CLI only.
-    pub hooks_follow_steam_game: bool,
     pub portal_guard: Option<GameModeRegistration>,
     pub metadata: MetadataStore,
     pub registry: Arc<LaunchSessionRegistry>,

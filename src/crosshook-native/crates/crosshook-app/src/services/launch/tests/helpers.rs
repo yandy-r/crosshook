@@ -12,6 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -343,6 +344,20 @@ impl Harness {
     }
 }
 
+/// `service` with a probe that reports the game as running while the
+/// returned flag is set.
+pub(super) fn with_game(
+    service: &LaunchService,
+    running: bool,
+) -> (LaunchService, Arc<AtomicBool>) {
+    let game = Arc::new(AtomicBool::new(running));
+    let probed = Arc::clone(&game);
+    let service = service.clone().with_probe(Arc::new(move |_exe: String| {
+        Box::pin(std::future::ready(Some(probed.load(Ordering::SeqCst))))
+    }));
+    (service, game)
+}
+
 fn write_file(path: &Path, body: &str, mode: u32) {
     fs::write(path, body).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
@@ -442,7 +457,6 @@ pub(super) fn session_context(
         watchdog_outcome: spec.outcome.clone(),
         coexistence: Vec::new(),
         post_exit_hooks: None,
-        hooks_follow_steam_game: true,
         portal_guard: None,
         metadata: harness.metadata.clone(),
         registry,

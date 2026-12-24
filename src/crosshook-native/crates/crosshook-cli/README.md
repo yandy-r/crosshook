@@ -30,11 +30,19 @@ Like a GUI launch, a CLI launch records launch history, the version snapshot
 and the known-good tag, collects launch warnings, runs the profile's launch
 hooks and gets the gamescope watchdog. The command returns once the session's
 post-exit work is done, which includes the output of any process that still
-holds the launch's output pipes. For `steam_applaunch` profiles that is when the launch
-helper exits, as before, not when the game does; the profile's post-exit hooks
-also run then, while the GUI runs them when the game exits. There is no trainer
-command: `crosshook launch` starts the game only, with or without a trainer in
-the profile.
+holds the launch's output pipes. `crosshook launch` starts only the game,
+even when the profile includes a trainer.
+
+For `steam_applaunch`, the CLI waits for the game to exit, runs
+`post_exit_hooks` once and then returns. It waits even without hooks.
+Steam launches the game separately, so the exit code and diagnostics still
+describe `steam-launch-helper.sh`. The CLI watches the game's executable name
+every two seconds. Three consecutive misses confirm exit, so another process
+with the same name can keep the command open.
+
+If the game never appears, the CLI runs the hooks and returns ten minutes
+after a successful helper exit, or one minute after a signal ends the helper.
+A nonzero helper exit code triggers the hooks immediately.
 
 | Stream | Content                                                           |
 | ------ | ----------------------------------------------------------------- |
@@ -78,5 +86,6 @@ success, as it does in the launch history.
 - History, snapshots and tags are keyed by profile name and recorded only when
   the profile comes from the directory selected by the installed settings.
   Snapshots and tags also need a profile the GUI has already registered.
-- A CLI ended by a signal (Ctrl-C) skips the post-exit work. Its history row
-  stays started until the GUI's next start marks it abandoned.
+- A CLI ended by a signal (Ctrl-C) skips the post-exit work. If the child has
+  already exited, its history row may already be complete. The next GUI
+  start marks any unfinished row abandoned.

@@ -379,8 +379,8 @@ profile name fixes the log name (`cli-<slug>-<ms>.log`). `scripts_dir`
 replaces the detected helper roots with exactly one directory, which must pass
 the same core trust check (owner, modes, sibling helpers) on every launch and
 has no fallback; no request or IPC payload can set it. `LaunchEvents::finished`
-lets the CLI wait for the finalizer's post-`Exited` steps, and for a gamescope
-watchdog that ended the session, before it exits.
+waits for the finalizer's post-`Exited` steps, the Steam game watch and its
+hooks, or a gamescope watchdog that ended the session, as applicable.
 
 `start_game`/`start_trainer` share one `prepare` step (kind flags forced,
 runtime-reserved custom env keys (`protondb::is_reserved_env_key`) dropped,
@@ -511,9 +511,9 @@ kind, env)` (plus `execution_method` and `pid_capture_required`), decides
   not the helper. "The game" is the profile's executable name, as for the
   watch itself. The session is already deregistered then, so a relaunch within
   the hooks' run time can overlap them. A reset ends the session, so the hooks
-  run then even if the game is still open. As for any session, quitting CrossHook first skips
-  them. `LaunchService::for_cli` turns this part off: the CLI process ends
-  with the helper, so there the finalizer still runs the hooks.
+  run then even if the game is still open. Quitting CrossHook first skips
+  them. The CLI awaits the watch through `LaunchEvents::finished` even for a
+  profile without hooks. The helper still supplies the exit status.
 - **`proton_run` game watch.** A `proton_run` game's child is
   `proton waitforexitandrun`, and Proton's `steam.exe` wrapper stays alive
   while any other process runs in the prefix, a trainer included (YAN-3096).

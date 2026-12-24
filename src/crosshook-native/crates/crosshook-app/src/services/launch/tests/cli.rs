@@ -20,7 +20,10 @@ use crosshook_core::runtime_files::{open_private_dir, CandidateRoot, LogDirCandi
 use super::super::finalizer::SessionGuard;
 use super::super::types::EventPublisher;
 use super::super::{CliLaunchOptions, InheritedEnvSource, LaunchEnv, LaunchEvent, LaunchService};
-use super::helpers::{seeded, session_context, Harness, LaunchCase, Metadata, GUARD_PROFILE};
+use super::helpers::{
+    collect_until_exited, seeded, session_context, with_game, Harness, LaunchCase, Metadata,
+    GUARD_PROFILE,
+};
 use crate::log_tail::LogBatch;
 
 const HELPER: &str = "steam-launch-helper.sh";
@@ -36,7 +39,11 @@ fn log_dir(harness: &Harness) -> PrivateDir {
 }
 
 /// The CLI service over the harness stores and its recording spawner.
-fn cli_service(harness: &Harness, profile: &str, scripts_dir: Option<PathBuf>) -> LaunchService {
+pub(super) fn cli_service(
+    harness: &Harness,
+    profile: &str,
+    scripts_dir: Option<PathBuf>,
+) -> LaunchService {
     LaunchService::for_cli(
         harness.profiles.clone(),
         harness.settings.clone(),
@@ -208,8 +215,8 @@ async fn finished_waits_for_the_post_exit_hooks() {
     assert!(service.running_sessions_snapshot().sessions.is_empty());
 }
 
-/// The CLI process ends with the Steam helper, before the game does, so its
-/// hooks cannot wait for the Steam game watch.
+/// The Steam helper exits first. Only game exit releases the CLI, and even
+/// then the slow hook must finish before the runtime can shut down.
 #[tokio::test]
 async fn finished_waits_for_the_post_exit_hooks_of_a_steam_launch() {
     let harness = Harness::new(Metadata::Disabled);
@@ -224,7 +231,7 @@ async fn finish_with_a_slow_hook(harness: &Harness, mut request: LaunchRequest) 
     let hook = harness.root.path().join("hook.sh");
     fs::write(
         &hook,
-        format!("#!/bin/sh\nsleep 0.3\n: >'{}'\n", marker.display()),
+        format!("#!/bin/sh\nsleep 0.3\necho run >>'{}'\n", marker.display()),
     )
     .unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
@@ -237,13 +244,31 @@ async fn finish_with_a_slow_hook(harness: &Harness, mut request: LaunchRequest) 
         ..Default::default()
     }];
     let scripts = scripts_dir(harness.root.path(), HELPER, 0o755);
-    let service = cli_service(harness, "hooked", Some(scripts));
-    let session = service.start_game(request).await.expect("launch");
-
-    tokio::time::timeout(Duration::from_secs(10), session.events.finished())
+    let steam = request.method == crosshook_core::launch::METHOD_STEAM_APPLAUNCH;
+    let (service, game) = with_game(&cli_service(harness, "hooked", Some(scripts)), true);
+    let mut session = service.start_game(request).await.expect("launch");
+    collect_until_exited(&mut session.events).await;
+    let finished = session.events.finished();
+    tokio::pin!(finished);
+    if steam {
+        tokio::time::pause();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(30), &mut finished)
+                .await
+                .is_err(),
+            "CLI returned while the Steam game was running"
+        );
+        assert!(!marker.exists(), "hook ran at helper exit");
+        game.store(false, Ordering::SeqCst);
+    }
+    tokio::time::timeout(Duration::from_secs(10), finished)
         .await
         .expect("session finishes");
-    assert!(marker.is_file(), "post-exit hook ran before finished()");
+    assert_eq!(
+        fs::read_to_string(marker).unwrap(),
+        "run\n",
+        "hook ran once before finished()"
+    );
     service
 }
 

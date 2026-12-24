@@ -196,7 +196,6 @@ impl LaunchService {
                 hooks: request.post_exit_hooks.clone(),
                 context: hook_context,
             }),
-            hooks_follow_steam_game: self.hooks_follow_steam_game,
             portal_guard,
             metadata: self.metadata.clone(),
             registry: self.registry.clone(),
@@ -229,7 +228,8 @@ impl LaunchService {
                     outcome: watchdog_outcome,
                     probe: self.probe.clone(),
                 };
-                tokio::spawn(watch_steam_game(watch, cancel_rx, handoff));
+                events.steam_watch =
+                    Some(tokio::spawn(watch_steam_game(watch, cancel_rx, handoff)));
             }
             _ => {
                 events.cancel_consumer = Some(spawn_cancel_consumer(

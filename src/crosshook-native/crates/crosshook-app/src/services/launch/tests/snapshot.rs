@@ -72,7 +72,6 @@ pub(super) fn make_ctx(
         watchdog_outcome: WatchdogOutcome::new(),
         coexistence: Vec::new(),
         post_exit_hooks: None,
-        hooks_follow_steam_game: true,
         portal_guard: None,
         metadata: harness.metadata.clone(),
         registry,
