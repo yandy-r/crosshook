@@ -1,6 +1,7 @@
 mod check;
 mod delete;
 mod list;
+mod paths;
 
 use std::fs;
 use std::path::Path;

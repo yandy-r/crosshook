@@ -12,8 +12,8 @@ use crosshook_core::settings::{AppSettingsData, SettingsStore};
 use tokio_util::sync::CancellationToken;
 
 use super::super::super::metadata::{fetch_art_with, ArtAccess, KeyPolicy};
-use super::super::helpers::TraceCapture;
 use super::{counting_download, cover_row, FRESH, STALE};
+use crate::services::trace_capture::TraceCapture;
 use crate::AppErrorKind;
 
 #[tokio::test]
