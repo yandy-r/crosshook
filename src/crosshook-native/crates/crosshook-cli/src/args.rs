@@ -41,7 +41,10 @@ pub struct GlobalOptions {
 #[derive(Debug, Subcommand)]
 #[command(rename_all = "kebab-case")]
 pub enum Command {
-    /// Launch a game and trainer using a saved profile
+    /// Launch a game using a saved profile and wait for it to exit
+    ///
+    /// For steam_applaunch, wait for the Steam game to exit and the post-exit
+    /// hooks to finish. The launch helper supplies the exit code.
     Launch(LaunchCommand),
     /// Manage CrossHook profiles (list, import, export)
     Profile(ProfileArgs),

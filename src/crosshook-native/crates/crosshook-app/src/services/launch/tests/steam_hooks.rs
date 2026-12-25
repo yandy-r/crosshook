@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,11 +14,15 @@ use tokio::sync::oneshot;
 
 use super::super::finalizer::SessionGuard;
 use super::super::post_exit::PostExitHooks;
-use super::super::steam_watch::{APPEAR_TIMEOUT, EXIT_MISS_THRESHOLD, POLL_INTERVAL};
+use super::super::steam_watch::{
+    APPEAR_TIMEOUT, EXIT_MISS_THRESHOLD, POLL_INTERVAL, SIGNALLED_APPEAR_TIMEOUT,
+};
 use super::super::types::{EventPublisher, SessionContext};
-use super::super::LaunchService;
+use super::super::{LaunchEvents, LaunchService};
+use super::cli::cli_service;
 use super::helpers::{
-    exit_code, session_context, Harness, LaunchCase, Metadata, Script, GUARD_PROFILE,
+    collect_until_exited, exit_code, session_context, with_game, Harness, LaunchCase, Metadata,
+    Script, GUARD_PROFILE,
 };
 
 /// A post-exit hook that appends one line to a file each time it runs.
@@ -53,32 +57,19 @@ impl CountingHook {
     }
 }
 
-/// `service` with a probe that reports the game as running while the
-/// returned flag is set.
-fn with_game(service: &LaunchService, running: bool) -> (LaunchService, Arc<AtomicBool>) {
-    let game = Arc::new(AtomicBool::new(running));
-    let probed = Arc::clone(&game);
-    let service = service.clone().with_probe(Arc::new(move |_exe: String| {
-        Box::pin(std::future::ready(Some(probed.load(Ordering::SeqCst))))
-    }));
-    (service, game)
-}
-
-/// Starts a Steam game with `hook` and waits until its helper child exited
-/// and the session task finished all of its own work.
+/// Stop at the helper's Exited event. The watch may still own the hooks.
 async fn launch_until_helper_exit(
     harness: &Harness,
     service: &LaunchService,
     hook: &CountingHook,
     helper: &str,
-) {
+) -> LaunchEvents {
     harness.spawner.push(Script::piped(helper));
     let mut request = harness.steam_request("steam-hooks");
     request.post_exit_hooks = vec![hook.hook.clone()];
-    let session = service.start_game(request).await.expect("game starts");
-    tokio::time::timeout(Duration::from_secs(10), session.events.finished())
-        .await
-        .expect("the session task finishes after the helper exit");
+    let mut session = service.start_game(request).await.expect("game starts");
+    collect_until_exited(&mut session.events).await;
+    session.events
 }
 
 /// Runs paused time for `limit`. Tokio does not advance it while a hook is
@@ -152,9 +143,38 @@ async fn hooks_run_at_once_after_a_failed_helper() {
     let hook = CountingHook::new(&harness);
     let (service, _game) = with_game(&harness.service, false);
 
-    launch_until_helper_exit(&harness, &service, &hook, "exit 1").await;
+    let events = launch_until_helper_exit(&harness, &service, &hook, "exit 1").await;
+    tokio::time::timeout(GAME_GONE, events.finished())
+        .await
+        .unwrap();
     assert!(service.running_sessions_snapshot().sessions.is_empty());
     assert_eq!(hook.runs(), 1);
+}
+
+#[tokio::test]
+async fn cli_finishes_after_one_hook_when_no_game_appears_or_the_helper_fails() {
+    for (helper, window) in [
+        ("exit 0", APPEAR_TIMEOUT),
+        ("kill -TERM $$", SIGNALLED_APPEAR_TIMEOUT),
+        ("exit 3", Duration::ZERO),
+    ] {
+        let harness = Harness::new(Metadata::Disabled);
+        let hook = CountingHook::new(&harness);
+        let scripts = harness.root.path().join("helpers");
+        let cli = cli_service(&harness, "steam-hooks", Some(scripts));
+        let (service, _game) = with_game(&cli, false);
+        let events = launch_until_helper_exit(&harness, &service, &hook, helper).await;
+
+        tokio::time::pause();
+        let start = tokio::time::Instant::now();
+        tokio::time::timeout(window + GAME_GONE, events.finished())
+            .await
+            .expect("CLI finished within the expected window");
+        assert!(start.elapsed() + POLL_INTERVAL >= window);
+        assert_eq!(hook.runs(), 1);
+        assert!(service.running_sessions_snapshot().sessions.is_empty());
+        tokio::time::resume();
+    }
 }
 
 /// A refused handoff (the watch is gone) leaves the hooks with the guard.

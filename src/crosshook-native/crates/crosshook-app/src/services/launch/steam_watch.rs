@@ -156,7 +156,7 @@ pub(super) struct SteamWatch {
 pub(super) struct SteamHandoff {
     /// How long the game may take to become visible.
     pub appear_timeout: Duration,
-    /// Hooks to run once the session ended; `None` when they already ran.
+    /// Hooks to run once the session ends.
     pub post_exit_hooks: Option<PostExitHooks>,
 }
 

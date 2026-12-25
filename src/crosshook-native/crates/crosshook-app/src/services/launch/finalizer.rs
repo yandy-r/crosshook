@@ -86,15 +86,9 @@ impl SessionGuard {
         }
         self.publish_trainer_wrap_up(&report, user_reset);
         self.publish_exited(exit_code, signal);
-        let handed_off = match self.steam_appear_window(exit_code, signal) {
-            Some(appear_window) => {
-                if !self.ctx.hooks_follow_steam_game {
-                    self.run_hooks().await;
-                }
-                self.hand_off(appear_window)
-            }
-            None => false,
-        };
+        let handed_off = self
+            .steam_appear_window(exit_code, signal)
+            .is_some_and(|window| self.hand_off(window));
         if !handed_off {
             self.cascade();
             self.run_hooks().await;
