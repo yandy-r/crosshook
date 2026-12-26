@@ -1,5 +1,5 @@
 //! Running work off gpui's foreground thread and applying the result to a
-//! view, gpui's counterpart of iced's `Task::perform(fut, Msg)`.
+//! view.
 //!
 //! The future handed to [`call`] is only *awaited* on the foreground thread;
 //! the work itself runs on the app's tokio runtime ([`super::Session::run`]

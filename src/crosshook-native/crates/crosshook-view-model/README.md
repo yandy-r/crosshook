@@ -3,7 +3,7 @@
 Pure, toolkit-agnostic view state and reducers for CrossHook screens. A
 screen's view-model owns its state and turns each intent (a user action or a
 service result) into a new state plus a list of effects: plain data that
-describes service calls. The UI bridge (iced, gpui, or a test) executes the
+describes service calls. The UI bridge (gpui, or a test) executes the
 effects and feeds each result back as another intent. The same view-model
 drives every toolkit, and its tests need no UI, runtime or disk.
 
@@ -24,7 +24,7 @@ A view-model is a function of its state and the intents it receives. It never:
 | ------------------------------- | ----------------------------------------------------------------------------------------------- |
 | tokio / async runtime           | The bridge owns concurrency. A runtime here would tie reducers to one executor.                 |
 | File, network or process I/O    | Service calls are effects; the bridge runs them through `crosshook-app`.                        |
-| UI toolkit types                | One view-model serves iced, gpui and tests.                                                     |
+| UI toolkit types                | One view-model serves gpui and tests.                                                           |
 | Clocks (`SystemTime`/`Instant`) | Time arrives as intent data, so reductions are deterministic and replayable.                    |
 | Environment reads               | Same reason. Error messages arrive already sanitized; re-sanitizing would read `$HOME`.         |
 | Logging (`tracing`, `log`)      | No side effects. Report state through selectors; the bridge logs. No logging dependency exists. |
@@ -71,22 +71,6 @@ pub trait ViewModel {
   futures, so tests compare them exactly.
 - State fields are private; the view reads selectors. Derived lists are
   cached inside `reduce`, so selectors are cheap enough to call every frame.
-
-Bridge sketch (no bridge exists yet; screens are ported in M2). In iced,
-`update` reduces the intent and batches one task per effect:
-
-```rust,ignore
-fn update(&mut self, message: Message) -> Task<Message> {
-    let Message::Library(intent) = message;
-    Task::batch(self.library.reduce(intent).into_iter().map(|effect| match effect {
-        LibraryEffect::LoadProfiles => Task::perform(load_cards(self.app.clone()), |result| {
-            Message::Library(LibraryIntent::ProfilesLoaded(result))
-        }),
-        LibraryEffect::SetFavorite { name, favorite } => { /* ProfileWriter, then FavoriteSaved { name, favorite, result } */ }
-        LibraryEffect::RequestRunningSessions { token } => { /* snapshot, then RunningSnapshot { token, .. } */ }
-    }))
-}
-```
 
 In gpui the bridge calls `entity.update(cx, |vm, cx| vm.reduce(intent))` and
 `cx.spawn`s one task per returned effect; each task updates the entity with

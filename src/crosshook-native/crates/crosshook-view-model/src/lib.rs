@@ -3,7 +3,7 @@
 //! A screen's view-model owns its state and turns each [`ViewModel::Intent`]
 //! (a user action or a service result) into a new state plus a list of
 //! [`ViewModel::Effect`]s: plain data describing service calls. The UI bridge
-//! (iced, gpui, or a test) executes the effects and feeds each result back as
+//! (gpui, or a test) executes the effects and feeds each result back as
 //! another intent. Nothing here does I/O, reads the environment or a clock,
 //! spawns work, or logs; see the crate `README.md`.
 
