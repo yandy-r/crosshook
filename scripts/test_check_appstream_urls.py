@@ -50,9 +50,11 @@ class UrlCheckTestCase(unittest.TestCase):
                 status = script.pop(0) if len(script) > 1 else script[0]
                 if status == "drop":
                     return  # Close the connection without a response.
-                self.send_response(status)
-                self.send_header("Content-Length", "0")
+                body = b"" if status == "empty" else b"x"
+                self.send_response(200 if status == "empty" else status)
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
+                self.wfile.write(body)
 
             def log_message(self, *args):
                 pass
@@ -103,6 +105,11 @@ class CheckTest(UrlCheckTestCase):
     def test_a_missing_screenshot_behind_a_temporary_5xx_fails(self):
         self.statuses["/shot.png"] = [503, 404]
         self.assertEqual(self.check(), 1)
+
+    def test_an_empty_screenshot_fails(self):
+        self.statuses["/shot.png"] = ["empty"]
+        self.assertEqual(self.check(), 1)
+        self.assertIn(f"error: {self.base}/shot.png: empty response", self.output.getvalue())
 
     def test_an_unknown_host_fails(self):
         error = urls.urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "Name or service not known"))

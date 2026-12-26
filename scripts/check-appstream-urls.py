@@ -10,7 +10,7 @@ images (not release URLs, whose tags do not exist before the release).
 
 A temporary problem (HTTP 408, 429 or 5xx, a timeout or a dropped connection) is retried; if
 it lasts, the URL is reported as a warning and does not fail the check. Anything else, such
-as HTTP 404 or an unknown host, fails it.
+as HTTP 404, an empty file or an unknown host, fails it.
 """
 
 from __future__ import annotations
@@ -49,8 +49,9 @@ def describe(error: Exception) -> str:
 
 def fetch(url: str) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "appstream-url-check"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT):
-        pass
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        if not response.read(1):
+            raise ValueError("empty response")
 
 
 def check(url: str) -> bool:
