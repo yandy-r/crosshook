@@ -14,7 +14,7 @@ NATIVE_CRATES = {"crosshook-app", "crosshook-core", "crosshook-ui", "crosshook-v
 ALL_JOBS = NATIVE_JOBS | FRONTEND_JOBS | {"bench_shim", "cargo_deny", "fixture_lint", "packaging"}
 SHARED_FILES = {
     "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain", "rust-toolchain.toml",
-    "rustfmt.toml", "clippy.toml", "lefthook.yml", "package.json", "package-lock.json",
+    "rustfmt.toml", "clippy.toml", "lefthook.yml", "package.json",
     "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
 }
 
