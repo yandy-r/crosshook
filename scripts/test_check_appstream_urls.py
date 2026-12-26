@@ -50,9 +50,9 @@ class UrlCheckTestCase(unittest.TestCase):
                 status = script.pop(0) if len(script) > 1 else script[0]
                 if status == "drop":
                     return  # Close the connection without a response.
-                body = b"" if status == "empty" else b"x"
-                self.send_response(200 if status == "empty" else status)
-                self.send_header("Content-Length", str(len(body)))
+                body = b"" if status in ("empty", "truncated") else b"x"
+                self.send_response(status if isinstance(status, int) else 200)
+                self.send_header("Content-Length", "9" if status == "truncated" else str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -65,6 +65,8 @@ class UrlCheckTestCase(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"
 
+        # Reach the local server directly on machines with an HTTP proxy.
+        self.enterContext(mock.patch.dict(os.environ, no_proxy="127.0.0.1"))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.metainfo = self.root / "test.metainfo.xml"
         self.metainfo.write_text(METAINFO.format(base=self.base))
@@ -88,7 +90,7 @@ class CheckTest(UrlCheckTestCase):
         self.assertNotIn("warning", self.output.getvalue())
 
     def test_a_lasting_outage_warns_without_failing(self):
-        for status in (503, 429, "drop"):
+        for status in (503, 429, "drop", "truncated"):
             with self.subTest(status=status):
                 self.requests.clear()
                 self.statuses["/shot.png"] = [status]

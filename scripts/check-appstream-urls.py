@@ -51,6 +51,8 @@ def fetch(url: str) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "appstream-url-check"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         if not response.read(1):
+            if response.length:  # The connection dropped before the announced body.
+                raise http.client.IncompleteRead(b"", response.length)
             raise ValueError("empty response")
 
 
