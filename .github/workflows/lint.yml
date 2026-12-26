@@ -418,6 +418,9 @@ jobs:
       - name: AppStream release tool unit tests
         run: python3 -m unittest scripts/test_appstream_releases.py
 
+      - name: AppStream URL check unit tests
+        run: python3 -m unittest scripts/test_check_appstream_urls.py
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0

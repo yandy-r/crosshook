@@ -378,6 +378,7 @@ if (( RUN_RELEASE )); then
   fi
   python3 "$ROOT_DIR/scripts/appstream-releases.py" check || EXIT_CODE=1
   (cd "$ROOT_DIR" && python3 -m unittest scripts/test_appstream_releases.py) || EXIT_CODE=1
+  (cd "$ROOT_DIR" && python3 -m unittest scripts/test_check_appstream_urls.py) || EXIT_CODE=1
   "$ROOT_DIR/scripts/tests/release-pipeline/run.sh" || EXIT_CODE=1
 fi
 

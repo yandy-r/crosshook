@@ -80,9 +80,9 @@ Options:
   --install         After building, flatpak install --user the bundle.
   --native-preview  Compatibility flag. Every bundle includes Native Preview
                     built with the GNOME SDK, even with --skip-build.
-  --strict          Fail the build if desktop-file-validate or
-                    appstreamcli validate reports errors (default:
-                    warn and continue).
+  --strict          Fail the build if desktop-file-validate,
+                    appstreamcli validate or the AppStream URL check
+                    reports errors (default: warn and continue).
   --help, -h        Show this help text.
 
 Environment:
@@ -193,12 +193,20 @@ if command -v desktop-file-validate >/dev/null 2>&1; then
   fi
 fi
 if command -v appstreamcli >/dev/null 2>&1; then
-  if ! appstreamcli validate "$METAINFO_SRC"; then
+  # Offline: with network access it reports a temporary 5xx as a missing screenshot.
+  if ! appstreamcli validate --no-net "$METAINFO_SRC"; then
     if (( VALIDATE_STRICT )); then
       die "appstreamcli validate failed on $METAINFO_SRC"
     fi
     log "warning: appstreamcli validate failed on $METAINFO_SRC (ignored; use --strict or CROSSHOOK_FLATPAK_VALIDATE_STRICT=1 to fail)"
   fi
+fi
+# Retries temporary outages; a missing screenshot still fails.
+if ! "$ROOT_DIR/scripts/check-appstream-urls.py" "$METAINFO_SRC"; then
+  if (( VALIDATE_STRICT )); then
+    die "AppStream URL check failed on $METAINFO_SRC"
+  fi
+  log "warning: AppStream URL check failed on $METAINFO_SRC (ignored; use --strict or CROSSHOOK_FLATPAK_VALIDATE_STRICT=1 to fail)"
 fi
 
 # ---- Ensure the release binary exists --------------------------------------
