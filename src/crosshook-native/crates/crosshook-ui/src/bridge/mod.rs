@@ -40,7 +40,6 @@ mod file_chooser;
 #[allow(clippy::disallowed_methods)]
 pub(crate) mod fixture;
 pub mod gamepad;
-mod gpui_tokio;
 mod health;
 mod hero;
 pub mod hero_mods;
@@ -81,6 +80,7 @@ pub mod startup;
 mod startup_report;
 mod streams;
 mod theme_prefs;
+mod tokio_task;
 mod ui_flush;
 mod version;
 

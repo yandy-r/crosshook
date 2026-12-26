@@ -26,7 +26,6 @@ Paths are relative to `src/`.
 | `bench/`             | Benchmark-only Library, console and health probes on the native renderer.                                                         |
 | `testing/`           | Fixtures and input helpers for tests (`test-support` feature).                                                                    |
 | `a11y_support.rs`    | Reads the recorded accessibility tree in tests (unit tests and `test-support`).                                                   |
-| `../vendor/`         | `gpui_tokio` from zed@f126950 (Apache-2.0, see `vendor/gpui_tokio/NOTICE.md`).                                                    |
 
 The `core_calls_stay_in_bridge` test fails if `crosshook_app` or
 `crosshook_core` appears outside `src/bridge/`. Once gpui runs, app work goes
@@ -478,7 +477,7 @@ with the M5-01 checklist.
 2. gpui's platform (`app::platform`), still single-threaded: on Linux its
    constructor removes `XDG_ACTIVATION_TOKEN` and `WAYLAND_SOCKET`.
 3. A two-worker tokio runtime, then `App::bootstrap` (Phase B) on it.
-4. gpui `Application::run`; the runtime handle goes to `gpui_tokio`. With no
+4. gpui `Application::run`; the runtime handle goes to `bridge/tokio_task.rs`. With no
    Wayland or X11 display gpui would start headless; the app exits with
    status 3 instead.
 

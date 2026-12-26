@@ -9,7 +9,7 @@ use futures_util::future::join_all;
 use gpui::{App, Global, Task};
 use tokio::signal::unix::{signal, Signal, SignalKind};
 
-use super::gpui_tokio::Tokio;
+use super::tokio_task;
 
 /// Listeners for the termination signals. Installing them replaces the
 /// default (terminate) disposition for the rest of the process.
@@ -85,7 +85,7 @@ pub(crate) fn run_termination_flushes(cx: &mut App) -> Task<()> {
 /// [termination flushes](flush_on_termination) ended. Later signals are
 /// ignored while the flushes and the bounded shutdown run.
 pub fn quit_on_termination(cx: &mut gpui::App) {
-    let received = Tokio::spawn(cx, async {
+    let received = tokio_task::spawn(cx, async {
         let mut termination = Termination::install()?;
         // tokio keeps a registered handler for the process lifetime, so later
         // signals are swallowed even after `termination` is dropped.

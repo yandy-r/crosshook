@@ -25,7 +25,7 @@ pub fn assert_off_ui_thread() {
 }
 
 /// Builds the runtime `App::bootstrap` borrows. Two workers keep the second
-/// executor's footprint small, as gpui_tokio's own default does.
+/// executor's footprint small.
 pub(super) fn build() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
