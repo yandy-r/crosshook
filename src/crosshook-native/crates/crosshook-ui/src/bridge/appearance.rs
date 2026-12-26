@@ -9,14 +9,14 @@ use futures_util::StreamExt as _;
 use tokio::sync::watch;
 
 use super::theme_prefs::PortalAppearance;
-use super::{gpui_tokio::Tokio, Session};
+use super::{tokio_task, Session};
 use crate::app::apply_theme;
 
 /// Follows the desktop portal after the startup theme has been installed.
 /// Explicit contrast and motion preferences are unaffected by these snapshots.
 pub fn follow_system_appearance(session: &Session, cx: &mut gpui::App) {
     let (sender, mut receiver) = watch::channel(Appearance::default());
-    Tokio::spawn(cx, async move {
+    tokio_task::spawn(cx, async move {
         match SettingsPortal::connect().await {
             Ok(portal) => run_portal(portal, sender).await,
             Err(error) => {

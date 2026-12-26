@@ -161,7 +161,7 @@ stack in the evidence:
 - Change the lockfile only with `cargo update -p <crate> --precise <version>`. A blanket `cargo update` must not move
   the family.
 - Bump at most once per milestone, in a dedicated `build(deps): …` PR. That PR re-runs the M0-06 smoke matrix and
-  `cargo deny`, re-syncs the vendored `gpui_tokio`, and is budgeted as a 2-point migration task.
+  `cargo deny`, and is budgeted as a 2-point migration task.
 - gpui types stay behind `crosshook-widgets` and the `crosshook-ui` view layer. `crosshook-view-model` stays
   toolkit-free.
 - Fork a crate only with an upstream PR or issue link, and drop the fork once upstream ships the fix.
@@ -175,7 +175,7 @@ The host uses Rust **1.100.0**, `gpui-pre =0.3.15` (zed@a36d485) and GPUI Kit **
 Yandy approved these releases on December 7, 2026. The GNOME 50 SDK uses Flathub's
 `rust-stable//25.08` extension (Rust **1.98.1**), so its [separate lockfile and exact pins](../../packaging/flatpak/README.md#rust-workspace)
 retain gpui-pre **0.3.14** and Kit **0.11.0**. Both workspaces compile the same Rust source.
-The re-vendored `gpui_tokio` source and licence match both Zed revisions byte for byte.
+The vendored `gpui_tokio` was later replaced by `crosshook-ui/src/bridge/tokio_task.rs` (YAN-3752).
 The accesskit consumer matches each toolkit's tree API. `gpui-pre-reqwest` stays at **0.12.15**.
 
 - [Zed #65960](https://github.com/zed-industries/zed/issues/65960) is open. On g7, both Flatpak builds exited with a renderer error when they exhausted the available adapters. [YAN-3364](https://linear.app/itcn/issue/YAN-3364) tracks the first-launch EGL panic with only a mismatched NVIDIA extension.
@@ -196,7 +196,7 @@ shutdown panic observed in both Flatpak builds.
 ## Consequences
 
 **Executor and core boundary.** gpui owns the main thread (foreground executor; smol workers). `crosshook-core` and
-`crosshook-app` run only on the tokio runtime, through the vendored `gpui_tokio` handle, from `crosshook-ui/src/bridge/`
+`crosshook-app` run only on the tokio runtime, through the handle in `bridge/tokio_task.rs`, from `crosshook-ui/src/bridge/`
 (the native UI rule in `AGENTS.md`). The process uses no Tokio-backed zbus: `async-io` for zbus 5 (done in #655, YAN-2475) and `default-rt` for the zbus 6 that `crosshook-core`/`crosshook-app` use (YAN-2049).
 
 **Widget kit and custom widgets.**

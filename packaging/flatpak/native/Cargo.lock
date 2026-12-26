@@ -1766,7 +1766,6 @@ dependencies = [
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
- "gpui-pre-util",
  "gpui-pre-wgpu",
  "image",
  "libc",

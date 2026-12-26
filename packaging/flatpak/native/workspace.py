@@ -15,7 +15,6 @@ PINS = {
     "accesskit_consumer": "=0.38.0",
     "gpui": "=0.3.14",
     "gpui_platform": "=0.3.14",
-    "gpui_util": "=0.3.14",
     "gpui_wgpu": "=0.3.14",
     "gpui-kit": "=0.11.0",
     "gpui-base": "=0.11.0",

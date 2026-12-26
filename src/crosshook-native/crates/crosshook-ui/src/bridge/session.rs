@@ -254,10 +254,10 @@ impl Session {
         self.app.instance().is_unguarded()
     }
 
-    /// Hands the shared runtime to gpui (`gpui_tokio`). Call once inside
+    /// Hands the shared runtime to gpui (`tokio_task`). Call once inside
     /// `Application::run`.
     pub fn attach(&self, cx: &mut gpui::App) {
-        super::gpui_tokio::init_from_handle(cx, self.handle.clone());
+        super::tokio_task::init_from_handle(cx, self.handle.clone());
     }
 
     pub(super) fn app(&self) -> &BootstrappedApp {

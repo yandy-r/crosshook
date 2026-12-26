@@ -95,7 +95,7 @@ owns the pins and the upgrade policy:
 
 - Move the lockfile only with `cargo update -p <crate> --precise <version>`.
 - Bump at most once per milestone, in a dedicated `build(deps): …` PR that re-runs
-  the M0-06 smoke matrix and `cargo deny`, and re-syncs the vendored `gpui_tokio`.
+  the M0-06 smoke matrix and `cargo deny`.
 - A release never moves to new toolkit pins without a bench run on them.
 - `allow-git` stays empty unless ADR-0006's exit plan moves to a git pin; that PR
   adds the upstream URL.
