@@ -1,5 +1,4 @@
-//! Subscriptions keyed by a stable id, gpui's counterpart of iced's
-//! `Subscription::run_with(id, ..)`.
+//! Subscriptions keyed by a stable id.
 //!
 //! A view keeps one [`Keyed`] per kind of stream (jobs, launch sessions) and
 //! calls [`Keyed::sync`] with the ids it wants live, as often as it likes
