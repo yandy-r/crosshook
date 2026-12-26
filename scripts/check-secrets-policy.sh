@@ -51,7 +51,8 @@ check_tree() (
   # -o prints only the matched token (tool, file or variable name), never the
   # rest of the line, which might hold a pasted credential value.
   hits="$(tracked_grep -n -o -I -i -E "$RETIRED_PATTERN" -- . ':!CHANGELOG.md' \
-    ':!docs/plans/**' ':!docs/research/**' ':!docs/internal/**' ":!$SELF_PATH")"
+    ':!docs/research/**' ':!docs/internal/**' ':!docs/internal-docs/**' \
+    ":!$SELF_PATH")"
   while IFS= read -r line; do
     [[ -n "$line" ]] && fail "retired env tooling referenced: $line"
   done <<<"$hits"
@@ -101,7 +102,7 @@ selftest() (
   }
   fresh() {
     rm -rf "${scratch:?}/repo"
-    mkdir -p "$scratch/repo/docs/internal"
+    mkdir -p "$scratch/repo/docs/internal" "$scratch/repo/docs/internal-docs"
     git -C "$scratch/repo" init -q
     printf '# refs only\n\nAPI_TOKEN=op://Dev/crosshook/API_TOKEN\n' >"$scratch/repo/.env.op"
     printf 'hello\n' >"$scratch/repo/README.md"
@@ -131,6 +132,7 @@ selftest() (
   fresh
   printf 'see docs/internal\nrun %s get\n' "$RETIRED_TOOL" >"$scratch/repo/docs/internal/old.md"
   printf 'old %s notes\n' "$RETIRED_TOOL" >"$scratch/repo/CHANGELOG.md"
+  printf 'old %s notes\n' "$RETIRED_TOOL" >"$scratch/repo/docs/internal-docs/old.md"
   expect_pass 'historical record exempt'
 
   local fixture
