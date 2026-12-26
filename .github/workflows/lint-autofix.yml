@@ -76,7 +76,7 @@ jobs:
             echo "No formatting changes."
             exit 0
           fi
-          git add -u -- . ':(exclude)CHANGELOG.md' ':(exclude).claude/PRPs/reports/**' ':(exclude)docs/prps/reviews/**'
+          git add -u -- . ':(exclude)CHANGELOG.md'
           if git diff --cached --quiet; then
             echo "No autofix changes remain after exclusions."
             exit 0

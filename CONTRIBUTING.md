@@ -241,8 +241,8 @@ workflow runs again.
 
 ### Internal docs
 
-Changes under `docs/plans/`, `docs/research/`, or `docs/internal/` must use the
-`docs(internal): ...` prefix so they are excluded from release notes.
+Changes under `docs/research/`, `docs/internal/`, or `docs/internal-docs/` must
+use the `docs(internal): ...` prefix so they are excluded from release notes.
 
 ### Avoid
 
