@@ -2,4 +2,4 @@
 # to exclude these from git blame output.
 
 # style: apply initial rustfmt and biome formatting
-dc8254e
+dc8254e2236bb6719ae3a0818dee89b51022875a
