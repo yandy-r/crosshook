@@ -12,7 +12,7 @@ interface UseProtonDbApplyInput {
   profile: GameProfile;
   catalog: OptimizationCatalogPayload | null | undefined;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
-  onAcceptSuggestion?: (acceptance: SuggestionAcceptance) => Promise<void>;
+  onAcceptSuggestion: (acceptance: SuggestionAcceptance) => Promise<void>;
 }
 
 interface UseProtonDbApplyReturn {
@@ -135,9 +135,7 @@ export function useProtonDbApply({
 
   const acceptSuggestion = useCallback(
     async (acceptance: SuggestionAcceptance): Promise<void> => {
-      if (onAcceptSuggestion) {
-        await onAcceptSuggestion(acceptance);
-      }
+      await onAcceptSuggestion(acceptance);
     },
     [onAcceptSuggestion]
   );

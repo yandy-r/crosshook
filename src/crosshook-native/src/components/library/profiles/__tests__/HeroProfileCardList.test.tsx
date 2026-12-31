@@ -202,14 +202,13 @@ describe('HeroProfileCardList', () => {
     expect(screen.getByRole('button', { name: '+ New' })).toBeInTheDocument();
   });
 
-  it('opens wizard with mode="create" and correct seed when "+ New" is clicked', async () => {
+  it('opens wizard with the correct seed when "+ New" is clicked', async () => {
     const user = userEvent.setup();
     renderList({}, { executablePath: '/games/game.exe' });
 
     await user.click(screen.getByRole('button', { name: '+ New' }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(lastWizardProps.mode).toBe('create');
     expect(lastWizardProps.open).toBe(true);
 
     const seed = lastWizardProps.createSeed as Record<string, unknown>;
@@ -330,7 +329,6 @@ describe('HeroProfileCardList', () => {
     await user.click(screen.getByRole('button', { name: 'Create profile' }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(lastWizardProps.mode).toBe('create');
   });
 
   it('does not render "Create profile" CTA when cards are present', () => {

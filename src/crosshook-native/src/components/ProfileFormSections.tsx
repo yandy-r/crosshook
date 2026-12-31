@@ -1,17 +1,12 @@
 import { useId } from 'react';
-import { useProtonDbApply } from '../hooks/profile/useProtonDbApply';
-import { useProtonDbSuggestions } from '../hooks/useProtonDbSuggestions';
 import type { GameProfile, LaunchMethod } from '../types';
 import type { VersionCorrelationStatus } from '../types/version';
 import { resolveArtAppId } from '../utils/art';
-import type { OptimizationCatalogPayload } from '../utils/optimization-catalog';
 import { CustomEnvironmentVariablesSection } from './CustomEnvironmentVariablesSection';
 import ProtonDbLookupCard from './ProtonDbLookupCard';
-import ProtonDbOverwriteConfirmation from './ProtonDbOverwriteConfirmation';
 import { FieldRow } from './profile-form/FormFieldRow';
 import { LauncherMetadataFields } from './profile-form/LauncherMetadataFields';
 import { OptionalSection } from './profile-form/OptionalSection';
-import { type ProfileFormSectionsProfileSelector, ProfileSelectorField } from './profile-form/ProfileSelectorField';
 import { ProtonPathField } from './profile-form/ProtonPathField';
 import { TrainerVersionSetField } from './profile-form/TrainerVersionSetField';
 import { GameSection } from './profile-sections/GameSection';
@@ -22,13 +17,11 @@ import { TrainerSection } from './profile-sections/TrainerSection';
 
 export type { ProtonInstallOption } from '../types/proton';
 export { formatProtonInstallLabel } from '../utils/proton';
-export type { PendingProtonDbOverwrite } from '../utils/protondb';
 export { deriveSteamClientInstallPath } from '../utils/steam';
 export { parentDirectory, updateGameExecutablePath } from './profile-form/helpers';
-export type { ProfileFormSectionsProfileSelector };
 export { FieldRow, LauncherMetadataFields, OptionalSection, ProtonPathField, TrainerVersionSetField };
 
-type ProfileFormSectionsBaseProps = {
+type ProfileFormSectionsProps = {
   profileName: string;
   profile: GameProfile;
   launchMethod: LaunchMethod;
@@ -41,12 +34,7 @@ type ProfileFormSectionsBaseProps = {
   onVersionSet?: () => void;
   onProfileNameChange: (value: string) => void;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
-  catalog?: OptimizationCatalogPayload | null;
 };
-
-type ProfileFormSectionsProps =
-  | (ProfileFormSectionsBaseProps & { profileSelector: ProfileFormSectionsProfileSelector })
-  | (ProfileFormSectionsBaseProps & { profileSelector?: undefined });
 
 export function ProfileFormSections(props: ProfileFormSectionsProps) {
   const {
@@ -62,36 +50,9 @@ export function ProfileFormSections(props: ProfileFormSectionsProps) {
     onVersionSet,
     onProfileNameChange,
     onUpdateProfile,
-    catalog = null,
   } = props;
-  const profileSelector = 'profileSelector' in props ? props.profileSelector : undefined;
   const profileNamesListId = useId();
   const resolvedAppId = resolveArtAppId(profile);
-  // Dismissals persist against the on-disk profile, so only pass a name that
-  // exists there: an unsaved (or mid-rename) draft name would target the wrong file.
-  // Accepting is not wired here: its only caller (the Install review modal)
-  // runs in review mode, and an accept would reload over the unsaved draft.
-  const suggestions = useProtonDbSuggestions(
-    resolvedAppId,
-    profileExists ? (profileSelector?.selectedProfile ?? profileName) : ''
-  );
-
-  const {
-    pendingOverwrite,
-    applyingGroupId,
-    statusMessage: protonDbStatusMessage,
-    applyEnvVars: handleApplyProtonDbEnvVars,
-    applyGroup: applyProtonDbGroup,
-    updateOverwriteResolution,
-    clearOverwrite,
-  } = useProtonDbApply({
-    profile,
-    catalog,
-    onUpdateProfile,
-  });
-
-  const profiles = profileSelector?.profiles;
-  const selectedProfile = profileSelector?.selectedProfile;
   const showProtonDbLookup = launchMethod === 'steam_applaunch' || launchMethod === 'proton_run';
   const reviewModeNote = reviewMode ? (
     <p className="crosshook-help-text">
@@ -105,38 +66,7 @@ export function ProfileFormSections(props: ProfileFormSectionsProps) {
         appId={resolvedAppId}
         trainerVersion={trainerVersion}
         versionContext={{ version_status: versionStatus }}
-        onApplyEnvVars={reviewMode ? undefined : handleApplyProtonDbEnvVars}
-        applyingGroupId={applyingGroupId}
-        suggestionSet={reviewMode ? undefined : suggestions.suggestionSet}
-        onDismissSuggestion={reviewMode ? undefined : suggestions.dismissSuggestion}
       />
-
-      {protonDbStatusMessage ? (
-        <p className="crosshook-help-text" role="status">
-          {protonDbStatusMessage}
-        </p>
-      ) : null}
-
-      {pendingOverwrite ? (
-        <ProtonDbOverwriteConfirmation
-          pendingProtonDbOverwrite={pendingOverwrite}
-          onUpdateProtonDbResolution={(key, choice) =>
-            updateOverwriteResolution(
-              pendingOverwrite == null
-                ? pendingOverwrite
-                : {
-                    ...pendingOverwrite,
-                    resolutions: {
-                      ...pendingOverwrite.resolutions,
-                      [key]: choice,
-                    },
-                  }
-            )
-          }
-          onCancelProtonDbOverwrite={clearOverwrite}
-          onConfirmProtonDbOverwrite={(selectedKeys) => applyProtonDbGroup(pendingOverwrite.group, selectedKeys)}
-        />
-      ) : null}
     </div>
   ) : null;
 
@@ -151,16 +81,7 @@ export function ProfileFormSections(props: ProfileFormSectionsProps) {
         onUpdateProfile={onUpdateProfile}
         reviewMode={reviewMode}
         profileExists={profileExists}
-        profiles={profiles}
       />
-
-      {profileSelector ? (
-        <ProfileSelectorField
-          profileNamesListId={profileNamesListId}
-          profileSelector={profileSelector}
-          selectedProfile={selectedProfile ?? ''}
-        />
-      ) : null}
 
       <GameSection
         profile={profile}

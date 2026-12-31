@@ -419,7 +419,7 @@ describe('LibraryPage', () => {
   });
 
   describe('add-game wizard', () => {
-    it('opens create-mode wizard without seed from the toolbar Add game button', async () => {
+    it('opens the wizard without seed from the toolbar Add game button', async () => {
       const user = userEvent.setup();
       renderLibraryHarness();
 
@@ -430,7 +430,6 @@ describe('LibraryPage', () => {
       await user.click(screen.getByRole('button', { name: 'Add game' }));
 
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(lastWizardProps.mode).toBe('create');
       expect(lastWizardProps.createSeed).toBeUndefined();
     });
 
@@ -454,7 +453,6 @@ describe('LibraryPage', () => {
       await user.click(emptyCta as HTMLButtonElement);
 
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(lastWizardProps.mode).toBe('create');
       expect(lastWizardProps.createSeed).toBeUndefined();
     });
 

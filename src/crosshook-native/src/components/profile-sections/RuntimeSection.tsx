@@ -30,7 +30,7 @@ interface RuntimeSectionProps {
   protonInstallsError: string | null;
   /**
    * Optional ProtonDB panel node rendered at the end of steam_applaunch and proton_run sections.
-   * Kept in ProfileFormSections and passed here to avoid lifting ProtonDB state into RuntimeSection.
+   * Passed in by ProfileFormSections so RuntimeSection stays unaware of ProtonDB.
    */
   protonDbPanel?: ReactNode;
 }

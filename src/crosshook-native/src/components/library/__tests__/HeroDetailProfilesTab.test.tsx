@@ -117,10 +117,6 @@ vi.mock('@/hooks/profile/useProfileActions', () => ({
     handleRefreshStatus: vi.fn(),
     showHistoryPanel: false,
     setShowHistoryPanel: vi.fn(),
-    showWizard: false,
-    wizardMode: 'create' as const,
-    openWizard: vi.fn(),
-    setShowWizard: vi.fn(),
     canConfirmRename: false,
     dismissHealthBanner: vi.fn(),
     dismissRenameToast: vi.fn(),
@@ -691,7 +687,6 @@ describe('HeroDetailProfilesTab', () => {
 
       await user.click(screen.getByRole('button', { name: /\+ new/i }));
 
-      expect(lastWizardProps.mode).toBe('create');
       expect(lastWizardProps.open).toBe(true);
 
       const seed = lastWizardProps.createSeed as Record<string, unknown>;

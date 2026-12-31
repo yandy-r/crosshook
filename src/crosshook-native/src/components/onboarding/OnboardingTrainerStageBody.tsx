@@ -5,7 +5,6 @@ interface OnboardingTrainerStageBodyProps {
   profile: GameProfile;
   profileName: string;
   launchMethod: ResolvedLaunchMethod;
-  profileExists: boolean;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
 }
 
@@ -13,7 +12,6 @@ export function OnboardingTrainerStageBody({
   profile,
   profileName,
   launchMethod,
-  profileExists,
   onUpdateProfile,
 }: OnboardingTrainerStageBodyProps) {
   return (
@@ -23,7 +21,6 @@ export function OnboardingTrainerStageBody({
         onUpdateProfile={onUpdateProfile}
         launchMethod={launchMethod}
         profileName={profileName}
-        profileExists={profileExists}
       />
     </section>
   );

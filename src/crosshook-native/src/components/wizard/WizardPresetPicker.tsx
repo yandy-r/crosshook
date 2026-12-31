@@ -8,7 +8,6 @@ interface WizardPresetPickerProps {
   bundledPresets: readonly BundledOptimizationPreset[];
   savedPresetNames: readonly string[];
   activePresetKey: string;
-  busy: boolean;
   onApplyBundled: (presetId: string) => Promise<void>;
   onSelectSaved: (presetName: string) => Promise<void>;
 }
@@ -17,16 +16,13 @@ interface WizardPresetPickerProps {
  * Slim launch preset picker for the Review step of the onboarding wizard.
  *
  * Exposes a single grouped `ThemedSelect` (Built-in + Saved) that dispatches
- * to caller-supplied handlers. The caller decides whether to apply the preset
- * via IPC (edit mode, where the profile is already persisted) or against the
- * in-memory draft (create mode, where `persistProfileDraft` will handle it on
- * save). This component is pure: no IPC, no side effects of its own.
+ * to caller-supplied handlers, which decide how the preset is applied. This
+ * component is pure: no IPC, no side effects of its own.
  */
 export function WizardPresetPicker({
   bundledPresets,
   savedPresetNames,
   activePresetKey,
-  busy,
   onApplyBundled,
   onSelectSaved,
 }: WizardPresetPickerProps) {
@@ -61,8 +57,6 @@ export function WizardPresetPicker({
 
   const handleChange = useCallback(
     (value: string) => {
-      if (busy) return;
-
       if (value.startsWith(BUNDLED_PRESET_KEY_PREFIX)) {
         const presetId = value.slice(BUNDLED_PRESET_KEY_PREFIX.length);
         const isCatalogBundled = bundledPresets.some((preset) => preset.preset_id === presetId);
@@ -73,11 +67,11 @@ export function WizardPresetPicker({
       }
       void onSelectSaved(value);
     },
-    [busy, bundledPresets, onApplyBundled, onSelectSaved]
+    [bundledPresets, onApplyBundled, onSelectSaved]
   );
 
   const hasAnyPreset = groups.length > 0;
-  const disabled = busy || !hasAnyPreset;
+  const disabled = !hasAnyPreset;
 
   const activeValue = useMemo(() => {
     const active = activePresetKey.trim();

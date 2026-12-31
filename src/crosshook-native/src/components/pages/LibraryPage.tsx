@@ -482,7 +482,7 @@ export function LibraryPage({
       />
       <LibrarySteamImportDialog flow={steamImport} />
       {showAddGameWizard ? (
-        <OnboardingWizard open mode="create" onComplete={handleAddGameComplete} onDismiss={handleAddGameDismiss} />
+        <OnboardingWizard open onComplete={handleAddGameComplete} onDismiss={handleAddGameDismiss} />
       ) : null}
     </div>
   );

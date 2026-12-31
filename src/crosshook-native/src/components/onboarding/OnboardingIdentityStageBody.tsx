@@ -7,7 +7,6 @@ interface OnboardingIdentityStageBodyProps {
   profile: GameProfile;
   profileName: string;
   launchMethod: ResolvedLaunchMethod;
-  profileExists: boolean;
   onProfileNameChange: (value: string) => void;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
 }
@@ -16,7 +15,6 @@ export function OnboardingIdentityStageBody({
   profile,
   profileName,
   launchMethod,
-  profileExists,
   onProfileNameChange,
   onUpdateProfile,
 }: OnboardingIdentityStageBodyProps) {
@@ -27,7 +25,6 @@ export function OnboardingIdentityStageBody({
         profile={profile}
         onProfileNameChange={onProfileNameChange}
         onUpdateProfile={onUpdateProfile}
-        profileExists={profileExists}
       />
       <GameSection profile={profile} onUpdateProfile={onUpdateProfile} launchMethod={launchMethod} />
       <RunnerMethodSection profile={profile} onUpdateProfile={onUpdateProfile} />

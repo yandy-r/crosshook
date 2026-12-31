@@ -157,7 +157,7 @@ describe('OnboardingWizard accessibility', () => {
   it('has no axe violations when open on the identity_game stage', async () => {
     renderWithMocks(
       <OnboardingProviders>
-        <OnboardingWizard open={true} mode="create" onComplete={noop} onDismiss={noop} />
+        <OnboardingWizard open={true} onComplete={noop} onDismiss={noop} />
       </OnboardingProviders>
     );
 

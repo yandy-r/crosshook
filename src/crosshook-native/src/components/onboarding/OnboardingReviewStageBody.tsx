@@ -9,10 +9,8 @@ import type { WizardValidationResult } from '../wizard/wizardValidation';
 interface OnboardingReviewStageBodyProps {
   profile: GameProfile;
   profileName: string;
-  mode: 'create' | 'edit';
   validation: WizardValidationResult;
   bundledOptimizationPresets: BundledOptimizationPreset[];
-  optimizationPresetActionBusy: boolean;
   readinessResult: ReadinessCheckResult | null;
   checkError: string | null;
   umuInstallGuidance: UmuInstallGuidance | null;
@@ -29,10 +27,8 @@ interface OnboardingReviewStageBodyProps {
 export function OnboardingReviewStageBody({
   profile,
   profileName,
-  mode,
   validation,
   bundledOptimizationPresets,
-  optimizationPresetActionBusy,
   readinessResult,
   checkError,
   umuInstallGuidance,
@@ -51,7 +47,6 @@ export function OnboardingReviewStageBody({
         bundledPresets={bundledOptimizationPresets}
         savedPresetNames={Object.keys(profile.launch.presets ?? {})}
         activePresetKey={profile.launch.active_preset ?? ''}
-        busy={mode === 'edit' ? optimizationPresetActionBusy : false}
         onApplyBundled={onApplyBundledPreset}
         onSelectSaved={onSelectSavedPreset}
       />

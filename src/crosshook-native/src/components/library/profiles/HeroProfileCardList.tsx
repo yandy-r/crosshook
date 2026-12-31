@@ -156,7 +156,6 @@ export function HeroProfileCardList({
       {showWizard ? (
         <OnboardingWizard
           open
-          mode="create"
           createSeed={seed}
           onComplete={(createdName) => {
             setShowWizard(false);

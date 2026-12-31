@@ -80,9 +80,9 @@ Classic draws these with browser chrome or text; the native shell (`crates/cross
 | Where                                                                                       | Glyph                  | Native icon                                                 |
 | ------------------------------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
 | `AppShell` dismiss buttons, `PrefixDependencyEditor`                                        | `×`                    | `Icon::X`                                                   |
-| `ReadinessChecklist` status, `HostToolCard` status                                          | `✓`, `✕`, `⚠`          | `Icon::CircleCheck`, `Icon::CircleX`, `Icon::TriangleAlert` |
+| `HostToolsReadinessSection` status, `HostToolCard` status                                   | `✓`, `✕`, `⚠`          | `Icon::CircleCheck`, `Icon::CircleX`, `Icon::TriangleAlert` |
 | `HealthDashboardPage` favourite column and sort header, `IssueBreakdownPanel` favourite tag | `★`                    | `Icon::StarFilled`                                          |
-| `ProfileSelectorField` pin toggle                                                           | `★`, `☆`               | `Icon::StarFilled`, `Icon::Star`                            |
+| Profile pin toggle (removed from Classic in YAN-3954)                                       | `★`, `☆`               | `Icon::StarFilled`, `Icon::Star`                            |
 | `TableControls` re-check                                                                    | `↻`                    | `Icon::RefreshCw`                                           |
 | `TableControls` sort direction                                                              | `↑`, `↓`               | `Icon::ArrowUp`, `Icon::ArrowDown`                          |
 | `.crosshook-optional-section__summary` disclosure (CSS)                                     | `▶`, rotated when open | `Icon::ChevronRight`                                        |

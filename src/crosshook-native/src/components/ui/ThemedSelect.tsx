@@ -29,8 +29,6 @@ interface ThemedSelectProps {
   onValueChange: (value: string) => void;
   options?: SelectOption[];
   groups?: SelectOptionGroup[];
-  pinnedValues?: ReadonlySet<string>;
-  onTogglePin?: (value: string) => void;
   placeholder?: string;
   id?: string;
   className?: string;
@@ -39,15 +37,7 @@ interface ThemedSelectProps {
   disabled?: boolean;
 }
 
-function SelectItemNode({
-  opt,
-  isPinned,
-  onTogglePin,
-}: {
-  opt: SelectOption;
-  isPinned?: boolean;
-  onTogglePin?: (value: string) => void;
-}) {
+function SelectItemNode({ opt }: { opt: SelectOption }) {
   return (
     <Select.Item value={toRadix(opt.value)} disabled={opt.disabled} className="crosshook-themed-select__item">
       <span className="crosshook-themed-select__item-lead">
@@ -58,41 +48,9 @@ function SelectItemNode({
           </span>
         ) : null}
       </span>
-      {onTogglePin ? (
-        <button
-          type="button"
-          tabIndex={0}
-          className={`crosshook-themed-select__pin${isPinned ? ' crosshook-themed-select__pin--active' : ''}`}
-          aria-label={isPinned ? `Unpin ${opt.label}` : `Pin ${opt.label}`}
-          aria-pressed={isPinned}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          onPointerUp={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === ' ' || e.key === 'Enter') {
-              e.preventDefault();
-              e.stopPropagation();
-              onTogglePin(opt.value);
-            }
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            onTogglePin(opt.value);
-          }}
-        >
-          {isPinned ? '\u2605' : '\u2606'}
-        </button>
-      ) : (
-        <Select.ItemIndicator className="crosshook-themed-select__check">
-          <CheckIcon />
-        </Select.ItemIndicator>
-      )}
+      <Select.ItemIndicator className="crosshook-themed-select__check">
+        <CheckIcon />
+      </Select.ItemIndicator>
     </Select.Item>
   );
 }
@@ -102,8 +60,6 @@ export function ThemedSelect({
   onValueChange,
   options,
   groups,
-  pinnedValues,
-  onTogglePin,
   placeholder = 'Select\u2026',
   id,
   className,
@@ -145,24 +101,12 @@ export function ThemedSelect({
                     <Select.Group>
                       <Select.Label className="crosshook-themed-select__group-label">{group.label}</Select.Label>
                       {group.options.map((opt) => (
-                        <SelectItemNode
-                          key={opt.value}
-                          opt={opt}
-                          isPinned={pinnedValues?.has(opt.value)}
-                          onTogglePin={onTogglePin}
-                        />
+                        <SelectItemNode key={opt.value} opt={opt} />
                       ))}
                     </Select.Group>
                   </Fragment>
                 ))
-              : (options ?? []).map((opt) => (
-                  <SelectItemNode
-                    key={opt.value}
-                    opt={opt}
-                    isPinned={pinnedValues?.has(opt.value)}
-                    onTogglePin={onTogglePin}
-                  />
-                ))}
+              : (options ?? []).map((opt) => <SelectItemNode key={opt.value} opt={opt} />)}
           </Select.Viewport>
 
           <Select.ScrollDownButton className="crosshook-themed-select__scroll-btn">
