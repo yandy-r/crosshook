@@ -3,23 +3,9 @@ export function isSteamDeckRuntime(): boolean {
     return false;
   }
 
-  const globalCandidate = window as Window &
-    typeof globalThis & {
-      SteamDeck?: string | number | boolean;
-      STEAM_DECK?: string | number | boolean;
-    };
+  const flag = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_STEAM_DECK;
 
-  const flagValues = [
-    globalCandidate.SteamDeck,
-    globalCandidate.STEAM_DECK,
-    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.SteamDeck,
-    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.STEAM_DECK,
-    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_STEAM_DECK,
-  ];
-
-  if (
-    flagValues.some((value) => value === true || value === 1 || value === '1' || value === 'true' || value === 'TRUE')
-  ) {
+  if (flag === '1' || flag === 'true' || flag === 'TRUE') {
     return true;
   }
 

@@ -173,7 +173,7 @@ The script sequence is:
 5. Commit the release metadata update as `chore(release): prepare vX.Y.Z`
 6. Create the annotated tag `vX.Y.Z`
 7. If `--push` is used, push the branch to `origin` first, then push the tag to `origin`
-   (override with `--release-remotes` or `--release-remote`)
+   (override with `--release-remotes`)
 
 For release publishing, `CHANGELOG.md` is the single source of truth of the final releases. The
 workflow uses `scripts/render-release-notes.sh` to extract the tagged section (or to render a

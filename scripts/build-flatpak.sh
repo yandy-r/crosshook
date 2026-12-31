@@ -78,8 +78,6 @@ Options:
   --yes, -y         Forward non-interactive install mode to the host package manager.
   --keep-staging    Do not delete the staging directory after the build.
   --install         After building, flatpak install --user the bundle.
-  --native-preview  Compatibility flag. Every bundle includes Native Preview
-                    built with the GNOME SDK, even with --skip-build.
   --strict          Fail the build if desktop-file-validate,
                     appstreamcli validate or the AppStream URL check
                     reports errors (default: warn and continue).
@@ -114,7 +112,6 @@ while [[ $# -gt 0 ]]; do
     --yes|-y) INSTALL_DEPS_YES=1; shift ;;
     --keep-staging) KEEP_STAGING=1; shift ;;
     --install) INSTALL_BUNDLE=1; shift ;;
-    --native-preview) shift ;;
     --strict) VALIDATE_STRICT=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;

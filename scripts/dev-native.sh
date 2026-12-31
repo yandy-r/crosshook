@@ -83,7 +83,7 @@ cleanup_tauri_dev_port() {
 }
 
 setup_tauri_dev_port() {
-  local tauri_dev_port tauri_hmr_port
+  local tauri_dev_port
 
   if [[ -n "${CROSSHOOK_TAURI_DEV_PORT:-}" ]]; then
     tauri_dev_port="$CROSSHOOK_TAURI_DEV_PORT"
@@ -91,13 +91,6 @@ setup_tauri_dev_port() {
     tauri_dev_port="$(pick_free_port 1420)"
   fi
   export CROSSHOOK_TAURI_DEV_PORT="$tauri_dev_port"
-
-  if [[ -n "${CROSSHOOK_TAURI_HMR_PORT:-}" ]]; then
-    tauri_hmr_port="$CROSSHOOK_TAURI_HMR_PORT"
-  else
-    tauri_hmr_port="$(pick_free_port $((tauri_dev_port + 1)) "$tauri_dev_port")"
-  fi
-  export CROSSHOOK_TAURI_HMR_PORT="$tauri_hmr_port"
 
   TAURI_DEV_MERGE_CFG="$(mktemp)"
   printf '{"build":{"devUrl":"http://localhost:%s"}}' "$tauri_dev_port" >"$TAURI_DEV_MERGE_CFG"
@@ -233,7 +226,6 @@ else
 fi
 echo "  CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
 echo "  CROSSHOOK_TAURI_DEV_PORT=$CROSSHOOK_TAURI_DEV_PORT (devUrl http://localhost:$CROSSHOOK_TAURI_DEV_PORT)"
-echo "  CROSSHOOK_TAURI_HMR_PORT=$CROSSHOOK_TAURI_HMR_PORT"
 
 if run_tauri_dev; then
   exit 0
