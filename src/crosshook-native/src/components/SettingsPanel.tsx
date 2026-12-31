@@ -35,7 +35,7 @@ export function SettingsPanel({
     <DashboardPanelSection
       eyebrow="App"
       title="App preferences and storage"
-      summary="Keep startup behavior, profile storage, and recent file history in one place. The backend stores these values, and this panel reflects the current state for editing and review."
+      summary="Keep startup behavior, profile storage, and recent file history in one place."
       headingAfter={
         <div className="crosshook-settings-summary">
           <span className="crosshook-status-chip">

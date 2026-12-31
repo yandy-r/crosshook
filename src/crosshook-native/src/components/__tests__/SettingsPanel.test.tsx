@@ -47,6 +47,9 @@ describe('SettingsPanel', () => {
     const { container } = renderPanel();
 
     expect(screen.getByRole('heading', { level: 2, name: 'App preferences and storage' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Keep startup behavior, profile storage, and recent file history in one place.')
+    ).toBeInTheDocument();
     expect(container.querySelector('.crosshook-settings-panel')).toBeInTheDocument();
     expect(container.querySelector('.crosshook-dashboard-panel-section')).toBeInTheDocument();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
@@ -101,10 +104,13 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('Recent limit:')).toBeInTheDocument();
   });
 
-  it('renders the recent files column', () => {
+  it('renders the recent files column without implementation notes', async () => {
     renderPanel();
 
-    expect(screen.getByText('Recent Files')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Recent Files'));
+
+    expect(screen.getByText('Games')).toBeInTheDocument();
+    expect(screen.queryByText(/passed into this component/)).not.toBeInTheDocument();
   });
 
   it('persists runner preference changes from the Runner section', async () => {

@@ -137,6 +137,7 @@ describe('dashboard routes', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText('No explicit path provided; runtime detection applies.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 3, name: 'Available' })).toBeInTheDocument();
+    expect(screen.queryByText(/remain visible alongside/)).not.toBeInTheDocument();
     expect(container.querySelector('.crosshook-page-scroll-shell--proton-manager')).toBeInTheDocument();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
@@ -164,6 +165,7 @@ describe('dashboard routes', () => {
     expect(
       await screen.findByText('No indexed community compatibility entries are available yet.')
     ).toBeInTheDocument();
+    expect(screen.getByText('Filter community trainer reports by game, trainer, and platform.')).toBeInTheDocument();
     // Proton versions live in the Proton Manager only (YAN-3403).
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(container.querySelector('.crosshook-page-scroll-shell--compatibility')).toBeInTheDocument();

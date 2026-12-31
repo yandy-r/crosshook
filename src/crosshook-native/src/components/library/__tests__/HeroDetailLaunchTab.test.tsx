@@ -153,10 +153,7 @@ describe('HeroDetailLaunchTab', () => {
     expect(
       screen.getByText('Enabled hooks run locally around launch. Failures warn and do not block launch by default.')
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Track runtime' })).toHaveAttribute(
-      'href',
-      'https://github.com/yandy-r/crosshook/issues/482'
-    );
+    expect(screen.queryByRole('link', { name: 'Track runtime' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pre-launch hooks' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Post-exit hooks' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '+ Attach script or DLL' })).toHaveLength(2);

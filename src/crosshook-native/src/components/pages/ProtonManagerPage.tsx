@@ -68,7 +68,6 @@ export function ProtonManagerPage({ steamClientInstallPath: steamPathProp }: Pro
             <DashboardPanelSection
               eyebrow="Catalog and installs"
               title="Installed versions and available releases"
-              description="Provider switching, root selection, catalog refresh state, active operations, and uninstall warnings remain visible alongside the installed and available version sections."
               className="crosshook-proton-manager-page__manager-panel"
               bodyClassName="crosshook-proton-manager-page__manager-body"
             >

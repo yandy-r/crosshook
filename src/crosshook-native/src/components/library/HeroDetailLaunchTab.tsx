@@ -109,9 +109,6 @@ export function HeroDetailLaunchTab({
         <div className="crosshook-hero-detail__hooks-stack">
           <div className="crosshook-hero-detail__hook-banner">
             <p>Enabled hooks run locally around launch. Failures warn and do not block launch by default.</p>
-            <a href="https://github.com/yandy-r/crosshook/issues/482" target="_blank" rel="noreferrer">
-              Track runtime
-            </a>
           </div>
 
           {profileMismatch ? (

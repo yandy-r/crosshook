@@ -40,7 +40,6 @@ export function CommunityTapManagementSection({
     <DashboardPanelSection
       eyebrow="Tap Sources"
       title="Tap Management"
-      summary="Taps are persisted in CrossHook settings and synced through the backend community commands."
       titleAs="h2"
       className="crosshook-community-browser__panel"
       actions={
