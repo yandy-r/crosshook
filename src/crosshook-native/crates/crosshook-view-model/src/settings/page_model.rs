@@ -13,7 +13,7 @@ use crate::error::ServiceError;
 use crate::secret::Secret;
 
 /// Message shown when `recent_files_limit` text is not an integer in
-/// `1..=100` (shared with the worked example).
+/// `1..=100`.
 pub const PAGE_RECENT_LIMIT_MESSAGE: &str = "Enter a whole number from 1 to 100.";
 /// Message shown when `config_history_max_revisions` text is not an
 /// integer in `5..=100`.

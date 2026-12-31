@@ -9,7 +9,7 @@ drives every toolkit, and its tests need no UI, runtime or disk.
 
 Contents: the `ViewModel` trait, `Form<T>` (dirty/touched tracking and a
 submit state machine), the `ServiceError` mirror of `crosshook_app::AppError`,
-two worked screens (`library`, `settings`), the launch view-models
+a worked screen (`library`), the launch view-models
 (`launch`: dependency gate, pipeline and its detail panel, options sub-tabs),
 the Hero Detail model (`hero`), the profile autosave state machine
 (`profile::autosave`),
@@ -299,77 +299,6 @@ With the `app` feature, `ProfileCard::from_summary(&summary, is_favorite)`,
 `session_event(&AppEvent)` convert `crosshook-app` types. `session_event` is a
 function returning `Option` because `AppEvent` is `#[non_exhaustive]`; events
 other than session start/exit and `Resync` map to `None`.
-
-## Settings example
-
-`settings::SettingsViewModel` drives a `Form<SettingsFields>` with one field
-of each kind:
-
-| Field                | Input                          | Errors from                                                                          |
-| -------------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
-| `profiles_directory` | text; trimmed, empty = default | backend `Validation { field: "profiles_directory" }` from `SettingsService::load`    |
-| `recent_files_limit` | numeric text                   | client check: integer in `1..=100` (`RECENT_FILES_LIMIT_MESSAGE`); core still clamps |
-| `log_filter`         | select over `LogFilter`        | none (select; dirty when changed)                                                    |
-
-`Submit` emits `SettingsEffect::Save { id, request }`, where
-`SettingsSaveRequest` carries the parsed values; the bridge answers with
-`SaveFinished { id, result }`. `Loaded(fields)` resets the form after an
-external reload. `LoadFailed(error)` shows a failed load on the form with
-`Form::show_error`, so a save in flight is not affected: `SettingsService::load`
-reports a profiles directory it cannot resolve as
-`Validation { field: "profiles_directory" }`, which lands on that field.
-`LogFilter::parse` reads the stored `log_filter` string (trimmed;
-the lowercase `as_str` names; empty means `Info`, the backend default). Other
-backend values, such as directives like `crosshook=debug`, return `None`: the
-example select cannot represent them.
-
-```rust
-use crosshook_view_model::settings::{
-    LogFilter, SettingsEffect, SettingsField, SettingsFields, SettingsIntent, SettingsViewModel,
-    RECENT_FILES_LIMIT_MESSAGE,
-};
-use crosshook_view_model::{ServiceError, SubmitState, ViewModel};
-
-let mut vm = SettingsViewModel::new(SettingsFields {
-    profiles_directory: String::new(),
-    recent_files_limit: "10".into(),
-    log_filter: LogFilter::Info,
-});
-
-// Client check fails: no effect, field error shown.
-vm.reduce(SettingsIntent::EditRecentFilesLimit("500".into()));
-assert!(vm.reduce(SettingsIntent::Submit).is_empty());
-assert_eq!(
-    vm.form().error(SettingsField::RecentFilesLimit),
-    Some(RECENT_FILES_LIMIT_MESSAGE)
-);
-
-// Valid submit: one Save effect with the parsed request.
-vm.reduce(SettingsIntent::EditRecentFilesLimit("25".into()));
-vm.reduce(SettingsIntent::EditProfilesDirectory("  /games/profiles ".into()));
-let effects = vm.reduce(SettingsIntent::Submit);
-let SettingsEffect::Save { id, request } = &effects[0];
-assert_eq!(request.profiles_directory, "/games/profiles");
-assert_eq!(request.recent_files_limit, 25);
-
-// The save succeeds: the submitted values become the new baseline.
-vm.reduce(SettingsIntent::SaveFinished { id: *id, result: Ok(()) });
-assert_eq!(vm.form().submit_state(), SubmitState::Succeeded);
-
-// A later load cannot resolve the directory: the error lands on that field
-// and the submit state is left alone.
-vm.reduce(SettingsIntent::LoadFailed(ServiceError::validation(
-    "profiles_directory",
-    "Directory not found.",
-)));
-assert_eq!(vm.form().submit_state(), SubmitState::Succeeded);
-assert_eq!(
-    vm.form().error(SettingsField::ProfilesDirectory),
-    Some("Directory not found.")
-);
-assert_eq!(LogFilter::parse(" debug "), Some(LogFilter::Debug));
-assert_eq!(LogFilter::parse("crosshook=debug"), None);
-```
 
 ## Launch and Hero Detail
 

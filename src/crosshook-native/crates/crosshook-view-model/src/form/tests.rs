@@ -1,5 +1,4 @@
-//! `Form` error mapping and submit FSM (F1-F4, F6, F7, F9 at the form level;
-//! the Script flows live in `settings/tests.rs`).
+//! `Form` error mapping and submit FSM.
 
 use super::{Form, FormError, FormModel, SubmitId, SubmitState};
 use crate::error::{ServiceError, ServiceErrorKind};
@@ -158,6 +157,30 @@ fn cancelled_returns_to_idle_without_banner() {
     assert!(no_field_errors(&form));
     // The attempt is over: its value is still dirty and can be resubmitted.
     assert!(form.can_submit());
+}
+
+#[test]
+fn show_error_keeps_the_submit_in_flight() {
+    let (mut form, id) = submitting();
+
+    assert!(form.show_error(&ServiceError::validation("email", "Unreadable.")));
+    assert!(!form.show_error(&ServiceError::new(ServiceErrorKind::Cancelled, "cancelled")));
+
+    assert_eq!(form.submit_state(), SubmitState::Submitting(id));
+    assert_eq!(form.error(AccountField::Email), Some("Unreadable."));
+    form.finish_submit(id, Ok(()));
+    assert_eq!(form.submit_state(), SubmitState::Succeeded);
+    assert_eq!(form.baseline(), &account("ada", "b@x"));
+}
+
+#[test]
+fn touch_marks_only_that_field() {
+    let mut form = Form::new(account("ada", "a@x"));
+
+    form.touch(AccountField::Email);
+
+    assert!(form.is_touched(AccountField::Email));
+    assert!(!form.is_touched(AccountField::Name));
 }
 
 #[test]

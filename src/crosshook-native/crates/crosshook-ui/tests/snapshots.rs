@@ -32,7 +32,6 @@ mod m3_settings;
 mod m3_shell;
 #[path = "support/pixels.rs"]
 mod pixels;
-mod support;
 
 use std::{
     env,
@@ -42,7 +41,7 @@ use std::{
 };
 
 use anyhow::{bail, ensure, Result};
-use crosshook_ui::testing::{fixture_app, fixture_editor, initialize, open_root_at};
+use crosshook_ui::testing::{fixture_editor, initialize, open_root_at};
 use crosshook_view_model::{
     install::InstallTab, onboarding::OnboardingStage, settings::SettingsSection,
 };
@@ -51,7 +50,6 @@ use crosshook_widgets::{
     theme::{fonts, Contrast, ThemeOptions},
 };
 use gpui::{AnyWindowHandle, HeadlessAppContext};
-use support::{ExampleData, Route};
 
 const WORKER: &str = "CROSSHOOK_SNAPSHOT_WORKER";
 const CONTRAST_WORKER: &str = "CROSSHOOK_CONTRAST_SNAPSHOT_WORKER";
@@ -139,8 +137,6 @@ fn logical((width, height): (u32, u32)) -> (f32, f32) {
 /// What a scenario opens.
 #[derive(Clone, Copy)]
 enum Scenario {
-    /// The example pages of `tests/support`.
-    Example(Route),
     /// The real shell on the Library, over the rails fixture.
     Rails,
     /// The same in the list view.
@@ -229,9 +225,6 @@ fn cases(contrast: Contrast) -> Vec<Case> {
         // Every core-loop screen at the Steam Deck (1280x800) and desk
         // (1920x1080) widths, and the context rail's ultrawide width.
         Contrast::Standard => vec![
-            Case::new("library", Scenario::Example(Route::Library), (960, 600)),
-            Case::new("settings", Scenario::Example(Route::Settings), (960, 600)),
-            Case::new("launch-log", Scenario::Example(Route::Logs), (960, 600)),
             Case::new("library-1280x800", Scenario::Rails, (1280, 800)),
             Case::new("library-1920x1080", Scenario::Rails, (1920, 1080)),
             Case::new("library-3440x1440", Scenario::Rails, (3440, 1440)),
@@ -272,13 +265,9 @@ fn cases(contrast: Contrast) -> Vec<Case> {
             Case::new("profile-editor-1280x800", Scenario::Editor, (1280, 800)),
             Case::new("profile-editor-1920x1080", Scenario::Editor, (1920, 1080)),
         ],
-        // The high-contrast Library example and Hero Launch options (M3-08).
+        // The high-contrast Hero Launch options (M3-08).
         Contrast::High => {
-            let mut cases = vec![Case::new(
-                "library-high-contrast",
-                Scenario::Example(Route::Library),
-                (960, 600),
-            )];
+            let mut cases = Vec::new();
             for &(width, height) in M3_VIEWPORTS {
                 cases.push(Case::new(
                     format!("hero-launch-options-{width}x{height}-high-contrast"),
@@ -311,7 +300,6 @@ fn compare_cases(contrast: Contrast) -> Result<()> {
     use gpui_kit::test::TestWindowExt as _;
 
     let mut approvals = pixels::Approvals::from_env()?;
-    let fixture = fixture_app()?;
     let text_system = gpui_platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text_system,
@@ -338,7 +326,7 @@ fn compare_cases(contrast: Contrast) -> Result<()> {
     }
 
     for case in cases(contrast) {
-        let window = open_case(&mut cx, &fixture, &case)?;
+        let window = open_case(&mut cx, &case)?;
         // GPUI's test display defaults to 2×. Set a fixed device pixel scale.
         cx.simulate_window_scale_factor_change(window, 1.0);
         cx.run_until_parked();
@@ -351,18 +339,9 @@ fn compare_cases(contrast: Contrast) -> Result<()> {
 }
 
 /// Opens the window of one case.
-fn open_case(
-    cx: &mut HeadlessAppContext,
-    fixture: &crosshook_ui::testing::FixtureApp,
-    case: &Case,
-) -> Result<AnyWindowHandle> {
+fn open_case(cx: &mut HeadlessAppContext, case: &Case) -> Result<AnyWindowHandle> {
     let viewport = case.viewport;
     Ok(match case.scenario {
-        Scenario::Example(route) => {
-            let data = ExampleData::load(fixture)?;
-            cx.update(|cx| open_root_at(logical(viewport), cx, support::build(data, route)))?
-                .0
-        }
         Scenario::Rails => cx.update(|cx| library_rails::open(cx, viewport))?,
         Scenario::RailsList => cx.update(|cx| {
             library_rails::open_in(
