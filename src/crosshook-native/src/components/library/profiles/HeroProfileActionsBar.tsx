@@ -283,8 +283,6 @@ export function HeroProfileActionsBar({ actions, versionStatus, historyHandlers 
         selectedProfile={selectedProfile}
         showHistoryPanel={showHistoryPanel}
         showProfilePreview={showProfilePreview}
-        showWizard={false}
-        wizardMode="edit"
         onCancelDelete={cancelDelete}
         onCloseHistory={() => setShowHistoryPanel(false)}
         onClosePreview={handleCloseProfilePreview}
@@ -293,7 +291,6 @@ export function HeroProfileActionsBar({ actions, versionStatus, historyHandlers 
         onExecuteDelete={executeDelete}
         onSetPendingRename={setPendingRename}
         onSetRenameValue={setRenameValue}
-        onToggleWizard={() => undefined}
         onUndoRename={undoRename}
         fetchConfigDiff={historyHandlers.fetchConfigDiff}
         fetchConfigHistory={historyHandlers.fetchConfigHistory}

@@ -1,7 +1,6 @@
 import type { ComponentProps, RefObject } from 'react';
 
 import ConfigHistoryPanel from '@/components/ConfigHistoryPanel';
-import { OnboardingWizard } from '@/components/OnboardingWizard';
 import ProfilePreviewModal from '@/components/ProfilePreviewModal';
 
 interface PendingDeleteInfo {
@@ -36,8 +35,6 @@ interface ProfilesOverlaysProps {
   selectedProfile: string;
   showHistoryPanel: boolean;
   showProfilePreview: boolean;
-  showWizard: boolean;
-  wizardMode: 'create' | 'edit';
   onCancelDelete: () => void;
   onCloseHistory: () => void;
   onClosePreview: () => void;
@@ -46,7 +43,6 @@ interface ProfilesOverlaysProps {
   onExecuteDelete: () => void | Promise<void>;
   onSetPendingRename: (value: string | null) => void;
   onSetRenameValue: (value: string) => void;
-  onToggleWizard: (open: boolean) => void;
   onUndoRename: () => void;
   rollbackConfig: ComponentProps<typeof ConfigHistoryPanel>['rollbackConfig'];
   fetchConfigDiff: ComponentProps<typeof ConfigHistoryPanel>['fetchConfigDiff'];
@@ -73,8 +69,6 @@ export function ProfilesOverlays({
   selectedProfile,
   showHistoryPanel,
   showProfilePreview,
-  showWizard,
-  wizardMode,
   onCancelDelete,
   onCloseHistory,
   onClosePreview,
@@ -82,7 +76,6 @@ export function ProfilesOverlays({
   onExecuteDelete,
   onSetPendingRename,
   onSetRenameValue,
-  onToggleWizard,
   onUndoRename,
   fetchConfigDiff,
   fetchConfigHistory,
@@ -227,15 +220,6 @@ export function ProfilesOverlays({
           fetchConfigDiff={fetchConfigDiff}
           rollbackConfig={rollbackConfig}
           markKnownGood={markKnownGood}
-        />
-      ) : null}
-
-      {showWizard ? (
-        <OnboardingWizard
-          open={showWizard}
-          mode={wizardMode}
-          onComplete={() => onToggleWizard(false)}
-          onDismiss={() => onToggleWizard(false)}
         />
       ) : null}
     </>

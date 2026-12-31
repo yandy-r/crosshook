@@ -206,7 +206,7 @@ describe('OnboardingWizard', () => {
         executablePath: '/games/mygame.exe',
       };
 
-      render(<OnboardingWizard open mode="create" createSeed={seed} onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open createSeed={seed} onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       await waitFor(() => {
         expect(selectProfile).toHaveBeenCalledWith('');
@@ -232,13 +232,7 @@ describe('OnboardingWizard', () => {
       useProfileContextMock.mockReturnValue(buildProfileContextValue({ setProfileName, selectProfile }));
 
       render(
-        <OnboardingWizard
-          open
-          mode="create"
-          createSeed={{ gameName: 'Only Game Name' }}
-          onComplete={vi.fn()}
-          onDismiss={vi.fn()}
-        />
+        <OnboardingWizard open createSeed={{ gameName: 'Only Game Name' }} onComplete={vi.fn()} onDismiss={vi.fn()} />
       );
 
       await waitFor(() => {
@@ -259,7 +253,7 @@ describe('OnboardingWizard', () => {
       const seed2 = { suggestedName: 'Second' };
 
       const { rerender } = render(
-        <OnboardingWizard open mode="create" createSeed={seed1} onComplete={vi.fn()} onDismiss={vi.fn()} />
+        <OnboardingWizard open createSeed={seed1} onComplete={vi.fn()} onDismiss={vi.fn()} />
       );
 
       await waitFor(() => {
@@ -267,7 +261,7 @@ describe('OnboardingWizard', () => {
       });
 
       // Change the seed object while the wizard stays open
-      rerender(<OnboardingWizard open mode="create" createSeed={seed2} onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      rerender(<OnboardingWizard open createSeed={seed2} onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       // selectProfile must still be called only once — not again due to seed change
       await new Promise((r) => setTimeout(r, 20));
@@ -281,7 +275,7 @@ describe('OnboardingWizard', () => {
 
       useProfileContextMock.mockReturnValue(buildProfileContextValue({ setProfileName, updateProfile, selectProfile }));
 
-      render(<OnboardingWizard open mode="create" onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       await waitFor(() => {
         expect(selectProfile).toHaveBeenCalledWith('');
@@ -319,7 +313,7 @@ describe('OnboardingWizard', () => {
       );
       evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
 
-      render(<OnboardingWizard open mode="create" onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       await user.click(screen.getByRole('button', { name: 'Save Profile' }));
 
@@ -348,7 +342,7 @@ describe('OnboardingWizard', () => {
       useOnboardingMock.mockReturnValue(buildOnboardingState({ isIdentityGame: false, isReview: true }));
       evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
 
-      const { rerender } = render(<OnboardingWizard open mode="create" onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      const { rerender } = render(<OnboardingWizard open onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       await user.click(screen.getByRole('button', { name: 'Save Profile' }));
 
@@ -366,7 +360,7 @@ describe('OnboardingWizard', () => {
           setProfileName: setProfileNameMock,
         })
       );
-      rerender(<OnboardingWizard open mode="create" onComplete={vi.fn()} onDismiss={vi.fn()} />);
+      rerender(<OnboardingWizard open onComplete={vi.fn()} onDismiss={vi.fn()} />);
 
       await waitFor(() => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -389,7 +383,7 @@ describe('OnboardingWizard', () => {
       useOnboardingMock.mockReturnValue(buildOnboardingState({ isIdentityGame: false, isReview: true, dismiss }));
       evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
 
-      render(<OnboardingWizard open mode="create" onComplete={onComplete} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open onComplete={onComplete} onDismiss={vi.fn()} />);
 
       await user.click(screen.getByRole('button', { name: 'Save Profile' }));
 
@@ -397,32 +391,6 @@ describe('OnboardingWizard', () => {
         expect(persistProfileDraft).toHaveBeenCalledWith('New Unique Name', expect.anything());
         expect(onComplete).toHaveBeenCalledWith('New Unique Name');
       });
-    });
-
-    it('does not apply duplicate guard in edit mode', async () => {
-      const persistProfileDraft = vi.fn().mockResolvedValue({ ok: true });
-      const onComplete = vi.fn();
-      const user = userEvent.setup();
-      const dismiss = vi.fn().mockResolvedValue(undefined);
-
-      useProfileContextMock.mockReturnValue(
-        buildProfileContextValue({
-          profiles: ['Same Name'],
-          profileName: 'Same Name',
-          persistProfileDraft,
-        })
-      );
-      useOnboardingMock.mockReturnValue(buildOnboardingState({ isIdentityGame: false, isReview: true, dismiss }));
-      evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
-
-      render(<OnboardingWizard open mode="edit" onComplete={onComplete} onDismiss={vi.fn()} />);
-
-      await user.click(screen.getByRole('button', { name: 'Save Profile' }));
-
-      await waitFor(() => {
-        expect(persistProfileDraft).toHaveBeenCalled();
-      });
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
 
@@ -447,7 +415,7 @@ describe('OnboardingWizard', () => {
       useOnboardingMock.mockReturnValue(buildOnboardingState({ isIdentityGame: false, isReview: true, dismiss }));
       evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
 
-      render(<OnboardingWizard open mode="create" onComplete={onComplete} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open onComplete={onComplete} onDismiss={vi.fn()} />);
 
       await user.click(screen.getByRole('button', { name: 'Save Profile' }));
 
@@ -471,7 +439,7 @@ describe('OnboardingWizard', () => {
       useOnboardingMock.mockReturnValue(buildOnboardingState({ isIdentityGame: false, isReview: true }));
       evaluateWizardRequiredFieldsMock.mockReturnValue({ isReady: true, firstMissingId: null });
 
-      render(<OnboardingWizard open mode="create" onComplete={onComplete} onDismiss={vi.fn()} />);
+      render(<OnboardingWizard open onComplete={onComplete} onDismiss={vi.fn()} />);
 
       await user.click(screen.getByRole('button', { name: 'Save Profile' }));
 

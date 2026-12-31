@@ -17,10 +17,8 @@ interface WizardPresetPickerProps {
  * Slim launch preset picker for the Review step of the onboarding wizard.
  *
  * Exposes a single grouped `ThemedSelect` (Built-in + Saved) that dispatches
- * to caller-supplied handlers. The caller decides whether to apply the preset
- * via IPC (edit mode, where the profile is already persisted) or against the
- * in-memory draft (create mode, where `persistProfileDraft` will handle it on
- * save). This component is pure: no IPC, no side effects of its own.
+ * to caller-supplied handlers, which decide how the preset is applied. This
+ * component is pure: no IPC, no side effects of its own.
  */
 export function WizardPresetPicker({
   bundledPresets,

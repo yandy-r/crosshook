@@ -76,10 +76,6 @@ export interface UseProfileActionsResult {
   setShowHistoryPanel: (open: boolean) => void;
 
   // --- Wizard ---
-  showWizard: boolean;
-  wizardMode: 'create' | 'edit';
-  openWizard: (mode: 'create' | 'edit') => void;
-  setShowWizard: (open: boolean) => void;
 
   // --- Rename modal / toast / F2 (delegated to useProfileNotifications) ---
   canConfirmRename: boolean;
@@ -152,8 +148,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
 
   // --- Wizard state ---
-  const [showWizard, setShowWizard] = useState(false);
-  const [wizardMode, setWizardMode] = useState<'create' | 'edit'>('create');
 
   // Derived can-* that depend on local state
   const canExportCommunity =
@@ -273,11 +267,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     await batchValidate();
   }, [batchValidate, refreshProfiles]);
 
-  const openWizard = useCallback((mode: 'create' | 'edit') => {
-    setWizardMode(mode);
-    setShowWizard(true);
-  }, []);
-
   return {
     // can-* guards
     canSave,
@@ -312,12 +301,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     // History panel
     showHistoryPanel,
     setShowHistoryPanel,
-
-    // Wizard
-    showWizard,
-    wizardMode,
-    openWizard,
-    setShowWizard,
 
     // Rename (delegated)
     ...notifications,

@@ -10,8 +10,6 @@ interface ThemedSelectFieldProps {
   onValueChange: (value: string) => void;
   options?: SelectOption[];
   groups?: SelectOptionGroup[];
-  pinnedValues?: ReadonlySet<string>;
-  onTogglePin?: (value: string) => void;
   placeholder?: string;
   /** Additional className forwarded to the `ThemedSelect` trigger. */
   className?: string;
@@ -39,8 +37,6 @@ export function ThemedSelectField({
   onValueChange,
   options,
   groups,
-  pinnedValues,
-  onTogglePin,
   placeholder,
   className,
   disabled,
@@ -65,8 +61,6 @@ export function ThemedSelectField({
         onValueChange={onValueChange}
         options={options}
         groups={groups}
-        pinnedValues={pinnedValues}
-        onTogglePin={onTogglePin}
         placeholder={placeholder}
         className={className}
         disabled={disabled}

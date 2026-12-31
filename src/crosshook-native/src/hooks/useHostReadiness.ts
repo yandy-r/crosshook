@@ -29,13 +29,6 @@ function normalizeError(error: unknown): string {
   return formatInvokeError(error);
 }
 
-function isMissingMockCommandError(error: unknown): boolean {
-  if (!__WEB_DEV_MODE__) {
-    return false;
-  }
-  return error instanceof Error && error.message.startsWith('[dev-mock] Unhandled command:');
-}
-
 function isSnapshotStale(checkedAt: string | null): boolean {
   if (checkedAt == null) {
     return false;
@@ -135,17 +128,11 @@ export function useHostReadiness(): UseHostReadinessResult {
         // Cache fetch is ancillary; live result already committed above
       }
 
-      try {
-        const nextCapabilities = await callCommand<Capability[]>('get_capabilities');
-        if (!mountedRef.current || requestId !== requestIdRef.current) {
-          return;
-        }
-        setCapabilities(nextCapabilities);
-      } catch (capabilitiesError) {
-        if (!isMissingMockCommandError(capabilitiesError)) {
-          throw capabilitiesError;
-        }
+      const nextCapabilities = await callCommand<Capability[]>('get_capabilities');
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
+        return;
       }
+      setCapabilities(nextCapabilities);
     } catch (refreshError) {
       if (mountedRef.current && requestId === requestIdRef.current) {
         setError(normalizeError(refreshError));
@@ -227,9 +214,9 @@ export function useHostReadiness(): UseHostReadinessResult {
       }
 
       let nextError: string | null = null;
-      if (snapshotResult.status === 'rejected' && !isMissingMockCommandError(snapshotResult.reason)) {
+      if (snapshotResult.status === 'rejected') {
         nextError = normalizeError(snapshotResult.reason);
-      } else if (capabilitiesResult.status === 'rejected' && !isMissingMockCommandError(capabilitiesResult.reason)) {
+      } else if (capabilitiesResult.status === 'rejected') {
         nextError = normalizeError(capabilitiesResult.reason);
       }
 

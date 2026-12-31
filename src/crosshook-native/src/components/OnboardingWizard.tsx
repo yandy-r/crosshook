@@ -18,7 +18,6 @@ import { evaluateWizardRequiredFields } from './wizard/wizardValidation';
 
 interface OnboardingWizardProps {
   open: boolean;
-  mode?: 'create' | 'edit';
   createSeed?: ProfileCreateSeed;
   onComplete: (createdName?: string) => void;
   onDismiss: () => void;
@@ -49,7 +48,6 @@ function focusElement(element: HTMLElement | null): boolean {
 
 export function OnboardingWizard({
   open,
-  mode = 'create',
   createSeed,
   onComplete,
   onDismiss,
@@ -105,18 +103,15 @@ export function OnboardingWizard({
     selectProfile,
     steamClientInstallPath,
     bundledOptimizationPresets,
-    applyBundledOptimizationPreset,
-    switchLaunchOptimizationPreset,
-    optimizationPresetActionBusy,
   } = useProfileContext();
 
-  // Reset to blank profile when opening in create mode.
+  // Reset to a blank profile when opening.
   // The seed is captured once when `open` flips true so that subsequent
   // identity changes to `createSeed` while the wizard is open do NOT
   // re-trigger the effect and wipe any user edits mid-session.
   // biome-ignore lint/correctness/useExhaustiveDependencies: seed/setters intentionally omitted — re-running on seed identity would wipe user edits mid-wizard
   useEffect(() => {
-    if (open && mode === 'create') {
+    if (open) {
       // Snapshot the seed at open time; ignore later prop changes.
       capturedSeedRef.current = createSeed;
       let cancelled = false;
@@ -136,7 +131,7 @@ export function OnboardingWizard({
         cancelled = true;
       };
     }
-  }, [open, mode, selectProfile]);
+  }, [open, selectProfile]);
 
   const launchMethod = configuredLaunchMethod(profile.launch.method) ?? 'native';
 
@@ -230,7 +225,7 @@ export function OnboardingWizard({
     [profileName, profile, launchMethod]
   );
 
-  // Create: mutate draft in-memory (IPC rejects unsaved profiles). Edit: IPC path for server-side revision tracking.
+  // Presets mutate the draft in memory: IPC rejects unsaved profiles.
   const applyBundledPresetToDraft = useCallback(
     async (presetId: string): Promise<void> => {
       const preset = bundledOptimizationPresets.find((candidate) => candidate.preset_id === presetId);
@@ -277,9 +272,6 @@ export function OnboardingWizard({
     },
     [profile.launch.presets, updateProfile]
   );
-
-  const onApplyBundledPreset = mode === 'edit' ? applyBundledOptimizationPreset : applyBundledPresetToDraft;
-  const onSelectSavedPreset = mode === 'edit' ? switchLaunchOptimizationPreset : applySavedPresetToDraft;
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
@@ -330,8 +322,8 @@ export function OnboardingWizard({
     const trimmedName = profileName.trim();
     if (trimmedName.length === 0) return;
 
-    // Duplicate-name guard (create mode only).
-    if (mode === 'create' && profiles.includes(trimmedName)) {
+    // Duplicate-name guard.
+    if (profiles.includes(trimmedName)) {
       setNameCollisionError(`A profile named "${trimmedName}" already exists. Choose a different name.`);
       return;
     }
@@ -421,7 +413,6 @@ export function OnboardingWizard({
               profile={profile}
               profileName={profileName}
               launchMethod={launchMethod}
-              profileExists={mode === 'edit'}
               onProfileNameChange={setProfileName}
               onUpdateProfile={updateProfile}
             />
@@ -443,7 +434,6 @@ export function OnboardingWizard({
               profile={profile}
               profileName={profileName}
               launchMethod={launchMethod}
-              profileExists={mode === 'edit'}
               onUpdateProfile={updateProfile}
             />
           )}
@@ -456,17 +446,15 @@ export function OnboardingWizard({
             <OnboardingReviewStageBody
               profile={profile}
               profileName={profileName}
-              mode={mode}
               validation={validation}
               bundledOptimizationPresets={bundledOptimizationPresets}
-              optimizationPresetActionBusy={optimizationPresetActionBusy}
               readinessResult={readinessResult}
               checkError={checkError}
               umuInstallGuidance={umuInstallGuidance}
               steamDeckCaveats={steamDeckCaveats}
               onUpdateProfile={updateProfile}
-              onApplyBundledPreset={onApplyBundledPreset}
-              onSelectSavedPreset={onSelectSavedPreset}
+              onApplyBundledPreset={applyBundledPresetToDraft}
+              onSelectSavedPreset={applySavedPresetToDraft}
               onDismissUmuInstallNag={() => void dismissUmuInstallNag()}
               onDismissSteamDeckCaveats={() => void dismissSteamDeckCaveats()}
               onDismissReadinessNag={(toolId) => void dismissReadinessNag(toolId)}
