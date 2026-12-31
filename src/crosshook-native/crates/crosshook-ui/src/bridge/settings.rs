@@ -9,9 +9,8 @@
 //! `SettingsService::update` — so layout keys, the key and unknown keys
 //! survive — then the port reloads the snapshot the view-model rebaselines
 //! from.
-//! Picker, link and restart effects need gpui or the process image, so
-//! the runner declines them (`None`); the screen wires those buttons
-//! through its host instead.
+//! Picker, link and restart actions need gpui or the process image, so
+//! the screen wires those buttons through its host; they are not effects.
 
 use std::rc::Rc;
 
@@ -532,12 +531,6 @@ impl<P: SettingsPort> EffectRunner<SettingsPageModel> for SettingsEffects<P> {
                 let reset = self.port.reset_layout();
                 Box::pin(async move { Some(PageIntent::LayoutReset(reset.await)) })
             }
-            // Need gpui (picker parent, link toast) or the process image
-            // (restart): the screen handles these through its host.
-            PageEffect::PickProfilesDirectory
-            | PageEffect::PickProtontricksBinary
-            | PageEffect::OpenKeyPage
-            | PageEffect::Restart => Box::pin(async move { None }),
         }
     }
 }

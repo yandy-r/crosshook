@@ -287,7 +287,7 @@ fn reduce_writes_the_record_after_each_valid_edit_and_nothing_while_invalid() {
     let alpha = record(&[("A", "1")]);
     let a_b = record(&[("A", "1"), ("B", "2")]);
     let b_only = record(&[("B", "2")]);
-    Script::new(EnvironmentDraft::from_env_vars(&alpha))
+    let mut draft = Script::new(EnvironmentDraft::from_env_vars(&alpha))
         // Adding a blank row keeps the table valid, so the (unchanged)
         // record is written.
         .step(
@@ -330,16 +330,14 @@ fn reduce_writes_the_record_after_each_valid_edit_and_nothing_while_invalid() {
             [EnvDraftEffect::UpdateRecord(b_only.clone())],
         )
         .assert_state(|d| assert_eq!(d.to_env_vars(), b_only))
-        // Reseed never writes: the profile already holds that record.
-        .step(EnvDraftIntent::Reseed(a_b.clone()), [])
-        .assert_state(|d| {
-            assert_eq!(d.to_env_vars(), a_b);
-            assert_eq!(d.next_id, 4, "fresh ids continue after the last one");
-            assert_eq!(ids(d), [2, 3]);
-        })
-        .step(EnvDraftIntent::Reseed(a_b.clone()), [])
-        .assert_state(|d| assert_eq!(ids(d), [2, 3], "an unchanged record keeps the rows"))
         .into_inner();
+
+    draft.reseed(&a_b);
+    assert_eq!(draft.to_env_vars(), a_b);
+    assert_eq!(draft.next_id, 4, "fresh ids continue after the last one");
+    assert_eq!(ids(&draft), [2, 3]);
+    draft.reseed(&a_b);
+    assert_eq!(ids(&draft), [2, 3], "an unchanged record keeps the rows");
 }
 
 #[test]

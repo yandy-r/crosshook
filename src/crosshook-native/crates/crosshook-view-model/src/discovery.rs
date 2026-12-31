@@ -406,10 +406,6 @@ impl ViewModel for DiscoveryViewModel {
                 }
                 Vec::new()
             }
-            DiscoveryIntent::DismissNotice => {
-                self.notice = None;
-                Vec::new()
-            }
         }
     }
 }

@@ -446,16 +446,12 @@ impl ViewModel for SettingsPageModel {
                 Vec::new()
             }
             PageIntent::RetrySave(section) => self.save_section(section),
-            PageIntent::BrowseProfilesDirectory => vec![PageEffect::PickProfilesDirectory],
-            PageIntent::BrowseProtontricksBinary => vec![PageEffect::PickProtontricksBinary],
             PageIntent::ProfilesDirectoryPicked(path) => {
                 self.reduce(PageIntent::Edit(SettingsEdit::ProfilesDirectory(path)))
             }
             PageIntent::ProtontricksPicked(path) => {
                 self.reduce(PageIntent::Edit(SettingsEdit::ProtontricksPath(path)))
             }
-            PageIntent::OpenSteamGridDbPage => vec![PageEffect::OpenKeyPage],
-            PageIntent::RestartApp => vec![PageEffect::Restart],
         }
     }
 }

@@ -62,8 +62,6 @@ pub enum DiscoveryIntent {
     SourcesSaved(Result<Vec<ExternalSource>, ServiceError>),
     /// A row was chosen (the modal's typed result; the page records it too).
     SelectEntry(String),
-    /// Dismiss the current notice.
-    DismissNotice,
 }
 
 /// Service calls, as data.

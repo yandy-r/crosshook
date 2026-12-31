@@ -54,8 +54,8 @@ pub struct EnvironmentDraft {
 /// The profile record of a draft: `BTreeMap` as the profile stores it.
 pub type EnvVarRecord = BTreeMap<String, String>;
 
-/// Inputs of [`EnvironmentDraft`]: the component's edits (`applyRows`) and
-/// its sync effect (`Reseed`).
+/// Inputs of [`EnvironmentDraft`]: the component's edits (`applyRows`). The
+/// host syncs a record changed elsewhere with [`EnvironmentDraft::reseed`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvDraftIntent {
     /// Type into the key field of the row `id`.
@@ -76,9 +76,6 @@ pub enum EnvDraftIntent {
     RemoveRow(EnvRowId),
     /// Append a blank row.
     AddRow,
-    /// The profile's saved record changed elsewhere: reseed unless the
-    /// draft already shows it ([`EnvironmentDraft::reseed`]).
-    Reseed(EnvVarRecord),
 }
 
 /// What the draft asks its host to do.
@@ -237,7 +234,7 @@ impl ViewModel for EnvironmentDraft {
     type Effect = EnvDraftEffect;
 
     /// Applies an edit and returns the record to write when the table is
-    /// valid. `Reseed` never writes: the profile already holds that record.
+    /// valid.
     fn reduce(&mut self, intent: EnvDraftIntent) -> Vec<EnvDraftEffect> {
         match intent {
             EnvDraftIntent::SetKey { id, key } => self.set_key(id, key),
@@ -245,10 +242,6 @@ impl ViewModel for EnvironmentDraft {
             EnvDraftIntent::RemoveRow(id) => self.remove_row(id),
             EnvDraftIntent::AddRow => {
                 self.add_row();
-            }
-            EnvDraftIntent::Reseed(record) => {
-                self.reseed(&record);
-                return Vec::new();
             }
         }
         self.pending_record()
