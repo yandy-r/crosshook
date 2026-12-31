@@ -341,6 +341,11 @@
   min-width: 0;
 }
 
+/* Keeps the count at the end of the row when the header has no title. */
+.crosshook-hero-detail__hook-list-header > .crosshook-hero-detail__hook-count {
+  margin-left: auto;
+}
+
 .crosshook-hero-detail__hook-list-title {
   margin: 0;
   color: var(--crosshook-color-text);
@@ -462,12 +467,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  min-width: 0;
-}
-
-.crosshook-hero-detail__trainer-section-header > div {
-  display: grid;
-  gap: 4px;
   min-width: 0;
 }
 
