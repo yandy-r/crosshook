@@ -132,10 +132,10 @@ describe('HeroDetailTrainerTab', () => {
   it('renders loaded hooks, stored-only configuration, and recent log sections', () => {
     renderTrainerTab();
 
-    expect(screen.getByRole('heading', { name: 'Loaded DLL hooks', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Loaded DLL hooks' }).tagName).toBe('H3');
     expect(screen.getByRole('region', { name: 'Loaded DLL hooks' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Injection configuration' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Recent injection log', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recent injection log' }).tagName).toBe('H3');
     expect(screen.getByRole('region', { name: 'Recent injection log' })).toBeInTheDocument();
     expect(screen.getByText('Overlay bootstrap')).toBeInTheDocument();
     expect(screen.getByText('/hooks/overlay.dll')).toBeInTheDocument();
