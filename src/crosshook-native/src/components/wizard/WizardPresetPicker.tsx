@@ -8,7 +8,6 @@ interface WizardPresetPickerProps {
   bundledPresets: readonly BundledOptimizationPreset[];
   savedPresetNames: readonly string[];
   activePresetKey: string;
-  busy: boolean;
   onApplyBundled: (presetId: string) => Promise<void>;
   onSelectSaved: (presetName: string) => Promise<void>;
 }
@@ -24,7 +23,6 @@ export function WizardPresetPicker({
   bundledPresets,
   savedPresetNames,
   activePresetKey,
-  busy,
   onApplyBundled,
   onSelectSaved,
 }: WizardPresetPickerProps) {
@@ -59,8 +57,6 @@ export function WizardPresetPicker({
 
   const handleChange = useCallback(
     (value: string) => {
-      if (busy) return;
-
       if (value.startsWith(BUNDLED_PRESET_KEY_PREFIX)) {
         const presetId = value.slice(BUNDLED_PRESET_KEY_PREFIX.length);
         const isCatalogBundled = bundledPresets.some((preset) => preset.preset_id === presetId);
@@ -71,11 +67,11 @@ export function WizardPresetPicker({
       }
       void onSelectSaved(value);
     },
-    [busy, bundledPresets, onApplyBundled, onSelectSaved]
+    [bundledPresets, onApplyBundled, onSelectSaved]
   );
 
   const hasAnyPreset = groups.length > 0;
-  const disabled = busy || !hasAnyPreset;
+  const disabled = !hasAnyPreset;
 
   const activeValue = useMemo(() => {
     const active = activePresetKey.trim();

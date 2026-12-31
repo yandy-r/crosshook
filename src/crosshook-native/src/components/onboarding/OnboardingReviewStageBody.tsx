@@ -47,7 +47,6 @@ export function OnboardingReviewStageBody({
         bundledPresets={bundledOptimizationPresets}
         savedPresetNames={Object.keys(profile.launch.presets ?? {})}
         activePresetKey={profile.launch.active_preset ?? ''}
-        busy={false}
         onApplyBundled={onApplyBundledPreset}
         onSelectSaved={onSelectSavedPreset}
       />

@@ -393,7 +393,6 @@ export function InstallGamePanel({ onOpenProfileReview, onRequestInstallAction }
                 bundledPresets={bundledOptimizationPresets}
                 savedPresetNames={Object.keys(draftProfile.launch.presets ?? {})}
                 activePresetKey={draftProfile.launch.active_preset ?? ''}
-                busy={false}
                 onApplyBundled={applyBundledPresetToDraft}
                 onSelectSaved={applySavedPresetToDraft}
               />

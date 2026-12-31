@@ -75,8 +75,6 @@ export interface UseProfileActionsResult {
   showHistoryPanel: boolean;
   setShowHistoryPanel: (open: boolean) => void;
 
-  // --- Wizard ---
-
   // --- Rename modal / toast / F2 (delegated to useProfileNotifications) ---
   canConfirmRename: boolean;
   dismissHealthBanner: () => void;
@@ -146,8 +144,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
 
   // --- History panel state ---
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
-
-  // --- Wizard state ---
 
   // Derived can-* that depend on local state
   const canExportCommunity =
