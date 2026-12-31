@@ -28,9 +28,8 @@ const ROW: f32 = 20.0;
 enum Widget {
     List(VirtualListState),
     Log(LogViewState),
+    /// Header and row activations land in `activated`.
     Table(VirtualTableState<Game>),
-    /// A table whose view sorts the rows: header activations land in `activated`.
-    ExternalTable(VirtualTableState<Game>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,14 +86,10 @@ impl Render for Harness {
             }
             Widget::Table(state) => {
                 let activated = self.activated.clone();
+                let sorted = activated.clone();
                 VirtualTable::new("table", "Games", &state)
+                    .on_sort(move |column, _, _| sorted.borrow_mut().push(column))
                     .on_activate(move |row, _, _| activated.borrow_mut().push(row))
-                    .build(&mut self.focus, window, cx)
-            }
-            Widget::ExternalTable(state) => {
-                let activated = self.activated.clone();
-                VirtualTable::new("table", "Games", &state)
-                    .on_sort(move |column, _, _| activated.borrow_mut().push(column))
                     .build(&mut self.focus, window, cx)
             }
         };
@@ -509,78 +504,39 @@ fn games() -> Vec<Game> {
     ]
 }
 
+/// The view sorts its own rows: it gets the header activation and sets the arrow. The
+/// cursor and row activation report indices in the order given.
 #[gpui::test]
-fn table_headers_sort_and_the_cursor_keeps_its_row(cx: &mut TestAppContext) {
+fn sort_headers_report_the_column_to_the_view(cx: &mut TestAppContext) {
     let columns = vec![
         Column::new("Name", |g: &Game| g.name.into()).sortable(),
-        Column::new("Size", |g: &Game| format!("{} GB", g.size).into())
-            .sortable_by(|a: &Game, b: &Game| a.size.cmp(&b.size)),
-    ];
-    let state = VirtualTableState::new(columns, games(), px(ROW));
-    let (window, view, _) = open(cx, Widget::Table(state.clone()));
-    assert_eq!(
-        &*state.order(),
-        &[0, 1, 2],
-        "unsorted rows keep source order"
-    );
-
-    keys(window, cx, "tab tab");
-    assert_eq!(focused(&view, cx).as_deref(), Some("table.sort.0"));
-    keys(window, cx, "enter");
-    assert_eq!(&*state.order(), &[1, 2, 0], "Name ascending");
-    keys(window, cx, "enter");
-    assert_eq!(&*state.order(), &[0, 2, 1], "Name descending");
-
-    keys(window, cx, "tab tab");
-    assert_eq!(focused(&view, cx).as_deref(), Some("table.rows"));
-    keys(window, cx, "down");
-    assert_eq!(state.focused_row(), Some(2), "the cursor is on Balatro");
-    state.toggle_sort(1);
-    assert_eq!(&*state.order(), &[2, 0, 1], "Size ascending");
-    assert_eq!(
-        state.focused_row(),
-        Some(2),
-        "the cursor stays on Balatro after a sort"
-    );
-    keys(window, cx, "enter");
-    let activated = view.read_with(cx, |h, _| h.activated.borrow().clone());
-    assert_eq!(activated, vec![2], "activation reports the source row");
-
-    keys(window, cx, "shift-tab");
-    assert_eq!(
-        focused(&view, cx).as_deref(),
-        Some("table.sort.1"),
-        "the header stays in place above the rows"
-    );
-}
-
-/// A view that sorts its own rows gets the header activation and sets the arrow; the
-/// table keeps the rows in the order given.
-#[gpui::test]
-fn external_sort_headers_report_the_column_and_keep_the_order(cx: &mut TestAppContext) {
-    let columns = vec![
-        Column::new("Name", |g: &Game| g.name.into()).sortable_externally(),
         Column::new("Size", |g: &Game| format!("{} GB", g.size).into()),
     ];
     let state = VirtualTableState::new(columns, games(), px(ROW));
-    let (window, view, _) = open(cx, Widget::ExternalTable(state.clone()));
+    let (window, view, _) = open(cx, Widget::Table(state.clone()));
     keys(window, cx, "tab tab");
     assert_eq!(focused(&view, cx).as_deref(), Some("table.sort.0"));
     keys(window, cx, "enter");
     let sorted = view.read_with(cx, |h, _| h.activated.borrow().clone());
     assert_eq!(sorted, vec![0], "the view hears the sorted column");
-    assert_eq!(&*state.order(), &[0, 1, 2], "the table does not reorder");
     state.show_sort(Some(SortState {
         column: 0,
         direction: SortDirection::Descending,
     }));
     assert_eq!(state.sort().map(|s| s.column), Some(0));
-    assert_eq!(&*state.order(), &[0, 1, 2]);
     keys(window, cx, "tab");
     assert_eq!(
         focused(&view, cx).as_deref(),
         Some("table.rows"),
         "a column without a sort is a plain header"
+    );
+    keys(window, cx, "down enter");
+    assert_eq!(state.list().cursor(), Some(1));
+    let activated = view.read_with(cx, |h, _| h.activated.borrow().clone());
+    assert_eq!(
+        activated,
+        vec![0, 1],
+        "row activation reports the row index"
     );
 }
 

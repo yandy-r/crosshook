@@ -80,12 +80,12 @@ impl Render for View {
 
 fn columns() -> Vec<Column<usize>> {
     let mut columns =
-        vec![Column::new("Name", |row: &usize| format!("row {row}").into()).sortable_externally()];
+        vec![Column::new("Name", |row: &usize| format!("row {row}").into()).sortable()];
     for index in 0..6 {
         columns.push(
             Column::new(format!("C{index}"), |row: &usize| row.to_string().into())
                 .width(ColumnWidth::Fixed(px(FIXED)))
-                .sortable_externally(),
+                .sortable(),
         );
     }
     columns

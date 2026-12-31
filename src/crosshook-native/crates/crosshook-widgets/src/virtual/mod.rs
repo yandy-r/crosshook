@@ -1,11 +1,11 @@
 //! Virtualized widgets: [`VirtualList`](crate::virtual::VirtualList) (rows, measured rows or a
 //! card grid), [`LogView`](crate::virtual::LogView) (a ring-buffered console) and
-//! [`VirtualTable`](crate::virtual::VirtualTable) (sortable columns over a culled list).
+//! [`VirtualTable`](crate::virtual::VirtualTable) (sortable headers over a culled list).
 //!
 //! Nothing here scales with the data: each frame builds only the items in view, built on gpui's
-//! own culled `uniform_list` and `list` (ADR-0006, addendum M1-18). Each widget splits into a
-//! toolkit-free model ([`cursor`](crate::virtual::cursor), [`ring`](crate::virtual::ring),
-//! [`sort`](crate::virtual::sort)) with unit tests and a thin gpui layer.
+//! own culled `uniform_list` and `list` (ADR-0006, addendum M1-18). Lists and logs split into a
+//! toolkit-free model ([`cursor`](crate::virtual::cursor), [`ring`](crate::virtual::ring)) with
+//! unit tests and a thin gpui layer.
 //!
 //! # Keyboard and focus
 //!
@@ -16,7 +16,7 @@
 //!
 //! # State
 //!
-//! Runtime-only. Ring buffers, cursors and sort orders are never persisted; log files stay on
+//! Runtime-only. Ring buffers, cursors and sort arrows are never persisted; log files stay on
 //! disk as before.
 
 pub mod cursor;

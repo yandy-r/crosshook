@@ -1,7 +1,6 @@
-//! [`VirtualTable`]: sortable columns and a sticky header over a culled [`VirtualList`].
+//! [`VirtualTable`]: sortable headers and a sticky header over a culled [`VirtualList`].
 
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::rc::Rc;
 
 use gpui::{
@@ -11,13 +10,12 @@ use gpui::{
 
 use super::list::{Layout, VirtualList, VirtualListState};
 use super::side::TableSide;
-use super::sort::{self, SortDirection, SortState};
+use super::sort::{SortDirection, SortState};
 use crate::focus::{A11y, FocusId, FocusLayer, Focusable, Role, Zone};
 use crate::theme::styles::{text, TextRole};
 use crate::theme::{ColorToken, Theme};
 
 type CellFn<T> = Rc<dyn Fn(&T) -> SharedString>;
-type CompareFn<T> = Rc<dyn Fn(&T, &T) -> Ordering>;
 
 /// How wide a column is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,14 +25,12 @@ pub enum ColumnWidth {
     Fill,
 }
 
-/// One table column: a title, the text of each cell, and optionally how rows compare.
+/// One table column: a title, the text of each cell, and whether its header sorts.
 pub struct Column<T> {
     title: SharedString,
     width: ColumnWidth,
     cell: CellFn<T>,
-    compare: Option<CompareFn<T>>,
-    /// The view sorts the rows itself (see [`VirtualTable::on_sort`]).
-    external_sort: bool,
+    sortable: bool,
 }
 
 impl<T> Clone for Column<T> {
@@ -43,8 +39,7 @@ impl<T> Clone for Column<T> {
             title: self.title.clone(),
             width: self.width,
             cell: self.cell.clone(),
-            compare: self.compare.clone(),
-            external_sort: self.external_sort,
+            sortable: self.sortable,
         }
     }
 }
@@ -59,8 +54,7 @@ impl<T: 'static> Column<T> {
             title: title.into(),
             width: ColumnWidth::Fill,
             cell: Rc::new(cell),
-            compare: None,
-            external_sort: false,
+            sortable: false,
         }
     }
 
@@ -69,53 +63,23 @@ impl<T: 'static> Column<T> {
         self
     }
 
-    /// Makes the column sortable with `compare`.
-    pub fn sortable_by(mut self, compare: impl Fn(&T, &T) -> Ordering + 'static) -> Self {
-        self.compare = Some(Rc::new(compare));
-        self
-    }
-
-    /// Makes the column sortable by its cell text.
-    pub fn sortable(self) -> Self {
-        let cell = self.cell.clone();
-        self.sortable_by(move |a, b| cell(a).cmp(&cell(b)))
-    }
-
-    /// Makes the header a sort button while the view orders the rows itself: activating
-    /// it runs [`VirtualTable::on_sort`], and [`VirtualTableState::show_sort`] sets its
-    /// arrow. The table keeps the rows in the order given.
-    pub fn sortable_externally(mut self) -> Self {
-        self.external_sort = true;
+    /// Makes the header a sort button. The view orders the rows itself: activating the
+    /// header runs [`VirtualTable::on_sort`], and [`VirtualTableState::show_sort`] sets
+    /// its arrow.
+    pub fn sortable(mut self) -> Self {
+        self.sortable = true;
         self
     }
 
     pub fn is_sortable(&self) -> bool {
-        self.compare.is_some() || self.external_sort
+        self.sortable
     }
 }
 
 struct TableInner<T> {
     columns: Rc<[Column<T>]>,
     rows: Rc<[T]>,
-    /// Source row of each displayed row.
-    order: Rc<[usize]>,
     sort: Option<SortState>,
-}
-
-/// Source row indices in display order. Runs the user's comparator, so it is called with no
-/// borrow of the table state held.
-fn sorted_order<T>(columns: &[Column<T>], rows: &[T], sort: Option<SortState>) -> Rc<[usize]> {
-    let compare = sort.and_then(|s| {
-        columns
-            .get(s.column)
-            .and_then(|c| c.compare.clone())
-            .map(|cmp| (s, cmp))
-    });
-    let order: Vec<usize> = match compare {
-        Some((s, cmp)) => sort::order(rows, s.direction, |a, b| cmp(a, b)),
-        None => (0..rows.len()).collect(),
-    };
-    order.into()
 }
 
 /// The rows, columns and sort of one [`VirtualTable`], kept by the view. Cloning shares it.
@@ -141,11 +105,9 @@ impl<T: 'static> VirtualTableState<T> {
         let count = rows.len();
         let columns: Rc<[Column<T>]> = columns.into();
         let rows: Rc<[T]> = rows.into();
-        let order = sorted_order(&columns, &rows, None);
         let inner = TableInner {
             columns,
             rows,
-            order,
             sort: None,
         };
         Self {
@@ -155,20 +117,10 @@ impl<T: 'static> VirtualTableState<T> {
         }
     }
 
-    /// Replaces the rows, keeping the sort.
+    /// Replaces the rows, keeping the header arrow. Rows display in the order given.
     pub fn set_rows(&self, rows: Vec<T>) {
         let count = rows.len();
-        let rows: Rc<[T]> = rows.into();
-        let (columns, sort) = {
-            let inner = self.inner.borrow();
-            (inner.columns.clone(), inner.sort)
-        };
-        let order = sorted_order(&columns, &rows, sort);
-        {
-            let mut inner = self.inner.borrow_mut();
-            inner.rows = rows;
-            inner.order = order;
-        }
+        self.inner.borrow_mut().rows = rows.into();
         self.list.set_count(count);
     }
 
@@ -176,50 +128,9 @@ impl<T: 'static> VirtualTableState<T> {
         self.inner.borrow().sort
     }
 
-    /// Sorts by `column` (see [`sort::toggle`]). The cursor stays on the same row. Does nothing
-    /// for a column that is not sortable.
-    pub fn toggle_sort(&self, column: usize) {
-        let (columns, rows, old_order, sort) = {
-            let inner = self.inner.borrow();
-            (
-                inner.columns.clone(),
-                inner.rows.clone(),
-                inner.order.clone(),
-                inner.sort,
-            )
-        };
-        if !columns.get(column).is_some_and(Column::is_sortable) {
-            return;
-        }
-        let focused_row = self.list.cursor().and_then(|c| old_order.get(c).copied());
-        let sort = Some(sort::toggle(sort, column));
-        let order = sorted_order(&columns, &rows, sort);
-        let cursor = focused_row.and_then(|row| order.iter().position(|&r| r == row));
-        {
-            let mut inner = self.inner.borrow_mut();
-            inner.sort = sort;
-            inner.order = order;
-        }
-        if cursor.is_some() {
-            self.list.set_cursor(cursor);
-        }
-    }
-
-    /// Shows `sort` as the header arrow without reordering: for a view that passes rows
-    /// already sorted by [`Column::sortable_externally`] columns.
+    /// Shows `sort` as the header arrow. The rows stay as given.
     pub fn show_sort(&self, sort: Option<SortState>) {
         self.inner.borrow_mut().sort = sort;
-    }
-
-    /// Source row indices in display order.
-    pub fn order(&self) -> Rc<[usize]> {
-        self.inner.borrow().order.clone()
-    }
-
-    /// The source row under the cursor.
-    pub fn focused_row(&self) -> Option<usize> {
-        let cursor = self.list.cursor()?;
-        self.inner.borrow().order.get(cursor).copied()
     }
 
     /// The list under the header (cursor, visible range, scrolling).
@@ -238,8 +149,8 @@ type RowFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type SortFn = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// A table with a sticky header: the header sits outside the scrolled rows, so it stays put.
-/// Sortable column headers are buttons; activating one sorts by that column, then flips the
-/// direction. The rows are a [`VirtualList`]: one focus stop with a row cursor.
+/// Sortable column headers are buttons; activating one reports the column to
+/// [`VirtualTable::on_sort`]. The rows are a [`VirtualList`]: one focus stop with a row cursor.
 ///
 /// Header `i` has focus id and debug selector `<id>.sort.<i>` when sortable.
 pub struct VirtualTable<T> {
@@ -274,14 +185,13 @@ impl<T: 'static> VirtualTable<T> {
         self
     }
 
-    /// Runs with the source row index on Enter, Space or a click on a row.
+    /// Runs with the row index on Enter, Space or a click on a row.
     pub fn on_activate(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_activate = Some(Rc::new(f));
         self
     }
 
-    /// Runs with the column index when a sortable header is activated, in place of the
-    /// table's own sort: the view reorders the rows and calls
+    /// Runs with the column index when a sortable header is activated: the view reorders the rows and calls
     /// [`VirtualTableState::show_sort`].
     pub fn on_sort(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_sort = Some(Rc::new(f));
@@ -334,7 +244,6 @@ impl<T: 'static> VirtualTable<T> {
                 .py(theme.spacing(6.0))
                 .child(title.clone());
             let cell = if column.is_sortable() {
-                let state = self.state.clone();
                 let on_sort = self.on_sort.clone();
                 let id = format!("{}.sort.{index}", self.id.as_str());
                 if focus
@@ -351,9 +260,8 @@ impl<T: 'static> VirtualTable<T> {
                     cell,
                 )
                 .on_activate(move |window, cx| {
-                    match &on_sort {
-                        Some(on_sort) => on_sort(index, window, cx),
-                        None => state.toggle_sort(index),
+                    if let Some(on_sort) = &on_sort {
+                        on_sort(index, window, cx);
                     }
                     window.refresh();
                 })
@@ -369,10 +277,7 @@ impl<T: 'static> VirtualTable<T> {
             let columns = columns.clone();
             move |ctx: super::ItemContext, _: &mut Window, _: &mut App| {
                 // Cell callbacks run with no borrow of the table state held.
-                let (rows, order) = {
-                    let inner = state.inner.borrow();
-                    (inner.rows.clone(), inner.order.clone())
-                };
+                let rows = state.inner.borrow().rows.clone();
                 let mut row = div()
                     .flex()
                     .size_full()
@@ -383,8 +288,7 @@ impl<T: 'static> VirtualTable<T> {
                     ))
                     .role(gpui::Role::Row)
                     .when(ctx.cursor, |el| el.bg(theme.color(ColorToken::AccentSoft)));
-                if let Some(source) = order.get(ctx.index).copied() {
-                    let data = &rows[source];
+                if let Some(data) = rows.get(ctx.index) {
                     for column in columns.iter() {
                         row = row.child(
                             body_text
@@ -408,13 +312,7 @@ impl<T: 'static> VirtualTable<T> {
         )
         .zone(self.zone);
         if let Some(f) = self.on_activate {
-            let state = self.state.clone();
-            list = list.on_activate(move |index, window, cx| {
-                let source = state.inner.borrow().order.get(index).copied();
-                if let Some(source) = source {
-                    f(source, window, cx);
-                }
-            });
+            list = list.on_activate(move |index, window, cx| f(index, window, cx));
         }
         let body = list.build(focus, window, cx);
         let table = div()
