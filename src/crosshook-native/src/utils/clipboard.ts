@@ -6,6 +6,8 @@ export async function copyToClipboard(text: string): Promise<void> {
     // Fallback for environments where Clipboard API is restricted
   }
 
+  // Selecting the textarea moves focus to it, which would leave an open dialog once it is removed.
+  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.setAttribute('readonly', '');
@@ -21,5 +23,6 @@ export async function copyToClipboard(text: string): Promise<void> {
     throw error instanceof Error ? error : new Error('Copy to clipboard failed');
   } finally {
     document.body.removeChild(textarea);
+    previousFocus?.focus({ preventScroll: true });
   }
 }
