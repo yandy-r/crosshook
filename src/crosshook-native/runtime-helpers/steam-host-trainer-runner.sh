@@ -138,6 +138,7 @@ run_host_in_directory() {
     local spawn_args=(flatpak-spawn --host --clear-env --directory="$directory")
     local forwarded_env_keys=()
     local custom_env_file=""
+    local exit_code=0
     # Mirror the curated Flatpak host env used by the working proton_run path.
     append_flatpak_spawn_env "HOME" "${HOME:-}"
     append_flatpak_spawn_env "USER" "${USER:-}"
@@ -168,8 +169,10 @@ run_host_in_directory() {
     if custom_env_file="$(write_preserved_custom_env_file)"; then
       # shellcheck disable=SC2016
       # $1/$@ expand in the child bash process, not here.
-      "${spawn_args[@]}" bash -c 'set -a; source "$1"; rm -f "$1"; set +a; shift; exec "$@"' bash "$custom_env_file" "$@"
+      "${spawn_args[@]}" bash -c 'set -a; source "$1"; rm -f "$1"; set +a; shift; exec "$@"' bash "$custom_env_file" "$@" || exit_code=$?
+      # The child removes the file too, unless flatpak-spawn never started it.
       rm -f "$custom_env_file" 2>/dev/null || true
+      return "$exit_code"
     else
       "${spawn_args[@]}" "$@"
     fi
