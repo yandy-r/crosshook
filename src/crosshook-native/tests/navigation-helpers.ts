@@ -46,7 +46,7 @@ export async function seedMockProfileRunning(page: Page, profileName: string, ru
   await waitForCrosshookDevIpc(page);
   await page.evaluate(
     async ({ name, isRunning }) => {
-      await window.__CROSSHOOK_DEV__?.callCommand<null>('_mock_set_profile_running', {
+      await window.__CROSSHOOK_DEV__?.callCommand('_mock_set_profile_running', {
         profileName: name,
         running: isRunning,
       });
@@ -59,7 +59,7 @@ export async function seedMockProfileVariant(page: Page, profileName: string, ga
   await waitForCrosshookDevIpc(page);
   await page.evaluate(
     async ({ name, game }) => {
-      await window.__CROSSHOOK_DEV__?.callCommand<null>('_mock_add_profile', {
+      await window.__CROSSHOOK_DEV__?.callCommand('_mock_add_profile', {
         profileName: name,
         gameName: game,
       });
@@ -71,7 +71,7 @@ export async function seedMockProfileVariant(page: Page, profileName: string, ga
 export async function removeMockProfileVariant(page: Page, profileName: string): Promise<void> {
   await waitForCrosshookDevIpc(page);
   await page.evaluate(async (name) => {
-    await window.__CROSSHOOK_DEV__?.callCommand<null>('_mock_remove_profile', {
+    await window.__CROSSHOOK_DEV__?.callCommand('_mock_remove_profile', {
       profileName: name,
     });
   }, profileName);

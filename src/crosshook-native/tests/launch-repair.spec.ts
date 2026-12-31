@@ -10,7 +10,7 @@ test('Classic shows the Proton repair notice after a failed dependency restore',
   await page.evaluate(async () => {
     const ipc = window.__CROSSHOOK_DEV__;
     const name = 'Test Game Alpha';
-    const profile = await ipc?.callCommand<GameProfile>('profile_load', { name });
+    const profile = (await ipc?.callCommand('profile_load', { name })) as GameProfile | undefined;
     if (!profile) throw new Error('Missing the launch repair demo profile');
     await ipc?.callCommand('profile_save', {
       name,

@@ -33,7 +33,7 @@ import {
 
 interface RouteDef {
   /** AppRoute value (Radix tab value, not URL path). */
-  route: string;
+  route: AppRoute;
   /** Visible nav label rendered inside the sidebar trigger. */
   navLabel: string;
 }

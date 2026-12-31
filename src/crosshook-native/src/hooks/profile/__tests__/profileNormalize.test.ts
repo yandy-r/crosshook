@@ -51,7 +51,9 @@ describe('profile launch command arguments', () => {
   });
 
   it('normalizes older serialized profiles missing command_arguments', () => {
-    const legacyProfile = {
+    const legacyProfile: Omit<SerializedGameProfile, 'launch'> & {
+      launch: Omit<SerializedGameProfile['launch'], 'command_arguments'>;
+    } = {
       game: { name: 'Legacy Game', executable_path: '/games/legacy/game.exe' },
       trainer: { path: '', type: '', loading_mode: 'source_directory' as const },
       injection: {
@@ -75,9 +77,9 @@ describe('profile launch command arguments', () => {
         optimizations: { enabled_option_ids: [] },
         custom_env_vars: {},
       },
-    } as SerializedGameProfile;
+    };
 
-    const normalized = normalizeSerializedGameProfile(legacyProfile);
+    const normalized = normalizeSerializedGameProfile(legacyProfile as SerializedGameProfile);
 
     expect(normalized.launch.command_arguments).toEqual({
       enabled_argument_ids: [],

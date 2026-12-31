@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchRequest } from '@/types/launch';
-import { createDefaultProfile } from '@/types/profile';
+import { createDefaultProfile, DEFAULT_GAMESCOPE_CONFIG, DEFAULT_MANGOHUD_CONFIG } from '@/types/profile';
 import { requestProfileLaunch } from '@/utils/launch';
 import { useProfileLaunchRequest } from '../useProfileLaunchRequest';
 
@@ -30,8 +30,8 @@ function requestFor(path: string): LaunchRequest {
     launch_trainer_only: false,
     custom_env_vars: {},
     network_isolation: true,
-    gamescope: createDefaultProfile().launch.gamescope,
-    mangohud: createDefaultProfile().launch.mangohud,
+    gamescope: DEFAULT_GAMESCOPE_CONFIG,
+    mangohud: DEFAULT_MANGOHUD_CONFIG,
   };
 }
 

@@ -39,6 +39,7 @@ class MockIntersectionObserver implements IntersectionObserver {
 
   readonly root = null;
   readonly rootMargin = '';
+  readonly scrollMargin = '';
   readonly thresholds = [0];
   private readonly callback: IntersectionObserverCallback;
   private observedTargets = new Set<Element>();

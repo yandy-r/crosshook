@@ -138,7 +138,7 @@ describe('useHealthDashboardState gamepad recheck', () => {
     const { result, rerender } = renderHook(
       ({ loading, summary }: { loading: boolean; summary: EnrichedHealthSummary | null }) =>
         useHealthDashboardState(makeParams({ batchValidate, loading, summary })),
-      { initialProps: { loading: false, summary: null } }
+      { initialProps: { loading: false, summary: null as EnrichedHealthSummary | null } }
     );
     expect(result.current.ariaAnnouncement).toBe('');
 

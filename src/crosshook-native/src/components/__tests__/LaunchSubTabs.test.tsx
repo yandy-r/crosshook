@@ -259,7 +259,7 @@ describe('LaunchSubTabs', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Steam Options' }));
-    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    const panel = screen.getByRole('region', { name: 'Steam launch options' });
     expect(
       within(panel)
         .getAllByRole('listitem')
@@ -288,7 +288,7 @@ describe('LaunchSubTabs', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Steam Options' }));
-    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    const panel = screen.getByRole('region', { name: 'Steam launch options' });
     expect(await within(panel).findByRole('alert')).toHaveTextContent('Invalid environment variable name');
     expect(within(panel).queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
   });

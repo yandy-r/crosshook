@@ -6,6 +6,7 @@ import { makeLibraryCardData, makeProfileDraft } from '@/test/fixtures';
 import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import type { GameProfile, LaunchMethod } from '@/types/profile';
+import { DEFAULT_GAMESCOPE_CONFIG } from '@/types/profile';
 import { HeroDetailProfilesTab } from '../HeroDetailProfilesTab';
 
 const profileContextMock = vi.fn();
@@ -350,7 +351,7 @@ describe('HeroDetailProfilesTab', () => {
     const props = { summary, profileList: [card1, card2], loadState: 'ready' as const, profileError: null };
     const view = render(<HeroDetailProfilesTab {...props} />);
 
-    const panel = screen.getByRole('region', { name: 'Steam launch options', exact: true });
+    const panel = screen.getByRole('region', { name: 'Steam launch options' });
     expect(await within(panel).findByText('SteamDeck=1 %command%')).toBeInTheDocument();
     expect(callCommandMock).toHaveBeenCalledWith('build_steam_launch_options_command', {
       enabledOptionIds: steamProfile.launch.optimizations.enabled_option_ids,
@@ -365,7 +366,7 @@ describe('HeroDetailProfilesTab', () => {
       ...steamProfile.launch,
       optimizations: { ...steamProfile.launch.optimizations, enabled_option_ids: ['use_gamemode' as const] },
       custom_env_vars: { SteamDeck: '0' },
-      gamescope: { ...steamProfile.launch.gamescope, enabled: true },
+      gamescope: { ...DEFAULT_GAMESCOPE_CONFIG, ...steamProfile.launch.gamescope, enabled: true },
       command_arguments: { enabled_argument_ids: [], custom_args: ['--name=two words'] },
     };
     contextState = buildContextState({ profile: { ...steamProfile, launch: editedLaunch } });
@@ -388,7 +389,7 @@ describe('HeroDetailProfilesTab', () => {
     });
     view.rerender(<HeroDetailProfilesTab {...props} />);
     expect(screen.getByText(/Use Steam App Launch/)).toHaveTextContent('steam_applaunch');
-    expect(screen.queryByRole('region', { name: 'Steam launch options', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Steam launch options' })).not.toBeInTheDocument();
   });
 
   it('autosaves dirty profile drafts after the debounce without firing immediately', async () => {
