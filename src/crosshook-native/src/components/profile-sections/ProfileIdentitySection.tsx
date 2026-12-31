@@ -8,8 +8,6 @@ interface ProfileIdentitySectionProps {
   profile: GameProfile;
   onProfileNameChange: (value: string) => void;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
-  reviewMode?: boolean;
-  dirty?: boolean;
   profileExists?: boolean;
   /** When provided, renders a datalist for profile name suggestions */
   profiles?: string[];

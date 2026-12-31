@@ -32,10 +32,8 @@ interface UseUpdateGameResult {
   actionLabel: string;
   canStart: boolean;
   isRunning: boolean;
-  loadProfiles: () => Promise<void>;
   populateFromProfile: (name: string) => Promise<void>;
   startUpdate: () => Promise<void>;
-  cancelUpdate: () => Promise<void>;
   reset: () => void;
 }
 
@@ -393,10 +391,8 @@ export function useUpdateGame(): UseUpdateGameResult {
     actionLabel,
     canStart,
     isRunning,
-    loadProfiles,
     populateFromProfile,
     startUpdate,
-    cancelUpdate,
     reset,
   };
 }

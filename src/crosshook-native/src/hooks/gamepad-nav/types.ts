@@ -13,16 +13,6 @@ export interface GamepadNavOptions {
 export interface GamepadNavState {
   rootRef: MutableRefObject<HTMLElement | null>;
   controllerMode: boolean;
-  isSteamDeck: boolean;
-  activeElement: HTMLElement | null;
-  activeIndex: number;
-  setControllerMode: (enabled: boolean) => void;
-  focusFirst: () => void;
-  focusLast: () => void;
-  focusNext: () => void;
-  focusPrevious: () => void;
-  confirm: () => void;
-  back: () => void;
 }
 
 export type GamepadStateMap = Map<number, { buttons: boolean[]; axes: number[] }>;

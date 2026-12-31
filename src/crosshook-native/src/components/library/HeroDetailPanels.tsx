@@ -32,8 +32,6 @@ export interface HeroDetailPanelsProps {
   previewLoading: boolean;
   preview: LaunchPreview | null;
   previewError: string | null;
-  /** Async-draft shape, differs from `useProfile.ts#updateProfile` (sync updater). */
-  updateProfile?: (draft: GameProfile) => Promise<void>;
   /** Left-list cards source for the Profiles tab. */
   profileList?: ProfileSummary[];
   /** Panel-body → shell request, distinct from `HeroDetailTabs#onActiveTabChange`. */
@@ -265,9 +263,8 @@ export function HeroDetailPanels({
         />
       );
     case 'launch-options':
-      // Deliberately does not forward `updateProfile`: HeroDetailLaunchTab reads it from
-      // useProfileContext() (GameDetail wraps the hero detail in ProfileProvider). If this panel
-      // is reused outside that tree, extend HeroDetailLaunchTab to accept an optional override.
+      // HeroDetailLaunchTab reads the profile updater from useProfileContext() (GameDetail wraps the hero
+      // detail in ProfileProvider), so this panel only works inside that tree.
       return (
         <HeroDetailLaunchTab
           summary={summary}

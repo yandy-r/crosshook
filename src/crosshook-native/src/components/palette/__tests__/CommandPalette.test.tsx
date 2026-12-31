@@ -16,9 +16,6 @@ function PaletteHarness({ commands, onClose, onExecute }: PaletteHarnessProps) {
   const { open, query, filteredCommands, activeId, setQuery, moveActive, closePalette } = useCommandPalette({
     initialOpen: true,
     commands,
-    onExecuteCommand: async (command) => {
-      await onExecute?.(command);
-    },
   });
 
   const handleClose = () => {

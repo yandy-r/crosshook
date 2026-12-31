@@ -10,7 +10,7 @@ import type {
   OfflineReadinessScanCompletePayload,
 } from '../types';
 
-type HookStatus = 'idle' | 'loading' | 'loaded' | 'error' | 'single-complete';
+type HookStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
 type OfflineReadinessState = {
   status: HookStatus;
@@ -21,8 +21,6 @@ type OfflineReadinessState = {
 type OfflineReadinessAction =
   | { type: 'batch-loading' }
   | { type: 'batch-complete'; reports: OfflineReadinessReport[] }
-  | { type: 'single-loading' }
-  | { type: 'single-complete'; report: OfflineReadinessReport }
   | { type: 'error'; message: string }
   | { type: 'reset' };
 
@@ -38,14 +36,6 @@ function reducer(state: OfflineReadinessState, action: OfflineReadinessAction): 
       return { ...state, status: 'loading', error: null };
     case 'batch-complete':
       return { status: 'loaded', reports: action.reports, error: null };
-    case 'single-loading':
-      return { ...state, error: null };
-    case 'single-complete': {
-      const idx = state.reports.findIndex((r) => r.profile_name === action.report.profile_name);
-      const next =
-        idx === -1 ? [...state.reports, action.report] : state.reports.map((r, i) => (i === idx ? action.report : r));
-      return { ...state, status: 'single-complete', reports: next, error: null };
-    }
     case 'error':
       return { ...state, status: 'error', error: action.message };
     case 'reset':
@@ -100,17 +90,6 @@ export function useOfflineReadiness() {
         return;
       }
       dispatch({ type: 'error', message: normalizeError(error) });
-    }
-  }, []);
-
-  const checkSingle = useCallback(async (name: string) => {
-    dispatch({ type: 'single-loading' });
-    try {
-      const report = await callCommand<OfflineReadinessReport>('check_offline_readiness', { name });
-      dispatch({ type: 'single-complete', report });
-    } catch (error) {
-      dispatch({ type: 'error', message: normalizeError(error) });
-      throw error;
     }
   }, []);
 
@@ -200,11 +179,8 @@ export function useOfflineReadiness() {
       status: state.status,
       reports: state.reports,
       error: state.error,
-      cachedByProfileName,
-      batchCheck,
-      checkSingle,
       reportForProfile,
     }),
-    [state.status, state.reports, state.error, cachedByProfileName, batchCheck, checkSingle, reportForProfile]
+    [state.status, state.reports, state.error, reportForProfile]
   );
 }

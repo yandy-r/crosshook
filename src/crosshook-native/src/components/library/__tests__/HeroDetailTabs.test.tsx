@@ -45,7 +45,6 @@ function renderHeroDetailTabs(overrides: Partial<HeroDetailTabsProps> = {}) {
       previewLoading: false,
       preview: null,
       previewError: null,
-      updateProfile: undefined,
       profileList: undefined,
       onSetActiveTab: undefined,
     },

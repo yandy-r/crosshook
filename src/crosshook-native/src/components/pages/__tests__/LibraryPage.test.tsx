@@ -11,7 +11,7 @@ import { LaunchStateProvider } from '@/context/LaunchStateContext';
 import { PreferencesProvider } from '@/context/PreferencesContext';
 import { ProfileProvider } from '@/context/ProfileContext';
 import { ProfileHealthProvider } from '@/context/ProfileHealthContext';
-import { useRunningProfiles } from '@/hooks/useRunningProfiles';
+import { useRunningGameProfileNames } from '@/hooks/runningSessionsStore';
 import { emitMockEvent } from '@/lib/events';
 import { renderWithMocks } from '@/test/render';
 import type { LibraryFilterIntent, OpenGameDetailIntent } from '@/types/navigation';
@@ -51,8 +51,8 @@ function LibraryPageWithInspector({
 }: LibraryPageHarnessProps = {}) {
   const { inspectorSelection, libraryInspectorHandlers, libraryShellMode } = useInspectorSelection();
   // LibraryPage no longer subscribes itself: like AppShell, the harness mounts
-  // the one `useRunningProfiles` subscription and hands the snapshot down.
-  const runningProfiles = useRunningProfiles();
+  // the one `useRunningGameProfileNames` subscription and hands the snapshot down.
+  const runningProfiles = useRunningGameProfileNames();
   return (
     <div style={{ display: 'flex' }}>
       <div style={{ flex: '1 1 50%', minWidth: 0 }}>

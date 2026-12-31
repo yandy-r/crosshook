@@ -1,18 +1,15 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // `subscribeGamepadYAction` is imported through the public module on purpose: the re-export is part of the hook's surface.
-import { type GamepadNavState, subscribeGamepadYAction, useGamepadNav } from '../useGamepadNav';
+import { subscribeGamepadYAction, useGamepadNav } from '../useGamepadNav';
 
 interface HarnessProps {
   enabled?: boolean;
   onBack?: () => void;
 }
 
-let latestState: GamepadNavState | null = null;
-
 function GamepadNavHarness({ enabled = false, onBack }: HarnessProps) {
   const nav = useGamepadNav({ enabled, onBack });
-  latestState = nav;
 
   return (
     <div
@@ -57,10 +54,6 @@ function makeGamepad(buttons: number[] = [], axes: number[] = [0, 0]): Gamepad {
 }
 
 describe('useGamepadNav', () => {
-  beforeEach(() => {
-    latestState = null;
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -249,10 +242,9 @@ describe('useGamepadNav', () => {
     }
   });
 
-  it('moves focus to content zone when back() is called from inspector zone', async () => {
+  it('moves focus to content zone on Escape from the inspector zone', async () => {
     function InspectorHarness({ onBack }: HarnessProps) {
       const nav = useGamepadNav({ enabled: true, onBack });
-      latestState = nav;
 
       return (
         <div
@@ -284,7 +276,7 @@ describe('useGamepadNav', () => {
     expect(inspectorButton).toHaveFocus();
 
     act(() => {
-      latestState?.back();
+      inspectorButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
 
     await waitFor(() => {
@@ -314,6 +306,5 @@ describe('useGamepadNav', () => {
     await waitFor(() => {
       expect(contentRegion.contains(document.activeElement)).toBe(true);
     });
-    expect(contentRegion.contains(latestState?.activeElement ?? null)).toBe(true);
   });
 });

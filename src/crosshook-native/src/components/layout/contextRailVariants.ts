@@ -1,6 +1,5 @@
 import type { AppRoute } from '@/components/layout/Sidebar';
 import type { LibraryShellMode } from '@/context/InspectorSelectionContext';
-import type { BreakpointSize } from '@/hooks/useBreakpoint';
 
 export type { LibraryShellMode };
 
@@ -26,14 +25,8 @@ export const CONTEXT_RAIL_MIN_VIEWPORT_WIDTH = 3300;
 export function contextRailLayoutForShell(input: {
   route: AppRoute;
   libraryMode: LibraryShellMode;
-  /** Breakpoint bucket — retained for API symmetry / future use; rail gating uses viewport width. */
-  breakpointSize: BreakpointSize;
   viewportWidth: number;
-  viewportHeight: number;
 }): ContextRailLayout {
-  void input.breakpointSize;
-  void input.viewportHeight;
-
   if (input.route !== 'library' || input.libraryMode === 'detail') {
     return { visible: false, width: 0 };
   }

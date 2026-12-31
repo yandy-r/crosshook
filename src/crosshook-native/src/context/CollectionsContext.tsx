@@ -29,9 +29,6 @@ export interface UseCollectionsResult {
   collections: CollectionRow[];
   error: string | null;
   isListing: boolean;
-  creatingName: string | null;
-  deletingId: string | null;
-  renamingId: string | null;
   refresh: () => Promise<void>;
   createCollection: (name: string, description?: string | null) => Promise<CollectionCreateResult>;
   deleteCollection: (collectionId: string) => Promise<boolean>;
@@ -39,7 +36,6 @@ export interface UseCollectionsResult {
   updateDescription: (collectionId: string, description: string | null) => Promise<CollectionWriteResult>;
   addProfile: (collectionId: string, profileName: string) => Promise<CollectionMutationResult>;
   removeProfile: (collectionId: string, profileName: string) => Promise<CollectionMutationResult>;
-  listMembers: (collectionId: string) => Promise<string[]>;
   collectionsForProfile: (profileName: string) => Promise<CollectionRow[]>;
   /** Preview-only parse for a preset file path (no SQLite writes). */
   prepareCollectionImportPreview: (path: string) => Promise<CollectionImportPreview>;
@@ -58,9 +54,6 @@ function useCollectionsState(): UseCollectionsResult {
   const [collections, setCollections] = useState<CollectionRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isListing, setIsListing] = useState(false);
-  const [creatingName, setCreatingName] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setIsListing(true);
@@ -77,7 +70,6 @@ function useCollectionsState(): UseCollectionsResult {
 
   const createCollection = useCallback(
     async (name: string, description: string | null = null): Promise<CollectionCreateResult> => {
-      setCreatingName(name);
       setError(null);
       try {
         const id = await callCommand<string>('collection_create', { name });
@@ -98,8 +90,6 @@ function useCollectionsState(): UseCollectionsResult {
         const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
-      } finally {
-        setCreatingName(null);
       }
     },
     [refresh]
@@ -107,7 +97,6 @@ function useCollectionsState(): UseCollectionsResult {
 
   const deleteCollection = useCallback(
     async (collectionId: string): Promise<boolean> => {
-      setDeletingId(collectionId);
       setError(null);
       try {
         await callCommand<null>('collection_delete', { collectionId });
@@ -116,8 +105,6 @@ function useCollectionsState(): UseCollectionsResult {
       } catch (err) {
         setError(formatInvokeError(err));
         return false;
-      } finally {
-        setDeletingId(null);
       }
     },
     [refresh]
@@ -125,7 +112,6 @@ function useCollectionsState(): UseCollectionsResult {
 
   const renameCollection = useCallback(
     async (collectionId: string, newName: string): Promise<CollectionWriteResult> => {
-      setRenamingId(collectionId);
       setError(null);
       try {
         await callCommand<null>('collection_rename', { collectionId, newName });
@@ -135,8 +121,6 @@ function useCollectionsState(): UseCollectionsResult {
         const message = formatInvokeError(err);
         setError(message);
         return { ok: false, error: message };
-      } finally {
-        setRenamingId(null);
       }
     },
     [refresh]
@@ -189,15 +173,6 @@ function useCollectionsState(): UseCollectionsResult {
     },
     [refresh]
   );
-
-  const listMembers = useCallback(async (collectionId: string): Promise<string[]> => {
-    try {
-      return await callCommand<string[]>('collection_list_profiles', { collectionId });
-    } catch (err) {
-      setError(formatInvokeError(err));
-      return [];
-    }
-  }, []);
 
   const collectionsForProfile = useCallback(async (profileName: string): Promise<CollectionRow[]> => {
     try {
@@ -330,9 +305,6 @@ function useCollectionsState(): UseCollectionsResult {
     collections,
     error,
     isListing,
-    creatingName,
-    deletingId,
-    renamingId,
     refresh,
     createCollection,
     deleteCollection,
@@ -340,7 +312,6 @@ function useCollectionsState(): UseCollectionsResult {
     updateDescription,
     addProfile,
     removeProfile,
-    listMembers,
     collectionsForProfile,
     prepareCollectionImportPreview,
     applyImportedCollection,

@@ -34,7 +34,6 @@ function makeDepGate(overrides: Partial<DepGateState> = {}): DepGateState {
     setDepGateRepair: vi.fn(),
     setDepGatePendingAction: vi.fn(),
     setDepGateInstalling: vi.fn(),
-    setDepGateVerifying: vi.fn(),
     setDepGateRepairing: vi.fn(),
     handleBeforeLaunch: vi.fn().mockResolvedValue(false),
     retryPendingLaunch: vi.fn().mockResolvedValue(undefined),

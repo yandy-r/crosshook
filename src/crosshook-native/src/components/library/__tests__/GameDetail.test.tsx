@@ -90,7 +90,6 @@ describe('GameDetail', () => {
         activeTab: 'overview',
         panelProps: expect.objectContaining({
           summary,
-          updateProfile: expect.any(Function),
           profileList: expect.any(Array),
           onPreviewLaunch: expect.any(Function),
           displayProfileName: summary.name,
