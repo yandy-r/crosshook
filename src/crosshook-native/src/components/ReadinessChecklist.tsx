@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { open as openUrl } from '@/lib/plugin-stubs/shell';
 import type { HostToolCheckResult } from '../types/onboarding';
+import { copyToClipboard } from '../utils/clipboard';
 import { getHostToolTooltipContent } from '../utils/hostReadinessTooltips';
 import { InfoTooltip } from './ui/InfoTooltip';
 
@@ -84,6 +85,7 @@ export function HostToolsReadinessSection({
 }: HostToolsReadinessSectionProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedToolId, setCopiedToolId] = useState<string | null>(null);
+  const [copyFailedToolId, setCopyFailedToolId] = useState<string | null>(null);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -95,18 +97,25 @@ export function HostToolsReadinessSection({
   }, []);
 
   const handleCopyCommand = useCallback(async (toolId: string, command: string) => {
+    setCopyFailedToolId(null);
+    let succeeded = true;
     try {
-      await navigator.clipboard.writeText(command);
-      setCopiedToolId(toolId);
-      if (copyResetTimerRef.current !== null) {
-        clearTimeout(copyResetTimerRef.current);
-      }
+      await copyToClipboard(command);
+    } catch {
+      succeeded = false;
+    }
+
+    if (copyResetTimerRef.current !== null) {
+      clearTimeout(copyResetTimerRef.current);
+      copyResetTimerRef.current = null;
+    }
+    setCopiedToolId(succeeded ? toolId : null);
+    setCopyFailedToolId(succeeded ? null : toolId);
+    if (succeeded) {
       copyResetTimerRef.current = setTimeout(() => {
         copyResetTimerRef.current = null;
         setCopiedToolId(null);
       }, 2000);
-    } catch {
-      // Clipboard unavailable
     }
   }, []);
 
@@ -232,6 +241,11 @@ export function HostToolsReadinessSection({
                           </button>
                         ) : null}
                       </div>
+                      {copyFailedToolId === tool.tool_id ? (
+                        <p className="crosshook-danger" role="alert">
+                          Failed to copy command.
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </li>

@@ -290,7 +290,7 @@ pre-releases. `./scripts/prepare-release.sh --push` pushes the release branch an
   separate from the application binary.
 - Install prefixes default under `~/.local/share/crosshook/prefixes/<slug>` and are only saved into
   a profile after review in the Profile panel.
-- macOS support is planned for a future release.
+- CrossHook runs on Linux only; there is no macOS or Windows build.
 
 ## Contributing
 
