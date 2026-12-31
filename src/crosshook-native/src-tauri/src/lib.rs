@@ -105,7 +105,6 @@ pub fn run() {
             commands::community::community_add_tap,
             commands::community::community_remove_tap,
             commands::community::community_export_profile,
-            commands::community::community_import_profile,
             commands::community::community_prepare_catalog_import,
             commands::community::community_import_catalog_revision,
             commands::community::community_prepare_import,
@@ -238,7 +237,6 @@ pub fn run() {
             commands::discovery::discovery_search_external,
             // ProtonUp integration
             commands::protonup::protonup_list_available_versions,
-            commands::protonup::protonup_install_version,
             commands::protonup::protonup_get_suggestion,
             commands::protonup::protonup_suggest_for_game,
             commands::protonup::protonup_install_recommended,

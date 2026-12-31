@@ -302,7 +302,7 @@ export function makeUmuDecisionPreview(overrides: Partial<UmuDecisionPreview> = 
   };
 }
 
-/** Backend `community_import_profile` result; `profile_name` is the name actually written. */
+/** Backend `community_import_catalog_revision` result; `profile_name` is the name actually written. */
 export function makeCommunityImportResult(overrides: Partial<CommunityImportResult> = {}): CommunityImportResult {
   const profile = createDefaultProfile();
   return {

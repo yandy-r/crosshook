@@ -111,21 +111,9 @@ describe('installRecommended IPC contract', () => {
 
     expect(callCommandMock.mock.calls).toEqual([['protonup_install_recommended', { version: 'GE-Proton9-1' }]]);
     expect(commandNames()).not.toContain('protonup_list_available_versions');
-    expect(commandNames()).not.toContain('protonup_install_version');
   });
 
-  it('keeps installVersion on its request envelope', async () => {
-    const { result } = renderHook(() => useProtonUp());
-    const request = { provider: 'ge-proton', version: 'GE-Proton9-1', target_root: '' };
-
-    await act(async () => {
-      await result.current.installVersion(request);
-    });
-
-    expect(callCommandMock.mock.calls).toEqual([['protonup_install_version', { request }]]);
-  });
-
-  it('raises the shared installing flag while the recommended install is in flight', async () => {
+  it('raises the installing flag while the recommended install is in flight', async () => {
     const gate = Promise.withResolvers<ProtonUpInstallResult>();
     callCommandMock.mockReturnValue(gate.promise);
     const { result } = renderHook(() => useProtonUp());

@@ -52,18 +52,6 @@ pub async fn community_export_profile(
 }
 
 #[tauri::command]
-pub async fn community_import_profile(
-    path: String,
-    app: AppState<'_>,
-) -> IpcResult<CommunityImportResult> {
-    ipc(app
-        .services()
-        .community
-        .import_profile(PathBuf::from(path))
-        .await)
-}
-
-#[tauri::command]
 pub async fn community_prepare_catalog_import(
     path: String,
     app: AppState<'_>,

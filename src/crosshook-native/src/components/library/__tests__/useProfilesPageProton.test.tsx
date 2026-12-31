@@ -5,7 +5,6 @@ import type { InstallRootDescriptor, ProtonUpInstallResult, ProtonUpSuggestion }
 import { useProfilesPageProton } from '../profiles/useProfilesPageProton';
 
 const callCommandMock = vi.fn();
-const installVersionMock = vi.fn();
 const installRecommendedMock = vi.fn();
 
 vi.mock('@/lib/ipc', () => ({
@@ -19,7 +18,6 @@ vi.mock('@/hooks/useProtonUp', () => ({
     catalogLoading: false,
     catalogError: null,
     refreshCatalog: vi.fn(),
-    installVersion: installVersionMock,
     installRecommended: installRecommendedMock,
     installing: false,
   }),
@@ -63,7 +61,6 @@ function renderHookWith(overrides: Partial<Parameters<typeof useProfilesPageProt
 describe('useProfilesPageProton', () => {
   beforeEach(() => {
     callCommandMock.mockReset();
-    installVersionMock.mockReset();
     installRecommendedMock.mockReset();
     callCommandMock.mockImplementation((name: string) => {
       if (name === 'list_proton_installs') {
@@ -110,8 +107,6 @@ describe('useProfilesPageProton', () => {
     expect(names).not.toContain('community_list_indexed_profiles');
     expect(names).not.toContain('protonup_list_available_versions');
     expect(names).not.toContain('protonup_get_suggestion');
-    expect(names).not.toContain('protonup_install_version');
-    expect(installVersionMock).not.toHaveBeenCalled();
   });
 
   it('omits the Steam path when it is blank', async () => {

@@ -5,7 +5,6 @@ import type {
   ProtonUpAvailableVersion,
   ProtonUpCacheMeta,
   ProtonUpCatalogResponse,
-  ProtonUpInstallRequest,
   ProtonUpInstallResult,
   ProtonUpProvider,
 } from '../types/protonup';
@@ -34,8 +33,6 @@ interface UseProtonUpResult {
   catalogError: string | null;
   /** Refresh the catalog (force fetch from network). */
   refreshCatalog: () => void;
-  /** Install a specific version. Returns the install result. */
-  installVersion: (request: ProtonUpInstallRequest) => Promise<ProtonUpInstallResult>;
   /**
    * Install a community-recommended version (for example a suggestion's
    * `recommended_version`). The backend resolves the provider (the first
@@ -118,38 +115,20 @@ export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult
     setFetchVersion((current) => current + 1);
   }, []);
 
-  /** Both install commands share one `installing` flag and failure envelope. */
-  const runInstall = useCallback(
-    async (
-      command: 'protonup_install_version' | 'protonup_install_recommended',
-      args: Record<string, unknown>
-    ): Promise<ProtonUpInstallResult> => {
-      setInstalling(true);
-      try {
-        return await callCommand<ProtonUpInstallResult>(command, args);
-      } catch (error) {
-        return {
-          success: false,
-          error_kind: 'unknown',
-          error_message: normalizeError(error),
-        };
-      } finally {
-        setInstalling(false);
-      }
-    },
-    []
-  );
-
-  const installVersion = useCallback(
-    (request: ProtonUpInstallRequest): Promise<ProtonUpInstallResult> =>
-      runInstall('protonup_install_version', { request }),
-    [runInstall]
-  );
-
-  const installRecommended = useCallback(
-    (version: string): Promise<ProtonUpInstallResult> => runInstall('protonup_install_recommended', { version }),
-    [runInstall]
-  );
+  const installRecommended = useCallback(async (version: string): Promise<ProtonUpInstallResult> => {
+    setInstalling(true);
+    try {
+      return await callCommand<ProtonUpInstallResult>('protonup_install_recommended', { version });
+    } catch (error) {
+      return {
+        success: false,
+        error_kind: 'unknown',
+        error_message: normalizeError(error),
+      };
+    } finally {
+      setInstalling(false);
+    }
+  }, []);
 
   return {
     versions,
@@ -157,7 +136,6 @@ export function useProtonUp(options: UseProtonUpOptions = {}): UseProtonUpResult
     catalogLoading,
     catalogError,
     refreshCatalog,
-    installVersion,
     installRecommended,
     installing,
   };
