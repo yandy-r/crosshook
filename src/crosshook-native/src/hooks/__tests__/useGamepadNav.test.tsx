@@ -1,3 +1,4 @@
+import * as Tabs from '@radix-ui/react-tabs';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // `subscribeGamepadYAction` is imported through the public module on purpose: the re-export is part of the hook's surface.
@@ -119,6 +120,35 @@ describe('useGamepadNav', () => {
       'Launch',
       'Profiles',
     ]);
+  });
+
+  it('leaves a tab list with Shift+Tab', () => {
+    function TabsHarness() {
+      const nav = useGamepadNav({ enabled: false });
+      return (
+        <div
+          ref={(node) => {
+            nav.rootRef.current = node;
+          }}
+        >
+          <button type="button">Before</button>
+          <Tabs.Root defaultValue="one">
+            <Tabs.List>
+              <Tabs.Trigger value="one">One</Tabs.Trigger>
+              <Tabs.Trigger value="two">Two</Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
+          <button type="button">After</button>
+        </div>
+      );
+    }
+    render(<TabsHarness />);
+    screen.getByRole('button', { name: 'After' }).focus();
+
+    expect(press('Tab', { shiftKey: true })).toBe('One');
+    expect(press('Tab', { shiftKey: true })).toBe('Before');
+    expect(press('Tab')).toBe('One');
+    expect(press('Tab')).toBe('After');
   });
 
   it('moves focus from gamepad polling when controller mode is enabled', () => {

@@ -154,13 +154,18 @@ export function useFocusManagement({ rootRef, activeZoneRef, lastFocusedByZoneRe
       const root = getRootElement(rootRef);
       const navigationRoot = getNavigationRoot(rootRef);
       const zone = scope === 'zone' && !isModalNavigationRoot(navigationRoot) ? getCurrentZone() : null;
-      const focusables = getFocusableElements((zone && getFocusZoneRoot(root, zone)) ?? navigationRoot);
+      const active = document.activeElement;
+      // A Radix tab list is focusable itself and hands focus straight back to its current tab, so stepping
+      // backwards from that tab has to skip the list.
+      const focusables = getFocusableElements((zone && getFocusZoneRoot(root, zone)) ?? navigationRoot).filter(
+        (element) => element === active || element.getAttribute('role') !== 'tablist' || !element.contains(active)
+      );
       if (focusables.length === 0) {
         return;
       }
 
       const firstIndex = step > 0 ? 0 : focusables.length - 1;
-      const currentIndex = getCurrentIndex(focusables, document.activeElement);
+      const currentIndex = getCurrentIndex(focusables, active);
       let target = focusables[currentIndex < 0 ? firstIndex : currentIndex + step];
       if (!target) {
         if (options.wrap === false) {
