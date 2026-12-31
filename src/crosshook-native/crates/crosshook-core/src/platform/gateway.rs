@@ -12,7 +12,8 @@ use super::host_fs::is_executable_file_sync;
 
 /// Creates a [`tokio::process::Command`] that executes on the host when
 /// running inside a Flatpak sandbox, and as a normal child process otherwise,
-/// forwarding the given environment variables correctly in both cases.
+/// forwarding the given environment variables correctly in both cases and
+/// setting the host working directory with `--directory=DIR`.
 ///
 /// Inside Flatpak, `flatpak-spawn --host` does not propagate env vars set via
 /// `.env()` / `.envs()` on the `Command`. This helper threads every entry from
@@ -21,21 +22,12 @@ use super::host_fs::is_executable_file_sync;
 /// variables that can poison Proton/Wine launches.
 /// Outside Flatpak the vars are forwarded normally via `.envs()`.
 ///
-/// Proton/Wine callers should use this helper unconditionally so the code
-/// behaves correctly in both host/dev and Flatpak deployments.
+/// It behaves correctly in both host/dev and Flatpak deployments. Supervised
+/// jobs use the lifecycle variants instead (see
+/// [`host_command_with_env_and_directory_lifecycle`]).
 /// `custom_env_vars` are user-controlled launch overrides. Under Flatpak they
 /// are applied via a short-lived `0600` env file and `bash` so values are not
 /// exposed on the `flatpak-spawn --env=` argv.
-pub fn host_command_with_env(
-    program: &str,
-    envs: &BTreeMap<String, String>,
-    custom_env_vars: &BTreeMap<String, String>,
-) -> Command {
-    host_command_with_env_inner(program, envs, custom_env_vars, is_flatpak())
-}
-
-/// Like [`host_command_with_env`], but also sets the host working directory
-/// explicitly via Flatpak's documented `--directory=DIR` option.
 pub fn host_command_with_env_and_directory(
     program: &str,
     envs: &BTreeMap<String, String>,

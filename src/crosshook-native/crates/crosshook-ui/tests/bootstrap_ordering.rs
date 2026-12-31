@@ -232,12 +232,6 @@ fn check_bridge(session: &Session) -> Result<(), String> {
     if snapshot.phase(StartupJob::Health).is_none() {
         return Err(format!("startup snapshot without jobs: {snapshot:?}"));
     }
-    if probe
-        .block_on(session.job_stream("no-such-job".into()))
-        .is_ok()
-    {
-        return Err("an unknown job id was attached".into());
-    }
     Ok(())
 }
 

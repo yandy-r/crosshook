@@ -100,9 +100,9 @@ pub use config_history_hmac::KEY_FILE_NAME as CONFIG_HISTORY_KEY_FILE_NAME;
 pub use game_image_store::GameImageCacheRow;
 pub use health_store::HealthSnapshotRow;
 pub use models::{
-    BundledOptimizationPresetRow, CacheEntryStatus, CollectionRow, CommunityProfileRow,
-    ConfigRevisionRow, ConfigRevisionSource, DriftState, FailureTrendRow, HashOnlyReason,
-    IntegrityFailure, LaunchHistoryEntry, LaunchOutcome, MetadataStatus, MetadataStoreError,
+    BundledOptimizationPresetRow, CollectionRow, CommunityProfileRow, ConfigRevisionRow,
+    ConfigRevisionSource, DriftState, FailureTrendRow, HashOnlyReason, IntegrityFailure,
+    LaunchHistoryEntry, LaunchOutcome, MetadataStatus, MetadataStoreError,
     PrefixDependencyStateRow, PrefixStorageCleanupAuditRow, PrefixStorageSnapshotRow,
     PrefixVersionRestoreJournalRow, ProfileLaunchPresetOrigin, RevisionIntegrity, SyncReport,
     SyncSource, VersionCorrelationStatus, VersionSnapshotRow, MAX_CACHE_PAYLOAD_BYTES,

@@ -4,9 +4,7 @@
 //! subscribed, before any event can be published, so the UI never misses the
 //! start. [`JobStream`] and [`SessionStream`] carry that stream to the view,
 //! which runs either one with [`job_subscription`] under its stable id (see
-//! [`super::Keyed`]). Re-attaching to a job by id
-//! ([`super::Session::job_stream`]) yields live events, or the retained
-//! `Finished` once.
+//! [`super::Keyed`]).
 
 use crosshook_app::jobs::{JobEvent, JobEventKind, JobEvents, JobHandle, Outcome};
 use crosshook_app::log_tail::LogBatch;
@@ -248,7 +246,7 @@ pub(super) fn diagnostic_report(report: &CoreDiagnosticReport) -> DiagnosticRepo
     }
 }
 
-/// A job's event stream, subscribed when the job started (or re-attached).
+/// A job's event stream, subscribed when the job started.
 pub struct JobStream {
     id: String,
     events: JobEvents,
