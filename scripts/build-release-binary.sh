@@ -42,7 +42,6 @@ Environment:
   DIST_DIR              Output directory for the release binary (default: XDG data)
   CARGO_TARGET_DIR      Cargo artifact directory (default: XDG cache)
   CROSSHOOK_BUILD_EPHEMERAL=1  Use /tmp/crosshook-$UID for outputs
-  CROSSHOOK_CONTAINER_BUILD=1  Internal override for container-only path mode
 EOF
 }
 

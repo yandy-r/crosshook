@@ -137,16 +137,6 @@ while (($# > 0)); do
       set_release_remotes "$2"
       shift 2
       ;;
-    --release-remote)
-      (($# >= 2)) || die "--release-remote requires a value"
-      set_release_remotes "$2"
-      shift 2
-      ;;
-    --remote)
-      (($# >= 2)) || die "--remote requires a value"
-      set_release_remotes "$2"
-      shift 2
-      ;;
     -h|--help)
       usage
       exit 0

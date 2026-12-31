@@ -5,7 +5,6 @@
 # Modes:
 # - Default (host): XDG data for artifacts, XDG cache for Cargo target dir.
 # - CROSSHOOK_BUILD_EPHEMERAL=1: everything under /tmp/crosshook-$UID/
-# - CROSSHOOK_CONTAINER_BUILD=1: paths under $ROOT_DIR/.crosshook-build/ (bind-mount only)
 
 crosshook_build_paths_init() {
   if [[ -z "${ROOT_DIR:-}" ]]; then
@@ -15,22 +14,6 @@ crosshook_build_paths_init() {
 
   local skip_mkdir="${CROSSHOOK_SKIP_MKDIR:-0}"
 
-  if [[ "${CROSSHOOK_CONTAINER_BUILD:-0}" == "1" ]]; then
-    local base="$ROOT_DIR/.crosshook-build"
-    if [[ -z "${DIST_DIR:-}" ]]; then
-      export DIST_DIR="$base/artifacts"
-    fi
-    if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
-      export CARGO_TARGET_DIR="$base/cargo-target"
-    fi
-    export CROSSHOOK_DATA_HOME="${CROSSHOOK_DATA_HOME:-$base}"
-    export CROSSHOOK_CACHE_HOME="${CROSSHOOK_CACHE_HOME:-$base/cache}"
-    if [[ "$skip_mkdir" != "1" ]]; then
-      mkdir -p "$DIST_DIR" "$CARGO_TARGET_DIR"
-    fi
-    return 0
-  fi
-
   if [[ "${CROSSHOOK_BUILD_EPHEMERAL:-0}" == "1" ]]; then
     local ebase="/tmp/crosshook-${UID}"
     if [[ -z "${DIST_DIR:-}" ]]; then
@@ -39,8 +22,6 @@ crosshook_build_paths_init() {
     if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
       export CARGO_TARGET_DIR="$ebase/build/cargo-target"
     fi
-    export CROSSHOOK_DATA_HOME="${CROSSHOOK_DATA_HOME:-$ebase}"
-    export CROSSHOOK_CACHE_HOME="${CROSSHOOK_CACHE_HOME:-$ebase/cache}"
     if [[ "$skip_mkdir" != "1" ]]; then
       mkdir -p "$DIST_DIR" "$CARGO_TARGET_DIR"
     fi
@@ -55,8 +36,6 @@ crosshook_build_paths_init() {
   if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
     export CARGO_TARGET_DIR="$cache_home/build/cargo-target"
   fi
-  export CROSSHOOK_DATA_HOME="${CROSSHOOK_DATA_HOME:-$data_home}"
-  export CROSSHOOK_CACHE_HOME="${CROSSHOOK_CACHE_HOME:-$cache_home}"
   if [[ "$skip_mkdir" != "1" ]]; then
     mkdir -p "$DIST_DIR" "$CARGO_TARGET_DIR"
   fi

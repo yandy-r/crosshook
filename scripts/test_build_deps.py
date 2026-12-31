@@ -563,7 +563,7 @@ class DevNativeScriptTest(ScriptStubTestCase):
             [[ "${GDK_BACKEND-}" == x11 ]]
         ''')
         env = dict(self.env, TMPDIR=str(self.root), XDG_SESSION_TYPE="wayland",
-                   CROSSHOOK_TAURI_DEV_PORT="1420", CROSSHOOK_TAURI_HMR_PORT="1421")
+                   CROSSHOOK_TAURI_DEV_PORT="1420")
         env.pop("GDK_BACKEND", None)
         result = self.run_dev(env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
