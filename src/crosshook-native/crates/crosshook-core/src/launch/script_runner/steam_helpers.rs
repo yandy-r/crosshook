@@ -20,8 +20,6 @@ use crate::runtime_files::stage_host_scripts;
 
 const BASH_EXECUTABLE: &str = "/bin/bash";
 const DEFAULT_GAME_STARTUP_DELAY_SECONDS: &str = "30";
-const DEFAULT_GAME_TIMEOUT_SECONDS: &str = "90";
-const DEFAULT_TRAINER_TIMEOUT_SECONDS: &str = "10";
 
 /// Root of the Flatpak deployment, which exists only inside the sandbox.
 const FLATPAK_APP_ROOT: &str = "/app";
@@ -248,8 +246,6 @@ fn helper_arguments(
         normalized_steam_client_install_path.to_string().into(),
         "--game-exe-name".into(),
         request.game_executable_name().into(),
-        "--trainer-path".into(),
-        request.trainer_path.clone().into(),
         "--trainer-host-path".into(),
         normalize_flatpak_host_path(&request.trainer_host_path).into(),
         "--trainer-loading-mode".into(),
@@ -277,10 +273,6 @@ fn helper_arguments(
     arguments.extend([
         "--game-startup-delay-seconds".into(),
         DEFAULT_GAME_STARTUP_DELAY_SECONDS.into(),
-        "--game-timeout-seconds".into(),
-        DEFAULT_GAME_TIMEOUT_SECONDS.into(),
-        "--trainer-timeout-seconds".into(),
-        DEFAULT_TRAINER_TIMEOUT_SECONDS.into(),
     ]);
 
     if request.launch_trainer_only {

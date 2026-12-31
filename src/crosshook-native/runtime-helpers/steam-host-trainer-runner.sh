@@ -322,10 +322,6 @@ while (($# > 0)); do
       steam_client="${2:-}"
       shift 2
       ;;
-    --trainer-path)
-      trainer_path="${2:-}"
-      shift 2
-      ;;
     --trainer-host-path)
       trainer_host_path="${2:-}"
       shift 2
@@ -369,7 +365,6 @@ ensure_standard_path
 [[ -n "$compatdata" ]] || fail "Missing compatdata path."
 [[ -n "$proton" ]] || fail "Missing Proton path."
 [[ -n "$steam_client" ]] || fail "Missing Steam client install path."
-[[ -n "$trainer_path" ]] || fail "Missing trainer path."
 [[ -n "$trainer_host_path" ]] || fail "Missing trainer host path."
 [[ -n "$log_file" ]] || fail "Missing helper log path."
 
@@ -472,23 +467,11 @@ should_skip_nested_gamescope() {
 run_trainer_direct_proton() {
   local exit_code
   log "trainer_launch_mode=direct_proton"
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    if run_host_in_directory "$run_directory" "$proton" run "$trainer_path"; then
-      log "Trainer proton run exited successfully."
-      return 0
-    else
-      exit_code=$?
-    fi
+  if run_host_in_directory "$run_directory" "$proton" run "$trainer_path"; then
+    log "Trainer proton run exited successfully."
+    return 0
   else
-    if (
-      cd "$run_directory"
-      "$proton" run "$trainer_path"
-    ); then
-      log "Trainer proton run exited successfully."
-      return 0
-    else
-      exit_code=$?
-    fi
+    exit_code=$?
   fi
   log "Trainer proton run exited with code $exit_code"
   return "$exit_code"
@@ -497,23 +480,11 @@ run_trainer_direct_proton() {
 run_trainer_with_gamescope() {
   local exit_code
   log "trainer_launch_mode=gamescope_wrapper args=${gamescope_args[*]}"
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    if run_host_in_directory "$run_directory" gamescope "${gamescope_args[@]}" -- "$proton" run "$trainer_path"; then
-      log "Trainer proton run exited successfully."
-      return 0
-    else
-      exit_code=$?
-    fi
+  if run_host_in_directory "$run_directory" gamescope "${gamescope_args[@]}" -- "$proton" run "$trainer_path"; then
+    log "Trainer proton run exited successfully."
+    return 0
   else
-    if (
-      cd "$run_directory"
-      gamescope "${gamescope_args[@]}" -- "$proton" run "$trainer_path"
-    ); then
-      log "Trainer proton run exited successfully."
-      return 0
-    else
-      exit_code=$?
-    fi
+    exit_code=$?
   fi
   log "Trainer proton run (gamescope) exited with code $exit_code"
   return "$exit_code"

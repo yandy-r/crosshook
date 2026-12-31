@@ -1,5 +1,5 @@
-//! Runs `steam-host-trainer-runner.sh` end to end in Flatpak mode against
-//! stubbed `flatpak-spawn`, `gamescope` and Proton commands, and checks the
+//! Runs `steam-host-trainer-runner.sh` end to end, in Flatpak and native mode,
+//! against stubbed `flatpak-spawn`, `gamescope` and Proton commands, and checks the
 //! exit status, the helper log and the gamescope-to-direct-Proton retry.
 
 use std::path::{Path, PathBuf};
@@ -68,6 +68,10 @@ impl RunnerFixture {
     }
 
     fn run(&self, gamescope: bool, custom_env: bool) -> RunResult {
+        self.run_with(true, gamescope, custom_env)
+    }
+
+    fn run_with(&self, flatpak: bool, gamescope: bool, custom_env: bool) -> RunResult {
         let script = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../runtime-helpers/steam-host-trainer-runner.sh");
         let trainer = self.path("trainers/trainer.exe");
@@ -80,19 +84,19 @@ impl RunnerFixture {
             .arg(self.path("proton"))
             .arg("--steam-client")
             .arg(self.path("steam"))
-            .arg("--trainer-path")
-            .arg(&trainer)
             .arg("--trainer-host-path")
             .arg(&trainer)
             .arg("--log-file")
             .arg(self.path("helper.log"))
             .env_clear()
-            .env("FLATPAK_ID", "dev.crosshook.CrossHook")
             .env("HOME", self.path("home"))
             .env(
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             );
+        if flatpak {
+            command.env("FLATPAK_ID", "dev.crosshook.CrossHook");
+        }
         if gamescope {
             command.args(["--gamescope-enabled", "--gamescope-arg", "-f"]);
         }
@@ -169,5 +173,22 @@ fn flatpak_gamescope_failure_retries_direct_proton_without_custom_env() {
     let result = RunnerFixture::new(7, 5).run(true, false);
 
     assert_eq!(result.exit_code, Some(5), "{}", result.log);
+    assert_eq!(result.calls, ["gamescope unset", "proton unset"]);
+}
+
+#[test]
+fn native_trainer_exit_status_is_returned() {
+    let result = RunnerFixture::new(0, 5).run_with(false, false, false);
+
+    assert_eq!(result.exit_code, Some(5), "{}", result.log);
+    assert_eq!(result.calls, ["proton unset"]);
+    assert!(result.log.contains("Trainer proton run exited with code 5"));
+}
+
+#[test]
+fn native_gamescope_failure_retries_direct_proton() {
+    let result = RunnerFixture::new(7, 0).run_with(false, true, false);
+
+    assert_eq!(result.exit_code, Some(0), "{}", result.log);
     assert_eq!(result.calls, ["gamescope unset", "proton unset"]);
 }
