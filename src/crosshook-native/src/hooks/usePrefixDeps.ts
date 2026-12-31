@@ -187,8 +187,6 @@ export function usePrefixDeps(profileName: string, prefixPath: string): UsePrefi
           prefixPath,
           packages,
         });
-        // After install starts, the backend streams events.
-        // Reload status after a short delay to pick up any immediate changes.
       } catch (err) {
         setError(normalizeError(err));
         throw err;

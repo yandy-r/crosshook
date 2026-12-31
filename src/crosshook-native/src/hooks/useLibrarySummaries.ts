@@ -57,7 +57,6 @@ export function useLibrarySummaries(
     }
   }, [collectionId]);
 
-  // Fetch on mount and whenever the profile list changes.
   useEffect(() => {
     void fetchSummaries();
   }, [fetchSummaries]);

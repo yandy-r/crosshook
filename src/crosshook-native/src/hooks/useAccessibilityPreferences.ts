@@ -1,6 +1,3 @@
-// Resolution layer for the tri-state accessibility preferences: pure resolvers plus
-// hooks that project the resolved state onto <html> attributes. Roving-tabindex
-// follow-up adopters: the palette list and discovery results (future issues).
 import { useEffect } from 'react';
 import { MOTION_ATTRIBUTE, REDUCED_MOTION_QUERY } from '@/lib/motion';
 import type { HighContrastPreference, ReducedMotionPreference } from '@/types/settings';

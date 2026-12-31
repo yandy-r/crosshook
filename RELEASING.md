@@ -66,7 +66,8 @@ release that flips them.
 
 ## Releasing
 
-Tags follow `vX.Y.Z` for final releases and `vX.Y.Z-alpha.N`, `-beta.N` or `-rc.N` for
+Tags follow `vX.Y.Z` for final releases and `vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N` or
+`-spike.N` (exempt from the hardware checkpoint) for
 pre-releases (GitHub pre-releases, never "latest"; no `CHANGELOG.md` section — their notes
 are rendered from the commits since the previous release tag and their commits roll into
 the next stable section). Version files: `src/crosshook-native/Cargo.toml` (workspace) and
@@ -85,8 +86,8 @@ on the tag.
 
 ### Every release — from `main`
 
-1. For a pre-release (`-alpha.N`, `-beta.N`, `-rc.N`), first run the real-hardware perf
-   checkpoint on E1 (and the Deck from beta on) as described in
+1. For an `-alpha.N`, `-beta.N` or `-rc.N` pre-release (not `-spike.N`), first run the
+   real-hardware perf checkpoint on E1 (and the Deck from beta on) as described in
    [`docs/internal/perf/hardware-checkpoint.md`](docs/internal/perf/hardware-checkpoint.md),
    and merge `docs/internal/perf/checkpoints/<tag>/` to `main` in a `docs(internal): …` PR.
    `release.yml` refuses a pre-release without `E1.json`, attaches every checkpoint file to

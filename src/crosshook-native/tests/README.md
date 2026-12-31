@@ -30,8 +30,8 @@ If a dev server is already running on `127.0.0.1:5173`, it is reused.
 
 ## What the tests assert
 
-For each of the 9 sidebar routes (`library`, `profiles`, `launch`, `install`,
-`community`, `discover`, `compatibility`, `settings`, `health`):
+For each of the 9 sidebar routes (`library`, `install`, `health`, `host-tools`,
+`proton-manager`, `community`, `discover`, `compatibility`, `settings`):
 
 1. The dev-mode chip (`role="status"`, label `"Browser dev mode active..."`)
    is visible — proves `__WEB_DEV_MODE__` is true and the mock IPC chunk loaded.
@@ -58,10 +58,9 @@ Both directories are gitignored.
 
 ## Adding a new route
 
-Append an entry to the `ROUTES` array in `smoke.spec.ts`. The `route`
-must match an `AppRoute` value in `src/components/layout/Sidebar.tsx`,
-and `navLabel` must match the corresponding `ROUTE_NAV_LABEL` entry in
-`src/components/layout/routeMetadata.ts`.
+Append the route to the `ROUTE_ORDER` array in `smoke.spec.ts`. It must be an
+`AppRoute` value from `src/components/layout/Sidebar.tsx`; its nav label comes
+from `ROUTE_NAV_LABEL` in `src/components/layout/routeMetadata.ts`.
 
 ## Caveat (per CLAUDE.md)
 
