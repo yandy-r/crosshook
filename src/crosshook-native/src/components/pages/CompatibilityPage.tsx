@@ -55,7 +55,7 @@ export function CompatibilityPage() {
                 <CompatibilityViewer
                   entries={compatibilityEntries}
                   title="Trainer compatibility database"
-                  description="Filter community trainer reports by game, trainer, and platform while keeping loading, error, and empty states inline."
+                  description="Filter community trainer reports by game, trainer, and platform."
                   loading={communityState.loading || communityState.syncing}
                   error={communityState.error}
                   emptyMessage="No indexed community compatibility entries are available yet."

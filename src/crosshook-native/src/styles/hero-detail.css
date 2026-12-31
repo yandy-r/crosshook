@@ -322,11 +322,6 @@
   margin: 0;
 }
 
-.crosshook-hero-detail__hook-banner a {
-  color: var(--crosshook-color-accent-strong);
-  white-space: nowrap;
-}
-
 .crosshook-hero-detail__hook-list {
   display: grid;
   gap: 8px;

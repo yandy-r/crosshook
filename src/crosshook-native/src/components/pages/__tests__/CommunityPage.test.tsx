@@ -25,6 +25,7 @@ describe('CommunityPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Browse' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Tap Management' })).toBeInTheDocument();
+    expect(screen.queryByText(/backend community commands/)).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Community Profiles' })).toBeInTheDocument();
     expect(container.querySelector('.crosshook-page-scroll-shell--community')).toBeInTheDocument();
     expect(container.querySelector('.crosshook-route-card-scroll')).toBeInTheDocument();
