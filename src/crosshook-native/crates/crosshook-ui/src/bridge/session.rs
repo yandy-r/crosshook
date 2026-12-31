@@ -4,7 +4,6 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crosshook_app::bootstrap::BootstrappedApp;
-use crosshook_app::jobs::JobId;
 use crosshook_app::App;
 use crosshook_view_model::{settings::ControllerChoice, ServiceError};
 
@@ -14,7 +13,6 @@ use super::pane_prefs::PaneState;
 use super::prefs_writer::PrefsWriter;
 use super::renderer_policy::StartupUi;
 use super::runtime;
-use super::streams::JobStream;
 use super::theme_prefs::{resolve_contrast, resolve_reduced_motion, PortalAppearance};
 use crosshook_core::settings::{HighContrastPreference, ReducedMotionPreference};
 use crosshook_widgets::theme::{Density, ThemeOptions};
@@ -304,17 +302,6 @@ impl Session {
             }
         };
         result
-    }
-
-    /// Re-attaches to a job by id: live events from now on, or the retained
-    /// `Finished` once when it already ended. `NotFound` once it was reaped.
-    pub fn job_stream(
-        &self,
-        job_id: String,
-    ) -> impl Future<Output = Result<JobStream, ServiceError>> + 'static {
-        let app = self.app.clone();
-        let subscribed = self.run(async move { app.jobs().subscribe(&JobId::from_string(job_id)) });
-        async move { Ok(JobStream::from(subscribed.await??)) }
     }
 }
 

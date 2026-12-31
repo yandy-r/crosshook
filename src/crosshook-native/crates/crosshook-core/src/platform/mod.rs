@@ -33,7 +33,7 @@ pub use display_path::home_to_tilde;
 pub(crate) use document_portal_path::is_document_portal_path;
 pub(crate) use env::is_shell_identifier;
 pub use gateway::{
-    host_command_exists, host_command_with_env, host_command_with_env_and_directory,
+    host_command_exists, host_command_with_env_and_directory,
     host_command_with_env_and_directory_lifecycle, host_std_command, host_std_command_lifecycle,
     host_std_command_with_env_and_directory,
 };

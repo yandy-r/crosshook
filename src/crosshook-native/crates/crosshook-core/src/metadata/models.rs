@@ -277,27 +277,6 @@ impl ProfileLaunchPresetOrigin {
     }
 }
 
-/// Maps to the `external_cache_entries` status classification.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CacheEntryStatus {
-    Valid,
-    Stale,
-    Oversized,
-    Corrupt,
-}
-
-impl CacheEntryStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Valid => "valid",
-            Self::Stale => "stale",
-            Self::Oversized => "oversized",
-            Self::Corrupt => "corrupt",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct CommunityProfileRow {
     pub id: i64,
