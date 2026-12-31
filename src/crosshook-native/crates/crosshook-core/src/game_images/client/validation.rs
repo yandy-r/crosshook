@@ -12,7 +12,7 @@ pub(super) const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIMES: &[&str] = &["image/jpeg", "image/png", "image/webp"];
 
 // ---------------------------------------------------------------------------
-// Security helpers (verbatim from research-security.md)
+// Security helpers
 // ---------------------------------------------------------------------------
 
 /// Validate downloaded image bytes by magic-byte detection.

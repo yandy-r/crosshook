@@ -1,8 +1,8 @@
 //! The gamescope predicate table, the trainer config rules and the
 //! cancel-consumer choice.
 //!
-//! Expected values are literals transcribed from `research-business.md` §2
-//! (never recomputed with the predicate's own expression).
+//! Expected values are literals, never recomputed with the predicate's own
+//! expression.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

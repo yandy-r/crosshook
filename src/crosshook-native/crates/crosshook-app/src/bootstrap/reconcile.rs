@@ -1,9 +1,8 @@
 //! Metadata reconciliation, auto-load resolution, onboarding derivation and
 //! legacy readiness-nag sync.
 //!
-//! Moved from `src-tauri/src/startup.rs` (deleted by the shell slice). Every
-//! helper is best-effort at its call site per the Phase-B contract: fatal
-//! store failures are typed [`BootstrapError`]s from `stores.rs`, while
+//! Every helper is best-effort at its call site per the Phase-B contract:
+//! fatal store failures are typed [`BootstrapError`]s from `stores.rs`, while
 //! reconciliation / nag-sync problems are logged and startup continues.
 //!
 //! [`resolve_auto_load_profile`] and [`derive_onboarding`] take an

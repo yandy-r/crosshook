@@ -1,9 +1,8 @@
 name: Fixture Content Lint
 
-# Enforces the fixture content policy (feature-spec.md BR-10, research-security.md W-3)
-# for the dev-web-frontend browser mock layer. Fails the build if real-data patterns leak
-# into files under `src/crosshook-native/src/lib/mocks/` — this keeps PII (real Steam IDs,
-# developer home paths) out of the public repository history.
+# Enforces the fixture content policy for the dev-web-frontend browser mock layer. Fails
+# the build if real-data patterns leak into files under `src/crosshook-native/src/lib/mocks/` —
+# this keeps PII (real Steam IDs, developer home paths) out of the public repository history.
 #
 # Scope is intentionally narrow: only `.ts` / `.tsx` files under `lib/mocks/` are scanned.
 # Production code that legitimately handles Steam IDs and file paths is excluded.
