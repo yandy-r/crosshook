@@ -1,12 +1,12 @@
 name: Compatibility Report
-description: Report whether a game/trainer combination works with CrossHook under Proton/WINE
+description: Report whether a game/trainer combination works with CrossHook under Proton
 title: '[Compat]: '
 labels: ['type:compatibility', 'status:needs-triage']
 body:
   - type: markdown
     attributes:
       value: |
-        Help build our compatibility database! Report whether a game + trainer combination works with CrossHook Loader under Proton/WINE.
+        Help build our compatibility database! Report whether a game + trainer combination works with CrossHook under Proton.
 
   - type: dropdown
     id: status
@@ -42,8 +42,8 @@ body:
     id: crosshook-version
     attributes:
       label: CrossHook Version
-      description: 'Version or commit hash of CrossHook Loader'
-      placeholder: 'v1.0.0 or abc1234'
+      description: 'Release version or commit hash of CrossHook'
+      placeholder: 'v0.6.1 or abc1234'
     validations:
       required: true
 
@@ -55,28 +55,26 @@ body:
       options:
         - Steam Deck (SteamOS)
         - Linux (other distro)
-        - macOS
-        - Windows (via WINE)
     validations:
       required: true
 
   - type: input
     id: proton-wine-version
     attributes:
-      label: Proton / WINE Version
-      description: 'e.g., Proton 9.0-1, Proton GE 8-25, WINE 9.0'
-      placeholder: 'Proton 9.0-1'
+      label: Proton Version
+      description: 'The Proton version the game and trainer run with, e.g., Proton 9.0-4 or GE-Proton9-27.'
+      placeholder: 'GE-Proton9-27'
     validations:
       required: true
 
   - type: textarea
-    id: dlls
+    id: mods
     attributes:
-      label: DLLs Injected
-      description: 'List any DLLs that were injected (one per line).'
+      label: Other Mods / DLL Overrides
+      description: 'List any other mods, mod loaders or WINEDLLOVERRIDES entries in use (one per line).'
       placeholder: |
-        dinput8.dll
-        version.dll
+        Mod loader v1.2.3
+        WINEDLLOVERRIDES="dinput8=n,b"
     validations:
       required: false
 

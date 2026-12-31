@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or unexpected behavior in CrossHook Loader
+description: Report a bug or unexpected behavior in CrossHook
 title: '[Bug]: '
 labels: ['type:bug', 'status:needs-triage']
 body:
@@ -23,13 +23,20 @@ body:
       label: Component
       description: Which part of CrossHook is affected?
       options:
-        - Injection (DLL injection)
-        - Memory (read/write/save/restore)
-        - Process (launch/attach/suspend/resume/kill)
-        - UI (MainForm / ResumePanel)
+        - Launch (games, trainers, Gamescope, launch options)
         - Profiles (game/trainer configuration)
-        - Build / Packaging
-        - CLI / Arguments
+        - Library / Steam discovery
+        - Install, update or run executable
+        - Proton versions / Prefix dependencies
+        - Community profiles / Compatibility / ProtonDB
+        - Launcher export
+        - Health, host tools or diagnostics
+        - Onboarding / Settings
+        - User interface (native UI)
+        - User interface (Classic UI)
+        - Controller / Steam Deck input
+        - CLI
+        - Build / Flatpak packaging
         - Other
     validations:
       required: true
@@ -42,17 +49,15 @@ body:
       options:
         - Steam Deck (SteamOS)
         - Linux (other distro)
-        - macOS
-        - Windows (via WINE)
     validations:
       required: true
 
   - type: input
     id: proton-wine-version
     attributes:
-      label: Proton / WINE Version
-      description: 'e.g., Proton 9.0-1, Proton GE 8-25, WINE 9.0'
-      placeholder: 'Proton 9.0-1'
+      label: Proton Version
+      description: 'The Proton version the game or trainer runs with, e.g., Proton 9.0-4 or GE-Proton9-27. Enter "Not applicable" if Proton is not involved.'
+      placeholder: 'GE-Proton9-27'
     validations:
       required: true
 
@@ -60,8 +65,8 @@ body:
     id: crosshook-version
     attributes:
       label: CrossHook Version
-      description: 'Version or commit hash of CrossHook Loader'
-      placeholder: 'v1.0.0 or abc1234'
+      description: 'Release version or commit hash of CrossHook'
+      placeholder: 'v0.6.1 or abc1234'
     validations:
       required: true
 
@@ -105,11 +110,11 @@ body:
     id: game-trainer
     attributes:
       label: Game & Trainer Details
-      description: 'If applicable, provide the game name, trainer name/version, and any DLLs involved.'
+      description: 'If applicable, provide the game name, trainer name/version, and launch mode.'
       placeholder: |
         Game: Elden Ring
         Trainer: FLiNG v1.2.3
-        DLLs: dinput8.dll
+        Launch mode: Steam App Launch, Proton Run or Native
     validations:
       required: false
 

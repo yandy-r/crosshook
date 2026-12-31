@@ -134,8 +134,8 @@ Full table inventory, persistence classification, and `external_cache_entries` p
 ## Labels (use only these families)
 
 - `type:` bug, feature, docs, refactor, compatibility, build, migration
-- `area:` injection, memory, process, ui, build, profiles, cli, launch, security
-- `platform:` steam-deck, linux, macos, wine, proton
+- `area:` ui, launch, profiles, process, steam, community, export, diagnostics, onboarding, settings, cli, build, security
+- `platform:` steam-deck, linux, wine, proton
 - `priority:` critical, high, medium, low
 - `status:` needs-triage, in-progress, blocked, needs-info
 - Standalone: `good first issue`, `help wanted`, `duplicate`, `wontfix`

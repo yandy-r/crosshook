@@ -270,14 +270,14 @@ Keep PRs focused. If your change spans multiple unrelated areas, consider splitt
 
 Use only labels from this taxonomy -- do not create new ones.
 
-| Family      | Values                                                        |
-| ----------- | ------------------------------------------------------------- |
-| `type:`     | bug, feature, docs, refactor, compatibility, build, migration |
-| `area:`     | injection, memory, process, ui, build, profiles, cli          |
-| `platform:` | steam-deck, linux, macos, wine, proton                        |
-| `priority:` | critical, high, medium, low                                   |
-| `status:`   | needs-triage, in-progress, blocked, needs-info                |
-| Standalone  | `good first issue`, `help wanted`, `duplicate`, `wontfix`     |
+| Family      | Values                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `type:`     | bug, feature, docs, refactor, compatibility, build, migration                                                    |
+| `area:`     | ui, launch, profiles, process, steam, community, export, diagnostics, onboarding, settings, cli, build, security |
+| `platform:` | steam-deck, linux, wine, proton                                                                                  |
+| `priority:` | critical, high, medium, low                                                                                      |
+| `status:`   | needs-triage, in-progress, blocked, needs-info                                                                   |
+| Standalone  | `good first issue`, `help wanted`, `duplicate`, `wontfix`                                                        |
 
 ## Security
 

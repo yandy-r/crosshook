@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a new feature or enhancement for CrossHook Loader
+description: Suggest a new feature or enhancement for CrossHook
 title: '[Feature]: '
 labels: ['type:feature', 'status:needs-triage']
 body:
@@ -14,14 +14,19 @@ body:
       label: Feature Category
       description: What area does this feature relate to?
       options:
-        - DLL Injection
-        - Memory Management
-        - Process Management
-        - User Interface
+        - Launch
         - Game/Trainer Profiles
-        - Build / Packaging
-        - CLI / Arguments
-        - Platform Compatibility
+        - Library / Steam discovery
+        - Install, update or run executable
+        - Proton versions / Prefix dependencies
+        - Community profiles / Compatibility / ProtonDB
+        - Launcher export
+        - Health, host tools or diagnostics
+        - Onboarding / Settings
+        - User interface
+        - Controller / Steam Deck input
+        - CLI
+        - Build / Flatpak packaging
         - Other
     validations:
       required: true
@@ -50,8 +55,6 @@ body:
       options:
         - label: Steam Deck (SteamOS)
         - label: Linux (other distro)
-        - label: macOS
-        - label: Windows (via WINE)
 
   - type: textarea
     id: alternatives
