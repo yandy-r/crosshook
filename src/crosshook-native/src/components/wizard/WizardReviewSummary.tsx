@@ -64,6 +64,7 @@ export function WizardReviewSummary({
 
   const handleCopyCommand = useCallback(async () => {
     if (!umuInstallGuidance) return;
+    setCopyFailed(false);
     let succeeded = true;
     try {
       await copyToClipboard(umuInstallGuidance.install_command);

@@ -83,4 +83,39 @@ describe('WizardReviewSummary umu install command copy', () => {
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('clears the old alert while a retry is pending so a repeated failure shows again', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    execCommand.mockReturnValue(false);
+    const { user, copyButton } = renderSummary();
+    await user.click(copyButton);
+    await screen.findByRole('alert');
+
+    let rejectRetry: (error: Error) => void = () => {};
+    writeText.mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        rejectRetry = reject;
+      })
+    );
+    await user.click(copyButton);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    rejectRetry(new Error('denied'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to copy command.');
+  });
+
+  it.each([true, false])('returns focus to the copy button after the fallback (copied: %s)', async (copied) => {
+    writeText.mockRejectedValue(new Error('denied'));
+    execCommand.mockImplementation(() => {
+      // Browsers focus the textarea on select(); happy-dom does not.
+      document.querySelector('textarea')?.focus();
+      return copied;
+    });
+    const { user, copyButton } = renderSummary();
+
+    await user.click(copyButton);
+
+    await screen.findByText(copied ? 'Copied!' : 'Failed to copy command.');
+    expect(copyButton).toHaveFocus();
+  });
 });
