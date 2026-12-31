@@ -1,7 +1,6 @@
 // Roving-tabindex primitive: the container is a single tab stop; ArrowUp/ArrowDown
 // move between items (wrapping), Home/End jump. Reference adoption is the sidebar
-// Collections block; the palette list and discovery results are follow-up adopters
-// (future issues).
+// Collections block.
 import { useEffect, useRef, useState } from 'react';
 import { isRovingCandidate } from '@/lib/focus-utils';
 

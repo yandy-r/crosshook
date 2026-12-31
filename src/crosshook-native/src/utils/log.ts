@@ -1,8 +1,3 @@
-/**
- * Payload shape emitted by backend log events (`launch-log`, `update-log`).
- * The backend currently emits plain strings, but this type defensively handles
- * alternate object shapes in case the payload format changes.
- */
 export interface LaunchLogPayload {
   line: string;
   session_id?: string;
