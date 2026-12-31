@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCollections } from '@/context/CollectionsContext';
 import { useInspectorSelection } from '@/context/InspectorSelectionContext';
 import { usePreferencesContext } from '@/context/PreferencesContext';
-import { useCollections } from '@/hooks/useCollections';
 import { useProfileContext } from '../../context/ProfileContext';
 import { useProfileHealthContext } from '../../context/ProfileHealthContext';
 import { useBenchReady } from '../../hooks/useBenchReady';
@@ -37,7 +37,7 @@ interface LibraryPageProps {
   onOpenCommandPalette?: (restoreFocusTo?: HTMLElement | null) => void;
   /**
    * Profiles with a running game session, owned by the shell's single
-   * `useRunningProfiles` subscription. Defaults to "none running" so the page
+   * `useRunningGameProfileNames` subscription. Defaults to "none running" so the page
    * can be rendered on its own; it never subscribes by itself.
    */
   runningProfiles?: ReadonlySet<string>;

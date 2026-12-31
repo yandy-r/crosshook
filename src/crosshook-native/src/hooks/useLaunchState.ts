@@ -31,7 +31,6 @@ type LaunchAction =
   | { type: 'game-start' }
   | { type: 'game-stopped' }
   | { type: 'game-success'; helperLogPath: string; nextPhase: LaunchPhase }
-  | { type: 'launch-complete' }
   | { type: 'trainer-start' }
   | { type: 'trainer-success'; helperLogPath: string }
   | { type: 'failure'; fallbackPhase: LaunchPhase; feedback: LaunchFeedback };
@@ -84,8 +83,6 @@ function reducer(state: LaunchState, action: LaunchAction): LaunchState {
         ...state,
         phase: LaunchPhase.Idle,
       };
-    case 'launch-complete':
-      return state;
     case 'trainer-start':
       return {
         ...state,
@@ -285,16 +282,10 @@ export function useLaunchState({ profileId, profileName, method, request, reques
 
       dispatch({ type: 'diagnostic-received', report: event.payload });
     });
-    const unlistenComplete = subscribeEvent('launch-complete', () => {
-      if (active) {
-        dispatch({ type: 'launch-complete' });
-      }
-    });
 
     return () => {
       active = false;
       void unlistenDiagnostic.then((unlisten) => unlisten());
-      void unlistenComplete.then((unlisten) => unlisten());
     };
   }, []);
 

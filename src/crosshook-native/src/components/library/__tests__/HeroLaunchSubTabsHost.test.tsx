@@ -76,7 +76,6 @@ function renderSubTabsHost(props: Partial<React.ComponentProps<typeof HeroLaunch
 
   return render(
     <HeroLaunchSubTabsHost
-      resolvedProfileName="Synthetic Quest"
       resolvedSteamAppId="9999001"
       hasSavedSelectedProfile={true}
       profileMismatch={false}
@@ -166,12 +165,7 @@ describe('HeroLaunchSubTabsHost', () => {
     useLaunchSubTabsPropsMock.mockReturnValue({ ...baseSubTabsProps });
 
     render(
-      <HeroLaunchSubTabsHost
-        resolvedProfileName="Synthetic Quest"
-        resolvedSteamAppId="9999001"
-        hasSavedSelectedProfile={true}
-        profileMismatch={true}
-      />
+      <HeroLaunchSubTabsHost resolvedSteamAppId="9999001" hasSavedSelectedProfile={true} profileMismatch={true} />
     );
 
     expect(screen.getByText(/Other Profile/)).toBeInTheDocument();

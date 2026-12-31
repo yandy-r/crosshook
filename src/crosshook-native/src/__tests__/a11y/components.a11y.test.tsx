@@ -248,7 +248,6 @@ describe('HeroDetailTabs accessibility', () => {
           previewLoading: false,
           preview: null,
           previewError: null,
-          updateProfile: undefined,
           profileList: undefined,
           onSetActiveTab: undefined,
         }}
@@ -280,7 +279,6 @@ describe('HeroDetailTabs accessibility', () => {
             previewLoading: false,
             preview: null,
             previewError: null,
-            updateProfile: undefined,
             profileList: undefined,
             onSetActiveTab: undefined,
           }}
@@ -314,7 +312,6 @@ describe('HeroDetailTabs accessibility', () => {
             previewLoading: false,
             preview: null,
             previewError: null,
-            updateProfile: undefined,
             profileList: undefined,
             onSetActiveTab: undefined,
           }}

@@ -221,7 +221,6 @@ export function HeroLaunchGate({
 
       {/* ── Sub-tabs (Environment, Gamescope, MangoHud, etc.) ── */}
       <HeroLaunchSubTabsHost
-        resolvedProfileName={resolvedProfileName}
         resolvedSteamAppId={resolvedSteamAppId}
         hasSavedSelectedProfile={hasSavedSelectedProfile}
         profileMismatch={profileMismatch}

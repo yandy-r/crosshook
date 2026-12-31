@@ -19,17 +19,17 @@ import {
 } from '@/components/library/hero-detail-model';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { CommandPalette } from '@/components/palette/CommandPalette';
+import { useCollections } from '@/context/CollectionsContext';
 import { useInspectorSelection } from '@/context/InspectorSelectionContext';
 import { LaunchStateProvider } from '@/context/LaunchStateContext';
 import { PreferencesProvider, usePreferencesContext } from '@/context/PreferencesContext';
 import { useProfileContext } from '@/context/ProfileContext';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
+import { useRunningGameProfileNames } from '@/hooks/runningSessionsStore';
 import { useHighContrastTheme, useMotionAttributeSync } from '@/hooks/useAccessibilityPreferences';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { useCollections } from '@/hooks/useCollections';
 import { useCommandPalette } from '@/hooks/useCommandPalette';
 import { useFlatpakMigrationToast } from '@/hooks/useFlatpakMigrationToast';
-import { useRunningProfiles } from '@/hooks/useRunningProfiles';
 import { useStartRoute } from '@/hooks/useStartRoute';
 import {
   type CommandPaletteCommand,
@@ -87,7 +87,7 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
   const openGameDetailIntentTokenRef = useRef(0);
   const lastProfile = profileName.trim() || selectedProfile;
   const activeProfileName = selectedProfile.trim();
-  const runningProfiles = useRunningProfiles();
+  const runningProfiles = useRunningGameProfileNames();
   const libraryFilterBadges = useMemo(() => {
     const n = runningProfiles.size;
     return n > 0 ? { currentlyRunning: n } : undefined;
@@ -160,11 +160,9 @@ export function AppShell({ controllerMode }: { controllerMode: boolean }) {
       contextRailLayoutForShell({
         route,
         libraryMode: libraryShellMode,
-        breakpointSize: breakpoint.size,
         viewportWidth: breakpoint.width,
-        viewportHeight: breakpoint.height,
       }),
-    [route, libraryShellMode, breakpoint.size, breakpoint.width, breakpoint.height]
+    [route, libraryShellMode, breakpoint.width]
   );
 
   const {

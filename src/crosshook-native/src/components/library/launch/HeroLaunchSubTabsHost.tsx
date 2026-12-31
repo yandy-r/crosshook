@@ -5,11 +5,6 @@ import { LaunchSubTabs } from '../../LaunchSubTabs';
 
 export interface HeroLaunchSubTabsHostProps {
   /**
-   * The name of the profile being displayed in the Hero Detail tab.
-   * Passed from `HeroDetailLaunchTab` (derived from `displayProfileName` prop).
-   */
-  resolvedProfileName: string;
-  /**
    * Steam App ID resolved from the active profile, for cover-art and ProtonDB.
    * Pass `resolveArtAppId(profile)` from the call site.
    */
@@ -50,7 +45,6 @@ export interface HeroLaunchSubTabsHostProps {
  * LaunchPage passes before `useLaunchDepGate` resolves its first check.
  */
 export function HeroLaunchSubTabsHost({
-  resolvedProfileName: _resolvedProfileName,
   resolvedSteamAppId,
   hasSavedSelectedProfile,
   profileMismatch,
@@ -58,9 +52,7 @@ export function HeroLaunchSubTabsHost({
 }: HeroLaunchSubTabsHostProps) {
   const { profileName } = useProfileContext();
 
-  // ProfileContext's selectedProfile is what matters here; `resolvedProfileName`
-  // may be a fallback profile name when the singleton doesn't own the game, so
-  // we use `profileName` from context (consistent with LaunchPage call site).
+  // ProfileContext's selectedProfile is what matters here, not the displayed profile's name.
   const launchSubTabsProps = useLaunchSubTabsProps({
     isGamescopeRunning,
     resolvedSteamAppId,

@@ -22,7 +22,6 @@ import { useCallback, useState } from 'react';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
 import { callCommand } from '@/lib/ipc';
 import { useProfileContext } from '../../context/ProfileContext';
-import { useProfileHealthContext } from '../../context/ProfileHealthContext';
 import { chooseSaveFile } from '../../utils/dialog';
 import type { CommunityExportResult } from '../useCommunityProfiles';
 import { suggestedCommunityExportFilename } from './communityExport';
@@ -56,7 +55,6 @@ export interface UseProfileActionsResult {
   showProfilePreview: boolean;
   profilePreviewContent: string;
   profilePreviewHooksStripped: boolean;
-  profileHasConfiguredHooks: boolean;
   handlePreviewProfile: () => Promise<void>;
   handleIncludeHooksInPreview: () => Promise<void>;
   handleCloseProfilePreview: () => void;
@@ -67,9 +65,8 @@ export interface UseProfileActionsResult {
   communityExportSuccess: string | null;
   handleExportCommunityProfile: () => Promise<void>;
 
-  // --- Save / refresh ---
+  // --- Save ---
   handleSave: () => Promise<void>;
-  handleRefreshStatus: () => Promise<void>;
 
   // --- History panel ---
   showHistoryPanel: boolean;
@@ -109,15 +106,12 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     profileExists,
     profileName,
     profiles,
-    refreshProfiles,
     renameProfile,
     renaming,
     saveProfile,
     saving,
     selectedProfile,
   } = useProfileContext();
-
-  const { batchValidate } = useProfileHealthContext();
 
   // --- can-* guard derivations ---
   const canSave =
@@ -258,11 +252,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     setPreviewError(null);
   }, []);
 
-  const handleRefreshStatus = useCallback(async () => {
-    await refreshProfiles();
-    await batchValidate();
-  }, [batchValidate, refreshProfiles]);
-
   return {
     // can-* guards
     canSave,
@@ -279,7 +268,6 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     showProfilePreview,
     profilePreviewContent,
     profilePreviewHooksStripped,
-    profileHasConfiguredHooks,
     handlePreviewProfile,
     handleIncludeHooksInPreview,
     handleCloseProfilePreview,
@@ -290,9 +278,8 @@ export function useProfileActions({ setPendingLauncherReExport }: UseProfileActi
     communityExportSuccess,
     handleExportCommunityProfile,
 
-    // Save / refresh
+    // Save
     handleSave: saveProfile,
-    handleRefreshStatus,
 
     // History panel
     showHistoryPanel,

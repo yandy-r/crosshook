@@ -168,7 +168,6 @@ function renderHeroDetailPanels(
     previewLoading: false,
     preview: makePreview(),
     previewError: null,
-    updateProfile: undefined,
     profileList: undefined,
     onSetActiveTab: undefined,
     ...overrides,
@@ -299,7 +298,7 @@ describe('HeroDetailPanels', () => {
 });
 
 describe('no-op defaults', () => {
-  it('renders the profiles tab empty state when updateProfile is omitted', () => {
+  it('renders the profiles tab empty state', () => {
     renderHeroDetailPanels(
       { mode: 'profiles', launchRequest: null, preview: null, profileList: [] },
       { withProviders: true }

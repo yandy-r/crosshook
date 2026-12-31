@@ -6,8 +6,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchSessionChangedPayload, RunningSession, RunningSessionsSnapshot } from '@/types/launch-sessions';
-import { useRunningSessions } from '../runningSessionsStore';
-import { useRunningProfiles } from '../useRunningProfiles';
+import { useRunningGameProfileNames, useRunningSessions } from '../runningSessionsStore';
 
 type EventHandler = (event: { event: string; id: number; payload: unknown }) => void;
 
@@ -81,7 +80,7 @@ describe('runningSessionsStore', () => {
 
   it('awaits the event subscription before requesting the snapshot', async () => {
     subscriptionGate = Promise.withResolvers<void>();
-    renderHook(() => useRunningProfiles());
+    renderHook(() => useRunningGameProfileNames());
 
     await waitFor(() => expect(order).toEqual(['subscribe:launch-session-changed']));
     expect(callCommandMock).not.toHaveBeenCalled();
@@ -100,7 +99,7 @@ describe('runningSessionsStore', () => {
   });
 
   it('applies buffered events only past the snapshot seq and drops stale ones afterwards', async () => {
-    const { result } = renderHook(() => useRunningProfiles());
+    const { result } = renderHook(() => useRunningGameProfileNames());
     await waitFor(() => expect(snapshotRequests).toHaveLength(1));
 
     // Arrive while the snapshot is pending. seq 3 is covered by the snapshot,
@@ -123,7 +122,7 @@ describe('runningSessionsStore', () => {
   });
 
   it('re-fetches and replaces state on resync; a failed snapshot keeps state and retries on the next event', async () => {
-    const { result } = renderHook(() => useRunningProfiles());
+    const { result } = renderHook(() => useRunningGameProfileNames());
     await resolveSnapshot(0, { sessions: [game('a', 'Alpha')], seq: 2 });
     expect([...result.current]).toEqual(['Alpha']);
 
@@ -157,10 +156,10 @@ describe('runningSessionsStore', () => {
 
   it('discards a subscription that resolves after its consumer unmounted and remounted', async () => {
     subscriptionGate = Promise.withResolvers<void>();
-    const first = renderHook(() => useRunningProfiles());
+    const first = renderHook(() => useRunningGameProfileNames());
     await waitFor(() => expect(subscribeEventMock).toHaveBeenCalledTimes(1));
     first.unmount();
-    const second = renderHook(() => useRunningProfiles());
+    const second = renderHook(() => useRunningGameProfileNames());
     await waitFor(() => expect(subscribeEventMock).toHaveBeenCalledTimes(2));
 
     await act(async () => {
@@ -180,10 +179,10 @@ describe('runningSessionsStore', () => {
   });
 
   it('discards a snapshot that resolves after its consumer unmounted and remounted', async () => {
-    const first = renderHook(() => useRunningProfiles());
+    const first = renderHook(() => useRunningGameProfileNames());
     await waitFor(() => expect(snapshotRequests).toHaveLength(1));
     first.unmount();
-    const second = renderHook(() => useRunningProfiles());
+    const second = renderHook(() => useRunningGameProfileNames());
     await waitFor(() => expect(snapshotRequests).toHaveLength(2));
 
     await resolveSnapshot(0, { sessions: [game('stale', 'Stale')], seq: 5 });
@@ -198,7 +197,7 @@ describe('runningSessionsStore', () => {
   });
 
   it('excludes anonymous and trainer sessions from the running profile names', async () => {
-    const { result } = renderHook(() => ({ names: useRunningProfiles(), sessions: useRunningSessions() }));
+    const { result } = renderHook(() => ({ names: useRunningGameProfileNames(), sessions: useRunningSessions() }));
     await resolveSnapshot(0, {
       sessions: [
         game('anon', null),
@@ -213,7 +212,7 @@ describe('runningSessionsStore', () => {
   });
 
   it('shares one subscription between consumers and unsubscribes after the last unmounts', async () => {
-    const first = renderHook(() => useRunningProfiles());
+    const first = renderHook(() => useRunningGameProfileNames());
     const second = renderHook(() => useRunningSessions());
     await resolveSnapshot(0, { sessions: [], seq: 0 });
 
@@ -228,7 +227,7 @@ describe('runningSessionsStore', () => {
 
   it('schedules no timers', async () => {
     vi.useFakeTimers();
-    renderHook(() => useRunningProfiles());
+    renderHook(() => useRunningGameProfileNames());
     await act(async () => {
       await Promise.resolve();
     });
@@ -262,7 +261,7 @@ describe('runningSessionsStore', () => {
       const removeSpy = vi.spyOn(window, 'removeEventListener');
       const docAddSpy = vi.spyOn(document, 'addEventListener');
       const docRemoveSpy = vi.spyOn(document, 'removeEventListener');
-      const { result, unmount } = renderHook(() => useRunningProfiles());
+      const { result, unmount } = renderHook(() => useRunningGameProfileNames());
       await flush();
       await settleSnapshot(0, { sessions: [game('a', 'Alpha')], seq: 1 });
       expect([...result.current]).toEqual(['Alpha']);
@@ -309,7 +308,7 @@ describe('runningSessionsStore', () => {
     it('retries a failed subscription on focus and on a new consumer, then snapshots', async () => {
       vi.useFakeTimers();
       subscriptionFailures = 2;
-      const first = renderHook(() => useRunningProfiles());
+      const first = renderHook(() => useRunningGameProfileNames());
       await flush();
       expect(subscribeEventMock).toHaveBeenCalledTimes(1);
       expect(eventHandlers.size).toBe(0);

@@ -79,7 +79,6 @@ export function ProfileFormSections(props: ProfileFormSectionsProps) {
         profile={profile}
         onProfileNameChange={onProfileNameChange}
         onUpdateProfile={onUpdateProfile}
-        reviewMode={reviewMode}
         profileExists={profileExists}
       />
 
@@ -90,7 +89,7 @@ export function ProfileFormSections(props: ProfileFormSectionsProps) {
         launchMethod={launchMethod}
       />
 
-      <RunnerMethodSection profile={profile} onUpdateProfile={onUpdateProfile} reviewMode={reviewMode} />
+      <RunnerMethodSection profile={profile} onUpdateProfile={onUpdateProfile} />
 
       <CustomEnvironmentVariablesSection
         profileName={profileName}

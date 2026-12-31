@@ -24,7 +24,6 @@ interface UseProtonDbApplyReturn {
   acceptSuggestion: (acceptance: SuggestionAcceptance) => Promise<void>;
   clearOverwrite: () => void;
   updateOverwriteResolution: (next: PendingProtonDbOverwrite | null) => void;
-  resetAll: () => void;
 }
 
 const STATUS_AUTO_CLEAR_MS = 4000;
@@ -148,12 +147,6 @@ export function useProtonDbApply({
     setPendingOverwrite(next);
   }, []);
 
-  const resetAll = useCallback(() => {
-    setPendingOverwrite(null);
-    setApplyingGroupId(null);
-    setStatusMessage(null);
-  }, []);
-
   return {
     pendingOverwrite,
     applyingGroupId,
@@ -163,6 +156,5 @@ export function useProtonDbApply({
     acceptSuggestion,
     clearOverwrite,
     updateOverwriteResolution,
-    resetAll,
   };
 }

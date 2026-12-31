@@ -35,7 +35,6 @@ export interface DepGateState {
   setDepGateRepair: (repair: PrefixVersionRepairStatus | null) => void;
   setDepGatePendingAction: (action: LaunchAction | null) => void;
   setDepGateInstalling: (installing: boolean) => void;
-  setDepGateVerifying: (verifying: boolean) => void;
   setDepGateRepairing: (repairing: boolean) => void;
   handleBeforeLaunch: (action: LaunchAction) => Promise<boolean>;
   /** Re-checks the pending launch (after a busy prefix) and launches when allowed. */
@@ -496,7 +495,6 @@ export function useLaunchDepGate({
     setDepGateRepair,
     setDepGatePendingAction,
     setDepGateInstalling,
-    setDepGateVerifying,
     setDepGateRepairing,
     handleBeforeLaunch,
     retryPendingLaunch,

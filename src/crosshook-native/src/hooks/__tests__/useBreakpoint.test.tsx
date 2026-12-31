@@ -207,18 +207,14 @@ describe('useBreakpoint', () => {
       contextRailLayoutForShell({
         route: 'library',
         libraryMode: 'library',
-        breakpointSize: 'uw',
         viewportWidth: 2560,
-        viewportHeight: 1440,
       }).visible
     ).toBe(false);
     expect(
       contextRailLayoutForShell({
         route: 'library',
         libraryMode: 'library',
-        breakpointSize: 'uw',
         viewportWidth: 3440,
-        viewportHeight: 1440,
       }).visible
     ).toBe(true);
   });

@@ -2,7 +2,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useCollections } from '@/hooks/useCollections';
+import { useCollections } from '@/context/CollectionsContext';
 import { getFocusableElements } from '@/lib/focus-utils';
 
 /**

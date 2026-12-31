@@ -5,7 +5,6 @@ import { ThemedSelectField } from '../ui/ThemedSelectField';
 interface RunnerMethodSectionProps {
   profile: GameProfile;
   onUpdateProfile: (updater: (current: GameProfile) => GameProfile) => void;
-  reviewMode?: boolean;
   /** When true, omits Native Linux — used where Proton installer flow applies only. */
   hideNative?: boolean;
 }

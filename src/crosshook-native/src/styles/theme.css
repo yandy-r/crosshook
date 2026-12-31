@@ -301,30 +301,6 @@ textarea {
   overscroll-behavior: contain;
 }
 
-.crosshook-subtabs-foreground > .crosshook-subtab-content--fill {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.crosshook-subtab-content--fill {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.crosshook-subtab-content--fill > .crosshook-subtab-content__inner--scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 /* Install route outer: .crosshook-route-stack; body: .crosshook-route-stack__body--fill */
 
 /* Community (Browse) / Compatibility / Settings: viewport fill + single scroll inside primary card */

@@ -236,8 +236,6 @@ export function useLauncherExport({
     showLauncherPreview,
     setShowLauncherPreview,
     deleteConfirming,
-    deleteTimeoutRef,
-    refreshLauncherStatus,
     exportLauncher,
     previewLauncher,
     deleteLauncher,

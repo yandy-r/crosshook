@@ -18,8 +18,6 @@ export function useGamepadNav(options: GamepadNavOptions = {}): GamepadNavState 
 
     return isSteamDeckRuntime();
   });
-  const [activeElement, setActiveElement] = useState<HTMLElement | null>(null);
-  const [activeIndex, setActiveIndex] = useState(-1);
   const lastGamepadState = useRef<GamepadStateMap>(new Map());
   const activeZoneRef = useRef<FocusZone | null>(null);
   const lastFocusedByZoneRef = useRef<Partial<Record<FocusZone, HTMLElement>>>({});
@@ -57,8 +55,6 @@ export function useGamepadNav(options: GamepadNavOptions = {}): GamepadNavState 
     activeZoneRef,
     lastFocusedByZoneRef,
     options,
-    setActiveElement,
-    setActiveIndex,
   });
 
   useGamepadNavEffects({
@@ -79,15 +75,5 @@ export function useGamepadNav(options: GamepadNavOptions = {}): GamepadNavState 
   return {
     rootRef,
     controllerMode,
-    isSteamDeck: isSteamDeckRuntime(),
-    activeElement,
-    activeIndex,
-    setControllerMode,
-    focusFirst: focusManagement.focusFirst,
-    focusLast: focusManagement.focusLast,
-    focusNext: focusManagement.focusNext,
-    focusPrevious: focusManagement.focusPrevious,
-    confirm: focusManagement.confirm,
-    back: focusManagement.back,
   };
 }

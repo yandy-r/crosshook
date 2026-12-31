@@ -34,20 +34,10 @@ interface FocusManagementArgs {
   activeZoneRef: MutableRefObject<FocusZone | null>;
   lastFocusedByZoneRef: MutableRefObject<Partial<Record<FocusZone, HTMLElement>>>;
   options: GamepadNavOptions;
-  setActiveElement: (element: HTMLElement | null) => void;
-  setActiveIndex: (index: number) => void;
 }
 
-export function useFocusManagement({
-  rootRef,
-  activeZoneRef,
-  lastFocusedByZoneRef,
-  options,
-  setActiveElement,
-  setActiveIndex,
-}: FocusManagementArgs) {
+export function useFocusManagement({ rootRef, activeZoneRef, lastFocusedByZoneRef, options }: FocusManagementArgs) {
   const updateActiveState = useCallback(() => {
-    const root = getNavigationRoot(rootRef);
     const current = document.activeElement;
     const currentElement = current instanceof HTMLElement ? current : null;
     const focusZone = getFocusZoneForElement(getRootElement(rootRef), currentElement);
@@ -58,13 +48,7 @@ export function useFocusManagement({
         lastFocusedByZoneRef.current[focusZone] = currentElement;
       }
     }
-
-    const zoneRoot = focusZone ? getFocusZoneRoot(getRootElement(rootRef), focusZone) : null;
-    const focusables = getFocusableElements(zoneRoot ?? root);
-    const index = getCurrentIndex(focusables, current);
-    setActiveIndex(index);
-    setActiveElement(index >= 0 ? focusables[index] : currentElement);
-  }, [activeZoneRef, lastFocusedByZoneRef, rootRef, setActiveElement, setActiveIndex]);
+  }, [activeZoneRef, lastFocusedByZoneRef, rootRef]);
 
   const getCurrentZone = useCallback((): FocusZone | null => {
     const root = getRootElement(rootRef);
@@ -116,13 +100,11 @@ export function useFocusManagement({
       focusElement(target, scrollIntoView);
       activeZoneRef.current = zone;
       lastFocusedByZoneRef.current[zone] = target;
-      setActiveIndex(targetIndex);
-      setActiveElement(target);
       options.onFocusChange?.(target);
 
       return true;
     },
-    [activeZoneRef, lastFocusedByZoneRef, options, rootRef, setActiveElement, setActiveIndex]
+    [activeZoneRef, lastFocusedByZoneRef, options, rootRef]
   );
 
   const switchZone = useCallback(
@@ -172,13 +154,11 @@ export function useFocusManagement({
       target.click();
       activeZoneRef.current = 'sidebar';
       lastFocusedByZoneRef.current.sidebar = target;
-      setActiveIndex(targetIndex);
-      setActiveElement(target);
       options.onFocusChange?.(target);
 
       return true;
     },
-    [activeZoneRef, lastFocusedByZoneRef, options, rootRef, setActiveElement, setActiveIndex]
+    [activeZoneRef, lastFocusedByZoneRef, options, rootRef]
   );
 
   const focusByIndex = useCallback(
@@ -206,24 +186,10 @@ export function useFocusManagement({
         activeZoneRef.current = targetZone;
         lastFocusedByZoneRef.current[targetZone] = target;
       }
-      setActiveIndex(boundedIndex);
-      setActiveElement(target);
       options.onFocusChange?.(target);
     },
-    [activeZoneRef, getCurrentZone, lastFocusedByZoneRef, options, rootRef, setActiveElement, setActiveIndex]
+    [activeZoneRef, getCurrentZone, lastFocusedByZoneRef, options, rootRef]
   );
-
-  const focusFirst = useCallback(() => focusByIndex(0), [focusByIndex]);
-
-  const focusLast = useCallback(() => {
-    const root = getNavigationRoot(rootRef);
-    const focusables = getFocusableElements(root);
-    if (focusables.length === 0) {
-      return;
-    }
-
-    focusByIndex(focusables.length - 1);
-  }, [focusByIndex, rootRef]);
 
   const focusNext = useCallback(() => {
     const root = getNavigationRoot(rootRef);
@@ -301,8 +267,6 @@ export function useFocusManagement({
     switchZone,
     cycleSidebarView,
     focusByIndex,
-    focusFirst,
-    focusLast,
     focusNext,
     focusPrevious,
     confirm,

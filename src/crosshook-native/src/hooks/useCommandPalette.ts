@@ -8,8 +8,6 @@ import {
 
 interface UseCommandPaletteOptions {
   commands: readonly CommandPaletteCommand[];
-  /** Used by {@link UseCommandPaletteReturn.executeActive} only. Omit if execution is handled via {@link CommandPalette} `onExecuteCommand`. */
-  onExecuteCommand?: (command: CommandPaletteCommand) => void | Promise<void>;
   initialOpen?: boolean;
   initialQuery?: string;
 }
@@ -25,7 +23,6 @@ interface UseCommandPaletteReturn {
   setQuery: (query: string) => void;
   moveActive: (delta: number) => void;
   reset: () => void;
-  executeActive: () => Promise<boolean>;
 }
 
 function clampWrappedIndex(index: number, length: number): number {
@@ -34,7 +31,6 @@ function clampWrappedIndex(index: number, length: number): number {
 
 export function useCommandPalette({
   commands,
-  onExecuteCommand,
   initialOpen = false,
   initialQuery = '',
 }: UseCommandPaletteOptions): UseCommandPaletteReturn {
@@ -118,25 +114,6 @@ export function useCommandPalette({
     [activeId, enabledCommands, open]
   );
 
-  const executeActive = useCallback(async (): Promise<boolean> => {
-    if (onExecuteCommand == null) {
-      return false;
-    }
-
-    if (activeId === null) {
-      return false;
-    }
-
-    const activeCommand = enabledCommands.find((command) => command.id === activeId);
-    if (!activeCommand) {
-      return false;
-    }
-
-    await onExecuteCommand(activeCommand);
-    closePalette();
-    return true;
-  }, [activeId, closePalette, enabledCommands, onExecuteCommand]);
-
   return {
     open,
     query,
@@ -148,6 +125,5 @@ export function useCommandPalette({
     setQuery,
     moveActive,
     reset,
-    executeActive,
   };
 }

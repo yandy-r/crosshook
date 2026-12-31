@@ -82,7 +82,6 @@ async function renderLaunchedHook() {
   );
   await waitFor(() => {
     expect(handlers.has('launch-diagnostic')).toBe(true);
-    expect(handlers.has('launch-complete')).toBe(true);
     expect(handlers.has('launch-session-changed')).toBe(true);
   });
   await act(async () => {
@@ -147,16 +146,6 @@ describe('useLaunchState session_id events', () => {
     });
 
     expect(result.current.diagnosticReport).toBeNull();
-  });
-
-  it('keeps the launch phase when launch-complete carries a session_id', async () => {
-    const { result } = await renderLaunchedHook();
-
-    act(() => {
-      emit('launch-complete', { code: 0, signal: null, session_id: 'session-1' });
-    });
-
-    expect(result.current.phase).toBe(LaunchPhase.WaitingForTrainer);
   });
 
   it('dispatches game-stopped only when its own game session exits, ignoring other sessions', async () => {

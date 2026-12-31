@@ -138,16 +138,6 @@ export function GameDetail({
   const readyProfile = loadState === 'ready' ? profile : null;
   const methodLabel = readyProfile ? configuredLaunchMethod(readyProfile.launch.method) : null;
 
-  const updateProfile = useMemo(
-    () => async (draft: GameProfile) => {
-      const result = await ctx.persistProfileDraft(displayProfileName, draft);
-      if (!result.ok) {
-        throw new Error(result.error);
-      }
-    },
-    [ctx.persistProfileDraft, displayProfileName]
-  );
-
   const {
     request: launchRequest,
     error: requestError,
@@ -209,7 +199,6 @@ export function GameDetail({
       previewLoading,
       preview,
       previewError,
-      updateProfile,
       profileList,
       onPreviewLaunch: requestPreview,
       displayProfileName,
@@ -232,7 +221,6 @@ export function GameDetail({
       previewLoading,
       preview,
       previewError,
-      updateProfile,
       profileList,
       requestPreview,
       displayProfileName,

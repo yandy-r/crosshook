@@ -44,13 +44,7 @@ interface UseInstallGameResult {
   isIdle: boolean;
   isPreparing: boolean;
   isRunningInstaller: boolean;
-  isReviewRequired: boolean;
-  isReadyToSave: boolean;
-  hasFailed: boolean;
   isResolvingDefaultPrefixPath: boolean;
-  setFieldError: <Key extends keyof InstallGameRequest>(key: Key, error: string | null) => void;
-  setGeneralError: (error: string | null) => void;
-  clearValidation: () => void;
   setStage: (stage: InstallGameStage) => void;
   setResult: (result: InstallGameResult | null) => void;
   setError: (error: string | null) => void;
@@ -397,13 +391,7 @@ export function useInstallGame(): UseInstallGameResult {
     isIdle: stage === 'idle',
     isPreparing: stage === 'preparing',
     isRunningInstaller: stage === 'running_installer',
-    isReviewRequired: stage === 'review_required',
-    isReadyToSave: stage === 'ready_to_save',
-    hasFailed: stage === 'failed',
     isResolvingDefaultPrefixPath,
-    setFieldError,
-    setGeneralError,
-    clearValidation,
     setStage,
     setResult,
     setError,

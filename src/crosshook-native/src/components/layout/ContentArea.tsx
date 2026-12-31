@@ -25,7 +25,7 @@ interface ContentAreaProps {
   onOpenGameDetailHandled?: (token: number) => void;
   /**
    * Profiles with a running game session. The shell owns the single
-   * `useRunningProfiles` subscription and passes the snapshot down, so pages
+   * `useRunningGameProfileNames` subscription and passes the snapshot down, so pages
    * must not subscribe again.
    */
   runningProfiles?: ReadonlySet<string>;

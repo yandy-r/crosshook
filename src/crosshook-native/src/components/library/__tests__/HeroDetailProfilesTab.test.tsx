@@ -114,7 +114,6 @@ vi.mock('@/hooks/profile/useProfileActions', () => ({
     communityExportSuccess: null,
     handleExportCommunityProfile: vi.fn(),
     handleSave: vi.fn(),
-    handleRefreshStatus: vi.fn(),
     showHistoryPanel: false,
     setShowHistoryPanel: vi.fn(),
     canConfirmRename: false,

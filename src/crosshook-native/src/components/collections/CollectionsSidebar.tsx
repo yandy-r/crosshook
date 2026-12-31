@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 
 import { BROWSER_DEV_IMPORT_PRESET_PATH } from '@/constants/browserDevPresetPaths';
+import { useCollections } from '@/context/CollectionsContext';
 import { formatInvokeError } from '@/hooks/profile/formatInvokeError';
-import { useCollections } from '@/hooks/useCollections';
 import type { CollectionImportPreview } from '@/types/collections';
 import { chooseFile } from '@/utils/dialog';
 import { BrowserDevPresetExplainerModal } from './BrowserDevPresetExplainerModal';
