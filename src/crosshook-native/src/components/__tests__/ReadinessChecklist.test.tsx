@@ -83,4 +83,17 @@ describe('HostToolsReadinessSection install command copy', () => {
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('drops the alert when the install help is closed and reopened', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    execCommand.mockReturnValue(false);
+    const { user, copyButton } = await renderExpanded();
+    await user.click(copyButton);
+    await screen.findByRole('alert');
+
+    await user.click(screen.getByRole('button', { name: 'Hide' }));
+    await user.click(screen.getByRole('button', { name: 'Install help' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

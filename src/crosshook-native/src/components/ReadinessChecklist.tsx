@@ -183,7 +183,10 @@ export function HostToolsReadinessSection({
                         type="button"
                         className="crosshook-button crosshook-button--ghost crosshook-button--sm"
                         aria-expanded={expanded}
-                        onClick={() => setExpandedId((id) => (id === tool.tool_id ? null : tool.tool_id))}
+                        onClick={() => {
+                          setCopyFailedToolId(null);
+                          setExpandedId((id) => (id === tool.tool_id ? null : tool.tool_id));
+                        }}
                       >
                         {expanded ? 'Hide' : 'Install help'}
                       </button>
