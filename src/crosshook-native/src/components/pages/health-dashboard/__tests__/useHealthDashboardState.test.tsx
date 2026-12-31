@@ -12,12 +12,6 @@ import { useHealthDashboardState } from '../useHealthDashboardState';
 
 type Params = Parameters<typeof useHealthDashboardState>[0];
 
-// The hook only reads `reportForProfile` (offline sort order); keep the test off the
-// offline-readiness command and startup-report machinery.
-vi.mock('@/hooks/useOfflineReadiness', () => ({
-  useOfflineReadiness: () => ({ reportForProfile: () => undefined }),
-}));
-
 const EMPTY_SUMMARY: EnrichedHealthSummary = {
   profiles: [],
   healthy_count: 0,
@@ -35,6 +29,7 @@ function makeParams(overrides: Partial<Params> = {}): Params {
     batchValidate: vi.fn(async () => {}),
     cachedSnapshots: {},
     favoriteProfiles: [],
+    offlineReportFor: () => undefined,
     ...overrides,
   };
 }

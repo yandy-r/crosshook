@@ -1,9 +1,9 @@
 import type { MutableRefObject } from 'react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeGamepadYAction } from '../../../hooks/useGamepadNav';
-import { useOfflineReadiness } from '../../../hooks/useOfflineReadiness';
 import type { CachedHealthSnapshot, EnrichedHealthSummary } from '../../../types';
 import type { EnrichedProfileHealthReport } from '../../../types/health';
+import type { OfflineReadinessReport } from '../../../types/offline';
 import type { CardTrend, SortDirection, SortField, StatusFilter } from './constants';
 import { STATUS_RANK, VERSION_STATUS_RANK } from './constants';
 import { categorizeIssue, offlineSortScore } from './utils';
@@ -36,6 +36,8 @@ interface UseHealthDashboardStateParams {
   cachedSnapshots: Record<string, CachedHealthSnapshot>;
   /** Live favorites from `ProfileContext`; overrides the health snapshot's `is_favorite`. */
   favoriteProfiles: readonly string[];
+  /** The page's offline readiness lookup, so the offline sort reads the same reports as the offline column. */
+  offlineReportFor: (profileName: string) => OfflineReadinessReport | undefined;
 }
 
 /**
@@ -64,9 +66,8 @@ export function useHealthDashboardState({
   batchValidate,
   cachedSnapshots,
   favoriteProfiles,
+  offlineReportFor,
 }: UseHealthDashboardStateParams): HealthDashboardStateReturn {
-  const offlineReadiness = useOfflineReadiness();
-
   const [sortField, setSortField] = useState<SortField>('status');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -160,9 +161,7 @@ export function useHealthDashboardState({
           break;
         }
         case 'offline_score': {
-          cmp =
-            offlineSortScore(a, offlineReadiness.reportForProfile(a.name)) -
-            offlineSortScore(b, offlineReadiness.reportForProfile(b.name));
+          cmp = offlineSortScore(a, offlineReportFor(a.name)) - offlineSortScore(b, offlineReportFor(b.name));
           if (cmp === 0) {
             cmp = a.name.localeCompare(b.name);
           }
@@ -176,7 +175,7 @@ export function useHealthDashboardState({
     });
 
     return result;
-  }, [allProfiles, sortField, sortDirection, statusFilter, deferredSearch, offlineReadiness]);
+  }, [allProfiles, sortField, sortDirection, statusFilter, deferredSearch, offlineReportFor]);
 
   const hasUnknownSentinel = profiles.some((r) => r.name === '<unknown>');
 
