@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { open as openUrl } from '@/lib/plugin-stubs/shell';
 import type { ReadinessCheckResult, SteamDeckCaveats, UmuInstallGuidance } from '../../types/onboarding';
+import { copyToClipboard } from '../../utils/clipboard';
 import { HostToolsReadinessSection } from '../ReadinessChecklist';
 import { resolveCheckColor, resolveCheckIcon } from './checkBadges';
 import type { WizardValidationResult } from './wizardValidation';
@@ -36,7 +37,7 @@ interface WizardReviewSummaryProps {
  * 3. **Tip** — a one-liner nudging the user to Back or Save from any step.
  *
  * The component is pure regarding backend calls: clipboard writes use the
- * browser Clipboard API; external URL opening uses the existing `shell.open`
+ * shared `copyToClipboard` helper; external URL opening uses the existing `shell.open`
  * stub; dismissal is delegated to `onDismissUmuInstallNag`.
  */
 export function WizardReviewSummary({
@@ -50,6 +51,7 @@ export function WizardReviewSummary({
   onDismissReadinessNag,
 }: WizardReviewSummaryProps) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -62,18 +64,24 @@ export function WizardReviewSummary({
 
   const handleCopyCommand = useCallback(async () => {
     if (!umuInstallGuidance) return;
+    let succeeded = true;
     try {
-      await navigator.clipboard.writeText(umuInstallGuidance.install_command);
-      setCopied(true);
-      if (copyResetTimerRef.current !== null) {
-        clearTimeout(copyResetTimerRef.current);
-      }
+      await copyToClipboard(umuInstallGuidance.install_command);
+    } catch {
+      succeeded = false;
+    }
+
+    if (copyResetTimerRef.current !== null) {
+      clearTimeout(copyResetTimerRef.current);
+      copyResetTimerRef.current = null;
+    }
+    setCopied(succeeded);
+    setCopyFailed(!succeeded);
+    if (succeeded) {
       copyResetTimerRef.current = setTimeout(() => {
         copyResetTimerRef.current = null;
         setCopied(false);
       }, 2000);
-    } catch {
-      // Clipboard API unavailable; no visual feedback change
     }
   }, [umuInstallGuidance]);
 
@@ -198,6 +206,11 @@ export function WizardReviewSummary({
                 </button>
               ) : null}
             </div>
+            {copyFailed ? (
+              <p className="crosshook-danger" role="alert">
+                Failed to copy command.
+              </p>
+            ) : null}
           </section>
         ) : null}
       </section>
