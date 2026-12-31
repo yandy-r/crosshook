@@ -203,10 +203,6 @@ fn fixture_app_with_settings(settings: &[u8]) -> Result<FixtureApp> {
         fs::write(profiles.join(name), source.replace(BENCH_ROOT, &path))?;
     }
     fs::write(config_dir.join("settings.toml"), settings)?;
-    fs::write(
-        root.path().join("launch.log"),
-        include_str!("../../tests/fixtures/m0-01/launch.txt"),
-    )?;
 
     let paths = InstanceLockPaths::in_dir(root.path());
     let pre = pre_runtime_with_host(PreRuntimeOptions::new(), &mut FixtureHost(paths))

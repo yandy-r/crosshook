@@ -120,7 +120,7 @@ Status legend: **Ported** (same behaviour), **Differs** (approved difference, re
 
 ## Snapshots
 
-The ported page has pixel baselines for Storage Health, Diagnostic Export and Advanced (`settings-storage-health`, `settings-diagnostic-export`, `settings-advanced-umu`) at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_settings.rs`). The older `settings.png` baseline is the behavior example screen (960x600), not this page.
+The ported page has pixel baselines for Storage Health, Diagnostic Export and Advanced (`settings-storage-health`, `settings-diagnostic-export`, `settings-advanced-umu`) at 1280x800 and 2560x1440, in both contrasts (YAN-3038; fixture `tests/support/m3_settings.rs`).
 
 | Scenario                                                                         | Fixture state and viewport                        | Approved hash                                                         | CI evidence              |
 | -------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------- | ------------------------ |

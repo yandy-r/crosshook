@@ -449,6 +449,31 @@ fn log_lines_are_selectable_and_copyable(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui::test]
+fn the_log_copy_button_keeps_earlier_lines_after_an_append(cx: &mut TestAppContext) {
+    let log = LogViewState::default();
+    let (window, view, _) = open(cx, Widget::Log(log.clone()));
+    let copy_all = |cx: &mut TestAppContext| {
+        for _ in 0..10 {
+            if focused(&view, cx).as_deref() == Some("log.copy") {
+                break;
+            }
+            keys(window, cx, "tab");
+        }
+        keys(window, cx, "enter");
+        cx.read_from_clipboard().and_then(|c| c.text())
+    };
+    log.push(lines(0..3));
+    redraw(window, cx);
+    assert_eq!(copy_all(cx).as_deref(), Some("line 0\nline 1\nline 2"));
+    log.push(lines(3..4));
+    redraw(window, cx);
+    assert_eq!(
+        copy_all(cx).as_deref(),
+        Some("line 0\nline 1\nline 2\nline 3")
+    );
+}
+
 /// The window y of the log's first line: Tabs to the lines and reads their registered bounds.
 fn first_line_y(
     view: &Entity<Harness>,
