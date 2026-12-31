@@ -2,6 +2,9 @@ import type { MutableRefObject } from 'react';
 
 export type FocusZone = 'sidebar' | 'content' | 'inspector';
 
+/** How far one focus step may go: the current zone only, or every zone on the page. */
+export type FocusScope = 'zone' | 'page';
+
 export interface GamepadNavOptions {
   enabled?: boolean;
   onConfirm?: (element: HTMLElement | null) => void;

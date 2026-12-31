@@ -41,6 +41,33 @@ function rowOfflineScores(): number[] {
   ).map((score) => Number(score.textContent));
 }
 
+function renderDashboard(batchOfflineReadiness: () => Promise<OfflineReadinessReport[]>): void {
+  const report = makeStartupReport();
+  renderWithMocks(
+    <HealthDashboardProviders>
+      <HealthDashboardPage />
+    </HealthDashboardProviders>,
+    {
+      handlerOverrides: {
+        profile_list: async () => ['Alpha', 'Beta'],
+        profile_list_favorites: async () => [],
+        get_cached_health_snapshots: async () => [],
+        get_cached_offline_readiness_snapshots: async () => [],
+        get_startup_report: async () => ({
+          ...report,
+          jobs: {
+            ...report.jobs,
+            health: { state: 'complete' as const, data: summary },
+            offline_readiness: { state: 'complete' as const, data: { total_profiles: 2 } },
+          },
+        }),
+        batch_validate_profiles: async () => summary,
+        batch_offline_readiness: batchOfflineReadiness,
+      },
+    }
+  );
+}
+
 describe('HealthDashboardPage offline readiness', () => {
   let batchOfflineReadiness: Mock<() => Promise<OfflineReadinessReport[]>>;
 
@@ -51,30 +78,7 @@ describe('HealthDashboardPage offline readiness', () => {
     batchOfflineReadiness = vi
       .fn(async () => [offlineReport('Alpha', 10), offlineReport('Beta', 90)])
       .mockImplementationOnce(async () => [offlineReport('Alpha', 90), offlineReport('Beta', 10)]);
-    const report = makeStartupReport();
-    renderWithMocks(
-      <HealthDashboardProviders>
-        <HealthDashboardPage />
-      </HealthDashboardProviders>,
-      {
-        handlerOverrides: {
-          profile_list: async () => ['Alpha', 'Beta'],
-          profile_list_favorites: async () => [],
-          get_cached_health_snapshots: async () => [],
-          get_cached_offline_readiness_snapshots: async () => [],
-          get_startup_report: async () => ({
-            ...report,
-            jobs: {
-              ...report.jobs,
-              health: { state: 'complete' as const, data: summary },
-              offline_readiness: { state: 'complete' as const, data: { total_profiles: 2 } },
-            },
-          }),
-          batch_validate_profiles: async () => summary,
-          batch_offline_readiness: batchOfflineReadiness,
-        },
-      }
-    );
+    renderDashboard(batchOfflineReadiness);
     await waitFor(() => expect(rowOfflineScores()).toHaveLength(2));
     await settle();
   });
@@ -85,6 +89,7 @@ describe('HealthDashboardPage offline readiness', () => {
 
   it('runs one offline readiness batch when the page opens', () => {
     expect(batchOfflineReadiness).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('sorts the offline column by the scores it shows', async () => {
@@ -97,5 +102,23 @@ describe('HealthDashboardPage offline readiness', () => {
     await act(async () => offlineHeader.click());
     expect(rowOfflineScores()).toEqual([90, 10]);
     expect(rowNames()).toEqual(['Alpha', 'Beta']);
+  });
+});
+
+describe('HealthDashboardPage offline readiness failure', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows an error when the batch fails', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    renderDashboard(async () => {
+      throw new Error('metadata store unavailable');
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Offline readiness check failed.');
+    expect(alert).toHaveTextContent('metadata store unavailable');
+    await waitFor(() => expect(rowNames()).toHaveLength(2));
   });
 });

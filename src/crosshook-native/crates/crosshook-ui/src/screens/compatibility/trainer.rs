@@ -118,8 +118,7 @@ pub(super) fn viewer(
                 "compatibility.viewer",
                 "Trainer database",
                 "Trainer compatibility database",
-                "Filter community trainer reports by game, trainer, and platform while keeping \
-                 loading, error, and empty states inline.",
+                "Filter community trainer reports by game, trainer, and platform.",
             )
             .action(pill(
                 theme,

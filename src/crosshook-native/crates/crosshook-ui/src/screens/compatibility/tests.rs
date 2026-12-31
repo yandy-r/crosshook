@@ -121,6 +121,7 @@ fn the_page_is_the_trainer_reports_under_the_hub_header(cx: &mut TestAppContext)
         "Check community trainer reports before you launch",
         "Trainer database",
         "Trainer compatibility database",
+        "Filter community trainer reports by game, trainer, and platform.",
         "pill:3 trainer reports indexed",
         "pill:Profiles: ~/.config/crosshook/profiles",
         "pill:3 of 3 entries",

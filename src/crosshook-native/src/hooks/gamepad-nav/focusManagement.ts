@@ -11,23 +11,7 @@ import {
   getRootElement,
   isModalNavigationRoot,
 } from './dom';
-import type { FocusZone, GamepadNavOptions } from './types';
-
-function clampIndex(index: number, length: number): number {
-  if (length <= 0) {
-    return -1;
-  }
-
-  if (index < 0) {
-    return 0;
-  }
-
-  if (index >= length) {
-    return length - 1;
-  }
-
-  return index;
-}
+import type { FocusScope, FocusZone, GamepadNavOptions } from './types';
 
 interface FocusManagementArgs {
   rootRef: MutableRefObject<HTMLElement | null>;
@@ -161,27 +145,32 @@ export function useFocusManagement({ rootRef, activeZoneRef, lastFocusedByZoneRe
     [activeZoneRef, lastFocusedByZoneRef, options, rootRef]
   );
 
-  const focusByIndex = useCallback(
-    (index: number) => {
+  /**
+   * Moves focus one step. `zone` stays inside the current focus zone (arrow keys, d-pad and stick);
+   * `page` walks every zone in document order (Tab).
+   */
+  const moveFocus = useCallback(
+    (step: -1 | 1, scope: FocusScope) => {
+      const root = getRootElement(rootRef);
       const navigationRoot = getNavigationRoot(rootRef);
-      const activeZone = getCurrentZone();
-      const focusRoot =
-        activeZone && !isModalNavigationRoot(navigationRoot)
-          ? (getFocusZoneRoot(getRootElement(rootRef), activeZone) ?? navigationRoot)
-          : navigationRoot;
-      const focusables = getFocusableElements(focusRoot);
+      const zone = scope === 'zone' && !isModalNavigationRoot(navigationRoot) ? getCurrentZone() : null;
+      const focusables = getFocusableElements((zone && getFocusZoneRoot(root, zone)) ?? navigationRoot);
       if (focusables.length === 0) {
         return;
       }
 
-      const boundedIndex = clampIndex(index, focusables.length);
-      if (boundedIndex < 0) {
-        return;
+      const firstIndex = step > 0 ? 0 : focusables.length - 1;
+      const currentIndex = getCurrentIndex(focusables, document.activeElement);
+      let target = focusables[currentIndex < 0 ? firstIndex : currentIndex + step];
+      if (!target) {
+        if (options.wrap === false) {
+          return;
+        }
+        target = focusables[firstIndex];
       }
 
-      const target = focusables[boundedIndex];
-      const targetZone = getFocusZoneForElement(getRootElement(rootRef), target);
       focusElement(target);
+      const targetZone = getFocusZoneForElement(root, target);
       if (targetZone) {
         activeZoneRef.current = targetZone;
         lastFocusedByZoneRef.current[targetZone] = target;
@@ -191,38 +180,9 @@ export function useFocusManagement({ rootRef, activeZoneRef, lastFocusedByZoneRe
     [activeZoneRef, getCurrentZone, lastFocusedByZoneRef, options, rootRef]
   );
 
-  const focusNext = useCallback(() => {
-    const root = getNavigationRoot(rootRef);
-    const focusables = getFocusableElements(root);
-    if (focusables.length === 0) {
-      return;
-    }
+  const focusNext = useCallback((scope: FocusScope = 'zone') => moveFocus(1, scope), [moveFocus]);
 
-    const currentIndex = getCurrentIndex(focusables, document.activeElement);
-    const nextIndex = currentIndex < 0 ? 0 : currentIndex + 1;
-    const targetIndex = nextIndex >= focusables.length ? (options.wrap === false ? currentIndex : 0) : nextIndex;
-
-    if (targetIndex >= 0) {
-      focusByIndex(targetIndex);
-    }
-  }, [focusByIndex, options.wrap, rootRef]);
-
-  const focusPrevious = useCallback(() => {
-    const root = getNavigationRoot(rootRef);
-    const focusables = getFocusableElements(root);
-    if (focusables.length === 0) {
-      return;
-    }
-
-    const currentIndex = getCurrentIndex(focusables, document.activeElement);
-    const previousIndex = currentIndex < 0 ? focusables.length - 1 : currentIndex - 1;
-    const targetIndex =
-      previousIndex < 0 ? (options.wrap === false ? currentIndex : focusables.length - 1) : previousIndex;
-
-    if (targetIndex >= 0) {
-      focusByIndex(targetIndex);
-    }
-  }, [focusByIndex, options.wrap, rootRef]);
+  const focusPrevious = useCallback((scope: FocusScope = 'zone') => moveFocus(-1, scope), [moveFocus]);
 
   const confirm = useCallback(() => {
     const current = document.activeElement;
@@ -266,7 +226,6 @@ export function useFocusManagement({ rootRef, activeZoneRef, lastFocusedByZoneRe
     focusZone,
     switchZone,
     cycleSidebarView,
-    focusByIndex,
     focusNext,
     focusPrevious,
     confirm,

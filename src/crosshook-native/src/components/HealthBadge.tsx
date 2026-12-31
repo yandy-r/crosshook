@@ -2,6 +2,8 @@ import type { TrendDirection } from '../hooks/useProfileHealth';
 import type { HealthStatus, ProfileHealthMetadata, ProfileHealthReport } from '../types/health';
 
 type HealthBadgeProps = {
+  /** DOM id of the badge, so a control that contains it can reference it with `aria-describedby`. */
+  id?: string;
   metadata?: ProfileHealthMetadata | null;
   trend?: TrendDirection | null;
   tooltip?: string | null;
@@ -27,6 +29,7 @@ const STATUS_LABEL: Record<HealthStatus, string> = {
 };
 
 export function HealthBadge({
+  id,
   status,
   report,
   metadata = null,
@@ -128,6 +131,7 @@ export function HealthBadge({
   if (isInteractive) {
     return (
       <button
+        id={id}
         type="button"
         style={{ ...wrapperStyle, background: 'none', border: 'none', padding: 0, font: 'inherit' }}
         title={tooltip ?? undefined}
@@ -144,7 +148,7 @@ export function HealthBadge({
   }
 
   return (
-    <span style={wrapperStyle} title={tooltip ?? undefined}>
+    <span id={id} style={wrapperStyle} title={tooltip ?? undefined}>
       {innerContent}
     </span>
   );

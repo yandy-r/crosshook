@@ -439,6 +439,11 @@ describe('HeroDetailProfilesTab', () => {
     const badge = { name: 'Health status: Broken' };
     expect(within(screen.getByRole('button', { name: /card2/i })).getByRole('img', badge)).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /card1/i })).queryByRole('img')).not.toBeInTheDocument();
+    // The card's own label hides its content from screen readers, so the badge has to be its description.
+    const descriptionId = screen.getByRole('button', { name: /card2/i }).getAttribute('aria-describedby') ?? '';
+    const description = document.getElementById(descriptionId);
+    expect(description && within(description).getByRole('img', badge)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /card1/i })).not.toHaveAttribute('aria-describedby');
   });
 
   it('aligns singleton profile selection to the current game on mount', async () => {

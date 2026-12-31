@@ -25,7 +25,6 @@ interface HealthDashboardStateReturn {
   ariaAnnouncement: string;
   recheckPendingRef: MutableRefObject<boolean>;
   handleSortClick: (field: SortField) => void;
-  getAriaSortAttr: (field: SortField) => 'ascending' | 'descending' | 'none';
 }
 
 interface UseHealthDashboardStateParams {
@@ -87,11 +86,6 @@ export function useHealthDashboardState({
     }
   }
 
-  function getAriaSortAttr(field: SortField): 'ascending' | 'descending' | 'none' {
-    if (sortField !== field) return 'none';
-    return sortDirection === 'asc' ? 'ascending' : 'descending';
-  }
-
   const profiles = useMemo(
     () => overlayFavorites(summary?.profiles ?? [], favoriteProfiles),
     [summary?.profiles, favoriteProfiles]
@@ -119,10 +113,10 @@ export function useHealthDashboardState({
     }
 
     result = result.slice().sort((a, b) => {
-      // Favorites always pin to top regardless of sort
+      // Favorites pin to the top, except when the ★ column itself is the sort.
       const aFav = a.metadata?.is_favorite ?? false;
       const bFav = b.metadata?.is_favorite ?? false;
-      if (aFav !== bFav) return aFav ? -1 : 1;
+      if (sortField !== 'favorite' && aFav !== bFav) return aFav ? -1 : 1;
 
       let cmp = 0;
       switch (sortField) {
@@ -148,12 +142,10 @@ export function useHealthDashboardState({
         case 'failures':
           cmp = (a.metadata?.failure_count_30d ?? 0) - (b.metadata?.failure_count_30d ?? 0);
           break;
-        case 'favorite': {
-          const aFavSort = a.metadata?.is_favorite ? 1 : 0;
-          const bFavSort = b.metadata?.is_favorite ? 1 : 0;
-          cmp = aFavSort - bFavSort;
+        case 'favorite':
+          cmp = Number(aFav) - Number(bFav);
+          if (cmp === 0) cmp = a.name.localeCompare(b.name);
           break;
-        }
         case 'version_status': {
           const aRank = VERSION_STATUS_RANK[a.metadata?.version_status ?? 'unknown'] ?? -1;
           const bRank = VERSION_STATUS_RANK[b.metadata?.version_status ?? 'unknown'] ?? -1;
@@ -267,6 +259,5 @@ export function useHealthDashboardState({
     ariaAnnouncement,
     recheckPendingRef,
     handleSortClick,
-    getAriaSortAttr,
   };
 }

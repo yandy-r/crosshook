@@ -4,7 +4,7 @@ import type * as Events from '@/lib/events';
 import { emitMockEvent, resetBrowserEventBus } from '@/lib/events';
 import { fetchStartupReport, resetStartupReportForTests } from '@/lib/startupReport';
 import { makeStartupReport } from '@/test/startupReportFixture';
-import type { OfflineReadinessReport } from '@/types/offline';
+import type { CachedOfflineReadinessSnapshot, OfflineReadinessReport } from '@/types/offline';
 import type { StartupReport } from '@/types/startup';
 import { useOfflineReadiness } from '../useOfflineReadiness';
 
@@ -175,5 +175,41 @@ describe('useOfflineReadiness startup report', () => {
     });
     vi.useRealTimers();
     await waitFor(() => expect(result.current.reports).toEqual(reports));
+  });
+
+  it('keeps a batch error when the cached snapshots arrive after the failure', async () => {
+    let resolveCache!: (rows: CachedOfflineReadinessSnapshot[]) => void;
+    const cache = new Promise<CachedOfflineReadinessSnapshot[]>((resolve) => {
+      resolveCache = resolve;
+    });
+    mockCallCommand.mockImplementation(async (name: string) => {
+      if (name === 'get_cached_offline_readiness_snapshots') return cache;
+      if (name === 'get_startup_report') return reportWith({ state: 'complete', data: { total_profiles: 1 } });
+      throw new Error('batch failed');
+    });
+    const { result } = renderHook(() => useOfflineReadiness());
+    // Let the event listeners register before the scan event fires.
+    await act(async () => {});
+    await act(async () => {
+      emitMockEvent('offline-readiness-scan-complete', { total_profiles: 1 });
+    });
+    await waitFor(() => expect(result.current.error).toBe('batch failed'));
+
+    await act(async () => {
+      resolveCache([
+        {
+          profile_name: 'Alpha',
+          readiness_state: 'ready',
+          readiness_score: 70,
+          trainer_type: 'standalone',
+          blocking_reasons: '',
+          checked_at: '2020-01-01T00:00:00.000Z',
+        } as CachedOfflineReadinessSnapshot,
+      ]);
+    });
+
+    await waitFor(() => expect(result.current.reports).toHaveLength(1));
+    expect(result.current.error).toBe('batch failed');
+    expect(result.current.status).toBe('error');
   });
 });
