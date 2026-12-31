@@ -299,6 +299,9 @@ jobs:
       - name: Check legacy palette
         run: ./scripts/check-legacy-palette.sh
 
+      - name: Legacy palette check self-test
+        run: ./scripts/check-legacy-palette.sh --selftest
+
       - name: Check widget icons are generated
         run: ./scripts/gen-widget-icons.sh --check
 
