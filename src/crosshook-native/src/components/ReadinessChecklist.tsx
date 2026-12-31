@@ -88,6 +88,8 @@ export function HostToolsReadinessSection({
   const [copyFailedToolId, setCopyFailedToolId] = useState<string | null>(null);
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const copyAttemptRef = useRef(0);
+
   useEffect(() => {
     return () => {
       if (copyResetTimerRef.current !== null) {
@@ -97,6 +99,8 @@ export function HostToolsReadinessSection({
   }, []);
 
   const handleCopyCommand = useCallback(async (toolId: string, command: string) => {
+    copyAttemptRef.current += 1;
+    const attempt = copyAttemptRef.current;
     setCopyFailedToolId(null);
     let succeeded = true;
     try {
@@ -104,6 +108,8 @@ export function HostToolsReadinessSection({
     } catch {
       succeeded = false;
     }
+    // A newer click owns the feedback.
+    if (attempt !== copyAttemptRef.current) return;
 
     if (copyResetTimerRef.current !== null) {
       clearTimeout(copyResetTimerRef.current);

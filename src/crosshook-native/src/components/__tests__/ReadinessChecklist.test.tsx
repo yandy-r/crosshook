@@ -1,5 +1,5 @@
 import { TooltipProvider } from '@radix-ui/react-tooltip';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostToolCheckResult } from '@/types/onboarding';
@@ -95,5 +95,25 @@ describe('HostToolsReadinessSection install command copy', () => {
     await user.click(screen.getByRole('button', { name: 'Install help' }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('ignores a failure from an attempt that a newer copy superseded', async () => {
+    let rejectFirst: (error: Error) => void = () => {};
+    writeText.mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        rejectFirst = reject;
+      })
+    );
+    writeText.mockResolvedValueOnce(undefined);
+    execCommand.mockReturnValue(false);
+    const { user, copyButton } = await renderExpanded();
+    await user.click(copyButton);
+    await user.click(copyButton);
+    await screen.findByText('Copied!');
+
+    await act(async () => rejectFirst(new Error('denied')));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(copyButton).toHaveTextContent('Copied!');
   });
 });
