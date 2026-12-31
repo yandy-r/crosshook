@@ -4,13 +4,13 @@
 //! The strip covers all seven sub-tabs so the Gamescope, MangoHud and
 //! Optimizations bodies (M3-02) only add their views.
 //!
-//! The selected tab is runtime-only: nothing persists. It resets to the first
-//! visible tab whenever the profile changes, and to the first visible tab
-//! again when a launch-method change hides the selected one. An offline
-//! concern (a failed readiness check, a low readiness score or a launch-path
-//! warning) switches to the Offline tab once per concern; a manual tab change
-//! arms the guard, so a returning concern never pulls the user back until the
-//! concern has cleared.
+//! The selected tab is runtime-only: nothing persists. The host builds a new
+//! strip (first visible tab) for another profile, and the strip returns to the
+//! first visible tab when a launch-method change hides the selected one. An
+//! offline concern (a failed readiness check, a low readiness score or a
+//! launch-path warning) switches to the Offline tab once per concern; a manual
+//! tab change arms the guard, so a returning concern never pulls the user back
+//! until the concern has cleared.
 
 use crate::launch::LaunchMethod;
 use crate::ViewModel;
@@ -105,8 +105,6 @@ pub fn visible_launch_tabs(method: LaunchMethod) -> Vec<LaunchSubTab> {
 /// Inputs of [`LaunchSubTabState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LaunchSubTabIntent {
-    /// Another profile is shown, launching with `method`.
-    ProfileChanged(LaunchMethod),
     /// The shown profile's launch method changed.
     MethodChanged(LaunchMethod),
     /// The user selected `tab`.
@@ -166,9 +164,6 @@ impl ViewModel for LaunchSubTabState {
 
     fn reduce(&mut self, intent: LaunchSubTabIntent) -> Vec<()> {
         match intent {
-            LaunchSubTabIntent::ProfileChanged(method) => {
-                *self = Self::new(method);
-            }
             LaunchSubTabIntent::MethodChanged(method) => {
                 self.method = method;
                 if !visible_launch_tabs(method).contains(&self.selected) {
@@ -315,20 +310,6 @@ mod tests {
             })
             .step(LaunchSubTabIntent::OfflineConcern(true), [])
             .assert_state(|s| assert_eq!(s.selected(), LaunchSubTab::Environment))
-            .into_inner();
-    }
-
-    #[test]
-    fn a_profile_change_resets_to_the_first_visible_tab_and_the_guard() {
-        Script::new(LaunchSubTabState::new(LaunchMethod::SteamApplaunch))
-            .step(LaunchSubTabIntent::OfflineConcern(true), [])
-            .step(LaunchSubTabIntent::ProfileChanged(LaunchMethod::Native), [])
-            .assert_state(|s| {
-                assert_eq!(s.method(), LaunchMethod::Native);
-                assert_eq!(s.selected(), LaunchSubTab::Environment);
-            })
-            .step(LaunchSubTabIntent::OfflineConcern(true), [])
-            .assert_state(|s| assert_eq!(s.selected(), LaunchSubTab::Offline))
             .into_inner();
     }
 

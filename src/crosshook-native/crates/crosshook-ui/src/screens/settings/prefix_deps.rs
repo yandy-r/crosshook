@@ -92,7 +92,7 @@ impl SettingsScreen {
     }
 
     /// Browse button wired to the portal picker; the pick returns as a
-    /// `ProtontricksPicked` intent (the runner declines picker effects).
+    /// `ProtontricksPicked` intent.
     pub(super) fn browse_button(
         &mut self,
         id: &'static str,

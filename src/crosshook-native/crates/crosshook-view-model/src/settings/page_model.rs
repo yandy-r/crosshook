@@ -543,18 +543,10 @@ pub enum PageIntent {
     },
     /// Retry the selected section's failed save.
     RetrySave(SettingsSection),
-    /// Browse for the profiles directory (portal picker).
-    BrowseProfilesDirectory,
-    /// Browse for the winetricks/protontricks binary (portal picker).
-    BrowseProtontricksBinary,
     /// A picker answered with a path for the profiles directory.
     ProfilesDirectoryPicked(String),
     /// A picker answered with a path for the protontricks binary.
     ProtontricksPicked(String),
-    /// Open the SteamGridDB key page (allow-listed OpenURI).
-    OpenSteamGridDbPage,
-    /// Restart now to apply the renderer / profiles directory.
-    RestartApp,
 }
 
 /// Service calls the Settings page requests. Effects are plain data;
@@ -595,12 +587,4 @@ pub enum PageEffect {
     /// Clear only the `[ui]` layout keys (widths, sidebar, palette,
     /// panes); every other key is preserved.
     ResetLayout,
-    /// Show the portal directory picker for the profiles directory.
-    PickProfilesDirectory,
-    /// Show the portal file picker for the protontricks binary.
-    PickProtontricksBinary,
-    /// Open `https://www.steamgriddb.com/` through the OpenURI adapter.
-    OpenKeyPage,
-    /// Restart the app so the renderer / profiles directory applies.
-    Restart,
 }
