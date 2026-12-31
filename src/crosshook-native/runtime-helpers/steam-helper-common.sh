@@ -38,21 +38,13 @@ host_test() {
   local flag="$1"
   local path="$2"
 
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host test "$flag" "$path"
-  else
-    test "$flag" "$path"
-  fi
+  run_host test "$flag" "$path"
 }
 
 host_realpath() {
   local path="$1"
 
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host realpath "$path"
-  else
-    realpath "$path"
-  fi
+  run_host realpath "$path"
 }
 
 log_shell_process() {

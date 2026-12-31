@@ -6,7 +6,6 @@ compatdata=""
 proton=""
 steam_client=""
 game_exe_name=""
-trainer_path=""
 trainer_host_path=""
 trainer_loading_mode="source_directory"
 log_file=""
@@ -40,7 +39,6 @@ log_runtime_context() {
   log "STEAM_COMPAT_CLIENT_INSTALL_PATH=$STEAM_COMPAT_CLIENT_INSTALL_PATH"
   log "WINEPREFIX=$WINEPREFIX"
   log "proton=$proton"
-  log "trainer_path=$trainer_path"
   log "trainer_host_path=$trainer_host_path"
   log "trainer_loading_mode=$trainer_loading_mode"
   log "game_exe_name=$game_exe_name"
@@ -69,10 +67,6 @@ while (($# > 0)); do
       game_exe_name="${2:-}"
       shift 2
       ;;
-    --trainer-path)
-      trainer_path="${2:-}"
-      shift 2
-      ;;
     --trainer-host-path)
       trainer_host_path="${2:-}"
       shift 2
@@ -81,7 +75,7 @@ while (($# > 0)); do
       trainer_loading_mode="${2:-source_directory}"
       shift 2
       ;;
-    --working-directory|--directory)
+    --working-directory)
       configured_working_directory="${2:-}"
       shift 2
       ;;
@@ -91,10 +85,6 @@ while (($# > 0)); do
       ;;
     --game-startup-delay-seconds)
       game_startup_delay_seconds="${2:-30}"
-      shift 2
-      ;;
-    --game-timeout-seconds|--trainer-timeout-seconds)
-      # The Rust caller still supplies both legacy values.
       shift 2
       ;;
     --gamescope-enabled)
@@ -133,7 +123,6 @@ host_test -d "$compatdata" || fail "Compatdata path does not exist: $compatdata"
 host_test -x "$proton" || fail "Proton path is not executable: $proton"
 
 if [[ "$game_only" != "1" ]]; then
-  [[ -n "$trainer_path" ]] || fail "Missing trainer path."
   [[ -n "$trainer_host_path" ]] || fail "Missing trainer host path."
   host_test -f "$trainer_host_path" || fail "Trainer host path does not exist: $trainer_host_path"
 fi
@@ -179,32 +168,16 @@ export WINEPREFIX="$compatdata/pfx"
 
 log_runtime_context
 
-linux_process_visible() {
+process_visible() {
   local process_name="$1"
   local process_name_without_extension="${process_name%.exe}"
 
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    if run_host pgrep -x -- "$process_name" >/dev/null 2>&1; then
-      return 0
-    fi
-    if [[ "$process_name_without_extension" != "$process_name" ]] && run_host pgrep -x -- "$process_name_without_extension" >/dev/null 2>&1; then
-      return 0
-    fi
-  else
-    if pgrep -x -- "$process_name" >/dev/null 2>&1; then
-      return 0
-    fi
-    if [[ "$process_name_without_extension" != "$process_name" ]] && pgrep -x -- "$process_name_without_extension" >/dev/null 2>&1; then
-      return 0
-    fi
+  if run_host pgrep -x -- "$process_name" >/dev/null 2>&1; then
+    return 0
   fi
 
-  return 1
-}
-
-process_visible() {
-  local process_name="$1"
-  linux_process_visible "$process_name"
+  [[ "$process_name_without_extension" != "$process_name" ]] \
+    && run_host pgrep -x -- "$process_name_without_extension" >/dev/null 2>&1
 }
 
 wait_for_startup_delay() {
@@ -231,11 +204,7 @@ if process_visible "$game_exe_name"; then
   log "Game process already visible in compatdata for $game_exe_name"
 else
   log "Launching Steam AppID $appid"
-  if [[ -n "${FLATPAK_ID:-}" ]]; then
-    run_host "$steam_command" -applaunch "$appid" >/dev/null 2>&1 &
-  else
-    "$steam_command" -applaunch "$appid" >/dev/null 2>&1 &
-  fi
+  run_host "$steam_command" -applaunch "$appid" >/dev/null 2>&1 &
 
   log "Allowing ${game_startup_delay_seconds}s for Steam startup before trainer launch"
   wait_for_startup_delay "$game_startup_delay_seconds"
@@ -279,7 +248,6 @@ runner_command=(
   --proton "$proton"
   --steam-client "$steam_client"
   --steam-app-id "$appid"
-  --trainer-path "$trainer_path"
   --trainer-host-path "$trainer_host_path"
   --trainer-loading-mode "$trainer_loading_mode"
   --working-directory "$effective_trainer_working_directory"

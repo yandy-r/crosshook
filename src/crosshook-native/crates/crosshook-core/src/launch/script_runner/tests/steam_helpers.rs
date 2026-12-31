@@ -30,8 +30,6 @@ fn helper_command_includes_expected_script_arguments() {
             "/tmp/steam".to_string(),
             "--game-exe-name".to_string(),
             "game.exe".to_string(),
-            "--trainer-path".to_string(),
-            "/trainers/trainer.exe".to_string(),
             "--trainer-host-path".to_string(),
             "/trainers/trainer.exe".to_string(),
             "--trainer-loading-mode".to_string(),
@@ -40,10 +38,6 @@ fn helper_command_includes_expected_script_arguments() {
             log_path.to_string_lossy().into_owned(),
             "--game-startup-delay-seconds".to_string(),
             "30".to_string(),
-            "--game-timeout-seconds".to_string(),
-            "90".to_string(),
-            "--trainer-timeout-seconds".to_string(),
-            "10".to_string(),
             "--game-only".to_string(),
         ]
     );
