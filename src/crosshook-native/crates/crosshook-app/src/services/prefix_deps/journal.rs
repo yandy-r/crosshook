@@ -1,5 +1,4 @@
-//! Windows-version restore journal policy (D7; invariants I1–I14 of
-//! `research-journal.md`).
+//! Windows-version restore journal policy.
 //!
 //! The journal row is written `pending` before a dependency install mutates
 //! the prefix and is deleted only after a restore verified against

@@ -1,4 +1,4 @@
-//! Property tests P1-P6 (research-practices.md §5.1).
+//! Property tests P1-P6.
 
 use std::collections::{BTreeMap, BTreeSet};
 

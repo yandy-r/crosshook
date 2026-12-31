@@ -255,7 +255,6 @@ fn xdg_backend_suppression_first_verbatim_second_notice_repeats_dropped_summary_
 
 #[test]
 fn transform_and_summary_keep_old_behaviour() {
-    // Ported from the deleted tests/log_relay.rs.
     let mut state = LaunchLogRelayState::default();
     state.gamescope_xdg_backend_suppressed = 329;
     let summary = suppression_summary_line(&state).expect("summary line");

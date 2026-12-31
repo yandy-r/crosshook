@@ -1,8 +1,7 @@
 //! Startup version scan: correlates installed Steam build IDs and trainer
 //! file hashes against the latest persisted version snapshots.
 //!
-//! Moved from `src-tauri/src/startup.rs::run_version_scan` (deleted by the
-//! shell slice). This variant is synchronous and toolkit-free: it returns a
+//! The scan is synchronous and toolkit-free: it returns a
 //! [`VersionScanSummary`] instead of emitting a Tauri event; the startup job
 //! publishes the result through the app event bus.
 
