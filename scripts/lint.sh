@@ -25,7 +25,7 @@ Run linters across the full stack.
                      Guardrail checks always scan the full tree, because a violation
                      introduced in an unmodified file must not escape a focused run.
   --rust             Rust only (clippy + rustfmt check)
-  --ts               TypeScript only (biome + tsc)
+  --ts               TypeScript only (biome + npm run typecheck)
   --shell            Shell scripts only (shellcheck)
   --deny             Cargo dependency policy only (always full workspace)
   --app-deps         UI-free dependency trees only (always full workspace)
@@ -239,8 +239,13 @@ if (( RUN_TS )); then
     # with biome's `files.includes` glob in src/crosshook-native/biome.json.
     mapfile -t ts_biome_files < <(list_scoped_repo_paths "$SCOPE" "src/crosshook-native/src/" \
       ".ts" ".tsx")
-    mapfile -t ts_typecheck_files < <(list_scoped_repo_paths "$SCOPE" "src/crosshook-native/src/" \
-      ".ts" ".tsx" ".mts" ".cts")
+    mapfile -t ts_typecheck_files < <(
+      list_scoped_repo_paths "$SCOPE" "src/crosshook-native/src/" \
+        ".ts" ".tsx" ".mts" ".cts"
+      # tsconfig.test.json also checks these configs, which live outside src/.
+      list_scoped_repo_paths "$SCOPE" "src/crosshook-native/" "/vite.config.ts" "/vitest.config.ts" \
+        "/playwright.config.ts" "/tsconfig.json" "/tsconfig.test.json"
+    )
 
     if (( ${#ts_biome_files[@]} == 0 )); then
       echo "=== TypeScript ==="
@@ -255,8 +260,8 @@ if (( RUN_TS )); then
     fi
 
     if (( ${#ts_typecheck_files[@]} > 0 )); then
-      echo "=== TypeScript: tsc (project scope) ==="
-      (cd "$NATIVE_DIR" && npx tsc --noEmit) || EXIT_CODE=1
+      echo "=== TypeScript: typecheck (project scope) ==="
+      (cd "$NATIVE_DIR" && npm run typecheck) || EXIT_CODE=1
     fi
   else
     echo "=== TypeScript: biome ==="
@@ -266,22 +271,28 @@ if (( RUN_TS )); then
       (cd "$NATIVE_DIR" && npx @biomejs/biome ci src/) || EXIT_CODE=1
     fi
 
-    echo "=== TypeScript: tsc ==="
-    (cd "$NATIVE_DIR" && npx tsc --noEmit) || EXIT_CODE=1
+    echo "=== TypeScript: typecheck ==="
+    (cd "$NATIVE_DIR" && npm run typecheck) || EXIT_CODE=1
   fi
 fi
 
-# Shell scripts embedded in crosshook-app (e.g. the Flatpak host prefix sweep).
-APP_SHELL_DIR="src/crosshook-native/crates/crosshook-app/src/"
-# Shell scripts installed into the Flatpak (the crosshook-native shim).
-FLATPAK_SHELL_DIR="packaging/flatpak/"
+# Directories ShellCheck covers; keep in step with "Run ShellCheck" in .github/workflows/lint.yml.
+SHELL_DIRS=(
+  "scripts/"
+  # Embedded in crosshook-app (e.g. the Flatpak host prefix sweep).
+  "src/crosshook-native/crates/crosshook-app/src/"
+  # Installed into the Flatpak (the crosshook-native shim).
+  "packaging/flatpak/"
+  # Launch helpers bundled with the app.
+  "src/crosshook-native/runtime-helpers/"
+)
 
 if (( RUN_SHELL )); then
   if (( SCOPED )); then
     shell_files=()
     while IFS= read -r shell_file; do
       [[ -f "$shell_file" ]] && shell_files+=("$shell_file")
-    done < <(list_scoped_repo_paths "$SCOPE" "scripts/" ".sh"; list_scoped_repo_paths "$SCOPE" "$APP_SHELL_DIR" ".sh"; list_scoped_repo_paths "$SCOPE" "$FLATPAK_SHELL_DIR" ".sh")
+    done < <(for shell_dir in "${SHELL_DIRS[@]}"; do list_scoped_repo_paths "$SCOPE" "$shell_dir" ".sh"; done)
 
     if (( ${#shell_files[@]} == 0 )); then
       echo "=== Shell ==="
@@ -294,7 +305,7 @@ if (( RUN_SHELL )); then
     shell_files=()
     while IFS= read -r shell_file; do
       [[ -f "$shell_file" ]] && shell_files+=("$shell_file")
-    done < <(list_repo_paths "scripts/" ".sh"; list_repo_paths "$APP_SHELL_DIR" ".sh"; list_repo_paths "$FLATPAK_SHELL_DIR" ".sh")
+    done < <(for shell_dir in "${SHELL_DIRS[@]}"; do list_repo_paths "$shell_dir" ".sh"; done)
 
     if (( ${#shell_files[@]} == 0 )); then
       echo "=== Shell ==="
@@ -319,6 +330,7 @@ if (( RUN_LEGACY_PALETTE )); then
   if (( SCOPED )); then
     echo "note: scope flags do not narrow legacy-palette; running full-tree scan."
   fi
+  "$ROOT_DIR/scripts/check-legacy-palette.sh" --selftest || EXIT_CODE=1
   "$ROOT_DIR/scripts/check-legacy-palette.sh" || EXIT_CODE=1
 fi
 
