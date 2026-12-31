@@ -7,6 +7,7 @@ import type { GameProfile } from '../../../types/profile';
 import type { ProfilesChangedPayload } from '../../../types/profile-events';
 import { getActiveFixture } from '../../fixture';
 import { emitMockEvent } from '../eventBus';
+import type { MockCollectionDefaults } from './collections';
 import type { Handler } from './types';
 
 // ---------------------------------------------------------------------------
@@ -82,16 +83,6 @@ export function uniqueProfileName(base: string, taken: ReadonlySet<string>): str
 // ---------------------------------------------------------------------------
 // Collection defaults merge layer
 // ---------------------------------------------------------------------------
-
-export interface MockCollectionDefaults {
-  method?: string;
-  optimizations?: { enabled_option_ids: string[] };
-  custom_env_vars?: Record<string, string>;
-  network_isolation?: boolean;
-  gamescope?: unknown;
-  trainer_gamescope?: unknown;
-  mangohud?: unknown;
-}
 
 /**
  * Apply collection defaults to a loaded profile (browser dev-mode parity for the

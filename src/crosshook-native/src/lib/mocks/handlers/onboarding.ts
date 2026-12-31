@@ -1,4 +1,5 @@
 import { getStore } from '../store';
+import { camelCaseArgsOnly } from './ipcArgs';
 import {
   applyReadinessOverlays,
   buildBaseReadinessPayload,
@@ -9,12 +10,7 @@ import {
   requireProbeToolId,
   sanitizeCachedSnapshot,
 } from './onboarding-readiness';
-import {
-  getCachedHostReadinessSnapshot,
-  markOnboardingDismissed,
-  onboardingDismissed,
-  resetOnboardingState,
-} from './onboarding-state';
+import { getCachedHostReadinessSnapshot, resetOnboardingState } from './onboarding-state';
 import type { Handler } from './types';
 
 export function registerOnboarding(map: Map<string, Handler>): void {
@@ -24,9 +20,12 @@ export function registerOnboarding(map: Map<string, Handler>): void {
     return applyReadinessOverlays(raw);
   });
 
-  map.set('probe_host_tool_details', async (args: unknown) => {
-    return getHostToolDetails(requireProbeToolId(args));
-  });
+  map.set(
+    'probe_host_tool_details',
+    camelCaseArgsOnly('probe_host_tool_details', async (args: unknown) => {
+      return getHostToolDetails(requireProbeToolId(args));
+    })
+  );
 
   map.set('get_cached_host_readiness_snapshot', async () => {
     return sanitizeCachedSnapshot(getCachedHostReadinessSnapshot());
@@ -44,7 +43,6 @@ export function registerOnboarding(map: Map<string, Handler>): void {
   });
 
   map.set('dismiss_onboarding', async () => {
-    markOnboardingDismissed();
     const store = getStore();
     store.settings.onboarding_completed = true;
     return null;
@@ -73,5 +71,3 @@ export function registerOnboarding(map: Map<string, Handler>): void {
 export function resetOnboardingMockState(): void {
   resetOnboardingState();
 }
-
-export { onboardingDismissed };

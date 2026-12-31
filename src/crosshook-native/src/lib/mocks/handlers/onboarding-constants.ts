@@ -17,7 +17,6 @@ export interface DismissReadinessNagArgs {
 
 export interface ProbeHostToolDetailsArgs {
   toolId?: string;
-  tool_id?: string;
 }
 
 export interface MockCapabilityDefinition {

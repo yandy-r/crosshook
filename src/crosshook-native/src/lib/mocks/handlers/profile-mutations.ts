@@ -209,9 +209,6 @@ export function registerProfileMutations(map: Map<string, Handler>): void {
       // Import from profile-history to clean up history
       const { profileConfigHistory } = await import('./profile-history');
       profileConfigHistory.delete(trimmed);
-      if (store.activeProfileId === trimmed) {
-        store.activeProfileId = store.profiles.size > 0 ? (store.profiles.keys().next().value ?? null) : null;
-      }
       emitProfilesChanged({ reason: { kind: 'deleted' }, names: [trimmed] });
       return null;
     })
@@ -294,10 +291,6 @@ export function registerProfileMutations(map: Map<string, Handler>): void {
         profileConfigHistory.delete(trimmedOld);
       }
 
-      if (store.activeProfileId === trimmedOld) {
-        store.activeProfileId = trimmedNew;
-      }
-
       emitProfilesChanged({ reason: { kind: 'renamed', from: trimmedOld }, names: [trimmedNew] });
       return hadLauncher;
     })
@@ -364,9 +357,6 @@ export function registerProfileMutations(map: Map<string, Handler>): void {
     const store = getStore();
     store.profiles.delete(trimmedProfileName);
     profileFavorites.delete(trimmedProfileName);
-    if (store.activeProfileId === trimmedProfileName) {
-      store.activeProfileId = store.profiles.size > 0 ? (store.profiles.keys().next().value ?? null) : null;
-    }
     emitProfilesChanged({ reason: { kind: 'deleted' }, names: [trimmedProfileName] });
     return null;
   });

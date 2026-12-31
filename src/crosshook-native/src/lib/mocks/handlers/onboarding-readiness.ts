@@ -258,7 +258,7 @@ export function requireProbeToolId(value: unknown): string {
   }
   if (typeof value === 'object' && value !== null) {
     const candidate = value as ProbeHostToolDetailsArgs;
-    const toolId = candidate.toolId ?? candidate.tool_id;
+    const toolId = candidate.toolId;
     if (typeof toolId === 'string' && toolId.trim() !== '') {
       return toolId;
     }
