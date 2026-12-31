@@ -16,10 +16,10 @@ body:
       description: 'Which part of the documentation needs attention?'
       options:
         - README
-        - API Reference
-        - Tutorial / Getting Started
-        - Reference Guide
-        - Changelog / Migration
+        - Quickstart guide
+        - Feature guides / Settings reference
+        - Contributing / Build from source
+        - Changelog / Release notes
         - Other
     validations:
       required: true
