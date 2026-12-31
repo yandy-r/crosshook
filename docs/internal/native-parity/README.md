@@ -83,4 +83,4 @@ A case without an approved image is reported as unapproved, and the worker still
 
 ## Storage
 
-The fixture uses the usual TOML settings and profiles plus SQLite metadata, all under a temporary directory. Simulated focus, transient screen state and appended sample log lines live in memory. The suite adds no application data or migrations. Contributors can inspect the synthetic inputs, approved PNGs, hashes and CI artifacts in the repository or run outputs.
+The fixture uses the usual TOML settings and profiles plus SQLite metadata, all under a temporary directory. Simulated focus and transient screen state live in memory. The suite adds no application data or migrations. Contributors can inspect the synthetic inputs, approved PNGs, hashes and CI artifacts in the repository or run outputs.
