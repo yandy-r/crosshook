@@ -114,7 +114,7 @@ fn merge_preserves_disk_extras_and_ignores_request_extras() {
 #[test]
 fn merge_keeps_ui_from_current() {
     let current: AppSettingsData = toml::from_str(
-        "[ui]\nlibrary_view_mode = \"list\"\nui_scale = 1.5\ndensity = \"compact\"\nrenderer = \"tiny-skia\"\ninspector_width = 400\npalette_recent = [\"route:library\"]\nfuture_key = \"kept\"\n",
+        "[ui]\nlibrary_view_mode = \"list\"\nui_scale = 1.5\ndensity = \"compact\"\nrenderer = \"llvmpipe-gl\"\ninspector_width = 400\npalette_recent = [\"route:library\"]\nfuture_key = \"kept\"\n",
     )
     .unwrap();
     let merged = merge_save_request(make_save_request(), current.clone());
