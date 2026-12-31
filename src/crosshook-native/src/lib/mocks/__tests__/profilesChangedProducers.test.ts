@@ -104,17 +104,20 @@ describe('mock profiles-changed producers', () => {
     expect(payloads).toHaveLength(1);
   });
 
+  async function importCommunity(path: string): Promise<{ profile_name: string }> {
+    const { revision } = await mockCallCommand<{ revision: string }>('community_prepare_catalog_import', { path });
+    return mockCallCommand('community_import_catalog_revision', { path, expectedRevision: revision });
+  }
+
   it('community import emits imported with the imported profile name', async () => {
-    const result = await mockCallCommand<{ profile_name: string }>('community_import_profile', {
-      path: '/mock/taps/community-profiles/synthetic-quest/community.json',
-    });
+    const result = await importCommunity('/mock/taps/community-profiles/synthetic-quest/community.json');
     expectPayloads(payloads, [{ reason: { kind: 'imported' }, names: [result.profile_name] }]);
   });
 
   it('community import twice keeps the first profile and returns a suffixed name', async () => {
     const path = '/mock/taps/community-profiles/synthetic-quest/community.json';
-    const first = await mockCallCommand<{ profile_name: string }>('community_import_profile', { path });
-    const second = await mockCallCommand<{ profile_name: string }>('community_import_profile', { path });
+    const first = await importCommunity(path);
+    const second = await importCommunity(path);
 
     expect(first.profile_name).toBe('synthetic-quest');
     expect(second.profile_name).toBe('synthetic-quest-2');

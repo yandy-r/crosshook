@@ -215,11 +215,6 @@ export function registerCommunity(map: Map<string, Handler>): void {
     return { profile: structuredClone(manifest.profile), revision: JSON.stringify(manifest) };
   });
 
-  map.set('community_import_profile', async (args): Promise<CommunityImportResult> => {
-    const { path } = args as { path: string };
-    return importMockCatalogManifest(path, mockCatalogManifest(path));
-  });
-
   map.set('community_import_catalog_revision', async (args): Promise<CommunityImportResult> => {
     const { path, expectedRevision } = args as { path: string; expectedRevision: string };
     const manifest = mockCatalogManifest(path);

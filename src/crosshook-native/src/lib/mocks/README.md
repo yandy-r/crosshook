@@ -181,7 +181,6 @@ are gone. `parseProfilesChanged()` treats them as a conservative resync.
 | bundled and manual optimization presets                                              | `preset_applied`   | `[profile]`         |
 | `lutris_import_profiles`                                                             | `imported`         | imported names only |
 | `steam_library_import`                                                               | `imported`         | imported names only |
-| `community_import_profile`                                                           | `imported`         | `[profile_name]`    |
 | `community_import_catalog_revision`                                                  | `imported`         | `[profile_name]`    |
 | `apply_proton_migration`, `apply_batch_migration`                                    | `migrated`         | applied names only  |
 

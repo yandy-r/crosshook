@@ -147,10 +147,10 @@ function scheduleInstallEvent(delayMs: number, callback: () => void): void {
   pendingInstallTimers.add(id);
 }
 
-/** The mock install shared by `protonup_install_version` and `protonup_install_recommended`. */
+/** The mock install behind `protonup_install_recommended`. */
 async function mockInstall(request: ProtonUpInstallRequest): Promise<ProtonUpInstallResult> {
   if (!request?.version || !request?.provider) {
-    throw new Error('[dev-mock] protonup_install_version: missing required request fields');
+    throw new Error('[dev-mock] protonup_install_recommended: missing required request fields');
   }
 
   const catalog = mockCatalogFor(request.provider);
@@ -216,11 +216,6 @@ export function registerProtonUp(registry: Map<string, Handler>): void {
       versions: mockCatalogFor(provider),
       cache: mockCatalogCacheMeta(provider, forceRefresh === true),
     };
-  });
-
-  map.set('protonup_install_version', async (args): Promise<ProtonUpInstallResult> => {
-    const { request } = (args ?? {}) as { request: ProtonUpInstallRequest };
-    return mockInstall(request);
   });
 
   // The backend looks the game up in the indexed community profiles, then

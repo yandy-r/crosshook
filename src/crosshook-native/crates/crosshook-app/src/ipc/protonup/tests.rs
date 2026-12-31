@@ -60,7 +60,7 @@ fn fixture_suggest_for_game_missing_wire_shape() {
 }
 
 /// `protonup_install_recommended` on success and on a refusal: the same
-/// result envelope as `protonup_install_version`, optional fields omitted.
+/// result envelope the legacy `install_version` service method returns, optional fields omitted.
 #[test]
 fn fixture_install_recommended_wire_shapes() {
     assert_matches_fixture(

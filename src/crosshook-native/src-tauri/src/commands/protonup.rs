@@ -31,14 +31,6 @@ pub async fn protonup_list_available_versions(
 }
 
 #[tauri::command]
-pub async fn protonup_install_version(
-    request: ProtonUpInstallRequest,
-    app: AppState<'_>,
-) -> IpcResult<ProtonUpInstallResult> {
-    ipc(app.services().protonup.install_version(request).await)
-}
-
-#[tauri::command]
 pub async fn protonup_get_suggestion(
     community_version: String,
     steam_client_install_path: Option<String>,
