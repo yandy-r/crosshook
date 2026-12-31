@@ -285,10 +285,6 @@ export function MigrationReviewModal({
                 <span className="crosshook-controller-prompts__glyph">B</span>
                 <span className="crosshook-controller-prompts__label">Cancel</span>
               </span>
-              <span className="crosshook-controller-prompts__item">
-                <span className="crosshook-controller-prompts__glyph">Start</span>
-                <span className="crosshook-controller-prompts__label">Confirm</span>
-              </span>
             </div>
           </div>
         )}
