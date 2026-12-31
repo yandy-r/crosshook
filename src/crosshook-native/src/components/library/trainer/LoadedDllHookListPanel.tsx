@@ -61,7 +61,6 @@ export function LoadedDllHookListPanel({ hooks, onUpdate }: LoadedDllHookListPan
   return (
     <div className="crosshook-hero-detail__hook-list" data-hook-kind="loaded-dll">
       <div className="crosshook-hero-detail__hook-list-header">
-        <h4 className="crosshook-hero-detail__hook-list-title">Loaded DLL hooks</h4>
         <span className="crosshook-hero-detail__hook-count">{hooks.length}</span>
       </div>
 

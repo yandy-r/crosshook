@@ -90,14 +90,9 @@ export function InjectionLogTail({ profileName, sessionId, sessionKind }: Inject
   }, [scope]);
 
   return (
-    <section className="crosshook-hero-detail__trainer-log" aria-label="Recent injection log">
+    <div className="crosshook-hero-detail__trainer-log">
       <div className="crosshook-hero-detail__trainer-section-header">
-        <div>
-          <h3 className="crosshook-hero-detail__section-title">Recent injection log</h3>
-          <p className="crosshook-hero-detail__muted">
-            Runtime-only trainer lifecycle events for the selected profile.
-          </p>
-        </div>
+        <p className="crosshook-hero-detail__muted">Runtime-only trainer lifecycle events for the selected profile.</p>
         <span className="crosshook-hero-detail__trainer-log-count">{rows.length}</span>
       </div>
 
@@ -132,7 +127,7 @@ export function InjectionLogTail({ profileName, sessionId, sessionKind }: Inject
           ))}
         </ol>
       )}
-    </section>
+    </div>
   );
 }
 
