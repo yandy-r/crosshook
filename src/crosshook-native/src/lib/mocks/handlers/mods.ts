@@ -1,7 +1,7 @@
 // Mock IPC handlers for the mod coexistence registry commands.
 // See `lib/mocks/README.md`. All error messages MUST start with `[dev-mock]`
 // unless they reproduce a documented backend error-string contract
-// (`metadata_unavailable:` / `no_game_path:` prefixes, duplicate-name text).
+// (`no_game_path:` prefix, duplicate-name text).
 
 import type { LaunchValidationIssue } from '../../../types/launch';
 import type {
@@ -17,8 +17,6 @@ import type { Handler } from './types';
 
 const SEED_PROFILE = 'Test Game Alpha';
 
-/** Toggle from the console to exercise the degraded-registry UI. */
-let modsUnavailable = false;
 let nextId = 1;
 let registry = new Map<string, ProfileModRecord[]>();
 
@@ -63,7 +61,6 @@ function seedRegistry(): Map<string, ProfileModRecord[]> {
 registry = seedRegistry();
 
 export function resetModsMockState(): void {
-  modsUnavailable = false;
   nextId = 1;
   registry = seedRegistry();
 }
@@ -84,12 +81,6 @@ function requireProfileName(args: unknown): string {
     throw new Error('[dev-mock] profileName is required');
   }
   return profileName.trim();
-}
-
-function assertAvailable(): void {
-  if (modsUnavailable) {
-    throw new Error('metadata_unavailable: the metadata database could not be opened');
-  }
 }
 
 function normalizeInput(raw: unknown): ProfileModInput {
@@ -163,14 +154,10 @@ function cannedAdvisories(mods: ProfileModRecord[]): LaunchValidationIssue[] {
 export function registerMods(map: Map<string, Handler>): void {
   map.set('list_profile_mods', async (args): Promise<ProfileModsResponse> => {
     const profileName = requireProfileName(args);
-    if (modsUnavailable) {
-      return { available: false, mods: [] };
-    }
     return { available: true, mods: [...modsFor(profileName)] };
   });
 
   map.set('add_profile_mod', async (args): Promise<ProfileModRecord> => {
-    assertAvailable();
     const profileName = requireProfileName(args);
     const input = normalizeInput((args as { input?: unknown }).input);
     const mods = modsFor(profileName);
@@ -186,7 +173,6 @@ export function registerMods(map: Map<string, Handler>): void {
   });
 
   map.set('update_profile_mod', async (args): Promise<ProfileModRecord> => {
-    assertAvailable();
     const profileName = requireProfileName(args);
     const modId = (args as { modId?: unknown }).modId;
     const input = normalizeInput((args as { input?: unknown }).input);
@@ -210,7 +196,6 @@ export function registerMods(map: Map<string, Handler>): void {
   });
 
   map.set('remove_profile_mod', async (args): Promise<void> => {
-    assertAvailable();
     const profileName = requireProfileName(args);
     const modId = (args as { modId?: unknown }).modId;
     const mods = modsFor(profileName);
@@ -227,12 +212,6 @@ export function registerMods(map: Map<string, Handler>): void {
       throw new Error('no_game_path: set the game executable path to enable detection');
     }
     const report = makeCannedReport();
-    if (modsUnavailable) {
-      for (const candidate of report.candidates) {
-        candidate.already_registered = false;
-      }
-      return report;
-    }
     const mods = modsFor(profileName);
     for (const candidate of report.candidates) {
       candidate.already_registered = mods.some(
@@ -243,7 +222,6 @@ export function registerMods(map: Map<string, Handler>): void {
   });
 
   map.set('analyze_mod_coexistence', async (args): Promise<LaunchValidationIssue[]> => {
-    assertAvailable();
     const profileName = requireProfileName(args);
     return cannedAdvisories(modsFor(profileName));
   });

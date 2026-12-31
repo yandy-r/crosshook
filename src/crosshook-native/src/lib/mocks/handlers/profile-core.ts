@@ -52,8 +52,6 @@ export function seedDemoProfiles(): void {
     };
     store.profiles.set(name, profile);
   }
-
-  store.activeProfileId = DEMO_PROFILE_SEEDS[0].name;
 }
 
 export function registerProfileCore(map: Map<string, Handler>): void {

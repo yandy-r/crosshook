@@ -35,4 +35,11 @@ describe('mock handlers read camelCase invoke keys', () => {
     expect(withHooks).toContain('[[pre_launch_hooks]]');
     expect(withoutHooks).not.toContain('[[pre_launch_hooks]]');
   });
+
+  it.each([
+    ['build_steam_launch_options_command', { enabled_option_ids: [], custom_env_vars: {} }],
+    ['probe_host_tool_details', { tool_id: 'gamescope' }],
+  ])('%s rejects snake_case invoke keys', async (command, args) => {
+    await expect(mockCallCommand(command, args)).rejects.toThrow('snake_case invoke key(s)');
+  });
 });

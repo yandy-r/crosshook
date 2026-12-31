@@ -7,7 +7,6 @@ export interface MockStore {
   settings: AppSettingsData;
   recentFiles: RecentFilesData;
   profiles: Map<string, GameProfile>;
-  activeProfileId: string | null;
   defaultSteamClientInstallPath: string;
   dismissedReadinessToolIds: Set<string>;
 }
@@ -26,7 +25,6 @@ export function getStore(): MockStore {
       settings: structuredClone(DEFAULT_APP_SETTINGS),
       recentFiles: structuredClone(EMPTY_RECENT_FILES),
       profiles: new Map(),
-      activeProfileId: null,
       defaultSteamClientInstallPath: '/home/devuser/.steam/steam',
       dismissedReadinessToolIds: new Set(),
     };

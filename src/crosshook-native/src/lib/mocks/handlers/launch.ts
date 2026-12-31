@@ -15,9 +15,11 @@ import { deriveSteamClientInstallPath } from '../../../utils/steam';
 import { getActiveFixture } from '../../fixture';
 import { emitMockEvent } from '../eventBus';
 import { getStore } from '../store';
+import { camelCaseArgsOnly } from './ipcArgs';
 import { buildMockLaunchRequest, resolveMockLaunchMethod } from './launchRequest';
 import { endMockSession, startMockSession } from './launchSessions';
 import { seedDemoProfiles } from './profile-core';
+import { forcedError, neverResolving } from './profile-utils';
 import { mockCommandArgumentCatalogEntries } from './system';
 import type { Handler } from './types';
 
@@ -43,24 +45,6 @@ const pendingLaunchTimers = new Set<number>();
 // orthogonal to these helpers — it implements `?errors=true` / `?delay=<ms>`
 // toggles, while these implement `?fixture=loading|error`. Both systems are
 // applied to every handler; do NOT remove these helpers.
-
-/**
- * Returns a promise that never resolves. Used by the `loading` fixture so
- * loading-state UIs stay visible. Orthogonal to `?delay=<ms>` in `wrapHandler.ts`.
- */
-function neverResolving<T>(): Promise<T> {
-  return new Promise<T>(() => {
-    /* intentionally never resolves */
-  });
-}
-
-/**
- * Synthesizes a `[dev-mock] forced error` for the named command. Used by the
- * `?fixture=error` dispatch path. Orthogonal to `?errors=true` in `wrapHandler.ts`.
- */
-function forcedError(commandName: string): Error {
-  return new Error(`[dev-mock] forced error for ${commandName}`);
-}
 
 function escapeSteamToken(value: string): string {
   const needsQuotes =
@@ -770,26 +754,26 @@ export function registerLaunch(map: Map<string, Handler>): void {
   // -------------------------------------------------------------------------
   // build_steam_launch_options_command — returns a synthetic Steam launch options string
   // -------------------------------------------------------------------------
-  map.set('build_steam_launch_options_command', async (args): Promise<string> => {
+  const buildSteamLaunchOptions = async (args: unknown): Promise<string> => {
     const fixture = getActiveFixture();
     if (fixture === 'error') throw forcedError('build_steam_launch_options_command');
     if (fixture === 'loading') return neverResolving<string>();
     if (fixture === 'empty') return '%command%';
 
     const raw = args as Record<string, unknown>;
-    const enabled_option_ids = readStringArray(raw.enabled_option_ids ?? raw.enabledOptionIds);
-    const custom_env_vars = (raw.custom_env_vars ?? raw.customEnvVars ?? {}) as Record<string, string>;
-    const enabled_argument_ids = readStringArray(raw.enabled_argument_ids ?? raw.enabledArgumentIds);
-    const custom_command_args = readStringArray(raw.custom_command_args ?? raw.customCommandArgs);
+    const enabledOptionIds = readStringArray(raw.enabledOptionIds);
+    const customEnvVars = (raw.customEnvVars ?? {}) as Record<string, string>;
+    const enabledArgumentIds = readStringArray(raw.enabledArgumentIds);
+    const customCommandArgs = readStringArray(raw.customCommandArgs);
 
-    const base = buildMockSteamLaunchOptionsPrefix(enabled_option_ids, custom_env_vars);
-    const argumentTokens = resolveMockCommandArgumentTokens(
-      enabled_argument_ids,
-      custom_command_args,
-      'steam_applaunch'
-    );
+    const base = buildMockSteamLaunchOptionsPrefix(enabledOptionIds, customEnvVars);
+    const argumentTokens = resolveMockCommandArgumentTokens(enabledArgumentIds, customCommandArgs, 'steam_applaunch');
     return appendSteamCommandArguments(base, argumentTokens);
-  });
+  };
+  map.set(
+    'build_steam_launch_options_command',
+    camelCaseArgsOnly('build_steam_launch_options_command', buildSteamLaunchOptions)
+  );
 }
 
 export function resetLaunchMockState(): void {
