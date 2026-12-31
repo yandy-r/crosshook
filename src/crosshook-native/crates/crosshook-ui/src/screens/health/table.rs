@@ -161,32 +161,32 @@ pub fn live_columns() -> Vec<Column<HealthRow>> {
     vec![
         Column::new("Status", status_cell)
             .width(fixed(210.))
-            .sortable_externally(),
-        Column::new("Name", |row: &HealthRow| name(&row.report.name)).sortable_externally(),
+            .sortable(),
+        Column::new("Name", |row: &HealthRow| name(&row.report.name)).sortable(),
         Column::new("Issues", |row: &HealthRow| {
             row.report.issues.len().to_string().into()
         })
         .width(fixed(64.))
-        .sortable_externally(),
+        .sortable(),
         Column::new("Last Success", |r: &HealthRow| last_success(&r.report))
             .width(fixed(110.))
-            .sortable_externally(),
+            .sortable(),
         Column::new("Method", |row: &HealthRow| {
             sanitize(&row.report.launch_method, 40, "").into()
         })
         .width(fixed(110.))
-        .sortable_externally(),
+        .sortable(),
         Column::new("Failures", |row: &HealthRow| match &row.report.metadata {
             Some(m) => m.failure_count_30d.to_string().into(),
             None => "N/A".into(),
         })
         .width(fixed(72.))
-        .sortable_externally(),
+        .sortable(),
         Column::new("★", |row: &HealthRow| {
             if row.report.is_favorite() { "★" } else { "" }.into()
         })
         .width(fixed(40.))
-        .sortable_externally(),
+        .sortable(),
         Column::new("Version", |row: &HealthRow| {
             version_label(
                 row.report
@@ -197,12 +197,12 @@ pub fn live_columns() -> Vec<Column<HealthRow>> {
             .into()
         })
         .width(fixed(120.))
-        .sortable_externally(),
+        .sortable(),
         Column::new("Offline", |row: &HealthRow| {
             offline_cell(row.offline.as_ref())
         })
         .width(fixed(OFFLINE_WIDTH))
-        .sortable_externally(),
+        .sortable(),
         Column::new("Source", |row: &HealthRow| {
             if row
                 .report

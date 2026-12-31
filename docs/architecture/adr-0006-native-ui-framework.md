@@ -302,9 +302,9 @@ Both already build only the items in view and scroll natively. CrossHook adds wh
 - grid columns derived from the width;
 - a visible-range report for the M1-21 image pipeline;
 - the `LogView` ring buffer and follow-tail;
-- the `VirtualTable` sort model and sticky header.
+- the `VirtualTable` sortable headers (the view orders the rows) and sticky header.
 
-The models (`cursor`, `ring`, `sort`) are toolkit-free and unit-tested; the gpui layer is covered by `#[gpui::test]`.
+The models (`cursor`, `ring`) are toolkit-free and unit-tested; the gpui layer is covered by `#[gpui::test]`.
 
 **Why not the alternatives.**
 
