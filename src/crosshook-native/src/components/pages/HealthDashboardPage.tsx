@@ -41,7 +41,7 @@ export function HealthDashboardPage({
     scanMigrations,
   } = useProtonMigration();
 
-  const offlineReadiness = useOfflineReadiness();
+  const { reportForProfile: offlineReportFor } = useOfflineReadiness();
   const { checkVersionStatus } = useVersionCheck();
 
   const [expandedProfile, setExpandedProfile] = useState<string | null>(null);
@@ -68,7 +68,15 @@ export function HealthDashboardPage({
     recheckPendingRef,
     handleSortClick,
     getAriaSortAttr,
-  } = useHealthDashboardState({ summary, loading, error, batchValidate, cachedSnapshots, favoriteProfiles });
+  } = useHealthDashboardState({
+    summary,
+    loading,
+    error,
+    batchValidate,
+    cachedSnapshots,
+    favoriteProfiles,
+    offlineReportFor,
+  });
 
   async function handleFixNavigation(profileName: string) {
     try {
@@ -285,7 +293,7 @@ export function HealthDashboardPage({
                     </thead>
                     <tbody>
                       {cachedSnapshotList.map((snap) => {
-                        const offCached = offlineReadiness.reportForProfile(snap.profile_name);
+                        const offCached = offlineReportFor(snap.profile_name);
                         return (
                           <tr
                             key={snap.profile_name}
@@ -384,10 +392,7 @@ export function HealthDashboardPage({
                         const rowStaleInfo = staleInfoByName[report.name];
                         const activeTrend: TrendDirection =
                           rowTrend === 'unchanged' || rowTrend === undefined ? null : (rowTrend ?? null);
-                        const offlineReport = mergeOfflineReadinessForRow(
-                          report,
-                          offlineReadiness.reportForProfile(report.name)
-                        );
+                        const offlineReport = mergeOfflineReadinessForRow(report, offlineReportFor(report.name));
                         return (
                           <Fragment key={report.name}>
                             <tr

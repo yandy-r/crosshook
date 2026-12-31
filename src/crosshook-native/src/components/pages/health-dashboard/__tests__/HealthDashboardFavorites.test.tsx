@@ -1,18 +1,13 @@
-import { TooltipProvider } from '@radix-ui/react-tooltip';
 import { act, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { CollectionsProvider } from '@/context/CollectionsContext';
-import { HostReadinessProvider } from '@/context/HostReadinessContext';
-import { PreferencesProvider } from '@/context/PreferencesContext';
-import { ProfileProvider, useProfileContext } from '@/context/ProfileContext';
-import { ProfileHealthProvider } from '@/context/ProfileHealthContext';
+import { useProfileContext } from '@/context/ProfileContext';
 import { emitMockEvent } from '@/lib/events';
 import { renderWithMocks } from '@/test/render';
 import { makeStartupReport } from '@/test/startupReportFixture';
-import type { EnrichedHealthSummary, EnrichedProfileHealthReport } from '@/types/health';
+import type { EnrichedHealthSummary } from '@/types/health';
 import type { ProfilesChangedPayload } from '@/types/profile-events';
 import { HealthDashboardPage } from '../../HealthDashboardPage';
+import { HealthDashboardProviders, healthReport, rowNames, settle } from './healthDashboardPageHarness';
 
 // `vi.mock` factories are hoisted above static imports, so the shared mock
 // bridge must be loaded inside the factory.
@@ -20,25 +15,6 @@ vi.mock('@/lib/ipc', async () => {
   const { mockCallCommand } = await import('@/test/render');
   return { callCommand: mockCallCommand };
 });
-
-function healthReport(name: string): EnrichedProfileHealthReport {
-  return {
-    name,
-    status: 'healthy',
-    launch_method: 'proton_run',
-    issues: [],
-    checked_at: '2020-01-01T00:00:00.000Z',
-    metadata: {
-      profile_id: `pid-${name}`,
-      last_success: null,
-      failure_count_30d: 0,
-      total_launches: 0,
-      launcher_drift_state: null,
-      is_community_import: false,
-      is_favorite: false,
-    },
-  };
-}
 
 // Equal statuses tie-break by name, so the default (status, desc) order is
 // Beta, Alpha; only a favorite pin can move Alpha first.
@@ -60,44 +36,11 @@ function FavoriteProbe() {
   );
 }
 
-function Providers({ children }: { children: ReactNode }) {
-  return (
-    <TooltipProvider>
-      <ProfileProvider>
-        <PreferencesProvider>
-          <ProfileHealthProvider>
-            <HostReadinessProvider>
-              <CollectionsProvider>{children}</CollectionsProvider>
-            </HostReadinessProvider>
-          </ProfileHealthProvider>
-        </PreferencesProvider>
-      </ProfileProvider>
-    </TooltipProvider>
-  );
-}
-
-function rowNames(): string[] {
-  return Array.from(document.querySelectorAll('tr.crosshook-health-dashboard-row td:nth-child(2)')).map(
-    (cell) => cell.textContent ?? ''
-  );
-}
-
 function favoriteCell(name: string): string {
   const row = Array.from(document.querySelectorAll('tr.crosshook-health-dashboard-row')).find(
     (tr) => tr.querySelector('td:nth-child(2)')?.textContent === name
   );
   return row?.querySelector('.crosshook-health-dashboard-td--favorite')?.textContent ?? '<missing>';
-}
-
-/** Crosses several macrotask boundaries so every queued refresh settles. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) {
-    const { promise, resolve } = Promise.withResolvers<void>();
-    setTimeout(resolve, 0);
-    await act(async () => {
-      await promise;
-    });
-  }
 }
 
 describe('HealthDashboardPage favorites (D13)', () => {
@@ -109,10 +52,10 @@ describe('HealthDashboardPage favorites (D13)', () => {
     batchValidate = vi.fn(async () => summary);
     const report = makeStartupReport();
     renderWithMocks(
-      <Providers>
+      <HealthDashboardProviders>
         <FavoriteProbe />
         <HealthDashboardPage />
-      </Providers>,
+      </HealthDashboardProviders>,
       {
         handlerOverrides: {
           profile_list: async () => ['Alpha', 'Beta'],
