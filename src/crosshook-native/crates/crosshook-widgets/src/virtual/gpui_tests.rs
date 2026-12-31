@@ -538,6 +538,12 @@ fn sort_headers_report_the_column_to_the_view(cx: &mut TestAppContext) {
         vec![0, 1],
         "row activation reports the row index"
     );
+    keys(window, cx, "shift-tab");
+    assert_eq!(
+        focused(&view, cx).as_deref(),
+        Some("table.sort.0"),
+        "the header stays in place above the rows"
+    );
 }
 
 /// The focused log reads its cursor line (M2-14, YAN-2803): the drawn lines are items of the
