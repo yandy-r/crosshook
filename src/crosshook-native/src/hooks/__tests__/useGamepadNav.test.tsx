@@ -1,3 +1,4 @@
+import * as Tabs from '@radix-ui/react-tabs';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // `subscribeGamepadYAction` is imported through the public module on purpose: the re-export is part of the hook's surface.
@@ -29,7 +30,12 @@ function GamepadNavHarness({ enabled = false, onBack }: HarnessProps) {
       <main data-crosshook-focus-zone="content">
         <button type="button">Launch</button>
         <button type="button">Edit</button>
+        <button type="button">Delete</button>
+        <button type="button">Export</button>
       </main>
+      <div aria-hidden="true">
+        <button type="button">Collapsed console action</button>
+      </div>
     </div>
   );
 }
@@ -71,6 +77,78 @@ describe('useGamepadNav', () => {
       launchButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     });
     expect(editButton).toHaveFocus();
+  });
+
+  function press(key: string, init: KeyboardEventInit = {}): string | null {
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+      );
+    });
+    return document.activeElement?.textContent ?? null;
+  }
+
+  it('steps through the content zone one item at a time and wraps inside it with the arrow keys', () => {
+    render(<GamepadNavHarness enabled={false} />);
+    screen.getByRole('button', { name: 'Launch' }).focus();
+
+    expect(['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'].map((key) => press(key))).toEqual([
+      'Edit',
+      'Delete',
+      'Export',
+      'Launch',
+    ]);
+    expect(press('ArrowUp')).toBe('Export');
+  });
+
+  it('visits every item of every zone with Tab and Shift+Tab', () => {
+    render(<GamepadNavHarness enabled={false} />);
+    screen.getByRole('button', { name: 'Library' }).focus();
+
+    expect(Array.from({ length: 6 }, () => press('Tab'))).toEqual([
+      'Profiles',
+      'Launch',
+      'Edit',
+      'Delete',
+      'Export',
+      'Library',
+    ]);
+    expect(Array.from({ length: 5 }, () => press('Tab', { shiftKey: true }))).toEqual([
+      'Export',
+      'Delete',
+      'Edit',
+      'Launch',
+      'Profiles',
+    ]);
+  });
+
+  it('leaves a tab list with Shift+Tab', () => {
+    function TabsHarness() {
+      const nav = useGamepadNav({ enabled: false });
+      return (
+        <div
+          ref={(node) => {
+            nav.rootRef.current = node;
+          }}
+        >
+          <button type="button">Before</button>
+          <Tabs.Root defaultValue="one">
+            <Tabs.List>
+              <Tabs.Trigger value="one">One</Tabs.Trigger>
+              <Tabs.Trigger value="two">Two</Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
+          <button type="button">After</button>
+        </div>
+      );
+    }
+    render(<TabsHarness />);
+    screen.getByRole('button', { name: 'After' }).focus();
+
+    expect(press('Tab', { shiftKey: true })).toBe('One');
+    expect(press('Tab', { shiftKey: true })).toBe('Before');
+    expect(press('Tab')).toBe('One');
+    expect(press('Tab')).toBe('After');
   });
 
   it('moves focus from gamepad polling when controller mode is enabled', () => {

@@ -21,6 +21,7 @@ type OfflineReadinessState = {
 type OfflineReadinessAction =
   | { type: 'batch-loading' }
   | { type: 'batch-complete'; reports: OfflineReadinessReport[] }
+  | { type: 'cache-loaded'; reports: OfflineReadinessReport[] }
   | { type: 'error'; message: string }
   | { type: 'reset' };
 
@@ -36,6 +37,9 @@ function reducer(state: OfflineReadinessState, action: OfflineReadinessAction): 
       return { ...state, status: 'loading', error: null };
     case 'batch-complete':
       return { status: 'loaded', reports: action.reports, error: null };
+    case 'cache-loaded':
+      // A batch may already have failed while the cache was read; keep its error.
+      return { ...state, status: state.error === null ? 'loaded' : 'error', reports: action.reports };
     case 'error':
       return { ...state, status: 'error', error: action.message };
     case 'reset':
@@ -124,7 +128,7 @@ export function useOfflineReadiness() {
         setCachedByProfileName(byName);
         const synthetic = rows.map(snapshotToReport);
         if (synthetic.length > 0 && !liveBatchCompletedRef.current) {
-          dispatch({ type: 'batch-complete', reports: synthetic });
+          dispatch({ type: 'cache-loaded', reports: synthetic });
         }
       } catch {
         // cache is advisory

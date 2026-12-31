@@ -14,13 +14,13 @@ import {
 } from './constants';
 import { getFocusZoneRoot, getNavigationRoot, getRootElement, isEditableElement, isModalNavigationRoot } from './dom';
 import { emitGamepadYAction } from './events';
-import type { FocusZone, GamepadStateMap } from './types';
+import type { FocusScope, FocusZone, GamepadStateMap } from './types';
 
 interface GamepadNavEffectsArgs {
   rootRef: MutableRefObject<HTMLElement | null>;
   controllerMode: boolean;
-  focusNext: () => void;
-  focusPrevious: () => void;
+  focusNext: (scope?: FocusScope) => void;
+  focusPrevious: (scope?: FocusScope) => void;
   confirm: () => void;
   back: () => void;
   switchZone: (zone: FocusZone) => boolean;
@@ -58,9 +58,9 @@ function useFocusAndKeyboardHandlers({
         case 'Tab':
           event.preventDefault();
           if (event.shiftKey) {
-            focusPrevious();
+            focusPrevious('page');
           } else {
-            focusNext();
+            focusNext('page');
           }
           break;
         case 'ArrowDown':

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, type KeyboardEvent, useState } from 'react';
 import { useProfileContext } from '../../context/ProfileContext';
 import { useProfileHealthContext } from '../../context/ProfileHealthContext';
 import { useOfflineReadiness } from '../../hooks/useOfflineReadiness';
@@ -14,14 +14,21 @@ import type { AppRoute } from '../layout/Sidebar';
 import { MigrationReviewModal } from '../MigrationReviewModal';
 import { OfflineStatusBadge } from '../OfflineStatusBadge';
 import { CommunityImportHealthPanel } from './health-dashboard/CommunityImportHealthPanel';
-import type { SortField } from './health-dashboard/constants';
 import { IssueBreakdownPanel, IssueDetailRow } from './health-dashboard/IssueBreakdownPanel';
 import { LauncherDriftPanel } from './health-dashboard/LauncherDriftPanel';
 import { RecentFailuresPanel } from './health-dashboard/RecentFailuresPanel';
 import { SkeletonCards, SummaryCard } from './health-dashboard/SummaryCards';
-import { SortArrow, TableToolbar } from './health-dashboard/TableControls';
+import { SortableHeader, TableToolbar } from './health-dashboard/TableControls';
 import { useHealthDashboardState } from './health-dashboard/useHealthDashboardState';
 import { getVersionStatusColor, getVersionStatusLabel, mergeOfflineReadinessForRow } from './health-dashboard/utils';
+
+/**
+ * True when Enter should activate the row itself. Skips Enter pressed on a control inside the row, and
+ * Enter the shell's gamepad navigation already turned into a click (it calls `preventDefault`).
+ */
+function isRowActivation(event: KeyboardEvent<HTMLTableRowElement>): boolean {
+  return event.key === 'Enter' && event.target === event.currentTarget && !event.defaultPrevented;
+}
 
 export function HealthDashboardPage({
   onNavigate,
@@ -41,7 +48,7 @@ export function HealthDashboardPage({
     scanMigrations,
   } = useProtonMigration();
 
-  const { reportForProfile: offlineReportFor } = useOfflineReadiness();
+  const { reportForProfile: offlineReportFor, error: offlineError } = useOfflineReadiness();
   const { checkVersionStatus } = useVersionCheck();
 
   const [expandedProfile, setExpandedProfile] = useState<string | null>(null);
@@ -67,7 +74,6 @@ export function HealthDashboardPage({
     ariaAnnouncement,
     recheckPendingRef,
     handleSortClick,
-    getAriaSortAttr,
   } = useHealthDashboardState({
     summary,
     loading,
@@ -139,22 +145,7 @@ export function HealthDashboardPage({
     void batchValidate();
   }
 
-  function renderSortHeader(field: SortField, label: string) {
-    return (
-      <th
-        scope="col"
-        aria-sort={getAriaSortAttr(field)}
-        onClick={() => handleSortClick(field)}
-        className="crosshook-health-dashboard-th"
-      >
-        <span className="crosshook-health-dashboard-th__inner">
-          {label}
-          <SortArrow field={field} sortField={sortField} sortDirection={sortDirection} />
-        </span>
-      </th>
-    );
-  }
-
+  const sortHeaderProps = { sortField, sortDirection, onSort: handleSortClick };
   const showLoadingCards = loading && !summary;
   const isEmpty = !loading && summary?.total_count === 0;
   const allHealthy =
@@ -172,6 +163,12 @@ export function HealthDashboardPage({
               <button type="button" className="crosshook-button" onClick={handleRetry}>
                 Retry
               </button>
+            </div>
+          )}
+
+          {offlineError && (
+            <div role="alert" className="crosshook-health-dashboard-error crosshook-panel">
+              <p>Offline readiness check failed. Offline results may be missing or out of date. {offlineError}</p>
             </div>
           )}
 
@@ -305,7 +302,7 @@ export function HealthDashboardPage({
                               }
                             }}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter' && snap.status !== 'healthy') {
+                              if (isRowActivation(e) && snap.status !== 'healthy') {
                                 void handleFixNavigation(snap.profile_name);
                               }
                             }}
@@ -365,15 +362,15 @@ export function HealthDashboardPage({
                   >
                     <thead>
                       <tr>
-                        {renderSortHeader('status', 'Status')}
-                        {renderSortHeader('name', 'Name')}
-                        {renderSortHeader('issues', 'Issues')}
-                        {renderSortHeader('last_success', 'Last Success')}
-                        {renderSortHeader('launch_method', 'Method')}
-                        {renderSortHeader('failures', 'Failures')}
-                        {renderSortHeader('favorite', '★')}
-                        {renderSortHeader('version_status', 'Version')}
-                        {renderSortHeader('offline_score', 'Offline')}
+                        <SortableHeader field="status" label="Status" {...sortHeaderProps} />
+                        <SortableHeader field="name" label="Name" {...sortHeaderProps} />
+                        <SortableHeader field="issues" label="Issues" {...sortHeaderProps} />
+                        <SortableHeader field="last_success" label="Last Success" {...sortHeaderProps} />
+                        <SortableHeader field="launch_method" label="Method" {...sortHeaderProps} />
+                        <SortableHeader field="failures" label="Failures" {...sortHeaderProps} />
+                        <SortableHeader field="favorite" label="★" accessibleLabel="Favorite" {...sortHeaderProps} />
+                        <SortableHeader field="version_status" label="Version" {...sortHeaderProps} />
+                        <SortableHeader field="offline_score" label="Offline" {...sortHeaderProps} />
                         <th scope="col" className="crosshook-health-dashboard-th">
                           Source
                         </th>
@@ -401,7 +398,7 @@ export function HealthDashboardPage({
                               aria-expanded={isExpanded}
                               onClick={() => handleRowClick(report)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
+                                if (isRowActivation(e)) {
                                   handleRowClick(report);
                                 }
                               }}

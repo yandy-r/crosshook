@@ -70,7 +70,10 @@ export function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
     return [];
   }
 
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isFocusable);
+  // Controls in a hidden subtree (e.g. the collapsed console drawer) still have a box, so check ancestors too.
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) => isFocusable(element) && !element.closest('[aria-hidden="true"], [inert]')
+  );
 }
 
 export function focusElement(element: HTMLElement | null, scrollIntoView = true): void {

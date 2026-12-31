@@ -119,7 +119,7 @@ export function TableToolbar({
   );
 }
 
-export function SortArrow({
+function SortArrow({
   field,
   sortField,
   sortDirection,
@@ -144,5 +144,42 @@ export function SortArrow({
     >
       {sortDirection === 'asc' ? '↑' : '↓'}
     </span>
+  );
+}
+
+/** A column header whose button sorts the table, so it works with mouse, keyboard and gamepad. */
+export function SortableHeader({
+  field,
+  label,
+  accessibleLabel,
+  sortField,
+  sortDirection,
+  onSort,
+}: {
+  field: SortField;
+  label: string;
+  /** Spoken name when `label` is a symbol. */
+  accessibleLabel?: string;
+  sortField: SortField;
+  sortDirection: SortDirection;
+  onSort: (field: SortField) => void;
+}) {
+  const ariaSort = field !== sortField ? 'none' : sortDirection === 'asc' ? 'ascending' : 'descending';
+  return (
+    <th
+      scope="col"
+      aria-sort={ariaSort}
+      className="crosshook-health-dashboard-th crosshook-health-dashboard-th--sortable"
+    >
+      <button
+        type="button"
+        className="crosshook-health-dashboard-th__button crosshook-nav-target"
+        aria-label={accessibleLabel}
+        onClick={() => onSort(field)}
+      >
+        {label}
+        <SortArrow field={field} sortField={sortField} sortDirection={sortDirection} />
+      </button>
+    </th>
   );
 }

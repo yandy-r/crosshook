@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useProfileContext } from '@/context/ProfileContext';
 import { useProfileCardMeta } from '@/hooks/useProfileCardMeta';
 import type { EnrichedProfileHealthReport } from '@/types/health';
@@ -80,6 +80,7 @@ export function HeroProfileCardList({
   onSelectCard,
 }: HeroProfileCardListProps) {
   const [showWizard, setShowWizard] = useState(false);
+  const badgeIdPrefix = useId();
   const cardNames = cards.map((card) => card.name);
   const { metaByProfileName } = useProfileCardMeta(cardNames);
   const { profile, selectProfile } = useProfileContext();
@@ -105,11 +106,12 @@ export function HeroProfileCardList({
           </div>
         ) : (
           <ul className="crosshook-hero-detail__profiles-list" aria-label="Profile cards">
-            {cards.map((card) => {
+            {cards.map((card, index) => {
               const isSelected = card.name === selectedTrimmed;
               const cardMeta = metaByProfileName[card.name];
               const metaLabel = profileCardMetaLabel(card.name, cardMeta?.protonLabel ?? null);
               const healthReport = healthByName?.[card.name];
+              const badgeId = `${badgeIdPrefix}-health-${index}`;
 
               return (
                 <li key={card.name}>
@@ -123,6 +125,8 @@ export function HeroProfileCardList({
                       .join(' ')}
                     aria-current={isSelected ? 'true' : undefined}
                     aria-label={profileCardTitle(card)}
+                    // The label replaces the card's content, so the badge is announced as a description.
+                    aria-describedby={healthReport ? badgeId : undefined}
                     onClick={() => {
                       onSelectCard(card.name);
                     }}
@@ -139,7 +143,7 @@ export function HeroProfileCardList({
                     {cardMeta?.lastUsedLabel ? (
                       <span className="crosshook-hero-detail__text--small">last used {cardMeta.lastUsedLabel}</span>
                     ) : null}
-                    {healthReport ? <HealthBadge report={healthReport} /> : null}
+                    {healthReport ? <HealthBadge id={badgeId} report={healthReport} /> : null}
                   </button>
                 </li>
               );
