@@ -75,10 +75,4 @@ fn renderer_spellings_round_trip_through_core() {
         );
         assert_eq!(data.ui.renderer.as_str(), choice.as_str(), "{choice:?}");
     }
-    // Legacy spellings still parse as their modern renderer.
-    assert_eq!(RendererChoice::parse("wgpu"), Some(RendererChoice::Vulkan));
-    assert_eq!(
-        RendererChoice::parse("tiny-skia"),
-        Some(RendererChoice::LlvmpipeGl)
-    );
 }

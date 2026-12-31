@@ -241,33 +241,23 @@ fn debug_reports_counts_without_palette_ids_or_unknown_keys_and_values() {
 }
 
 #[test]
-fn legacy_renderer_spellings_read_as_their_adr_0006_equivalents() {
-    assert_eq!(UiRenderer::parse("wgpu"), Some(UiRenderer::Vulkan));
-    assert_eq!(UiRenderer::parse("tiny-skia"), Some(UiRenderer::LlvmpipeGl));
+fn software_renderer_alias_reads_as_lavapipe() {
     assert_eq!(UiRenderer::parse("software"), Some(UiRenderer::Lavapipe));
     assert_eq!(UiRenderer::Lavapipe.as_str(), "lavapipe");
-    assert_eq!(UiRenderer::Vulkan.as_str(), "vulkan");
-    assert_eq!(UiRenderer::LlvmpipeGl.as_str(), "llvmpipe-gl");
 }
 
 #[test]
-fn loads_legacy_renderer_and_device_from_settings_file() {
+fn loads_software_renderer_alias_and_device_from_settings_file() {
     let directory = tempfile::tempdir().unwrap();
     let store = crate::settings::SettingsStore::with_base_path(directory.path().to_path_buf());
-    for (alias, renderer) in [
-        ("wgpu", UiRenderer::Vulkan),
-        ("software", UiRenderer::Lavapipe),
-        ("tiny-skia", UiRenderer::LlvmpipeGl),
-    ] {
-        std::fs::write(
-            store.settings_path(),
-            format!("[ui]\nrenderer = \"{alias}\"\ngpu_device = \"0x2d18\"\n"),
-        )
-        .unwrap();
-        let settings = store.load().unwrap();
-        assert_eq!(settings.ui.renderer, renderer, "{alias}");
-        assert_eq!(settings.ui.gpu_device.as_deref(), Some("0x2d18"));
-    }
+    std::fs::write(
+        store.settings_path(),
+        "[ui]\nrenderer = \"software\"\ngpu_device = \"0x2d18\"\n",
+    )
+    .unwrap();
+    let settings = store.load().unwrap();
+    assert_eq!(settings.ui.renderer, UiRenderer::Lavapipe);
+    assert_eq!(settings.ui.gpu_device.as_deref(), Some("0x2d18"));
 }
 
 #[test]

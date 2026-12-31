@@ -189,14 +189,11 @@ impl RendererChoice {
     pub fn is_cpu(self) -> bool {
         matches!(self, Self::Lavapipe | Self::LlvmpipeGl)
     }
-    /// Parses a persisted value; legacy `wgpu`/`tiny-skia` read as
-    /// `Vulkan`/`LlvmpipeGl` and the `software` alias as `Lavapipe`,
+    /// Parses a persisted value; the `software` alias reads as `Lavapipe`,
     /// mirroring core.
     #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
         match value {
-            "wgpu" => Some(Self::Vulkan),
-            "tiny-skia" => Some(Self::LlvmpipeGl),
             "software" => Some(Self::Lavapipe),
             _ => Self::ALL.iter().copied().find(|c| c.as_str() == value),
         }

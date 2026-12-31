@@ -64,9 +64,8 @@ Notes:
   `__EGL_VENDOR_LIBRARY_FILENAMES`, `LIBGL_ALWAYS_SOFTWARE`, `ZED_DEVICE_ID`)
   wins over the setting. An invalid or unavailable value logs a warning and
   means `auto`. When no window can be opened, the native UI relaunches itself
-  on lavapipe, then llvmpipe-GL, and exits with status 3 if neither works. The
-  earlier spellings `wgpu` and `tiny-skia` are read as `vulkan` and
-  `llvmpipe-gl`, and `software` as `lavapipe`.
+  on lavapipe, then llvmpipe-GL, and exits with status 3 if neither works. `software` is read as
+  `lavapipe`.
 - With `auto`, the native UI falls back on its own when it finds a problem:
   one renderer level down (GPU Vulkan → OpenGL → lavapipe → llvmpipe-GL) after
   a start that stopped within 10 seconds of opening its window, and away from
