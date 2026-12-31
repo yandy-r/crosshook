@@ -7,7 +7,6 @@ import type { GameDetailsProfileLoadState } from '@/hooks/useGameDetailsProfile'
 import { useProtonInstalls } from '@/hooks/useProtonInstalls';
 import { useTrainerTypeCatalog } from '@/hooks/useTrainerTypeCatalog';
 import { scrollBehavior } from '@/lib/motion';
-import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import { resolveArtAppId } from '@/utils/art';
 import { configuredLaunchMethod } from '@/utils/launch';
@@ -25,7 +24,6 @@ interface HeroDetailProfilesTabProps {
   profileList: ProfileSummary[] | undefined;
   loadState: GameDetailsProfileLoadState;
   profileError: string | null;
-  healthByName?: Partial<Record<string, EnrichedProfileHealthReport>>;
   scrollTarget?: HeroDetailProfilesScrollTarget | null;
   onScrollTargetConsumed?: () => void;
 }
@@ -39,7 +37,6 @@ export function HeroDetailProfilesTab({
   profileList,
   loadState,
   profileError,
-  healthByName,
   scrollTarget,
   onScrollTargetConsumed,
 }: HeroDetailProfilesTabProps) {
@@ -65,7 +62,7 @@ export function HeroDetailProfilesTab({
 
   const { defaultSteamClientInstallPath } = usePreferencesContext();
 
-  const { healthByName: healthByNameCtx, staleInfoByName, cachedSnapshots, trendByName } = useProfileHealthContext();
+  const { healthByName, staleInfoByName, cachedSnapshots, trendByName } = useProfileHealthContext();
 
   const { labels: trainerTypeLabels } = useTrainerTypeCatalog();
 
@@ -92,10 +89,7 @@ export function HeroDetailProfilesTab({
   });
 
   // Health data for the selected profile
-  // Prefer live data from healthByName prop (passed from parent), fall back to context
-  const selectedReport = selectedTrimmed
-    ? (healthByName?.[selectedTrimmed] ?? healthByNameCtx[selectedTrimmed])
-    : undefined;
+  const selectedReport = selectedTrimmed ? healthByName[selectedTrimmed] : undefined;
   const selectedCachedSnapshot = selectedTrimmed ? cachedSnapshots[selectedTrimmed] : undefined;
   const selectedStaleInfo = selectedTrimmed ? staleInfoByName[selectedTrimmed] : undefined;
   const selectedTrend = selectedTrimmed ? (trendByName[selectedTrimmed] ?? null) : null;

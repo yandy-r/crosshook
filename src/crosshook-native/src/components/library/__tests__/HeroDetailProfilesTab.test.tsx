@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchOptimizationsAutosaveDelayMs } from '@/hooks/profile/constants';
 import { makeLibraryCardData, makeProfileDraft } from '@/test/fixtures';
+import type { EnrichedProfileHealthReport } from '@/types/health';
 import type { LibraryCardData, ProfileSummary } from '@/types/library';
 import type { GameProfile, LaunchMethod } from '@/types/profile';
 import { HeroDetailProfilesTab } from '../HeroDetailProfilesTab';
@@ -10,6 +11,7 @@ import { HeroDetailProfilesTab } from '../HeroDetailProfilesTab';
 const profileContextMock = vi.fn();
 const preferencesContextMock = vi.fn();
 const callCommandMock = vi.fn();
+const healthByNameMock = vi.fn<() => Partial<Record<string, EnrichedProfileHealthReport>>>();
 
 const selectProfileSpy = vi.fn();
 const persistProfileDraftSpy = vi.fn();
@@ -80,7 +82,7 @@ vi.mock('@/components/PrefixDepsPanel', () => ({
 
 vi.mock('@/context/ProfileHealthContext', () => ({
   useProfileHealthContext: () => ({
-    healthByName: {},
+    healthByName: healthByNameMock(),
     staleInfoByName: {},
     cachedSnapshots: {},
     trendByName: {},
@@ -283,7 +285,6 @@ function renderProfilesTab(props: Partial<React.ComponentProps<typeof HeroDetail
       profileList={[card1, card2]}
       loadState="ready"
       profileError={null}
-      healthByName={{}}
       {...props}
     />
   );
@@ -295,6 +296,7 @@ describe('HeroDetailProfilesTab', () => {
     vi.clearAllMocks();
     lastWizardProps = {};
 
+    healthByNameMock.mockReturnValue({});
     contextState = buildContextState();
     profileContextMock.mockImplementation(() => contextState);
     preferencesContextMock.mockReturnValue({
@@ -419,16 +421,29 @@ describe('HeroDetailProfilesTab', () => {
 
     contextState = buildContextState({ selectedProfile: card2.name, profileName: card2.name });
     view.rerender(
-      <HeroDetailProfilesTab
-        summary={summary}
-        profileList={[card1, card2]}
-        loadState="ready"
-        profileError={null}
-        healthByName={{}}
-      />
+      <HeroDetailProfilesTab summary={summary} profileList={[card1, card2]} loadState="ready" profileError={null} />
     );
 
     expect(screen.getByRole('heading', { name: card2.name })).toBeInTheDocument();
+  });
+
+  it('shows the health badge from context on each profile card that has a report', () => {
+    healthByNameMock.mockReturnValue({
+      [card2.name]: {
+        name: card2.name,
+        status: 'broken',
+        launch_method: 'proton_run',
+        issues: [],
+        checked_at: '2025-01-01T00:00:00.000Z',
+        metadata: null,
+      },
+    });
+
+    renderProfilesTab();
+
+    const badge = { name: 'Health status: Broken' };
+    expect(within(screen.getByRole('button', { name: /card2/i })).getByRole('img', badge)).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /card1/i })).queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('aligns singleton profile selection to the current game on mount', async () => {
