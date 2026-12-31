@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchOptimizationsAutosaveDelayMs } from '@/hooks/profile/constants';
 import { emitMockEvent, resetBrowserEventBus } from '@/lib/events';
-import { makeLibraryCardData, makeProfileDraft } from '@/test/fixtures';
+import { makeLibraryCardData, makeProfileDraft, type ProfileDraftOverrides } from '@/test/fixtures';
 import type { InjectionLogEvent } from '@/types/injection';
 import type { GameProfile, LoadedDllHook } from '@/types/profile';
 import { DEFAULT_GAMESCOPE_CONFIG, DEFAULT_MANGOHUD_CONFIG } from '@/types/profile';
@@ -26,7 +26,7 @@ function makeHook(overrides: Partial<LoadedDllHook> = {}): LoadedDllHook {
   };
 }
 
-function makeProfile(overrides: Partial<GameProfile> = {}): GameProfile {
+function makeProfile(overrides: ProfileDraftOverrides = {}): GameProfile {
   return makeProfileDraft({
     game: { name: 'Synthetic Quest', executable_path: '/games/synthetic-quest/game.exe' },
     trainer: { path: '/trainers/synthetic-quest/trainer.exe', type: '', loading_mode: 'source_directory' },

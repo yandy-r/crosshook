@@ -245,6 +245,7 @@ if (( RUN_TS )); then
       # tsconfig.test.json also checks these configs, which live outside src/.
       list_scoped_repo_paths "$SCOPE" "src/crosshook-native/" "/vite.config.ts" "/vitest.config.ts" \
         "/playwright.config.ts" "/tsconfig.json" "/tsconfig.test.json"
+      list_scoped_repo_paths "$SCOPE" "src/crosshook-native/tests/" ".ts"
     )
 
     if (( ${#ts_biome_files[@]} == 0 )); then

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProtonUpInstallResult } from '../../../types/protonup';
+import type { ProtonUpInstallResult } from '../../types/protonup';
 import { useProtonUp } from '../useProtonUp';
 
 // Tauri v2 maps the Rust `force_refresh: Option<bool>` param to the top-level

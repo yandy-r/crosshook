@@ -330,8 +330,20 @@ export function makeCommunityImportResult(overrides: Partial<CommunityImportResu
   };
 }
 
-export function makeProfileDraft(overrides: Partial<GameProfile> = {}): GameProfile {
+type ProfileSection = 'game' | 'trainer' | 'injection' | 'steam' | 'runtime';
+type LocalOverride = NonNullable<GameProfile['local_override']>;
+
+/** Section fields may be partial: `makeProfileDraft` merges each section over the defaults. */
+export type ProfileDraftOverrides = Omit<Partial<GameProfile>, ProfileSection | 'launch' | 'local_override'> & {
+  [Section in ProfileSection]?: Partial<GameProfile[Section]>;
+} & {
+  launch?: Partial<GameProfile['launch']>;
+  local_override?: { [Section in keyof LocalOverride]?: Partial<LocalOverride[Section]> };
+};
+
+export function makeProfileDraft(overrides: ProfileDraftOverrides = {}): GameProfile {
   const base = createDefaultProfile();
+  const { local_override: localOverride, ...sectionOverrides } = overrides;
   const baseLocalOverride = base.local_override ?? {
     game: {
       executable_path: '',
@@ -354,7 +366,7 @@ export function makeProfileDraft(overrides: Partial<GameProfile> = {}): GameProf
   };
   const profile: GameProfile = {
     ...base,
-    ...overrides,
+    ...sectionOverrides,
     game: {
       ...base.game,
       ...(overrides.game ?? {}),
@@ -392,26 +404,26 @@ export function makeProfileDraft(overrides: Partial<GameProfile> = {}): GameProf
     },
   };
 
-  if (overrides.local_override !== undefined) {
+  if (localOverride !== undefined) {
     profile.local_override = {
       ...baseLocalOverride,
-      ...overrides.local_override,
+      ...localOverride,
       game: {
         ...baseLocalOverride.game,
-        ...(overrides.local_override.game ?? {}),
+        ...(localOverride.game ?? {}),
       },
       trainer: {
         ...baseLocalOverride.trainer,
-        ...(overrides.local_override.trainer ?? {}),
-        extra_protontricks: [...(overrides.local_override.trainer?.extra_protontricks ?? [])],
+        ...(localOverride.trainer ?? {}),
+        extra_protontricks: [...(localOverride.trainer?.extra_protontricks ?? [])],
       },
       steam: {
         ...baseLocalOverride.steam,
-        ...(overrides.local_override.steam ?? {}),
+        ...(localOverride.steam ?? {}),
       },
       runtime: {
         ...baseLocalOverride.runtime,
-        ...(overrides.local_override.runtime ?? {}),
+        ...(localOverride.runtime ?? {}),
       },
     };
   }

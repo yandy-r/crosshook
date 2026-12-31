@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENT_CONFLICT_MESSAGE, usePersistEnvironment } from '../usePersistEnvironment';
+import type { EnqueueProfileWrite } from '../useProfileCrud';
 
 const callCommandMock = vi.fn();
 vi.mock('@/lib/ipc', () => ({
@@ -17,8 +18,12 @@ describe('usePersistEnvironment', () => {
 
   it('invokes profile_save_environment with camelCase keys through the profile write queue', async () => {
     callCommandMock.mockResolvedValue({ status: 'saved', custom_env_vars: { FOO: '1' } });
-    const enqueue = vi.fn(<T>(fn: () => Promise<T>) => fn());
-    const { result } = renderHook(() => usePersistEnvironment({ enqueueProfileWrite: enqueue, setError }));
+    const enqueue = vi.fn();
+    const enqueueProfileWrite: EnqueueProfileWrite = (fn) => {
+      enqueue();
+      return fn();
+    };
+    const { result } = renderHook(() => usePersistEnvironment({ enqueueProfileWrite, setError }));
 
     const saved = await result.current(' Game ', { FOO: '1' }, {});
 

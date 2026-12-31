@@ -40,7 +40,7 @@ const writableRoots: InstallRootDescriptor[] = [
 ];
 
 function commandNames(): string[] {
-  return callCommandMock.mock.calls.map(([name]: [string]) => name);
+  return callCommandMock.mock.calls.map(([name]) => name as string);
 }
 
 function callsTo(name: string): unknown[][] {
@@ -201,7 +201,7 @@ describe('useProfilesPageProton', () => {
       { success: false, error_message: 'offline mode is enabled' },
       'offline mode is enabled',
     ],
-    ['the error kind without a message', { success: false, error_kind: 'network_error' }, 'network_error'],
+    ['the error kind without a message', { success: false, error_kind: 'network_error' as const }, 'network_error'],
     ['a fixed text without either', { success: false }, 'Install failed'],
   ])('surfaces %s and keeps the suggestion', async (_label, installResult, expectedError) => {
     installRecommendedMock.mockResolvedValue(installResult satisfies ProtonUpInstallResult);

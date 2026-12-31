@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithMocks } from '@/test/render';
+import { type MockRenderOptions, renderWithMocks } from '@/test/render';
 import type { AppSettingsData } from '@/types';
 import { DEFAULT_APP_SETTINGS } from '@/types/settings';
 import { SettingsPanel } from '../SettingsPanel';
@@ -28,7 +28,7 @@ describe('SettingsPanel', () => {
     handlerOverrides = {},
   }: {
     onPersistSettings?: (patch: Partial<AppSettingsData>) => Promise<void>;
-    handlerOverrides?: Parameters<typeof renderWithMocks>[1]['handlerOverrides'];
+    handlerOverrides?: MockRenderOptions['handlerOverrides'];
   } = {}) {
     return renderWithMocks(
       <SettingsPanel
